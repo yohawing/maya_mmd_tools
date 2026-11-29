@@ -245,6 +245,8 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
         import_options.update(target_model=root, scene_animation_only=False, import_camera_animation=False)
     else:
         if not getattr(vmd_data, "camera_frames", None):
+            if vmd_data.bone_frames or vmd_data.morph_frames:
+                raise ValueError("This VMD has model motion; select the target model and try again")
             raise ValueError("Time Editor clips need VMD bone, morph or camera motion; this file has none")
         dropped = ("light_frames", "shadow_frames")
         import_options.pop("target_model", None)
@@ -254,7 +256,19 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
         setattr(vmd_data, attr, [])
     if dropped:
         logger.info("Time Editor clip skips other motion; dropped: %s", ", ".join(dropped))
-    name = _clip_name(name, vmd_path)
+    def load_motion():
+        vmd_importer.import_vmd_file(vmd_data, str(vmd_path), import_options)
+
+    return _convert_clip(root, _clip_name(name, vmd_path), start, load_motion)
+
+
+def convert_scene_animation_to_clip(root=None, name=None, start=None):
+    """Move the selected model or MMD camera's scene curves into a Time Editor clip."""
+    default_name = root.rsplit("|", 1)[-1] if root else "MMD_Camera"
+    return _convert_clip(root, _clip_name(name or default_name, ""), start)
+
+
+def _convert_clip(root, name, start, load_motion=None):
 
     selection = cmds.ls(selection=True, long=True) or []
     undo_state = cmds.undoInfo(query=True, state=True)
@@ -272,7 +286,8 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
                         continue
                     cmds.disconnectAttr(source, plug)
                     edges.append((source, plug))
-            vmd_importer.import_vmd_file(vmd_data, str(vmd_path), import_options)
+            if load_motion:
+                load_motion()
             cmds.select(clear=True)
             source_node, plugs = _scene_source(root, name)
             # Reconnect before placement so Maya reuses the existing interpolators.
@@ -281,7 +296,8 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
             return _place_clip(source_node, plugs, name, start)
         except Exception:
             cmds.select(clear=True)
-            if source_node and cmds.objExists(source_node):
+            # A converted source holds the user's original curves; keep it rather than lose them.
+            if load_motion and source_node and cmds.objExists(source_node):
                 cmds.delete(source_node)
             leftovers = list(set(cmds.ls(type="animCurve") or []) - before)
             if leftovers:

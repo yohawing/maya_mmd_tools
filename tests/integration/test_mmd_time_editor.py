@@ -80,9 +80,14 @@ def morph_only_vmd():
 
 
 def import_camera(path, **options):
-    """Camera VMD import (ordinary keys, or a clip with ``time_editor_clip=True``)."""
+    """Ordinary camera VMD import."""
     cmds.currentUnit(time="ntsc")
     return import_mmd_file(str(path), options=dict(CAMERA_OPTIONS, **options))
+
+
+def add_camera_clip(path):
+    cmds.currentUnit(time="ntsc")
+    return te.import_vmd_clip(None, VmdData().parse_file(str(path)), str(path), CAMERA_OPTIONS)
 
 
 def camera_samples(frames=CAMERA_FRAMES):
@@ -246,7 +251,7 @@ class TestMmdTimeEditor(MayaTestBase):
     def test_first_clip_moves_all_targets_into_source(self):
         self.baseline()
         root, joints = import_model()
-        result = import_mmd_file(str(VMD), options=dict(VMD_OPTIONS, target_model=root, time_editor_clip=True))
+        result = add_clip(root)
         self.assertEqual(result["targets"], 684)
         self.assertEqual(result["clip"], "mmt_test_model_test_motion")
         self.assertEqual(curve_payload(), {})
@@ -255,6 +260,32 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assert_matches(joints)
         cmds.timeEditorClip(edit=True, moveClip=20, clipId=result["clipId"])
         self.assert_matches(joints, 20)
+
+    def test_convert_model_animation(self):
+        self.baseline()
+        root, joints = import_model()
+        import_scene_vmd(root)
+        first = te.convert_scene_animation_to_clip(root)
+        self.assertEqual(curve_payload(), {})
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=first["clipId"])
+        self.assert_matches(joints, 20)
+        # Muting releases the target channels for an ordinary scene import.
+        cmds.timeEditor(mute=True)
+        import_scene_vmd(root)
+        second = te.convert_scene_animation_to_clip(root)
+        cmds.timeEditor(mute=False)
+        self.assertEqual(first["track"], second["track"])
+        self.assertEqual(cmds.timeEditorClip(second["clipId"], query=True, startTime=True), 25)
+        self.assert_matches(joints, 25)
+
+    def test_convert_camera_animation(self):
+        self.camera_baseline(CAMERA_VMD)
+        import_camera(CAMERA_VMD)
+        clip = te.convert_scene_animation_to_clip()
+        self.assertEqual(clip["clip"], "MMD_Camera")
+        self.assertEqual(curve_payload(), {})
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=clip["clipId"])
+        self.assert_camera_matches(CAMERA_VMD, 20)
 
     def test_clip_preserves_baked_rotation_at_integer_frame(self):
         root, joints = import_morph_model()
@@ -438,7 +469,7 @@ class TestMmdTimeEditor(MayaTestBase):
 
     def test_camera_vmd_becomes_camera_clip(self):
         self.camera_baseline(CAMERA_VMD)
-        result = import_camera(CAMERA_VMD, time_editor_clip=True)
+        result = add_camera_clip(CAMERA_VMD)
         self.assertEqual(result["clip"], "camera_edge_generated")
         self.assertEqual(curve_payload(), {})
         self.assertTrue(te.is_time_editor_driven(None))
@@ -454,7 +485,7 @@ class TestMmdTimeEditor(MayaTestBase):
         self.camera_baseline(CAMERA_VMD)
         self.camera_baseline(OTHER_CAMERA_VMD)
         self.assertTrue(import_camera(OTHER_CAMERA_VMD))
-        clip = import_camera(CAMERA_VMD, time_editor_clip=True)
+        clip = add_camera_clip(CAMERA_VMD)
         self.assert_camera_matches(CAMERA_VMD)
         cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip["clipId"])
         self.assertEqual(curve_payload(), {})
@@ -462,7 +493,7 @@ class TestMmdTimeEditor(MayaTestBase):
 
     def test_second_camera_clip_and_removal(self):
         self.camera_baseline(CAMERA_VMD)
-        first = import_camera(CAMERA_VMD, time_editor_clip=True)
+        first = add_camera_clip(CAMERA_VMD)
         second = te.import_vmd_clip(None, VmdData().parse_file(str(CAMERA_VMD)), str(CAMERA_VMD),
                                     dict(CAMERA_OPTIONS), name="second", start=100)
         self.assertEqual(first["track"], second["track"])

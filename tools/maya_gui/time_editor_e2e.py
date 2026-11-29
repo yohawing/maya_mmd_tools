@@ -1,4 +1,4 @@
-"""Background GUI E2E: Import tab Time Editor clips, clip edits, undo and fresh reload."""
+"""Background GUI E2E: Tools menu Time Editor clips, clip edits, undo and fresh reload."""
 import argparse
 import hashlib
 import json
@@ -32,7 +32,7 @@ def _source_hashes():
         'mmd_tools/core/mmd_time_editor.py', 'mmd_tools/io/mmd_importer.py',
         'mmd_tools/io/vmd_importer.py', 'mmd_tools/converters/vmd_scene_collector.py',
         'mmd_tools/ui/presenters/import_export_presenter.py', 'mmd_tools/ui/tabs/import_export_tab.py',
-        'mmd_tools/services/settings_service.py', 'mmd_tools/plugin_main.py',
+        'mmd_tools/tools/time_editor_clips.py', 'mmd_tools/services/settings_service.py', 'mmd_tools/plugin_main.py',
         'tests/integration/test_mmd_time_editor.py', 'tools/maya_gui/time_editor_e2e.py')]
     return {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources}
 
@@ -95,13 +95,15 @@ def probe(config_path, phase):
     from maya import cmds, mel
     from maya.api import OpenMaya as om
     from tests.common.maya_plugin_setup import load_mmd_tools_plugin
-    from tests.integration.test_mmd_time_editor import add_clip, import_model, poses, pose_error
+    from unittest.mock import patch
+    from mmd_tools.tools import time_editor_clips
+    from tests.integration.test_mmd_time_editor import VMD, add_clip, import_model, poses, pose_error
     from mmd_tools.core.mmd_time_editor import is_time_editor_driven
     from tools.render_override.common import require_requested_plugin
     config = json.loads(Path(config_path).read_text(encoding='utf8'))
     output = Path(config['out'])
     report = {'status': 'fail', 'phase': phase, 'checks': {}, 'messages': [],
-              'scope': 'baked VMD bone clips via the Import tab; 30fps; render correctness excluded'}
+              'scope': 'baked VMD bone clips via the Tools menu; 30fps; render correctness excluded'}
     report['source_sha256'] = _source_hashes()
     callback = om.MCommandMessage.addCommandOutputCallback(
         lambda msg, kind, unused: report['messages'].append({'kind': int(kind), 'text': msg})
@@ -134,6 +136,10 @@ def probe(config_path, phase):
             check('ordinary_no_clip', not (cmds.ls(type='timeEditorClip') or []))
             baseline = poses(joints)
             check('actual_vmd_motion', pose_error(baseline[0], baseline[5]) > 1e-3)
+            cmds.select(joints[0], replace=True)
+            converted = time_editor_clips._run(cmds, False)
+            check('convert_scene_animation', bool(converted))
+            compare('converted_pose', joints, baseline)
             _write(output/'baseline.json', {'baseline': baseline})
         elif phase == 'save':
             baseline = json.loads((output/'baseline.json').read_text(encoding='utf8'))['baseline']
@@ -141,10 +147,11 @@ def probe(config_path, phase):
             root, joints = import_model()
             tab, presenter, statuses = _import_tab(root)
             cmds.select(joints[len(joints)//2], replace=True)
-            tab.import_vmd_time_editor_button.click()
-            first = presenter.import_vmd_action.last.root_node
-            check('ui_clip_added', isinstance(first, dict) and bool(first.get('clipId')), statuses[-1:])
-            check('ui_status_names_clip', first['clip'] in statuses[-1], statuses[-1:])
+            with patch.object(cmds, 'fileDialog2', return_value=[str(VMD)]), patch(
+                    'mmd_tools.services.settings_service.SettingsService', return_value=presenter.settings_service):
+                first = time_editor_clips._run(cmds, True)
+            check('menu_clip_added', isinstance(first, dict) and bool(first.get('clipId')))
+            check('menu_installed', cmds.menuItem('MMDTimeEditorMenu', exists=True))
             check('joint_selection_survives', bool(cmds.ls(selection=True)))
             check('time_editor_driven', is_time_editor_driven(root))
             compare('first_clip_pose', joints, baseline)

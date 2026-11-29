@@ -195,7 +195,7 @@ def import_vmd_file(
             if (getattr(parser, "camera_frames", None) and options.get("import_camera_animation", True)
                     and is_time_editor_driven(None)):
                 raise MMDImportException(
-                    "The MMD camera is driven by Time Editor clips. Add the VMD as a Time Editor clip, "
+                    "The MMD camera is driven by Time Editor clips. Use MMD > Tools > Time Editor > Import VMD as Clip to add more motion, "
                     "or remove the camera's clips before importing camera motion",
                     reason_code="time_editor_clip_owns_camera",
                 )
@@ -206,7 +206,7 @@ def import_vmd_file(
             from ..core.mmd_time_editor import is_time_editor_driven
             if is_time_editor_driven(target_model):
                 raise MMDImportException(
-                    "This model is driven by Time Editor clips. Add the VMD as a Time Editor clip, "
+                    "This model is driven by Time Editor clips. Use MMD > Tools > Time Editor > Import VMD as Clip to add more motion, "
                     "or remove the model's clips before importing VMD motion",
                     reason_code="time_editor_clip_owns_model",
                 )

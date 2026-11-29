@@ -77,7 +77,6 @@ class ImportExportPresenter(QObject):
         # VMD import signals
         self.view.vmd_path_button.clicked.connect(self.select_vmd_file)
         self.view.import_vmd_button.clicked.connect(self.import_vmd_file)
-        self.view.import_vmd_time_editor_button.clicked.connect(self.import_vmd_to_time_editor)
         self.view.new_model_button.clicked.connect(self.open_create_model_dialog)
         self.view.create_mmd_camera_button.clicked.connect(self.create_mmd_camera)
 
@@ -707,10 +706,6 @@ class ImportExportPresenter(QObject):
             self.app_state.emit_status(tr_message_format("import_error", error=str(e)))
             self.app_state.emit_progress(0)
 
-    def import_vmd_to_time_editor(self):
-        """VMDを Time Editor クリップとして読み込む（モデルモーションは現在モデル、カメラモーションは MMD カメラ）。"""
-        self.import_vmd_file(time_editor_clip=True)
-
     @staticmethod
     def _vmd_error_status(error):
         """Status text for a failed VMD import; Time Editor blocks get a plain how-to message."""
@@ -721,12 +716,7 @@ class ImportExportPresenter(QObject):
             cause = cause.__cause__
         return tr_message_format("vmd_import_error", error=str(error))
 
-    def import_vmd_file(self, *, time_editor_clip=False):
-        """VMDファイルのインポート。
-
-        Args:
-            time_editor_clip: True のとき通常のキー作成ではなく Time Editor クリップとして追加する。
-        """
+    def import_vmd_file(self):
         file_path = self.view.vmd_path_edit.text().strip()
         if not file_path:
             self.app_state.emit_status(tr_message("enter_vmd_file_path"))
@@ -743,9 +733,6 @@ class ImportExportPresenter(QObject):
 
         # アニメーション設定を収集
         animation_options = self._build_vmd_import_options(target_model)
-        if time_editor_clip:
-            animation_options["time_editor_clip"] = True
-
         try:
             request = ImportVmdRequest(
                 file_path=file_path,
@@ -779,10 +766,6 @@ class ImportExportPresenter(QObject):
                 if animation_options.get("profile") is not None:
                     partial_kwargs["profile"] = animation_options.get("profile")
                 self._present_import_partial_outcome(result.warnings, **partial_kwargs)
-            elif time_editor_clip:
-                clip = result.root_node.get("clip") if isinstance(result.root_node, dict) else None
-                logger.info("Time Editor clip added: %s", clip)
-                self.app_state.emit_status(tr_message_format("time_editor_clip_added", clip=clip or file_path))
             else:
                 logger.info("VMD import successful.")
                 self.app_state.emit_status(
