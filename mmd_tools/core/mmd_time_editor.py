@@ -158,13 +158,18 @@ def _scene_source(root, name):
             if kind == "timeEditorAnimSource":
                 continue
             if kind.startswith("animBlendNode") or kind in ("pairBlend", "blendWeighted", "unitConversion"):
-                raise ValueError("Unsupported Time Editor curve destination: " + curve + " -> " + plug)
+                raise ValueError("The motion is on an animation layer or blend node, which a Time Editor clip "
+                                 "cannot take; re-import the VMD with Animation Layers turned off (" + plug + ")")
             plugs.append(plug)
             if warp:
                 warped.append(plug)
                 warps.add(warp)
     if not plugs:
-        raise ValueError("No scene animation found for the Time Editor clip")
+        if root:
+            raise ValueError("%s has no scene animation to convert. Import a VMD normally first, "
+                             "or use Import VMD as Clip... instead" % root.rsplit("|", 1)[-1])
+        raise ValueError("Nothing was selected, so the MMD camera was used, but it has no scene animation. "
+                         "Select a model to convert its animation")
     for plug in plugs:
         # bakeResults and Time Editor sources skip non-keyable attributes (e.g. camera orthographicWidth).
         if not cmds.getAttr(plug, keyable=True):

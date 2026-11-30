@@ -31,6 +31,9 @@ def _run(cmds, import_file):
             result = mmd_time_editor.convert_scene_animation_to_clip(root)
         om.MGlobal.displayInfo("Time Editor clip added: " + result["clip"])
         return result
+    except ValueError as exc:
+        # Expected user-facing problems (nothing to convert, wrong selection): no traceback.
+        cmds.warning("Could not create Time Editor clip: " + str(exc))
     except Exception as exc:
         logger.error("Could not create Time Editor clip", exc_info=True)
         cmds.warning("Could not create Time Editor clip: " + str(exc))
