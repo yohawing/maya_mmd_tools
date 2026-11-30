@@ -19,19 +19,51 @@ class TestTimeEditorMenu(unittest.TestCase):
                          ["Import VMD as Clip...", "Convert Animation to Clip"])
         self.import_command, self.convert_command = [item.kwargs["command"] for item in items]
 
+    @patch("mmd_tools.tools.time_editor_clips._choose_model")
     @patch("mmd_tools.core.mmd_time_editor.import_vmd_clip")
     @patch("mmd_tools.core.vmd_data.VmdData.parse_file")
     @patch("mmd_tools.services.settings_service.SettingsService.build_vmd_import_options")
     @patch("mmd_tools.services.scene_model_service.SceneModelService.resolve_model_from_selection")
-    def test_import_selected_model(self, resolve, options, parse, add):
+    @patch("mmd_tools.services.scene_model_service.SceneModelService.list_mmd_models")
+    def test_import_asks_for_the_model(self, models, resolve, options, parse, add, choose):
+        models.return_value = ["|a", "|model"]
         resolve.return_value = "|model"
+        choose.return_value = "|a"
+        parse.return_value.bone_frames = [object()]
         path = "表情.vmd"
         self.cmds.fileDialog2.return_value = [path]
         add.return_value = {"clip": "motion"}
         self.assertEqual(self.import_command(), add.return_value)
-        options.assert_called_once_with("|model")
+        # The selected model is the dialog's default; the user's choice wins.
+        self.assertEqual(choose.call_args.args[1:4], (["|a", "|model"], "|model", path))
+        options.assert_called_once_with("|a")
         parse.assert_called_once_with(path)
-        add.assert_called_once_with("|model", parse.return_value, path, options.return_value)
+        add.assert_called_once_with("|a", parse.return_value, path, options.return_value)
+
+        add.reset_mock()
+        choose.return_value = None  # Cancel
+        self.assertIsNone(self.import_command())
+        add.assert_not_called()
+
+    @patch("mmd_tools.tools.time_editor_clips._choose_model")
+    @patch("mmd_tools.core.mmd_time_editor.import_vmd_clip")
+    @patch("mmd_tools.core.vmd_data.VmdData.parse_file")
+    @patch("mmd_tools.services.settings_service.SettingsService.build_vmd_import_options")
+    @patch("mmd_tools.services.scene_model_service.SceneModelService.list_mmd_models", return_value=[])
+    def test_import_camera_or_no_model(self, models, options, parse, add, choose):
+        self.cmds.fileDialog2.return_value = ["cam.vmd"]
+        parse.return_value.bone_frames = []
+        parse.return_value.morph_frames = []
+        add.return_value = {"clip": "camera"}
+        self.assertEqual(self.import_command(), add.return_value)
+        choose.assert_not_called()
+        add.assert_called_once_with(None, parse.return_value, "cam.vmd", options.return_value)
+
+        add.reset_mock()
+        parse.return_value.bone_frames = [object()]
+        self.assertIsNone(self.import_command())
+        add.assert_not_called()
+        self.cmds.warning.assert_called_once()
 
     @patch("mmd_tools.core.mmd_time_editor.convert_scene_animation_to_clip")
     @patch("mmd_tools.services.scene_model_service.SceneModelService.resolve_model_from_selection")

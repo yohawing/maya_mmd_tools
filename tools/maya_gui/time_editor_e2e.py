@@ -25,7 +25,7 @@ def _known_render_warning(message):
         "不明なオブジェクト タイプ: GLSLShader",
         "Unknown object type: GLSLShader",
         "MMD Render requires an active DirectX 11 renderer; override skipped.",
-    }
+    } or "MtoA" in message  # Arnold is not loaded here; idle work in the modal dialog reports it.
 
 def _source_hashes():
     sources = [ROOT/path for path in (
@@ -147,9 +147,26 @@ def probe(config_path, phase):
             root, joints = import_model()
             tab, presenter, statuses = _import_tab(root)
             cmds.select(joints[len(joints)//2], replace=True)
-            with patch.object(cmds, 'fileDialog2', return_value=[str(VMD)]), patch(
+            real_dialog = cmds.layoutDialog
+            shown = []
+
+            def auto_dialog(*args, **kwargs):
+                # Show the real model dialog, then press Import once Maya is idle inside it.
+                if 'ui' not in kwargs:
+                    return real_dialog(*args, **kwargs)
+                build = kwargs.pop('ui')
+
+                def build_and_accept():
+                    build()
+                    shown.append(True)
+                    cmds.evalDeferred(lambda: real_dialog(dismiss='import'), lowestPriority=True)
+                return real_dialog(ui=build_and_accept, **kwargs)
+
+            with patch.object(cmds, 'fileDialog2', return_value=[str(VMD)]), patch.object(
+                    cmds, 'layoutDialog', auto_dialog), patch(
                     'mmd_tools.services.settings_service.SettingsService', return_value=presenter.settings_service):
                 first = time_editor_clips._run(cmds, True)
+            check('model_dialog_shown', shown == [True], shown)
             check('menu_clip_added', isinstance(first, dict) and bool(first.get('clipId')))
             check('menu_installed', cmds.menuItem('MMDTimeEditorMenu', exists=True))
             check('joint_selection_survives', bool(cmds.ls(selection=True)))

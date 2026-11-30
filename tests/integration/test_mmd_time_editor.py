@@ -398,6 +398,16 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertEqual(cmds.ls(type="timeEditorClip"), clips)
         self.assert_matches(joints)
 
+    def test_layered_model_is_refused_up_front(self):
+        root, _joints = import_model()
+        self.assertIsNone(te.clip_import_blocker(root))
+        assert import_mmd_file(str(VMD), options=dict(VMD_OPTIONS, target_model=root, use_animation_layers=True))
+        curves = set(cmds.ls(type="animCurve"))
+        self.assertIn("animation layer", te.clip_import_blocker(root))
+        with self.assertRaisesRegex(ValueError, "animation layer"):
+            add_clip(root)
+        self.assertEqual(set(cmds.ls(type="animCurve")), curves)
+
     def test_saved_scene_reloads_clip(self):
         self.baseline()
         root, joints = import_model()

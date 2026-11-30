@@ -43,6 +43,15 @@ def is_time_editor_driven(root=None):
     return bool(_upstream(root, "timeEditorInterpolator"))
 
 
+def clip_import_blocker(root):
+    """Return why a VMD clip cannot be imported onto ``root``, or None when it can."""
+    if root and _upstream(root, "animBlendNodeBase"):
+        return ("This model's motion is on an animation layer, which blocks clip import. "
+                "Delete the layer (or its motion), or re-import the VMD normally with Animation Layers "
+                "turned off and use Convert Animation to Clip")
+    return None
+
+
 def _clip_name(name, vmd_path):
     """Make an ASCII Maya node name from the given name or the VMD file name."""
     raw = name or Path(str(vmd_path)).stem
@@ -246,6 +255,9 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
     if root:
         if not (vmd_data.bone_frames or vmd_data.morph_frames):
             raise ValueError("Time Editor clips need VMD bone or morph motion for a model; this file has none")
+        blocker = clip_import_blocker(root)
+        if blocker:
+            raise ValueError(blocker)
         dropped = ("camera_frames", "light_frames", "shadow_frames")
         import_options.update(target_model=root, scene_animation_only=False, import_camera_animation=False)
     else:
