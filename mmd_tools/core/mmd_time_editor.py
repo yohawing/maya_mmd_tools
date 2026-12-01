@@ -135,6 +135,11 @@ def _bake_curves(plugs, start, end):
         curve = anim_curve(name)
         values = ([curve.evaluate(inputs[0])] * len(frames) if curve.numKeys == 1
                   else [curve.evaluate(t) for t in inputs])
+        if curve.animCurveType == oma.MFnAnimCurve.kAnimCurveTA:
+            # Shift each angle by whole turns toward the previous key so linear tangents
+            # never sweep the long way round; unlike an Euler filter this keeps every pose.
+            for i in range(1, len(values)):
+                values[i] += 2 * math.pi * round((values[i - 1] - values[i]) / (2 * math.pi))
         baked = oma.MFnAnimCurve()
         baked.create(curve.animCurveType)
         baked.addKeys(times, om.MDoubleArray(values), baked.kTangentLinear, baked.kTangentLinear)
@@ -193,20 +198,6 @@ def _scene_source(root, name, unlocked):
         times = cmds.keyframe(list(warps), query=True, timeChange=True)
         start, end = math.floor(min(times)), math.ceil(max(times))
         _bake_curves(warped, start, max(end, start + 1))
-    # Filter each rotation triplet together so equivalent Euler poses stay continuous.
-    rotations = {}
-    for plug in warped:
-        node, attr = plug.rsplit(".", 1)
-        if attr in ("rotateX", "rotateY", "rotateZ"):
-            source_plug = cmds.connectionInfo(plug, sourceFromDestination=True)
-            rotations.setdefault(node, {})[attr] = source_plug.split(".")[0]
-    for axes in rotations.values():
-        if len(axes) == 3:
-            cmds.filterCurve(axes["rotateX"], axes["rotateY"], axes["rotateZ"], filter="euler")
-        else:
-            # The camera rig splits rotation across its target (X/Y) and camera (Z).
-            for curve in axes.values():
-                cmds.filterCurve(curve, filter="euler")
     source = cmds.timeEditorAnimSource(name + "_Source", attribute=plugs, removeSceneAnimation=True)
     return source, plugs
 
