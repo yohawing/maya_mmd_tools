@@ -378,6 +378,16 @@ class TestMmdTimeEditor(MayaTestBase):
     def test_control_rig_matches_ordinary_import(self):
         self.assert_route_matches(create_mmd_control_rig=True)
 
+    def test_control_rig_time_curves_allow_another_clip(self):
+        """Baking away Control Rig time curves must not break the next VMD clip import."""
+        root, _joints = import_model()
+        options = dict(VMD_OPTIONS, create_mmd_control_rig=True, use_vmd_rotation_time_curve=True,
+                       use_quaternion_interpolation=True)
+        vmd = VmdData().parse_file(str(VMD))
+        te.import_vmd_clip(root, vmd, VMD, dict(options))
+        te.import_vmd_clip(root, vmd, VMD, dict(options), name="second", start=40)
+        self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
+
     def test_failure_after_import_leaves_scene_unchanged(self):
         root, joints = import_model()
         add_clip(root)

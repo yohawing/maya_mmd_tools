@@ -282,6 +282,19 @@ def convert_scene_animation_to_clip(root=None, name=None, start=None):
     return _convert_clip(root, _clip_name(name or default_name, ""), start)
 
 
+def _forget_rotation_time_curves(root):
+    """Drop Control Rig records of VMD time curves that the clip has baked away.
+
+    Otherwise the next VMD import on this rig looks for the deleted curves and fails.
+    """
+    from mmd_tools.core.mmd_control_rig_builder import _write_metadata, read_mmd_control_rig_metadata
+
+    metadata = read_mmd_control_rig_metadata(root) if root else None
+    if metadata and metadata.get("rotationTimeCurves"):
+        metadata["rotationTimeCurves"] = []
+        _write_metadata(cmds, root, metadata)
+
+
 def _convert_clip(root, name, start, load_motion=None):
 
     selection = cmds.ls(selection=True, long=True) or []
@@ -311,7 +324,9 @@ def _convert_clip(root, name, start, load_motion=None):
             # Reconnect before placement so Maya reuses the existing interpolators.
             _restore_inputs(edges)
             edges.clear()
-            return _place_clip(source_node, plugs, name, start)
+            clip = _place_clip(source_node, plugs, name, start)
+            _forget_rotation_time_curves(root)
+            return clip
         except Exception:
             cmds.select(clear=True)
             # A converted source holds the user's original curves; keep it rather than lose them.
