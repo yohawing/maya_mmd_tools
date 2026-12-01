@@ -44,11 +44,10 @@ def is_time_editor_driven(root=None):
 
 
 def clip_import_blocker(root):
-    """Return why a VMD clip cannot be imported onto ``root``, or None when it can."""
+    """Return why ``root`` cannot get a Time Editor clip, or None when it can."""
     if root and _upstream(root, "animBlendNodeBase"):
-        return ("This model's motion is on an animation layer, which blocks clip import. "
-                "Delete the layer (or its motion), or re-import the VMD normally with Animation Layers "
-                "turned off and use Convert Animation to Clip")
+        return ("This model's motion is on an animation layer, which a Time Editor clip cannot take. "
+                "Delete the layer, or re-import the VMD with Animation Layers turned off, then try again")
     return None
 
 

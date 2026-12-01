@@ -126,6 +126,21 @@ def probe(config_path, phase):
             delta = max(pose_error(actual[int(f)+offset], expected[f]) for f in expected)
             check(name, delta < 1e-4, delta)
 
+        real_dialog = cmds.layoutDialog
+        shown = []
+
+        def auto_dialog(*args, **kwargs):
+            # Show the real target dialog, then press its OK button once Maya is idle inside it.
+            if 'ui' not in kwargs:
+                return real_dialog(*args, **kwargs)
+            build = kwargs.pop('ui')
+
+            def build_and_accept():
+                build()
+                shown.append(True)
+                cmds.evalDeferred(lambda: real_dialog(dismiss='ok'), lowestPriority=True)
+            return real_dialog(ui=build_and_accept, **kwargs)
+
         if phase == 'baseline':
             # Ordinary VMD import through the same Import tab settings, in its own host.
             cmds.file(new=True, force=True)
@@ -137,7 +152,9 @@ def probe(config_path, phase):
             baseline = poses(joints)
             check('actual_vmd_motion', pose_error(baseline[0], baseline[5]) > 1e-3)
             cmds.select(joints[0], replace=True)
-            converted = time_editor_clips._run(cmds, False)
+            with patch.object(cmds, 'layoutDialog', auto_dialog):
+                converted = time_editor_clips._run(cmds, False)
+            check('convert_dialog_shown', shown == [True], shown)
             check('convert_scene_animation', bool(converted))
             compare('converted_pose', joints, baseline)
             _write(output/'baseline.json', {'baseline': baseline})
@@ -147,21 +164,7 @@ def probe(config_path, phase):
             root, joints = import_model()
             tab, presenter, statuses = _import_tab(root)
             cmds.select(joints[len(joints)//2], replace=True)
-            real_dialog = cmds.layoutDialog
-            shown = []
-
-            def auto_dialog(*args, **kwargs):
-                # Show the real model dialog, then press Import once Maya is idle inside it.
-                if 'ui' not in kwargs:
-                    return real_dialog(*args, **kwargs)
-                build = kwargs.pop('ui')
-
-                def build_and_accept():
-                    build()
-                    shown.append(True)
-                    cmds.evalDeferred(lambda: real_dialog(dismiss='import'), lowestPriority=True)
-                return real_dialog(ui=build_and_accept, **kwargs)
-
+            shown.clear()
             with patch.object(cmds, 'fileDialog2', return_value=[str(VMD)]), patch.object(
                     cmds, 'layoutDialog', auto_dialog), patch(
                     'mmd_tools.services.settings_service.SettingsService', return_value=presenter.settings_service):
