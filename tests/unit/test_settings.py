@@ -101,8 +101,19 @@ class TestSettingsDefaults(unittest.TestCase):
         defaults = json.loads(config_path.read_text(encoding="utf-8"))
         self.assertFalse(defaults["import"]["rig"]["bake_mode"])
 
-    def test_animation_layer_choice_has_a_default(self):
+    def test_every_setting_key_has_a_default(self):
         """Only keys in default_settings.json are read back from optionVars on startup."""
+        from mmd_tools.core import settings_keys
+
+        missing = []
+        for name, key in vars(settings_keys).items():
+            if name.isupper() and isinstance(key, str):
+                node = self.settings._defaults
+                for part in key.split("."):
+                    node = node.get(part) if isinstance(node, dict) else None
+                if node is None:
+                    missing.append(key)
+        self.assertEqual(missing, [])
         self.assertIs(self.settings._defaults["import"]["animation"]["use_animation_layers"], True)
 
     def test_logging_enabled_default(self):
