@@ -101,6 +101,10 @@ class TestSettingsDefaults(unittest.TestCase):
         defaults = json.loads(config_path.read_text(encoding="utf-8"))
         self.assertFalse(defaults["import"]["rig"]["bake_mode"])
 
+    def test_animation_layer_choice_has_a_default(self):
+        """Only keys in default_settings.json are read back from optionVars on startup."""
+        self.assertIs(self.settings._defaults["import"]["animation"]["use_animation_layers"], True)
+
     def test_logging_enabled_default(self):
         """logging.enabled のデフォルト値が bool であることを確認する。"""
         value = self.settings.get("logging.enabled", None)
