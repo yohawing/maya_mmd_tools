@@ -146,8 +146,12 @@ def _bake_curves(plugs, start, end):
     cmds.delete(list(originals.union(warped)))
 
 
-def _scene_source(root, name):
-    """Keep ordinary scene curves and sample only VMD time-warped channels."""
+def _scene_source(root, name, unlocked):
+    """Keep ordinary scene curves and sample only VMD time-warped channels.
+
+    Locked target plugs (e.g. Control Rig twist axes) are unlocked so their
+    curves can be swapped; the caller re-locks the plugs listed in ``unlocked``.
+    """
     curves = _upstream(root, "animCurve")
     plugs = []
     warped = []
@@ -182,6 +186,9 @@ def _scene_source(root, name):
         # bakeResults and Time Editor sources skip non-keyable attributes (e.g. camera orthographicWidth).
         if not cmds.getAttr(plug, keyable=True):
             cmds.setAttr(plug, keyable=True)
+        if cmds.getAttr(plug, lock=True):
+            cmds.setAttr(plug, lock=False)
+            unlocked.append(plug)
     if warped:
         times = cmds.keyframe(list(warps), query=True, timeChange=True)
         start, end = math.floor(min(times)), math.ceil(max(times))
@@ -293,6 +300,7 @@ def _convert_clip(root, name, start, load_motion=None):
         cmds.select(clear=True)
         before = set(cmds.ls(type="animCurve") or [])
         edges = []
+        unlocked = []
         source_node = None
         try:
             for node in cmds.ls(type="timeEditorInterpolator") or []:
@@ -300,12 +308,15 @@ def _convert_clip(root, name, start, load_motion=None):
                 for source, plug in zip(pairs[::2], pairs[1::2]):
                     if source.endswith(".message"):
                         continue
+                    if cmds.getAttr(plug, lock=True):
+                        cmds.setAttr(plug, lock=False)
+                        unlocked.append(plug)
                     cmds.disconnectAttr(source, plug)
                     edges.append((source, plug))
             if load_motion:
                 load_motion()
             cmds.select(clear=True)
-            source_node, plugs = _scene_source(root, name)
+            source_node, plugs = _scene_source(root, name, unlocked)
             # Reconnect before placement so Maya reuses the existing interpolators.
             _restore_inputs(edges)
             edges.clear()
@@ -321,6 +332,9 @@ def _convert_clip(root, name, start, load_motion=None):
             raise
         finally:
             _restore_inputs(edges)
+            for plug in unlocked:
+                if cmds.objExists(plug):
+                    cmds.setAttr(plug, lock=True)
     finally:
         cmds.undoInfo(stateWithoutFlush=undo_state)
         existing = [node for node in selection if cmds.objExists(node)]

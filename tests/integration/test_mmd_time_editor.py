@@ -398,6 +398,28 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertEqual(cmds.ls(type="timeEditorClip"), clips)
         self.assert_matches(joints)
 
+    def test_locked_channels_convert_and_stay_locked(self):
+        """Control Rig twist axes are locked yet keyed; their warped curves must still be swapped."""
+        self.baseline()
+        root, joints = import_model()
+        import_scene_vmd(root)
+        warped = sorted({plug for warp in cmds.ls(type="animCurveTT")
+                         for curve in cmds.listConnections(warp + ".output", source=False, destination=True) or []
+                         for plug in cmds.listConnections(curve + ".output", plugs=True, source=False,
+                                                          destination=True) or []})[:3]
+        self.assertTrue(warped)
+        for plug in warped:
+            cmds.setAttr(plug, lock=True)
+        first = te.convert_scene_animation_to_clip(root)
+        self.assertTrue(all(cmds.getAttr(plug, lock=True) for plug in warped))
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=first["clipId"])
+        self.assert_matches(joints, 20)
+        # A second clip disconnects the existing interpolators, including the locked plugs.
+        second = add_clip(root, name="second", start=40)
+        self.assertEqual(second["track"], first["track"])
+        self.assertTrue(all(cmds.getAttr(plug, lock=True) for plug in warped))
+        self.assert_matches(joints, 40)
+
     def test_layered_model_is_refused_up_front(self):
         root, _joints = import_model()
         self.assertIsNone(te.clip_import_blocker(root))
