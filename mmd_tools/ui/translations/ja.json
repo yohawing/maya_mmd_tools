@@ -184,6 +184,7 @@
     "humanik_none": "(なし)"
   },
   "tooltips": {
+    "use_animation_layers": "通常のVMD読み込みをアニメーションレイヤーへ追加します。オフにすると入力へ直接キーを作成します。既存レイヤーは削除しません。",
     "shader_outline_requires_dx11": "シェーダーアウトラインは旧DX11シェーダー専用です。この材質では「エッジ描画」を使用してください。",
     "morph_runtime_unsupported": "このモーフ種別は現在のランタイムでは未対応です",
     "import_file": "PMD/PMX/VMDファイルをインポートします",
@@ -305,6 +306,7 @@
     "vmd_import_partial": "警告付きでVMDインポート完了 ({warning_count}): {file_path}",
     "vmd_import_partial_title": "VMDインポート警告",
     "vmd_import_failed": "VMDインポートに失敗しました",
+    "vmd_blocked_by_time_editor": "このモデル（またはMMDカメラ）はTime Editorのクリップで動いているため、通常のVMD読み込みはできません。「MMD > Tools > Time Editor > Import VMD as Clip」から追加してください。",
     "vmd_import_error": "VMDインポートエラー: {error}",
     "select_joint": "ジョイントを選択してください",
     "select_joint_for_ik_link": "IKリンクとして追加するジョイントを選択してください",
@@ -481,6 +483,7 @@
     "joint_values": "ジョイントの値"
   },
   "checkboxes": {
+    "use_animation_layers": "アニメーションレイヤーを使う",
     "vmd_bake_export": "ベイク書き出し",
     "vmd_export_camera": "カメラ",
     "vmd_export_light": "ライト",

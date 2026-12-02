@@ -98,11 +98,24 @@ def test_delete_restores_mmd_graph_before_removing_control_rig():
     with patch(
         "mmd_tools.core.mmd_control_rig_motion.restore_and_remove_mmd_control_rig",
         return_value=True,
-    ) as restore_and_remove:
+    ) as restore_and_remove, patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=False):
         manager.perform_action("delete")
 
     restore_and_remove.assert_called_once_with("|character|MMDModel")
     manager.state_changed.emit.assert_called_once_with("|character|MMDModel", "delete")
+
+
+def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
+    for action, core in (("bake_mmd", "bake_mmd_control_rig"), ("restore", "restore_mmd_control_rig_attached"),
+                         ("delete", "restore_and_remove_mmd_control_rig")):
+        manager = _manager()
+        with patch(f"mmd_tools.core.mmd_control_rig_motion.{core}") as call, patch(
+            "mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True
+        ):
+            manager.perform_action(action)
+        call.assert_not_called()
+        error = manager._set_status.call_args.kwargs["error"]
+        assert "Time Editor clips" in str(error)
 
 
 def test_show_manager_reuses_one_modeless_instance(monkeypatch):

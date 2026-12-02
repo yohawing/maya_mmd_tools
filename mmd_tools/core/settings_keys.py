@@ -23,12 +23,12 @@ IMPORT_RIG_BAKE_MODE = "import.rig.bake_mode"
 IMPORT_NAMING_TRANSLATE_NAMES = "import.naming.translate_names"
 
 IMPORT_NATIVE_CPP_FAST_LOAD_MESH_ONLY = "import.native.cpp_fast_load_mesh_only"
-IMPORT_NATIVE_USE_CPP_VP2_OWNERSHIP = "import.native.use_cpp_vp2_ownership"
 IMPORT_NATIVE_REQUIRE_NATIVE_PMX_PARSE = "import.native.require_native_pmx_parse"
 IMPORT_NATIVE_USE_CPP_RIG_NODES = "import.native.use_cpp_rig_nodes"
 
 IMPORT_ANIMATION_START_FRAME = "import.animation.animation_start_frame"
 IMPORT_ANIMATION_VMD_FPS = "import.animation.vmd_fps"
+IMPORT_ANIMATION_USE_ANIMATION_LAYERS = "import.animation.use_animation_layers"
 IMPORT_ANIMATION_IMPORT_ANIMATIONS = "import.animation.import_animations"
 IMPORT_ANIMATION_IMPORT_MORPH_ANIMATION = "import.animation.import_morph_animation"
 IMPORT_ANIMATION_IMPORT_CAMERA_ANIMATION = "import.animation.import_camera_animation"
