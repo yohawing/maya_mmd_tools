@@ -316,6 +316,14 @@ class ControlRigManagerWindow(QWidget):
                 restore_mmd_control_rig_attached,
             )
 
+            from ..core.mmd_time_editor import is_time_editor_driven
+
+            if action in ("bake_mmd", "restore", "delete") and is_time_editor_driven(root):
+                # These rewire the controllers the clips drive, silently dropping the clip motion.
+                raise ValueError(
+                    "This model is driven by Time Editor clips. "
+                    "Remove its clips in the Time Editor first, then try again"
+                )
             if action == "setup":
                 build_mmd_control_rig(root)
                 metadata = enter_mmd_control_rig_edit(root)

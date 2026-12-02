@@ -387,6 +387,8 @@ class TestMmdTimeEditor(MayaTestBase):
         te.import_vmd_clip(root, vmd, VMD, dict(options))
         te.import_vmd_clip(root, vmd, VMD, dict(options), name="second", start=40)
         self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
+        # The Control Rig Manager refuses Restore/Delete/Bake to MMD on this check.
+        self.assertTrue(te.is_time_editor_driven(root))
 
     def test_failure_after_import_leaves_scene_unchanged(self):
         root, joints = import_model()
