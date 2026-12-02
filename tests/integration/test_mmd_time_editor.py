@@ -523,6 +523,13 @@ class TestMmdTimeEditor(MayaTestBase):
         dance = add_morph_clip(root, name="dance")
         self.assertEqual(dance["track"], body["track"])
 
+    def test_clip_skips_muted_track(self):
+        root, _joints = import_morph_model()
+        body = add_morph_clip(root)
+        tracks, index = body["track"].rsplit(":", 1)
+        cmds.timeEditorTracks(tracks, edit=True, trackIndex=int(index), trackMuted=True)
+        self.assertNotEqual(add_morph_clip(root, name="second")["track"], body["track"])
+
     def test_camera_vmd_becomes_camera_clip(self):
         self.camera_baseline(CAMERA_VMD)
         result = add_camera_clip(CAMERA_VMD)

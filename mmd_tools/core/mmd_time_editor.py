@@ -71,12 +71,13 @@ def _follow_track(tracks, plugs):
     Clips on different tracks that overlap in time are averaged by the Time
     Editor, so a clip sharing channels goes after that clip on the same track
     (overlapping it there crossfades). Morph tracks are skipped so a dance never
-    queues behind a facial clip. Returns (None, None) when nothing is shared.
+    queues behind a facial clip, and muted tracks so a new clip is never hidden. Returns (None, None) when nothing is shared.
     """
     keys = {_plug_key(plug) for plug in plugs}
     best = (None, None)
     for track in cmds.timeEditorTracks(tracks, query=True, allTracksRecursive=True) or []:
-        if cmds.timeEditorTracks(track, query=True, trackName=True) == MORPH_TRACK_NAME:
+        if (cmds.timeEditorTracks(track, query=True, trackName=True) == MORPH_TRACK_NAME
+                or cmds.timeEditorTracks(track, query=True, trackMuted=True)):
             continue
         for clip in cmds.timeEditorTracks(track, query=True, allClips=True) or []:
             source = cmds.timeEditorClip(clip, query=True, animSource=True)
