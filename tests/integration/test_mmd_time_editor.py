@@ -530,7 +530,12 @@ class TestMmdTimeEditor(MayaTestBase):
         body = add_morph_clip(root)
         tracks, index = body["track"].rsplit(":", 1)
         cmds.timeEditorTracks(tracks, edit=True, trackIndex=int(index), trackMuted=True)
-        self.assertNotEqual(add_morph_clip(root, name="second")["track"], body["track"])
+        second = add_morph_clip(root, name="second")
+        self.assertNotEqual(second["track"], body["track"])
+        # Still after the muted clip, so unmuting does not average the two.
+        self.assertEqual(cmds.timeEditorClip(second["clipId"], query=True, startTime=True),
+                         cmds.timeEditorClip(body["clipId"], query=True, startTime=True)
+                         + cmds.timeEditorClip(body["clipId"], query=True, duration=True))
 
     def test_camera_vmd_becomes_camera_clip(self):
         self.camera_baseline(CAMERA_VMD)
