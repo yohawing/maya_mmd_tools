@@ -12,6 +12,8 @@ logger = get_logger(__name__)
 
 _CURVE_TYPES = ("animCurveTA", "animCurveTL", "animCurveTU")
 COMPOSITION_NAME = "MMD_Composition"
+# Morph-only VMDs (facial, lip sync) play alongside the dance on tracks with this name.
+MORPH_TRACK_NAME = "MMD_Morph"
 
 
 def _upstream(root, node_type):
@@ -68,11 +70,14 @@ def _follow_track(tracks, plugs):
 
     Clips on different tracks that overlap in time are averaged by the Time
     Editor, so a clip sharing channels goes after that clip on the same track
-    (overlapping it there crossfades). Returns (None, None) when nothing is shared.
+    (overlapping it there crossfades). Morph tracks are skipped so a dance never
+    queues behind a facial clip. Returns (None, None) when nothing is shared.
     """
     keys = {_plug_key(plug) for plug in plugs}
     best = (None, None)
     for track in cmds.timeEditorTracks(tracks, query=True, allTracksRecursive=True) or []:
+        if cmds.timeEditorTracks(track, query=True, trackName=True) == MORPH_TRACK_NAME:
+            continue
         for clip in cmds.timeEditorTracks(track, query=True, allClips=True) or []:
             source = cmds.timeEditorClip(clip, query=True, animSource=True)
             targets = cmds.timeEditorAnimSource(source, query=True, targets=True) if source else None
@@ -212,13 +217,19 @@ def _tracks_node():
     return cmds.timeEditorComposition(composition, query=True, tracksNode=True)
 
 
-def _place_clip(source, plugs, name, start):
-    """Append to the last track sharing channels or create an independent track."""
+def _place_clip(source, plugs, name, start, morph_only=False):
+    """Append to the last track sharing channels or create an independent track.
+
+    A morph-only clip always gets its own morph track starting at its first key,
+    so facial and lip motion play alongside the dance instead of after it.
+    """
     tracks = _tracks_node()
-    track, end = _follow_track(tracks, plugs)
+    track, end = (None, None) if morph_only else _follow_track(tracks, plugs)
     if track is None:
         index = cmds.timeEditorTracks(tracks, edit=True, addTrack=-1, trackType=0)
         track = "%s:%d" % (tracks, index)
+        if morph_only:
+            cmds.timeEditorTracks(tracks, edit=True, trackIndex=index, trackName=MORPH_TRACK_NAME)
     if start is None:
         start = end if end is not None else cmds.timeEditorAnimSource(
             source, query=True, calculateTiming=True)[0]
@@ -240,7 +251,8 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
         vmd_path: Source VMD path (used for the clip name and by the importer).
         options: VMD import options (``pmx_path``, ``vmd_fps``, ...).
         name: Optional clip name; defaults to the ASCII form of the file name.
-        start: Optional clip start time; defaults to the previous overlapping channel clip's end or the first key.
+        start: Optional clip start time; defaults to the end of the previous clip sharing channels
+            (morph-only VMDs: their own morph track) or the first key.
 
     Returns:
         dict with ``clipId``, ``clip``, ``source``, ``track`` and ``targets`` (animated plug count).
@@ -273,7 +285,8 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
     def load_motion():
         vmd_importer.import_vmd_file(vmd_data, str(vmd_path), import_options)
 
-    return _convert_clip(root, _clip_name(name, vmd_path), start, load_motion)
+    morph_only = bool(root) and not vmd_data.bone_frames
+    return _convert_clip(root, _clip_name(name, vmd_path), start, load_motion, morph_only)
 
 
 def convert_scene_animation_to_clip(root=None, name=None, start=None):
@@ -295,7 +308,7 @@ def _forget_rotation_time_curves(root):
         _write_metadata(cmds, root, metadata)
 
 
-def _convert_clip(root, name, start, load_motion=None):
+def _convert_clip(root, name, start, load_motion=None, morph_only=False):
 
     selection = cmds.ls(selection=True, long=True) or []
     undo_state = cmds.undoInfo(query=True, state=True)
@@ -322,7 +335,7 @@ def _convert_clip(root, name, start, load_motion=None):
             # Reconnect before placement so Maya reuses the existing interpolators.
             _restore_inputs(edges)
             edges.clear()
-            clip = _place_clip(source_node, plugs, name, start)
+            clip = _place_clip(source_node, plugs, name, start, morph_only)
             _forget_rotation_time_curves(root)
             return clip
         except Exception:

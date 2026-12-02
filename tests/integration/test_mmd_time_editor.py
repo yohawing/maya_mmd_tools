@@ -512,6 +512,17 @@ class TestMmdTimeEditor(MayaTestBase):
         for frame in FRAMES:
             self.assertLess(pose_error(actual[frame], base[frame]), 1e-4, str(frame))
 
+    def test_morph_only_vmd_plays_alongside_body_clip(self):
+        """A facial VMD gets its own track at its first key instead of queuing after the dance."""
+        root, _joints = import_morph_model()
+        body = add_morph_clip(root)
+        face = te.import_vmd_clip(root, morph_only_vmd(), MORPH_VMD, dict(MORPH_VMD_OPTIONS), name="face")
+        self.assertNotEqual(face["track"], body["track"])
+        self.assertEqual(cmds.timeEditorClip(face["clipId"], query=True, startTime=True), 0)
+        # A later dance still follows the body clip, not the morph track.
+        dance = add_morph_clip(root, name="dance")
+        self.assertEqual(dance["track"], body["track"])
+
     def test_camera_vmd_becomes_camera_clip(self):
         self.camera_baseline(CAMERA_VMD)
         result = add_camera_clip(CAMERA_VMD)
