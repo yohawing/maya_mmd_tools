@@ -408,8 +408,8 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertEqual(cmds.ls(type="timeEditorClip"), clips)
         self.assert_matches(joints)
 
-    def test_locked_channels_convert_and_stay_locked(self):
-        """Control Rig twist axes are locked yet keyed; their warped curves must still be swapped."""
+    def test_locked_channels_convert_and_clip_can_be_removed(self):
+        """Control Rig twist axes are locked yet keyed; they must convert and leave a removable clip."""
         self.baseline()
         root, joints = import_model()
         import_scene_vmd(root)
@@ -421,14 +421,17 @@ class TestMmdTimeEditor(MayaTestBase):
         for plug in warped:
             cmds.setAttr(plug, lock=True)
         first = te.convert_scene_animation_to_clip(root)
-        self.assertTrue(all(cmds.getAttr(plug, lock=True) for plug in warped))
+        # Maya crashes when removing a clip that drives a locked attribute, so they stay unlocked.
+        self.assertFalse(any(cmds.getAttr(plug, lock=True) for plug in warped))
         cmds.timeEditorClip(edit=True, moveClip=20, clipId=first["clipId"])
         self.assert_matches(joints, 20)
         # A second clip disconnects the existing interpolators, including the locked plugs.
         second = add_clip(root, name="second", start=40)
         self.assertEqual(second["track"], first["track"])
-        self.assertTrue(all(cmds.getAttr(plug, lock=True) for plug in warped))
         self.assert_matches(joints, 40)
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=second["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first["clipId"])
+        self.assertFalse(cmds.ls(type="timeEditorClip"))
 
     def test_layered_model_is_refused_up_front(self):
         root, _joints = import_model()
