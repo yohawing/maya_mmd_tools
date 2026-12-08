@@ -75,7 +75,9 @@ def _match_target(cmds, row):
     origin = om.MVector(*row["origin"]) if "origin" in row else om.MVector(cmds.getAttr(joint + ".translate")[0])
     forward = om.MVector(*row.get("forward", (0, 0, 1)))
     point = origin + (forward * gaze) * row["distance"]
-    matrix = list(gaze)
+    # New targets live under a world-aligned bind space: their parent-space
+    # rotation is Hb^-1 * gaze, which reads as zero rotation at rest.
+    matrix = list(om.MMatrix(row["spaceRotation"]) * gaze) if "spaceRotation" in row else list(gaze)
     matrix[12:15] = list(point)
     world = om.MMatrix(matrix) * om.MMatrix(cmds.xform(parent, query=True, worldSpace=True, matrix=True))
     _match_world_pose(cmds, _node(cmds, row["targetUuid"]), list(world))
@@ -156,6 +158,8 @@ def enable_eye_ik(model_root, *, cmds_module=None):
     inverse = om.MMatrix(_saved_bind_world_matrix(cmds, parent)).inverse()
     forward = (om.MVector(0, 0, 1) * inverse).normal()
     up = (om.MVector(0, 1, 0) * inverse).normal()
+    space_rotation = om.MTransformationMatrix(inverse).asRotateMatrix()
+    distance = 5.0
     eye_points = []
     append_edges = []
     eye_bindings = {b.mmd_name: b for b in analyze_mmd_control_rig(model_root, cmds_module=cmds).bones}
@@ -179,7 +183,13 @@ def enable_eye_ik(model_root, *, cmds_module=None):
         helper = cmds.createNode("transform", name="eye_aim", parent=group)
         cmds.setAttr(helper + ".translate", *origin)
         target = _create_control_curve(cmds, "eye_target", "both_eyes", .25)
-        target = cmds.parent(target, group)[0]
+        # Hb^-1 under the head-following group: world-aligned axes at bind,
+        # so the target rests at zero and translates along world X/Y/Z.
+        space = cmds.createNode("transform", name="eye_target_space", parent=group)
+        space_matrix = list(space_rotation)
+        space_matrix[12:15] = list(origin + forward * distance)
+        cmds.xform(space, matrix=space_matrix)
+        target = cmds.parent(target, space)[0]
         _color_control(cmds, target, 17)
         for attr in ("scaleX", "scaleY", "scaleZ", "visibility"):
             cmds.setAttr(target + "." + attr, lock=True, keyable=False)
@@ -193,8 +203,9 @@ def enable_eye_ik(model_root, *, cmds_module=None):
         cmds.connectAttr(mult + ".matrixSum", decompose + ".inputMatrix")
         cmds.setAttr(decompose + ".inputRotateOrder", cmds.getAttr(control + ".rotateOrder"))
         row = {"active": False, "targetUuid": _uuid(cmds, target), "jointUuid": _uuid(cmds, joint),
-               "parentUuid": _uuid(cmds, parent), "distance": 5.0, "static": static,
+               "parentUuid": _uuid(cmds, parent), "distance": distance, "static": static,
                "origin": list(origin), "forward": list(forward),
+               "spaceRotation": list(space_rotation),
                "appendEdges": append_edges, "inputs": [
                    {"controlRef": _ref(cmds, control + ".rotate"+a), "sourceRef": None, "value": 0,
                     "storageRef": _ref(cmds, storage + ".rotate"+a),
@@ -202,9 +213,10 @@ def enable_eye_ik(model_root, *, cmds_module=None):
         _match_target(cmds, row)
         aim = cmds.aimConstraint(target, helper, aimVector=tuple(forward), upVector=tuple(up),
                                  worldUpType="objectrotation", worldUpObject=target,
-                                 worldUpVector=tuple(up), maintainOffset=False)[0]
+                                 worldUpVector=(0,1,0), maintainOffset=False)[0]
         for node, attrs in (
             (helper, ("translate", "rotateOrder", "scale")),
+            (space, ("translate", "rotate", "rotateOrder", "scale")),
             (target, ("rotateOrder", "scale")),
             (mult, ("matrixIn[0]", "matrixIn[2]")),
             (decompose, ("inputRotateOrder",)),

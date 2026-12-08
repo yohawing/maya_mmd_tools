@@ -318,6 +318,26 @@ class TestControlRigEyeIk(MayaTestBase):
         self.assertLess(abs(target[0] - middle[0]), 1e-3)
         self.assertLess(abs(target[1] - middle[1]), 1e-3)
         self.assertAlmostEqual(target[2] - middle[2], row['distance'], delta=1e-3)
+        for channel in ('translate', 'rotate'):
+            self.assertLess(max(abs(v) for v in cmds.getAttr(row['target'] + '.' + channel)[0]), 1e-4)
+
+    def test_target_translate_y_raises_gaze(self):
+        """Target translate axes follow world axes, so +Y looks up."""
+        from maya.api import OpenMaya as om
+        from mmd_tools.core.mmd_control_rig_eye_ik import enable_eye_ik
+        root = import_mmd_file(str(MODEL), options=OPTIONS)
+        joints = eye_joints(root)
+        build_mmd_control_rig(root)
+        enter_mmd_control_rig_edit(root)
+        target = enable_eye_ik(root)['target']
+        before = om.MMatrix(pose(joints[:1])[0])
+        cmds.setAttr(target + '.translateY', 2)
+        after = om.MMatrix(pose(joints[:1])[0])
+        rotation = (om.MTransformationMatrix(before).asRotateMatrix().inverse()
+                    * om.MTransformationMatrix(after).asRotateMatrix())
+        gaze = om.MVector(0, 0, 1) * rotation
+        self.assertGreater(gaze.y, 0.3)
+        self.assertGreater(gaze.z, 0.8)
 
     def test_target_follows_actual_eye_parent_when_head_moves(self):
         from maya.api import OpenMaya as om
