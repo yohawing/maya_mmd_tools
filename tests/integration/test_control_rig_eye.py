@@ -302,6 +302,23 @@ class TestControlRigEyeIk(MayaTestBase):
         self.assertFalse(inspect_eye_ik(root)['active'])
         self.assert_eye_pose(pose(joints), expected)
 
+    def test_bind_pose_target_is_in_front_of_eyes(self):
+        """A fresh target sits in front of the eye midpoint, not above the head."""
+        from mmd_tools.core.mmd_control_rig_eye_ik import enable_eye_ik
+        root = import_mmd_file(str(MODEL), options=OPTIONS)
+        joints = eye_joints(root)
+        build_mmd_control_rig(root)
+        enter_mmd_control_rig_edit(root)
+        before = pose(joints)
+        row = enable_eye_ik(root)
+        self.assert_eye_pose(pose(joints), before)
+        eyes = [cmds.xform(j, query=True, worldSpace=True, translation=True) for j in joints[1:]]
+        middle = [(a + b) / 2 for a, b in zip(*eyes)]
+        target = cmds.xform(row['target'], query=True, worldSpace=True, translation=True)
+        self.assertLess(abs(target[0] - middle[0]), 1e-3)
+        self.assertLess(abs(target[1] - middle[1]), 1e-3)
+        self.assertAlmostEqual(target[2] - middle[2], row['distance'], delta=1e-3)
+
     def test_target_follows_actual_eye_parent_when_head_moves(self):
         from maya.api import OpenMaya as om
         from mmd_tools.core.mmd_control_rig_eye_ik import enable_eye_ik

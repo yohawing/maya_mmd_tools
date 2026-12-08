@@ -3,7 +3,7 @@ import math
 
 from .mmd_control_rig_builder import (
     MmdControlRigBuildError, read_mmd_control_rig_metadata, _write_metadata,
-    _create_control_curve, _color_control,
+    _create_control_curve, _color_control, _saved_bind_world_matrix,
 )
 from .mmd_control_rig_basis import matrix_from_quaternion
 from .mmd_control_rig_ik_common import (
@@ -71,8 +71,10 @@ def _match_target(cmds, row):
     rotate = om.MEulerRotation(*[math.radians(v) for v in cmds.getAttr(joint + ".rotate")[0]],
                               cmds.getAttr(joint + ".rotateOrder")).asMatrix()
     gaze = jo.inverse() * rotate * jo
-    origin = om.MVector(cmds.getAttr(joint + ".translate")[0])
-    point = origin + (om.MVector(0, 0, 1) * gaze) * row["distance"]
+    # Older rigs have no saved head-space origin/forward; keep their placement.
+    origin = om.MVector(*row["origin"]) if "origin" in row else om.MVector(cmds.getAttr(joint + ".translate")[0])
+    forward = om.MVector(*row.get("forward", (0, 0, 1)))
+    point = origin + (forward * gaze) * row["distance"]
     matrix = list(gaze)
     matrix[12:15] = list(point)
     world = om.MMatrix(matrix) * om.MMatrix(cmds.xform(parent, query=True, worldSpace=True, matrix=True))
@@ -149,6 +151,12 @@ def enable_eye_ik(model_root, *, cmds_module=None):
         raise MmdControlRigBuildError("Eye IK currently requires zero rotateAxis")
     static.append({"uuid": _uuid(cmds, joint), "values": values})
     static.append({"uuid": _uuid(cmds, control), "values": {"rotateOrder": cmds.getAttr(control + ".rotateOrder")}})
+    # The eye-parent (head) bind frame need not match world axes: express the
+    # Maya world forward/up and the left/right eye midpoint in parent space.
+    inverse = om.MMatrix(_saved_bind_world_matrix(cmds, parent)).inverse()
+    forward = (om.MVector(0, 0, 1) * inverse).normal()
+    up = (om.MVector(0, 1, 0) * inverse).normal()
+    eye_points = []
     append_edges = []
     eye_bindings = {b.mmd_name: b for b in analyze_mmd_control_rig(model_root, cmds_module=cmds).bones}
     for name in ("左目", "右目"):
@@ -162,12 +170,14 @@ def enable_eye_ik(model_root, *, cmds_module=None):
         for axis in "XYZ":
             append_edges.append([_ref(cmds, append + ".outputRotate" + axis), _ref(cmds, eye.joint + ".rotate" + axis)])
         static.append({"uuid": _uuid(cmds, append), "values": {"ratio": cmds.getAttr(append + ".ratio")}})
+        eye_points.append(om.MPoint(_saved_bind_world_matrix(cmds, eye.joint)[12:15]) * inverse)
+    origin = (om.MVector(eye_points[0]) + om.MVector(eye_points[1])) * 0.5
     with _transaction(cmds, "Enable Eye IK"):
         group = cmds.createNode("transform", name="eye_IK", parent=_node(cmds, metadata["controlGroupUuid"]))
         storage = create_fk_storage(cmds, control, group, "eye_FK_storage", static)
         follow = cmds.parentConstraint(parent, group, maintainOffset=False)[0]
         helper = cmds.createNode("transform", name="eye_aim", parent=group)
-        cmds.setAttr(helper + ".translate", *values["translate"][0])
+        cmds.setAttr(helper + ".translate", *origin)
         target = _create_control_curve(cmds, "eye_target", "both_eyes", .25)
         target = cmds.parent(target, group)[0]
         _color_control(cmds, target, 17)
@@ -184,14 +194,15 @@ def enable_eye_ik(model_root, *, cmds_module=None):
         cmds.setAttr(decompose + ".inputRotateOrder", cmds.getAttr(control + ".rotateOrder"))
         row = {"active": False, "targetUuid": _uuid(cmds, target), "jointUuid": _uuid(cmds, joint),
                "parentUuid": _uuid(cmds, parent), "distance": 5.0, "static": static,
+               "origin": list(origin), "forward": list(forward),
                "appendEdges": append_edges, "inputs": [
                    {"controlRef": _ref(cmds, control + ".rotate"+a), "sourceRef": None, "value": 0,
                     "storageRef": _ref(cmds, storage + ".rotate"+a),
                     "outputRef": _ref(cmds, decompose + ".outputRotate"+a)} for a in "XYZ"]}
         _match_target(cmds, row)
-        aim = cmds.aimConstraint(target, helper, aimVector=(0,0,1), upVector=(0,1,0),
+        aim = cmds.aimConstraint(target, helper, aimVector=tuple(forward), upVector=tuple(up),
                                  worldUpType="objectrotation", worldUpObject=target,
-                                 worldUpVector=(0,1,0), maintainOffset=False)[0]
+                                 worldUpVector=tuple(up), maintainOffset=False)[0]
         for node, attrs in (
             (helper, ("translate", "rotateOrder", "scale")),
             (target, ("rotateOrder", "scale")),
