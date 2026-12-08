@@ -378,6 +378,12 @@ def build_mmd_control_rig(
                     parent=control_group,
                 )
                 basis_matrix = _place_role_zero(cmds, zero, role, binding)
+                goggle = (
+                    _both_eyes_goggle_span(cmds, rig_spec) if role == "both_eyes" else None
+                )
+                if goggle is not None:
+                    # Rotation-only binding: moving the pivot keeps the basis.
+                    cmds.xform(zero, worldSpace=True, translation=goggle[0])
                 shape_rotation = _control_shape_rotation(
                     cmds,
                     root,
@@ -417,8 +423,10 @@ def build_mmd_control_rig(
                 control = _create_control_curve(
                     cmds,
                     f"{namespace}{role}_CTRL",
-                    role,
-                    _role_controller_scale(
+                    "goggle" if goggle is not None else role,
+                    goggle[1]
+                    if goggle is not None
+                    else _role_controller_scale(
                         cmds,
                         root,
                         role,
@@ -439,6 +447,8 @@ def build_mmd_control_rig(
                 _rename_control_shapes(cmds, control, namespace, role)
                 cmds.setAttr(f"{control}.translate", 0.0, 0.0, 0.0, type="double3")
                 cmds.setAttr(f"{control}.rotate", 0.0, 0.0, 0.0, type="double3")
+                if goggle is not None:
+                    _place_goggle_cvs(cmds, control, goggle[0], goggle[1])
                 apply_mmd_control_rig_channel_policy(
                     cmds,
                     control,
@@ -1748,6 +1758,44 @@ def _controller_scale(cmds, root: str) -> float:
         return max(height * 0.04, 0.25)
     except Exception:
         return 1.0
+
+
+def _both_eyes_goggle_span(cmds, rig_spec):
+    """Return the left/right eye bind midpoint and eye distance, or ``None``."""
+
+    joints = {bone.mmd_name: bone.joint for bone in rig_spec.bones}
+    if not all(joints.get(name) for name in ("左目", "右目")):
+        return None
+    try:
+        left, right = (
+            _saved_bind_world_matrix(cmds, joints[name])[12:15] for name in ("左目", "右目")
+        )
+    except MmdControlRigBuildError:
+        return None
+    distance = math.sqrt(sum((a - b) ** 2 for a, b in zip(left, right)))
+    if distance < 1e-6:
+        return None
+    midpoint = tuple((a + b) * 0.5 for a, b in zip(left, right))
+    return midpoint, distance
+
+
+def _place_goggle_cvs(cmds, control, midpoint, distance):
+    """Lay the goggle CVs on the world XY plane just in front of the eyes.
+
+    Template CVs are built in control-local units; re-place them in world space
+    so the head joint's local axes do not tilt the goggle.  Maya +Z is the model
+    front.  MMD eye bones sit deep inside the head (the face surface of the
+    test model is ~1.3 eye distances ahead), so float the curve two eye
+    distances ahead of the eye midpoint.
+    """
+
+    for cv in cmds.ls(f"{control}.cv[*]", flatten=True) or []:
+        x, y, _ = cmds.xform(cv, query=True, objectSpace=True, translation=True)
+        cmds.xform(
+            cv,
+            worldSpace=True,
+            translation=(midpoint[0] + x, midpoint[1] + y, midpoint[2] + 2.0 * distance),
+        )
 
 
 def _saved_bind_world_matrix(cmds, joint: str):

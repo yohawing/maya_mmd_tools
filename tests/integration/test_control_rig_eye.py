@@ -127,6 +127,38 @@ class TestControlRigEye(MayaTestBase):
             cmds.currentTime(frame)
             self.assert_pose(pose(fresh_eyes), expected[frame])
 
+    def test_goggle_control_sits_in_front_of_eyes_with_bind_basis(self):
+        """Only the pivot and CVs move; the authoring frame stays the 両目 bind frame."""
+        from maya.api import OpenMaya as om
+        root = import_mmd_file(str(MODEL), options=OPTIONS)
+        joints = eye_joints(root)
+        bind = pose(joints)
+        build_mmd_control_rig(root)
+        metadata = read_mmd_control_rig_metadata(root)
+        control = cmds.ls(metadata["controls"]["both_eyes"], long=True)[0]
+        eyes = [matrix[12:15] for matrix in bind[1:]]
+        middle = [(a + b) / 2 for a, b in zip(*eyes)]
+        pivot = cmds.xform(control, query=True, worldSpace=True, rotatePivot=True)
+        self.assertLess(max(abs(a - b) for a, b in zip(pivot, middle)), 1e-3)
+        box = cmds.exactWorldBoundingBox(control)
+        width, height = box[3] - box[0], box[4] - box[1]
+        self.assertGreater(box[2], middle[2])
+        self.assertLess(box[5] - box[2], 1e-3)
+        self.assertGreater(width, 2 * height)
+        self.assertGreater(width, abs(eyes[0][0] - eyes[1][0]))
+
+        def rotation(matrix):
+            return om.MTransformationMatrix(om.MMatrix(matrix)).asRotateMatrix()
+
+        control_frame = rotation(cmds.xform(control, query=True, worldSpace=True, matrix=True))
+        self.assertTrue(control_frame.isEquivalent(rotation(bind[0]), 1e-4))
+        enter_mmd_control_rig_edit(root)
+        cmds.setAttr(control + ".rotate", 10, 20, 0, type="double3")
+        moved = rotation(cmds.xform(control, query=True, worldSpace=True, matrix=True))
+        joint = rotation(pose(joints[:1])[0])
+        self.assertTrue((joint * rotation(bind[0]).inverse()).isEquivalent(
+            moved * control_frame.inverse(), 1e-4))
+
     def test_missing_combined_eye_remains_optional(self):
         root = import_mmd_file(str(MODEL), options=OPTIONS)
         both = eye_joints(root)[0]
