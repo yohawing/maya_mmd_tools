@@ -1,4 +1,4 @@
-"""Background Maya GUI arm IK manager actions and fresh-process scene reload."""
+"""Background Maya GUI arm IK body-picker switching and fresh-process scene reload."""
 import argparse
 import hashlib
 import json
@@ -24,20 +24,24 @@ def probe(config_path, phase):
     from tests.integration.test_control_rig_arm_ik import create_arm_case, arm_pose, pose_delta, move_target
     from mmd_tools.core.mmd_control_rig_arm_ik import inspect_arm_ik
     from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+    from mmd_tools.ui.application_state import ApplicationState
     from mmd_tools.ui.control_rig_manager import ControlRigManagerWindow
+    from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
+    from mmd_tools.ui.tabs.animation_tab import AnimationTab
     from tools.maya_gui.pose_layers_e2e import _known_render_warning
     from tools.render_override.common import require_requested_plugin
     config = json.loads(Path(config_path).read_text(encoding='utf8'))
     output = Path(config['out'])
     report = {'status': 'fail', 'phase': phase, 'checks': {}, 'messages': [],
-              'scope': 'Manager dispatch, arm IK pose and save/reload; not rendering or external PMX arm IK compatibility'}
+              'scope': 'Body picker IK button, arm IK pose and save/reload; not rendering or external PMX arm IK compatibility'}
     sources = ['core/mmd_control_rig_arm_ik.py', 'core/mmd_control_rig_motion.py',
-               'core/mmd_control_rig_builder.py', 'ui/control_rig_manager.py']
+               'core/mmd_control_rig_builder.py', 'ui/control_rig_manager.py',
+               'ui/presenters/animation_presenter.py']
     report['source_sha256'] = {p: hashlib.sha256((ROOT/'mmd_tools'/p).read_bytes()).hexdigest() for p in sources}
     callback = om.MCommandMessage.addCommandOutputCallback(
         lambda msg, kind, unused: report['messages'].append({'kind': int(kind), 'text': msg})
         if kind in (om.MCommandMessage.kWarning, om.MCommandMessage.kError) else None)
-    manager = None
+    manager = tab = presenter = None
     try:
         require_requested_plugin(cmds, config['plugin'], print)
         load_mmd_tools_plugin(ROOT, cmds_module=cmds)
@@ -49,39 +53,50 @@ def probe(config_path, phase):
             if not condition:
                 raise AssertionError(name + ': ' + repr(detail))
 
+        def picker_for(root):
+            # Mirror AnimatorToolsetWindow: the picker IK button drives arm IK.
+            view = AnimationTab()
+            app_state = ApplicationState()
+            presenter = AnimationPresenter(view, app_state)
+            app_state.refresh_model_list()
+            app_state.current_model_root = root
+            presenter.refresh_for_scene_change()
+            return view, presenter
+
+        def toggle(view, side='right'):
+            view.body_picker.arm_ik_toggle_clicked.emit(side)
+
         if phase == 'save':
             cmds.file(new=True, force=True)
             root, controls, joints = create_arm_case()
-            manager = ControlRigManagerWindow(cmds_module=cmds)
-            manager.show()
-            manager.refresh()
-            check('manager_model', cmds.ls(manager.selected_model_root(), uuid=True) == cmds.ls(root, uuid=True))
+            tab, presenter = picker_for(root)
+            check('picker_arm_state', 'right' in presenter._arm_ik_by_side)
             original = arm_pose(joints)
-            manager.arm_buttons[('right', 'ik')].click()
+            toggle(tab)
             row = inspect_arm_ik(root, 'right')
             check('button_enable', row['active'])
             check('button_select_wrist', cmds.ls(selection=True, long=True) == [row['target']])
             check('enable_pose', pose_delta(original, arm_pose(joints)) < 1e-4)
             move_target(row, joints)
             moved = arm_pose(joints)
-            manager.arm_buttons[('right', 'pole')].click()
-            check('button_select_pole', cmds.ls(selection=True, long=True) == [row['pole']])
-            manager.arm_buttons[('right', 'fk')].click()
+            presenter.on_body_region_clicked('right_upper_arm')
+            check('upper_arm_selects_input', cmds.ls(selection=True, long=True) == [row['pole']])
+            toggle(tab)
             check('button_match_fk', not inspect_arm_ik(root, 'right')['active'])
             check('matched_pose', pose_delta(moved, arm_pose(joints)) < 1e-4)
-            manager.arm_buttons[('right', 'ik')].click()
-            check('reenable', inspect_arm_ik(root, 'right')['active'])
-            manager.arm_buttons[('right', 'restore')].click()
-            check('button_restore_fk', not inspect_arm_ik(root, 'right')['active'])
-            check('restore_fk_pose', pose_delta(moved, arm_pose(joints)) < 1e-4)
-            manager.arm_buttons[('right', 'ik')].click()
+            toggle(tab)
             row = inspect_arm_ik(root, 'right')
+            check('reenable', row['active'])
             move_target(row, joints)
             expected = arm_pose(joints)
             cmds.file(rename=str(output/'arm.ma'))
             cmds.file(save=True, type='mayaAscii', force=True)
             _write(output/'identity.json', {'root': root, 'joints': joints, 'pose': expected})
             check('save_pose', pose_delta(expected, arm_pose(joints)) < 1e-4)
+            manager = ControlRigManagerWindow(cmds_module=cmds)
+            manager.show()
+            manager.refresh()
+            check('manager_model', cmds.ls(manager.selected_model_root(), uuid=True) == cmds.ls(root, uuid=True))
             manager.action_buttons['bake_mmd'].click()
             check('manager_bake', read_mmd_control_rig_metadata(root)['state'] == 'BAKED')
             check('baked_pose', pose_delta(expected, arm_pose(joints)) < 1e-4)
@@ -91,12 +106,13 @@ def probe(config_path, phase):
             root, joints = saved['root'], saved['joints']
             check('reload_active_graph', inspect_arm_ik(root, 'right')['active'])
             check('reload_pose', pose_delta(saved['pose'], arm_pose(joints)) < 1e-4)
+            tab, presenter = picker_for(root)
+            toggle(tab)
+            check('reload_match_fk', not inspect_arm_ik(root, 'right')['active'])
+            check('reload_match_pose', pose_delta(saved['pose'], arm_pose(joints)) < 1e-4)
             manager = ControlRigManagerWindow(cmds_module=cmds)
             manager.show()
             manager.refresh()
-            manager.arm_buttons[('right', 'fk')].click()
-            check('reload_match_fk', not inspect_arm_ik(root, 'right')['active'])
-            check('reload_match_pose', pose_delta(saved['pose'], arm_pose(joints)) < 1e-4)
             manager.action_buttons['restore'].click()
             check('manager_restore_attached', read_mmd_control_rig_metadata(root)['state'] == 'ATTACHED')
         report['status'] = 'pass'
@@ -105,6 +121,10 @@ def probe(config_path, phase):
     finally:
         if manager:
             manager.close()
+        if presenter:
+            presenter.disconnect_signals()
+        if tab:
+            tab.deleteLater()
         om.MMessage.removeCallback(callback)
         report['known_render_warnings'] = [m for m in report['messages']
             if m['kind'] == int(om.MCommandMessage.kWarning) and _known_render_warning(m['text'])]
