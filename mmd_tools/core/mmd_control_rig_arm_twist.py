@@ -87,9 +87,7 @@ def create_auto_twist(cmds, metadata, side, group, joints, direction, target, so
         inputs.append({"controlRef": _ref(cmds, plug), "sourceRef": _ref(cmds, source) if source else None,
                        "value": value, "outputRef": _ref(cmds, add + ".output"), "baselineRef": _ref(cmds, add + ".inputA")})
         references.append({"matrices": [_ref(cmds, m) for m in matrices], "reference": _ref(cmds, reference)})
-        for shape in cmds.listRelatives(control, shapes=True, fullPath=True) or []:
-            if cmds.getAttr(shape + ".visibility") and not cmds.connectionInfo(shape + ".visibility", sourceFromDestination=True):
-                cmds.connectAttr(group + ".twistControlsVisible", shape + ".visibility")
+        link_control_visibility(cmds, group, control)
         if index == 0:
             # Transfer upper-input roll out of the upper joint and into the
             # intermediate twist, retaining it in the lower-arm seed. This
@@ -137,8 +135,19 @@ def rematch_auto_twist(cmds, row, inputs):
             cmds.setAttr(plug, item["value"])
 
 
+def link_control_visibility(cmds, group, control):
+    """Drive a visible FK control's shapes from the arm group's visibility flag.
+
+    The flag is off while arm IK owns the control's inputs, so controls that
+    no longer have an effect are hidden in the viewport.
+    """
+    for shape in cmds.listRelatives(control, shapes=True, fullPath=True) or []:
+        if cmds.getAttr(shape + ".visibility") and not cmds.connectionInfo(shape + ".visibility", sourceFromDestination=True):
+            cmds.connectAttr(group + ".twistControlsVisible", shape + ".visibility")
+
+
 def set_twist_controls_visible(cmds, row, visible):
-    """Show FK twist shapes again when the arm layer relinquishes its inputs."""
+    """Show FK arm and twist shapes again when the arm layer relinquishes its inputs."""
     from .mmd_control_rig_arm_ik import resolve_arm_plug
     if row.get("twistVisibilityRef"):
         cmds.setAttr(resolve_arm_plug(cmds, row["twistVisibilityRef"]), visible)

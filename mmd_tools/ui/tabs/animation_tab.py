@@ -316,6 +316,8 @@ class AnimationTab(BaseTab):
                 "fingers_right": tr("finger_picker_tooltip"),
                 "ik_enable_left": self.tr("ik_enable_side_tooltip"),
                 "ik_enable_right": self.tr("ik_enable_side_tooltip"),
+                "arm_ik_enable_left": self.tr("arm_ik_enable_side_tooltip"),
+                "arm_ik_enable_right": self.tr("arm_ik_enable_side_tooltip"),
             },
         )
         self.finger_picker.update_region_texts(

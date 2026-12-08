@@ -223,6 +223,7 @@ class _FakeBodyPicker:
         self.background_clicked = _FakeSignal()
         self.ik_toggled = _FakeSignal()
         self.ik_enable_toggle_clicked = _FakeSignal()
+        self.arm_ik_toggle_clicked = _FakeSignal()
         self.selected_regions = []
         self.tooltip = ""
         self.additive_selection = False
@@ -1306,6 +1307,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertEqual(
             view.body_picker.hidden_regions,
             {
+                "left_arm_ik",
+                "right_arm_ik",
                 "left_lower_leg",
                 "left_foot",
                 "left_toe_ik",
@@ -1334,6 +1337,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertEqual(
             view.body_picker.hidden_regions,
             {
+                "left_arm_ik",
+                "right_arm_ik",
                 "left_lower_leg",
                 "left_foot",
                 "left_toe_ik",
@@ -1351,7 +1356,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
         self.assertEqual(
             view.body_picker.hidden_regions,
-            {"left_ik", "left_toe_ik", "right_ik", "right_toe_ik"},
+            {"left_arm_ik", "right_arm_ik", "left_ik", "left_toe_ik", "right_ik", "right_toe_ik"},
         )
         self.assertEqual(adapter._set_attrs, {})
 
@@ -1391,6 +1396,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
             self.assertEqual(
                 view.body_picker.hidden_regions,
                 {
+                    "left_arm_ik",
+                    "right_arm_ik",
                     "left_lower_leg",
                     "left_foot",
                     "left_toe",
@@ -1485,6 +1492,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertEqual(
             view.body_picker.hidden_regions,
             {
+                "left_arm_ik",
+                "right_arm_ik",
                 "left_lower_leg",
                 "left_foot",
                 "left_toe",
@@ -1503,7 +1512,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertFalse(adapter._attrs["right_toe_ik_solver", "enabled"])
         self.assertEqual(
             view.body_picker.hidden_regions,
-            {"left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
+            {"left_arm_ik", "right_arm_ik", "left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
         )
         self.assertEqual(
             view.body_picker.region_dim_levels,
@@ -1535,9 +1544,121 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertFalse(adapter._attrs["left_toe_ik_solver", "enabled"])
         self.assertEqual(
             view.body_picker.hidden_regions,
-            {"left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
+            {"left_arm_ik", "right_arm_ik", "left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
         )
         self.assertIn("IK toggle failed", view.status_label.text())
+
+    @staticmethod
+    def _arm_edit_metadata(arm_ik=None):
+        """Control Rig EDIT metadata with left arm FK controls only."""
+        return {
+            "state": "EDIT",
+            "owner": "CONTROL_OWNED",
+            "controls": {
+                "left_arm": "left-arm-ctrl",
+                "left_elbow": "left-elbow-ctrl",
+                "left_wrist": "left-wrist-ctrl",
+            },
+            "bindings": {},
+            "armIk": arm_ik or {},
+        }
+
+    def _patched_arm_metadata(self, metadata):
+        return patch(
+            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            return_value=metadata,
+        ), patch(
+            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
+            return_value=SimpleNamespace(controls={}),
+        )
+
+    def test_arm_ik_toggle_switches_ik_then_fk_and_swaps_picker_regions(self):
+        presenter, view, _, adapter = self._make_with_bones()
+        adapter._cmds = object()
+        metadata = self._arm_edit_metadata()
+        calls = []
+
+        def perform(cmds, root, side, action):
+            calls.append((cmds, root, side, action))
+            metadata["armIk"][side] = {
+                "active": action == "ik",
+                "targetUuid": "wrist-ik-uuid",
+                "poleUuid": "upper-ik-uuid",
+            }
+
+        read_patch, inspect_patch = self._patched_arm_metadata(metadata)
+        with read_patch, inspect_patch, patch(
+            "mmd_tools.ui.control_rig_manager.perform_arm_ik_action", side_effect=perform
+        ):
+            presenter._sync_ik_picker_state(force=True)
+            self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
+            self.assertNotIn("left_wrist", view.body_picker.hidden_regions)
+            self.assertEqual(view.body_picker.region_dim_levels.get("arm_ik_enable_left"), 0.65)
+            self.assertNotIn("arm_ik_enable_right", view.body_picker.region_dim_levels)
+
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+            self.assertEqual(calls[-1], (adapter._cmds, "test_model", "left", "ik"))
+            hidden = view.body_picker.hidden_regions
+            self.assertTrue({"left_lower_arm", "left_wrist"} <= hidden)
+            self.assertNotIn("left_arm_ik", hidden)
+            self.assertNotIn("left_upper_arm", hidden)
+            self.assertIn("right_arm_ik", hidden)
+            self.assertNotIn("arm_ik_enable_left", view.body_picker.region_dim_levels)
+            self.assertIn("L IK enabled", view.status_label.text())
+
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+            self.assertEqual(calls[-1][3], "fk")
+            self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
+            self.assertNotIn("left_wrist", view.body_picker.hidden_regions)
+            self.assertIn("L IK disabled", view.status_label.text())
+
+    def test_arm_ik_toggle_is_unavailable_outside_control_rig_edit(self):
+        presenter, view, _, _adapter = self._make_with_bones()
+        with patch(
+            "mmd_tools.ui.control_rig_manager.perform_arm_ik_action"
+        ) as perform, self._mmd_owned_metadata():
+            presenter._sync_ik_picker_state(force=True)
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+
+        perform.assert_not_called()
+        self.assertIn("L IK was not found", view.status_label.text())
+        self.assertNotIn("arm_ik_enable_left", view.body_picker.region_dim_levels)
+
+    def test_arm_ik_toggle_failure_reports_status(self):
+        presenter, view, _, adapter = self._make_with_bones()
+        adapter._cmds = object()
+        read_patch, inspect_patch = self._patched_arm_metadata(self._arm_edit_metadata())
+        with read_patch, inspect_patch, patch(
+            "mmd_tools.ui.control_rig_manager.perform_arm_ik_action",
+            side_effect=RuntimeError("arm IK requires static unit scale"),
+        ):
+            presenter._sync_ik_picker_state(force=True)
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+
+        self.assertIn("IK toggle failed", view.status_label.text())
+        self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
+
+    def test_active_arm_ik_regions_select_wrist_target_and_upper_arm_input(self):
+        presenter, view, _, adapter = self._make_with_bones(
+            bone_names={"left_arm_jnt": "左腕"},
+        )
+        target = "|rig|left_arm_IK|left_wrist_IK"
+        pole = "|rig|left_arm_IK|left_shoulder_IK_space|left_upper_arm_IK"
+        adapter._long_paths.update({"wrist-ik-uuid": target, "upper-ik-uuid": pole})
+        metadata = self._arm_edit_metadata(
+            {"left": {"active": True, "targetUuid": "wrist-ik-uuid", "poleUuid": "upper-ik-uuid"}}
+        )
+        read_patch, inspect_patch = self._patched_arm_metadata(metadata)
+        with read_patch, inspect_patch:
+            presenter._sync_ik_picker_state(force=True)
+
+        presenter.on_body_region_clicked("left_arm_ik")
+        self.assertEqual(adapter.selected, [target])
+        self.assertIn("left_arm_ik", view.body_picker.selected_regions)
+
+        presenter.on_body_region_clicked("left_upper_arm")
+        self.assertEqual(adapter.selected, [pole])
+        self.assertIn("left_upper_arm", view.body_picker.selected_regions)
 
     def test_body_picker_targets_owned_control_in_every_rig_state(self):
         presenter, _view, _app_state, adapter = self._make_with_bones(

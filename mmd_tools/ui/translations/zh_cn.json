@@ -11,6 +11,7 @@
         "left_ik": "左腿IK", "right_ik": "右腿IK", "master": "全局父级"
     },
     "ik_enable_side_tooltip": "切换单侧腿部IK解算器",
+    "arm_ik_enable_side_tooltip": "切换单侧手臂的IK / FK（切回FK时为当前姿势设置关键帧）",
   "control_rig_manager": {
     "ik_requires_edit": "进入控制绑定编辑模式以切换 IK / FK。",
     "eye_title": "视线 IK / FK",

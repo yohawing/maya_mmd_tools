@@ -81,6 +81,36 @@ _TOE_FK_REGIONS = {
     "left": {"left_toe"},
     "right": {"right_toe"},
 }
+# Control Rig arm IK drives the elbow and wrist FK controls; the upper-arm
+# region stays visible and selects the upper-arm IK input instead.
+_ARM_FK_REGIONS = {
+    "left": {"left_lower_arm", "left_wrist"},
+    "right": {"right_lower_arm", "right_wrist"},
+}
+
+
+def _arm_ik_states_from_metadata(metadata) -> dict[str, dict]:
+    """Return per-side arm IK state for a Control Rig in EDIT, else nothing."""
+
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("state") != "EDIT"
+        or metadata.get("owner") != "CONTROL_OWNED"
+    ):
+        return {}
+    controls = metadata.get("controls") or {}
+    arms = metadata.get("armIk") or {}
+    states = {}
+    for side in ("left", "right"):
+        if not all(f"{side}_{part}" in controls for part in ("arm", "elbow", "wrist")):
+            continue
+        row = arms.get(side) or {}
+        states[side] = {
+            "active": bool(row.get("active")),
+            "target": row.get("targetUuid"),
+            "pole": row.get("poleUuid"),
+        }
+    return states
 
 
 class AnimationPresenter:
@@ -133,6 +163,7 @@ class AnimationPresenter:
         self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
         self._ik_authority_model_root: str | None = None
         self._last_ik_states: dict[str, bool] = {}
+        self._arm_ik_by_side: dict[str, dict] = {}
         self._visibility_history_jobs: list[int] = []
         self._selection_sync_jobs: list[int] = []
         self._disposed = False
@@ -181,6 +212,10 @@ class AnimationPresenter:
         if hasattr(self.view.body_picker, "ik_enable_toggle_clicked"):
             self.view.body_picker.ik_enable_toggle_clicked.connect(
                 self.on_ik_enable_toggle_clicked
+            )
+        if hasattr(self.view.body_picker, "arm_ik_toggle_clicked"):
+            self.view.body_picker.arm_ik_toggle_clicked.connect(
+                self.on_arm_ik_toggle_clicked
             )
         self.view.finger_picker.region_clicked.connect(self.on_finger_region_clicked)
         if hasattr(self.view.finger_picker, "regions_selected"):
@@ -394,6 +429,7 @@ class AnimationPresenter:
         self._control_ik_nodes_by_side = {}
         self._control_toe_ik_nodes_by_side = {}
         self._last_ik_states = {}
+        self._arm_ik_by_side = {}
         try:
             self.app_state.clear_cache()
         except Exception:
@@ -503,6 +539,44 @@ class AnimationPresenter:
         self._sync_ik_picker_state(force=True)
         self._set_status("ik_enabled" if enabled else "ik_disabled", side=side_label)
 
+    def on_arm_ik_toggle_clicked(self, side: str) -> None:
+        """Switch one Control Rig arm between IK and FK (FK keys the current pose)."""
+
+        side_label = "L" if side == "left" else "R"
+        root = self.app_state.current_model_root
+        state = self._arm_ik_by_side.get(side)
+        if not root or state is None:
+            self._set_status("ik_not_found", side=side_label)
+            return
+        enable = not state["active"]
+        try:
+            from ..control_rig_manager import perform_arm_ik_action
+
+            cmds = getattr(self.maya_adapter, "_cmds", None)
+            if cmds is None:
+                from maya import cmds
+            perform_arm_ik_action(cmds, root, side, "ik" if enable else "fk")
+        except Exception as exc:
+            logger.debug("Arm IK toggle failed for %s: %s", side, exc)
+            self._sync_ik_picker_state(force=True)
+            self._set_status("ik_toggle_failed", error=exc)
+            return
+        self._sync_ik_picker_state(force=True)
+        self._set_status("ik_enabled" if enable else "ik_disabled", side=side_label)
+
+    def _arm_ik_region_nodes(self) -> dict[str, str]:
+        """Map picker regions to active arm IK inputs (wrist target, upper-arm input)."""
+
+        nodes = {}
+        for side, state in self._arm_ik_by_side.items():
+            if not state["active"]:
+                continue
+            for region_id, key in ((f"{side}_arm_ik", "target"), (f"{side}_upper_arm", "pole")):
+                path = self._resolve_selection_path(state[key]) if state[key] else None
+                if path:
+                    nodes[region_id] = path
+        return nodes
+
     def _set_status(self, key: str, **values) -> None:
         """Show a localized Animator status message."""
 
@@ -608,9 +682,21 @@ class AnimationPresenter:
             from ..widgets.finger_picker_widget import _FINGER_REGIONS as regions
 
         by_id = {region["id"]: region["bone_name"] for region in regions}
-        labels = [by_id[region_id] for region_id in region_ids if region_id in by_id]
+        arm_ik_nodes = self._arm_ik_region_nodes() if picker == "body" else {}
+        labels = []
         joints = []
-        for label in labels:
+        for region_id in region_ids:
+            arm_ik_node = arm_ik_nodes.get(region_id)
+            if arm_ik_node:
+                # Active arm IK replaces the FK target with its owned input.
+                labels.append(arm_ik_node.rsplit("|", 1)[-1])
+                if arm_ik_node not in joints:
+                    joints.append(arm_ik_node)
+                continue
+            if region_id not in by_id:
+                continue
+            label = by_id[region_id]
+            labels.append(label)
             normalized = normalize_mmd_bone_name(label) or label
             joint = self._bone_name_to_joint.get(normalized)
             if joint and joint not in joints:
@@ -678,8 +764,16 @@ class AnimationPresenter:
                 in selected_bones
             ]
 
+        body_ids = selected_ids(_BODY_REGIONS)
+        if self._arm_ik_by_side:
+            selected_keys = {node_key(node) for node in active_plugs}
+            body_ids.extend(
+                region_id
+                for region_id, node in self._arm_ik_region_nodes().items()
+                if node_key(node) in selected_keys
+            )
         if hasattr(self.view.body_picker, "set_selected_regions"):
-            self.view.body_picker.set_selected_regions(selected_ids(_BODY_REGIONS))
+            self.view.body_picker.set_selected_regions(body_ids)
         if hasattr(self.view.finger_picker, "set_selected_regions"):
             self.view.finger_picker.set_selected_regions(selected_ids(_FINGER_REGIONS))
 
@@ -1517,6 +1611,8 @@ class AnimationPresenter:
                 or side in self._control_toe_ik_nodes_by_side
             ):
                 body_ids.add(f"ik_enable_{side}")
+        for side in self._arm_ik_by_side:
+            body_ids.update({f"arm_ik_enable_{side}", f"{side}_arm_ik"})
         if hasattr(self.view.body_picker, "set_enabled_regions"):
             self.view.body_picker.set_enabled_regions(body_ids)
 
@@ -1673,9 +1769,13 @@ class AnimationPresenter:
                 self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
                 self._control_ik_nodes_by_side = {}
                 self._control_toe_ik_nodes_by_side = {}
+                self._arm_ik_by_side = {}
                 self._last_ik_states = {}
                 self._sync_picker_regions()
             return
+        arm_states = _arm_ik_states_from_metadata(metadata)
+        arm_sides_changed = set(arm_states) != set(self._arm_ik_by_side)
+        self._arm_ik_by_side = arm_states
         if owner != self._ik_authority_owner or (
             owner == "CONTROL_OWNED"
             and not (
@@ -1689,6 +1789,8 @@ class AnimationPresenter:
             ) = self._collect_control_rig_ik_nodes(model_root)
             self._ik_authority_model_root = model_root
             self._last_ik_states = {}
+            self._sync_picker_regions()
+        elif arm_sides_changed:
             self._sync_picker_regions()
 
     def _read_ik_enabled_states(self, nodes: dict[str, str], attribute: str) -> dict[str, bool]:
@@ -1713,6 +1815,7 @@ class AnimationPresenter:
         combined_states = {
             **{f"foot:{side}": enabled for side, enabled in states.items()},
             **{f"toe:{side}": enabled for side, enabled in toe_states.items()},
+            **{f"arm:{side}": state["active"] for side, state in self._arm_ik_by_side.items()},
         }
         if not force and combined_states == self._last_ik_states:
             return
@@ -1729,6 +1832,10 @@ class AnimationPresenter:
                 hidden.update(_TOE_FK_REGIONS[side])
             else:
                 hidden.add(f"{side}_toe_ik")
+            if combined_states.get(f"arm:{side}"):
+                hidden.update(_ARM_FK_REGIONS[side])
+            else:
+                hidden.add(f"{side}_arm_ik")
         # The common action bar owns Reset Pose. Hide the legacy Body SVG hit
         # region in the real widget so the same action is not presented twice.
         if hasattr(self.view.body_picker, "_region_paths"):
@@ -1750,6 +1857,8 @@ class AnimationPresenter:
                     dim_levels[f"ik_enable_{side}"] = 0.65
                 elif not all(values):
                     dim_levels[f"ik_enable_{side}"] = 0.3
+                if combined_states.get(f"arm:{side}") is False:
+                    dim_levels[f"arm_ik_enable_{side}"] = 0.65
             self.view.body_picker.set_region_dim_levels(dim_levels)
 
     def _build_picker_english_tooltips(self) -> None:
@@ -1814,6 +1923,7 @@ class AnimationPresenter:
         self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
         self._ik_authority_model_root = None
         self._last_ik_states = {}
+        self._arm_ik_by_side = {}
         self._bone_name_to_joint.clear()
         self._sync_picker_regions()
         if hasattr(self.view.body_picker, "set_hidden_regions"):

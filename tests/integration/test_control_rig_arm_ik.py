@@ -200,6 +200,31 @@ class TestControlRigArmIk(MayaTestBase):
                     for shape in cmds.listRelatives(control, shapes=True, fullPath=True):
                         self.assertTrue(cmds.getAttr(shape + ".visibility"))
 
+    def test_fk_controls_hide_while_arm_ik_is_active(self):
+        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+
+        root, controls, _joints = create_arm_case()
+
+        def fk_visible():
+            return [bool(cmds.getAttr(shape + '.visibility'))
+                    for control in controls
+                    for shape in cmds.listRelatives(control, shapes=True, fullPath=True)]
+
+        self.assertTrue(all(fk_visible()))
+        enable_arm_ik(root, 'right')
+        self.assertFalse(any(fk_visible()))
+        scene = self.get_temp_filename('arm_ik_fk_visibility.ma')
+        cmds.file(rename=scene)
+        cmds.file(save=True, type='mayaAscii', force=True)
+        cmds.file(scene, open=True, force=True)
+        self.assertFalse(any(fk_visible()))
+        disable_arm_ik(root, 'right', match_fk=True)
+        self.assertTrue(all(fk_visible()))
+        enable_arm_ik(root, 'right')
+        self.assertFalse(any(fk_visible()))
+        bake_mmd_control_rig(root)
+        self.assertTrue(all(fk_visible()))
+
     def test_ccd_returns_from_reach_limit_with_authored_upper_arm_direction(self):
         from maya.api import OpenMaya as om
 

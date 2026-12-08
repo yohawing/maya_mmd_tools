@@ -286,9 +286,12 @@ def enable_arm_ik(model_root, side, *, cmds_module=None):
                         cmds.connectAttr(source, storage_plug)
                         cmds.disconnectAttr(source, plug)
                     cmds.connectAttr(resolve_arm_plug(cmds, item["outputRef"]), plug)
-        from .mmd_control_rig_arm_twist import create_auto_twist
+        from .mmd_control_rig_arm_twist import create_auto_twist, link_control_visibility
         twist_nodes, twist_inputs, twist_refs, lower_ref, visibility_ref = create_auto_twist(
             cmds, metadata, side, group, joints, pole, target, solver)
+        # Arm, elbow and wrist FK rotations are solver-driven while IK is active.
+        for control in controls:
+            link_control_visibility(cmds, group, control)
         converters.extend(twist_nodes)
         inputs.extend(twist_inputs)
         if (composers or driven or twist_inputs) and set(cmds.cycleCheck(all=True, list=True) or []) - previous_cycles:

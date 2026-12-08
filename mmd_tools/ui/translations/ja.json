@@ -11,6 +11,7 @@
         "left_ik": "左足IK", "right_ik": "右足IK", "master": "全ての親"
     },
     "ik_enable_side_tooltip": "片側の脚IK Enableを切り替え",
+    "arm_ik_enable_side_tooltip": "片側の腕をIK / FKで切り替え（FKへ戻すと現在の姿勢をキー）",
   "control_rig_manager": {
     "ik_requires_edit": "コントロールリグを編集状態にすると切り替えられます。",
     "eye_title": "視線 IK / FK",
