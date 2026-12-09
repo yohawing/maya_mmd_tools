@@ -121,6 +121,13 @@ class TestControlRigArmIk(MayaTestBase):
         curves = curve_snapshot()
         writer = cmds.connectionInfo(controls[1]+'.rotateZ', sourceFromDestination=True)
         row = enable_arm_ik(root, 'right')
+        # The wrist IK target is a placeholder cube centered on its pivot.
+        cvs = [cv for shape in cmds.listRelatives(row['target'], shapes=True, fullPath=True)
+               for cv in cmds.getAttr(shape + '.cv[*]')]
+        for axis in range(3):
+            low, high = min(cv[axis] for cv in cvs), max(cv[axis] for cv in cvs)
+            self.assertGreater(high, 0.0)
+            self.assertAlmostEqual(low, -high, delta=1e-6 * max(1.0, high))
         cmds.currentTime(5, edit=True, update=True)
         self.assertLess(pose_delta(before, arm_pose(joints)), 1e-4)
         target = move_target(row, joints)

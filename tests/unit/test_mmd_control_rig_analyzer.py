@@ -138,8 +138,10 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertEqual(len(templates["groove"]), 1)
         self.assertEqual(_control_curve_template_role("left_middle_1"), "finger")
         self.assertEqual(_control_curve_template_role("right_thumb_2"), "finger")
-        self.assertEqual(_control_curve_template_role("left_arm"), "circle")
-        self.assertEqual(_control_curve_template_role("right_arm"), "circle")
+        for role in ("left_arm", "right_arm", "left_leg", "right_leg"):
+            self.assertEqual(_control_curve_template_role(role), "cylinder")
+        self.assertEqual(len(templates["cylinder"]), 6)
+        self.assertEqual(len(templates["cube"]), 1)
         self.assertEqual(_control_curve_template_role("right_elbow"), "left_elbow")
         self.assertEqual(_control_curve_template_role("right_wrist"), "left_wrist")
         self.assertEqual(_control_curve_template_role("left_toe_ik"), "toe_ik")
@@ -162,7 +164,7 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
                 self.assertEqual(_control_curve_template_role(role), "circle")
         self.assertEqual(
             templates["circle"],
-            templates[_control_curve_template_role("left_arm")],
+            templates[_control_curve_template_role("left_arm_twist")],
         )
         self.assertEqual(
             templates["finger"][0]["points"][0],
@@ -536,7 +538,6 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
     def test_arm_chain_uses_sized_mmd_z_primary_circles(self):
         templates = _control_curve_templates()
         expected_first_points = {
-            "arm": [0.7836116248912245, 0.7836116248912245, 0],
             "elbow": [0.61712993, 0.61712993, 0.0],
             "wrist": [0.541400314, 0.541400314, 0.0],
         }

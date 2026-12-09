@@ -187,7 +187,7 @@ def enable_arm_ik(model_root, side, *, cmds_module=None):
             cmds.xform(helper, ws=True, matrix=cmds.xform(joint, q=True, ws=True, matrix=True))
             helpers.append(helper)
         segment_nodes = _create_segment_offsets(cmds, joints, helpers, side, segments)
-        target = _create_control_curve(cmds, side + "_wrist_IK", side + "_wrist", max(reach * 0.08, 0.01))
+        target = _create_control_curve(cmds, side + "_wrist_IK", "cube", max(reach * 0.08, 0.01))
         target = cmds.parent(target, group)[0]
         _color_control(cmds, target, 6 if side == "left" else 13)
         cmds.xform(target, ws=True, matrix=cmds.xform(joints[-1], q=True, ws=True, matrix=True))

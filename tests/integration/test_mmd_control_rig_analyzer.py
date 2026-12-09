@@ -519,6 +519,53 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 self.assertGreater(z_axis * expected_direction, 0.9998)
                 self.assertGreater(x_axis.z * expected_depth_sign, 0.99)
 
+    def test_upper_arm_and_thigh_controls_are_cylinder_cages_toward_child(self):
+        """Upper-arm/thigh FK shapes extend from the joint toward the child bone."""
+        root = self._import_fixture()
+        spec = analyze_mmd_control_rig(root)
+        rig = build_mmd_control_rig(root, spec=spec)
+        joints = {
+            role.role: role.binding.joint
+            for role in spec.roles
+            if role.binding is not None
+        }
+
+        def world_position(node):
+            return om.MVector(*cmds.xform(node, query=True, worldSpace=True, translation=True))
+
+        for role, child_role in (
+            ("left_arm", "left_elbow"),
+            ("right_arm", "right_elbow"),
+            ("left_leg", "left_knee"),
+            ("right_leg", "right_knee"),
+        ):
+            control = rig.controls[role]
+            shapes = cmds.listRelatives(control, shapes=True, fullPath=True) or []
+            joint_position = world_position(joints[role])
+            child_direction = (world_position(joints[child_role]) - joint_position).normal()
+            pivot = om.MVector(
+                *cmds.xform(control, query=True, worldSpace=True, rotatePivot=True)
+            )
+            points = [
+                om.MVector(*cmds.pointPosition(f"{shape}.cv[{index}]", world=True))
+                for shape in shapes
+                for index in range(cmds.getAttr(f"{shape}.spans") + cmds.getAttr(f"{shape}.degree"))
+            ]
+            centroid = sum(points, om.MVector()) / len(points)
+            ring = [
+                om.MVector(*cmds.pointPosition(f"{shapes[0]}.cv[{index}]", world=True))
+                for index in (0, 2, 4, 6)
+            ]
+            normal = ((ring[0] - ring[2]) ^ (ring[1] - ring[3])).normal()
+            with self.subTest(role=role):
+                self.assertEqual(len(shapes), 6)
+                self.assertLess((pivot - joint_position).length(), 1.0e-4)
+                self.assertGreater((centroid - joint_position) * child_direction, 0.0)
+                self.assertGreater(abs(normal * child_direction), 0.99)
+
+        twist_shapes = cmds.listRelatives(rig.controls["left_arm_twist"], shapes=True) or []
+        self.assertEqual(len(twist_shapes), 1)
+
     def test_fixed_axis_twists_expose_only_roll_across_edit_restore(self):
         """Fixed-axis twist controls keep XYZ routing but lock artist X/Y."""
         root = self._import_fixture()

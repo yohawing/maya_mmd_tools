@@ -125,6 +125,8 @@ _TWIST_RING_ROLES = frozenset(
     }
 )
 _TWIST_CURVE_SCALE = 0.5
+# The thigh cage keeps roughly the old thigh half-disc's two-unit radius.
+_LEG_CYLINDER_CURVE_SCALE = 2.0
 _NECK_CURVE_SCALE = 3.0
 _TWIST_CHILD_ROLES = {
     "left_arm_twist": "left_elbow",
@@ -231,8 +233,12 @@ _ROLE_PARENTS = {
 _ROLE_TEMPLATE_ALIASES = {
     "both_eyes": "head",
     **{role: "finger" for role in _FINGER_ROLES},
-    "left_arm": "circle",
-    "right_arm": "circle",
+    # Upper arm and thigh FK controls are ring cages extending toward the
+    # child bone (template +Z follows the bone in both side bases).
+    "left_arm": "cylinder",
+    "right_arm": "cylinder",
+    "left_leg": "cylinder",
+    "right_leg": "cylinder",
     "right_elbow": "left_elbow",
     "right_wrist": "left_wrist",
     "left_arm_twist": "circle",
@@ -1869,6 +1875,8 @@ def _role_controller_scale(
     scale = float(scene_scale)
     if role in _TWIST_RING_ROLES:
         scale *= _TWIST_CURVE_SCALE
+    if role in {"left_leg", "right_leg"}:
+        scale *= _LEG_CYLINDER_CURVE_SCALE
     if role != "neck":
         return scale
     local_direction = _vector_attribute(cmds, binding.joint, ATTR_MMD_BONE_OFFSET)
