@@ -558,7 +558,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             ]
             normal = ((ring[0] - ring[2]) ^ (ring[1] - ring[3])).normal()
             with self.subTest(role=role):
-                self.assertEqual(len(shapes), 6 if role.endswith("_arm") else 1)
+                self.assertEqual(len(shapes), 6 if role.endswith("_arm") else 3)
                 self.assertLess((pivot - joint_position).length(), 1.0e-4)
                 self.assertGreater((centroid - joint_position) * child_direction, 0.0)
                 self.assertGreater(abs(normal * child_direction), 0.99)
