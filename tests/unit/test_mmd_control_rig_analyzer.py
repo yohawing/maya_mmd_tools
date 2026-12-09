@@ -138,8 +138,10 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertEqual(len(templates["groove"]), 1)
         self.assertEqual(_control_curve_template_role("left_middle_1"), "finger")
         self.assertEqual(_control_curve_template_role("right_thumb_2"), "finger")
-        for role in ("left_arm", "right_arm", "left_leg", "right_leg"):
+        for role in ("left_arm", "right_arm"):
             self.assertEqual(_control_curve_template_role(role), "cylinder")
+        for role in ("left_leg", "right_leg"):
+            self.assertEqual(_control_curve_template_role(role), role)
         self.assertEqual(len(templates["cylinder"]), 6)
         self.assertEqual(len(templates["cube"]), 1)
         self.assertEqual(_control_curve_template_role("right_elbow"), "left_elbow")
@@ -560,7 +562,7 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         left_points = templates["left_leg"][0]["points"]
         right_points = templates["right_leg"][0]["points"]
 
-        self.assertEqual(left_points[0], [-0.466608285, 2.472883346, 0.891672144])
+        self.assertEqual(left_points[0], [-0.466608285, 2.472883346, 2.769273027])
         self.assertEqual(len(left_points), 23)
         self.assertEqual(
             right_points,
