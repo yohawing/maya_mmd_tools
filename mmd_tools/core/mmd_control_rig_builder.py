@@ -231,10 +231,8 @@ _ROLE_PARENTS = {
 _ROLE_TEMPLATE_ALIASES = {
     "both_eyes": "head",
     **{role: "finger" for role in _FINGER_ROLES},
-    # Upper arm FK controls are ring cages extending toward the elbow
-    # (template +Z follows the bone in both side bases).
-    "left_arm": "cylinder",
-    "right_arm": "cylinder",
+    "left_arm": "circle",
+    "right_arm": "circle",
     "right_elbow": "left_elbow",
     "right_wrist": "left_wrist",
     "left_arm_twist": "circle",

@@ -191,8 +191,9 @@ def enable_arm_ik(model_root, side, *, cmds_module=None):
         target = cmds.parent(target, group)[0]
         _color_control(cmds, target, 6 if side == "left" else 13)
         cmds.xform(target, ws=True, matrix=cmds.xform(joints[-1], q=True, ws=True, matrix=True))
-        size = max(reach * 0.04, 0.01)
-        pole = _create_control_curve(cmds, side + "_upper_arm_IK", side + "_arm", size)
+        size = max(reach * 0.15, 0.01)
+        pole = _create_control_curve(cmds, side + "_upper_arm_IK", side + "_upper_arm_ik", size)
+        _orient_shape_like_control(cmds, om, pole, controls[0], joints[0])
         pole = cmds.parent(pole, group)[0]
         _color_control(cmds, pole, 6 if side == "left" else 13)
         cmds.sets([target, pole], add=_node(cmds, metadata["selectionSetUuid"]))
@@ -496,6 +497,20 @@ def _create_ccd_solver(cmds, helpers, anchor, target, direction, side):
     for index, helper in enumerate(reversed(helpers[:2])):
         cmds.connectAttr(solver + ".outputRotate[%d]" % index, helper + ".rotate")
     return solver, [solver, goal]
+
+
+def _orient_shape_like_control(cmds, om, curve, control, joint):
+    """Turn CVs authored in the FK control's axes into the joint axes the IK input follows."""
+
+    def rotation(node):
+        matrix = om.MMatrix(cmds.xform(node, q=True, ws=True, matrix=True))
+        return om.MTransformationMatrix(matrix).asRotateMatrix()
+
+    relative = rotation(control) * rotation(joint).inverse()
+    for shape in cmds.listRelatives(curve, shapes=True, fullPath=True) or []:
+        for index, point in enumerate(cmds.getAttr(shape + ".cv[*]")):
+            moved = om.MPoint(*point) * relative
+            cmds.xform("%s.cv[%d]" % (shape, index), objectSpace=True, translation=(moved.x, moved.y, moved.z))
 
 
 def _create_segment_offsets(cmds, joints, helpers, side, segments):

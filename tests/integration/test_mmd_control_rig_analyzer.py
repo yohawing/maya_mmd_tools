@@ -519,8 +519,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 self.assertGreater(z_axis * expected_direction, 0.9998)
                 self.assertGreater(x_axis.z * expected_depth_sign, 0.99)
 
-    def test_upper_arm_and_thigh_controls_extend_toward_child(self):
-        """Upper-arm cages and thigh bands extend from the joint toward the child bone."""
+    def test_thigh_controls_extend_toward_child(self):
+        """Thigh bands extend from the joint toward the knee."""
         root = self._import_fixture()
         spec = analyze_mmd_control_rig(root)
         rig = build_mmd_control_rig(root, spec=spec)
@@ -534,8 +534,6 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             return om.MVector(*cmds.xform(node, query=True, worldSpace=True, translation=True))
 
         for role, child_role in (
-            ("left_arm", "left_elbow"),
-            ("right_arm", "right_elbow"),
             ("left_leg", "left_knee"),
             ("right_leg", "right_knee"),
         ):
@@ -558,7 +556,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             ]
             normal = ((ring[0] - ring[2]) ^ (ring[1] - ring[3])).normal()
             with self.subTest(role=role):
-                self.assertEqual(len(shapes), 6 if role.endswith("_arm") else 3)
+                self.assertEqual(len(shapes), 3)
                 self.assertLess((pivot - joint_position).length(), 1.0e-4)
                 self.assertGreater((centroid - joint_position) * child_direction, 0.0)
                 self.assertGreater(abs(normal * child_direction), 0.99)
