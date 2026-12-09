@@ -146,6 +146,19 @@ def link_control_visibility(cmds, group, control):
             cmds.connectAttr(group + ".twistControlsVisible", shape + ".visibility")
 
 
+def link_ik_control_visibility(cmds, group, controls, side):
+    """Show the IK input shapes only while the FK flag is off (arm IK active).
+
+    Returns the owned ``reverse`` node that inverts the arm group's flag.
+    """
+    invert = cmds.createNode("reverse", name=side + "_armIk_visibility")
+    cmds.connectAttr(group + ".twistControlsVisible", invert + ".inputX")
+    for control in controls:
+        for shape in cmds.listRelatives(control, shapes=True, fullPath=True) or []:
+            cmds.connectAttr(invert + ".outputX", shape + ".visibility")
+    return invert
+
+
 def set_twist_controls_visible(cmds, row, visible):
     """Show FK arm and twist shapes again when the arm layer relinquishes its inputs."""
     from .mmd_control_rig_arm_ik import resolve_arm_plug

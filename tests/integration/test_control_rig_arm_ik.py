@@ -212,14 +212,19 @@ class TestControlRigArmIk(MayaTestBase):
 
         root, controls, _joints = create_arm_case()
 
-        def fk_visible():
+        def visible(nodes):
             return [bool(cmds.getAttr(shape + '.visibility'))
-                    for control in controls
-                    for shape in cmds.listRelatives(control, shapes=True, fullPath=True)]
+                    for node in nodes
+                    for shape in cmds.listRelatives(node, shapes=True, fullPath=True)]
+
+        def fk_visible():
+            return visible(controls)
 
         self.assertTrue(all(fk_visible()))
-        enable_arm_ik(root, 'right')
+        row = enable_arm_ik(root, 'right')
+        ik_controls = [row['target'], row['pole']]
         self.assertFalse(any(fk_visible()))
+        self.assertTrue(all(visible(ik_controls)))
         scene = self.get_temp_filename('arm_ik_fk_visibility.ma')
         cmds.file(rename=scene)
         cmds.file(save=True, type='mayaAscii', force=True)
@@ -227,8 +232,10 @@ class TestControlRigArmIk(MayaTestBase):
         self.assertFalse(any(fk_visible()))
         disable_arm_ik(root, 'right', match_fk=True)
         self.assertTrue(all(fk_visible()))
+        self.assertFalse(any(visible(ik_controls)))
         enable_arm_ik(root, 'right')
         self.assertFalse(any(fk_visible()))
+        self.assertTrue(all(visible(ik_controls)))
         bake_mmd_control_rig(root)
         self.assertTrue(all(fk_visible()))
 
