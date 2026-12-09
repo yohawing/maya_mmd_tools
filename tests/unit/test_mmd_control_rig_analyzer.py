@@ -148,15 +148,14 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertEqual(_control_curve_template_role("right_wrist"), "left_wrist")
         self.assertEqual(_control_curve_template_role("left_toe_ik"), "toe_ik")
         self.assertEqual(_control_curve_template_role("right_toe_ik"), "toe_ik")
+        # Toe IK is a smaller copy of the placeholder IK cube, centered on its pivot.
         toe = templates["toe_ik"][0]
-        self.assertEqual(toe["degree"], 3)
-        self.assertTrue(toe["periodic"])
-        self.assertEqual(len(toe["points"]), 11)
+        cube = templates["cube"][0]
+        self.assertEqual(toe["degree"], 1)
         self.assertEqual(
-            toe["points"][0],
-            [0.6095177982355884, 0.6095177982357424, 0.8417220462218817],
+            toe["points"],
+            [[value * 0.6 for value in point] for point in cube["points"]],
         )
-        self.assertEqual(toe["points"][8:], toe["points"][:3])
         for role in (
             "waist",
             "left_foot_ik_parent",
