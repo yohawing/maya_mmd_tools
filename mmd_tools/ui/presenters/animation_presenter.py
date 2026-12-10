@@ -83,9 +83,10 @@ _TOE_FK_REGIONS = {
 }
 # Control Rig arm IK drives the elbow and wrist FK controls; the upper-arm
 # region stays visible and selects the upper-arm IK input instead.
-# The Control Rig moves the eyes only through the both-eyes control, so the
-# per-eye bone buttons are hidden while it owns the pose.
-_PER_EYE_REGIONS = ("left_eye", "right_eye")
+# Bones the Control Rig has no control for: the eyes move only through the
+# both-eyes control, and shoulder P is not rigged. Their buttons would select
+# nothing, so they are hidden while the rig owns the pose.
+_RIGLESS_REGIONS = ("left_eye", "right_eye", "left_shoulder_p", "right_shoulder_p")
 _ARM_FK_REGIONS = {
     "left": {"left_lower_arm", "left_wrist"},
     "right": {"right_lower_arm", "right_wrist"},
@@ -1840,7 +1841,7 @@ class AnimationPresenter:
             else:
                 hidden.add(f"{side}_arm_ik")
         if self._ik_authority_owner == "CONTROL_OWNED":
-            hidden.update(_PER_EYE_REGIONS)
+            hidden.update(_RIGLESS_REGIONS)
         # The common action bar owns Reset Pose. Hide the legacy Body SVG hit
         # region in the real widget so the same action is not presented twice.
         if hasattr(self.view.body_picker, "_region_paths"):
