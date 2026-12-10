@@ -160,13 +160,10 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
             templates["left_foot_ik"][0]["points"],
             [[-x, y, z] for x, y, z in templates["right_foot_ik"][0]["points"]],
         )
-        for role in (
-            "waist",
-            "left_foot_ik_parent",
-            "right_foot_ik_parent",
-        ):
+        self.assertEqual(_control_curve_template_role("waist"), "circle")
+        for role in ("left_foot_ik_parent", "right_foot_ik_parent"):
             with self.subTest(role=role):
-                self.assertEqual(_control_curve_template_role(role), "circle")
+                self.assertEqual(_control_curve_template_role(role), "ik_parent_square")
         self.assertEqual(
             templates["circle"],
             templates[_control_curve_template_role("left_arm_twist")],
@@ -179,14 +176,14 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertTrue(all(shape["points"] for shapes in templates.values() for shape in shapes))
         self.assertTrue(all(shape["knots"] for shapes in templates.values() for shape in shapes))
 
-    def test_foot_ik_parent_circle_faces_positive_y_without_changing_shared_template(self):
+    def test_foot_ik_parent_square_faces_positive_y_without_changing_shared_template(self):
         templates = _control_curve_templates()
-        circle = templates["circle"][0]
+        square = templates["ik_parent_square"][0]
 
         for role in ("left_foot_ik_parent", "right_foot_ik_parent"):
             rotation = _control_curve_display_rotation(role)
             normal = _rotate_shape_point((0.0, 0.0, 1.0), rotation)
-            points = [_rotate_shape_point(point, rotation) for point in circle["points"]]
+            points = [_rotate_shape_point(point, rotation) for point in square["points"]]
             with self.subTest(role=role):
                 self.assertEqual(normal, (0.0, 1.0, 0.0))
                 self.assertTrue(all(abs(point[1]) < 1.0e-12 for point in points))

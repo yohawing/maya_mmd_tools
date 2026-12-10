@@ -564,6 +564,25 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         twist_shapes = cmds.listRelatives(rig.controls["left_arm_twist"], shapes=True) or []
         self.assertEqual(len(twist_shapes), 1)
 
+    def test_foot_ik_parent_square_covers_foot_and_toe_ik(self):
+        """The foot IK parent is a flat square around the foot and toe IK shapes."""
+        root = self._import_fixture()
+        rig = build_mmd_control_rig(root)
+        for side in ("left", "right"):
+            parent = rig.controls[f"{side}_foot_ik_parent"]
+            covered = [rig.controls[f"{side}_foot_ik"], rig.controls[f"{side}_toe_ik"]]
+            shapes = [shape for node in covered for shape in cmds.listRelatives(node, shapes=True, fullPath=True)]
+            inner = cmds.exactWorldBoundingBox(shapes)
+            outer = cmds.exactWorldBoundingBox(cmds.listRelatives(parent, shapes=True, fullPath=True))
+            height = cmds.xform(parent, query=True, worldSpace=True, rotatePivot=True)[1]
+            with self.subTest(side=side):
+                self.assertAlmostEqual(outer[1], height, places=4)
+                self.assertAlmostEqual(outer[4], height, places=4)
+                self.assertLess(outer[0], inner[0])
+                self.assertLess(outer[2], inner[2])
+                self.assertGreater(outer[3], inner[3])
+                self.assertGreater(outer[5], inner[5])
+
     def test_fixed_axis_twists_expose_only_roll_across_edit_restore(self):
         """Fixed-axis twist controls keep XYZ routing but lock artist X/Y."""
         root = self._import_fixture()

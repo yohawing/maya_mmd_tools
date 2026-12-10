@@ -240,8 +240,8 @@ _ROLE_TEMPLATE_ALIASES = {
     "left_wrist_twist": "circle",
     "right_wrist_twist": "circle",
     "waist": "circle",
-    "left_foot_ik_parent": "circle",
-    "right_foot_ik_parent": "circle",
+    "left_foot_ik_parent": "ik_parent_square",
+    "right_foot_ik_parent": "ik_parent_square",
     "left_toe_ik": "toe_ik",
     "right_toe_ik": "toe_ik",
 }
@@ -275,6 +275,8 @@ _AUTO_ORIENT_SHAPE_ROLES = frozenset(
 )
 
 _IK_PARENT_CURVE_ROTATION = ((-1.0, 0.0, 0.0), 0.0, 1.0)
+# Padding around the foot and toe IK shapes, as a share of their larger span.
+_FOOT_IK_PARENT_MARGIN = 0.1
 
 
 def _place_role_zero(cmds, zero, role, binding):
@@ -474,6 +476,7 @@ def build_mmd_control_rig(
                 role_joints,
             )
             created_roots.extend(helper_nodes)
+            _fit_foot_ik_parent_squares(cmds, controls)
             _apply_fallback_role_aliases(
                 rig_spec.roles,
                 controls,
@@ -1758,6 +1761,28 @@ def _controller_scale(cmds, root: str) -> float:
         return max(height * 0.04, 0.25)
     except Exception:
         return 1.0
+
+
+def _fit_foot_ik_parent_squares(cmds, controls):
+    """Lay each foot IK parent square at its pivot height around the foot and toe IK shapes.
+
+    Foot and toe IK positions vary per model, so the square is sized from
+    their world bounding box instead of a fixed template size.
+    """
+
+    for side in ("left", "right"):
+        parent = controls.get(f"{side}_foot_ik_parent")
+        covered = [controls[role] for role in (f"{side}_foot_ik", f"{side}_toe_ik") if role in controls]
+        if not parent or not covered:
+            continue
+        shapes = [shape for node in covered for shape in cmds.listRelatives(node, shapes=True, fullPath=True) or []]
+        x0, _, z0, x1, _, z1 = cmds.exactWorldBoundingBox(shapes)
+        pad = _FOOT_IK_PARENT_MARGIN * max(x1 - x0, z1 - z0)
+        x0, x1, z0, z1 = x0 - pad, x1 + pad, z0 - pad, z1 + pad
+        height = cmds.xform(parent, query=True, worldSpace=True, rotatePivot=True)[1]
+        corners = ((x0, z0), (x1, z0), (x1, z1), (x0, z1), (x0, z0))
+        for cv, (x, z) in zip(cmds.ls(f"{parent}.cv[*]", flatten=True) or [], corners):
+            cmds.xform(cv, worldSpace=True, translation=(x, height, z))
 
 
 def _both_eyes_goggle_span(cmds, rig_spec):
