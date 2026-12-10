@@ -132,9 +132,9 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertEqual(len(templates["upper_body"]), 2)
         self.assertIn("finger", templates)
         self.assertEqual(len(templates["left_leg"]), 3)
-        self.assertEqual(len(templates["left_knee"]), 1)
+        self.assertEqual(len(templates["left_knee"]), 3)
         self.assertEqual(len(templates["right_leg"]), 3)
-        self.assertEqual(len(templates["right_knee"]), 1)
+        self.assertEqual(len(templates["right_knee"]), 3)
         self.assertEqual(len(templates["groove"]), 1)
         self.assertEqual(_control_curve_template_role("left_middle_1"), "finger")
         self.assertEqual(_control_curve_template_role("right_thumb_2"), "finger")
@@ -570,12 +570,12 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
             [[-point[0], point[1], point[2]] for point in left_points],
         )
 
-    def test_knee_curve_template_uses_edited_basis(self):
+    def test_knee_curve_template_is_centered_thigh_band(self):
         templates = _control_curve_templates()
         left_points = templates["left_knee"][0]["points"]
         right_points = templates["right_knee"][0]["points"]
 
-        self.assertEqual(left_points[0], [-0.819720666, 0.767543818, 0.019164612])
+        self.assertEqual(left_points[0], [-0.716380278, 1.466602819, 3.468746358])
         self.assertEqual(len(left_points), 23)
         self.assertEqual(
             right_points,

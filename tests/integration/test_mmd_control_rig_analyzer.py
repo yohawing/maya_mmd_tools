@@ -561,6 +561,9 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 self.assertGreater((centroid - joint_position) * child_direction, 0.0)
                 self.assertGreater(abs(normal * child_direction), 0.99)
 
+            knee_shapes = cmds.listRelatives(rig.controls[child_role], shapes=True) or []
+            self.assertEqual(len(knee_shapes), 3)
+
         twist_shapes = cmds.listRelatives(rig.controls["left_arm_twist"], shapes=True) or []
         self.assertEqual(len(twist_shapes), 1)
 
