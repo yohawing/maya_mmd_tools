@@ -30,9 +30,11 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.humanik_utils import maya_cmds
 from mmd_tools.core.mmd_control_rig_analyzer import (
     INPUT_IK_CONTROLLER,
+    INPUT_DIRECT_CHANNEL,
     MmdControlRigRoleBinding,
     MmdControlRigSpec,
     STATUS_FALLBACK,
+    STATUS_READY,
     analyze_mmd_control_rig,
 )
 from mmd_tools.core.mmd_control_rig_channels import (
@@ -167,6 +169,7 @@ _ROLE_COLORS = {
     "upper_body2": 17,
     "neck": 17,
     "head": 17,
+    "both_eyes": 17,
     "left_shoulder": 6,
     "left_arm": 6,
     "left_elbow": 6,
@@ -201,6 +204,7 @@ _ROLE_PARENTS = {
     "upper_body2": "upper_body",
     "neck": "upper_body2",
     "head": "neck",
+    "both_eyes": "head",
     "left_shoulder": "upper_body2",
     "left_arm": "left_shoulder",
     # Keep the optional primary twist joints in the visible FK chain.  The
@@ -225,6 +229,7 @@ _ROLE_PARENTS = {
 }
 
 _ROLE_TEMPLATE_ALIASES = {
+    "both_eyes": "head",
     **{role: "finger" for role in _FINGER_ROLES},
     "left_arm": "circle",
     "right_arm": "circle",
@@ -235,8 +240,8 @@ _ROLE_TEMPLATE_ALIASES = {
     "left_wrist_twist": "circle",
     "right_wrist_twist": "circle",
     "waist": "circle",
-    "left_foot_ik_parent": "circle",
-    "right_foot_ik_parent": "circle",
+    "left_foot_ik_parent": "ik_parent_square",
+    "right_foot_ik_parent": "ik_parent_square",
     "left_toe_ik": "toe_ik",
     "right_toe_ik": "toe_ik",
 }
@@ -270,6 +275,8 @@ _AUTO_ORIENT_SHAPE_ROLES = frozenset(
 )
 
 _IK_PARENT_CURVE_ROTATION = ((-1.0, 0.0, 0.0), 0.0, 1.0)
+# Padding around the foot and toe IK shapes, as a share of their larger span.
+_FOOT_IK_PARENT_MARGIN = 0.1
 
 
 def _place_role_zero(cmds, zero, role, binding):
@@ -373,6 +380,12 @@ def build_mmd_control_rig(
                     parent=control_group,
                 )
                 basis_matrix = _place_role_zero(cmds, zero, role, binding)
+                goggle = (
+                    _both_eyes_goggle_span(cmds, rig_spec) if role == "both_eyes" else None
+                )
+                if goggle is not None:
+                    # Rotation-only binding: moving the pivot keeps the basis.
+                    cmds.xform(zero, worldSpace=True, translation=goggle[0])
                 shape_rotation = _control_shape_rotation(
                     cmds,
                     root,
@@ -412,8 +425,10 @@ def build_mmd_control_rig(
                 control = _create_control_curve(
                     cmds,
                     f"{namespace}{role}_CTRL",
-                    role,
-                    _role_controller_scale(
+                    "goggle" if goggle is not None else role,
+                    goggle[1]
+                    if goggle is not None
+                    else _role_controller_scale(
                         cmds,
                         root,
                         role,
@@ -434,6 +449,8 @@ def build_mmd_control_rig(
                 _rename_control_shapes(cmds, control, namespace, role)
                 cmds.setAttr(f"{control}.translate", 0.0, 0.0, 0.0, type="double3")
                 cmds.setAttr(f"{control}.rotate", 0.0, 0.0, 0.0, type="double3")
+                if goggle is not None:
+                    _place_goggle_cvs(cmds, control, goggle[0], goggle[1])
                 apply_mmd_control_rig_channel_policy(
                     cmds,
                     control,
@@ -459,6 +476,7 @@ def build_mmd_control_rig(
                 role_joints,
             )
             created_roots.extend(helper_nodes)
+            _fit_foot_ik_parent_squares(cmds, controls)
             _apply_fallback_role_aliases(
                 rig_spec.roles,
                 controls,
@@ -1064,15 +1082,27 @@ def _control_shape_rotation(
     """
     if role not in _AUTO_ORIENT_SHAPE_ROLES:
         return None
-    direction = (
-        _twist_child_direction(
-            cmds,
-            binding,
-            (role_joints or {}).get(_TWIST_CHILD_ROLES.get(role)),
+    direction = None
+    if (
+        role in _TWIST_RING_ROLES
+        and binding.input_kind == INPUT_DIRECT_CHANNEL
+        and binding.pmx_flags & int(PmxBoneFlag.AXIS_FIXED)
+    ):
+        fixed_axis = _vector_attribute(cmds, binding.joint, ATTR_MMD_FIXED_AXIS)
+        if fixed_axis is not None and sum(value * value for value in fixed_axis) > 1e-12:
+            # Registered VMD keys obey the PMX fixed axis, which may differ from
+            # the child direction. Authoring off-axis roll cannot round-trip.
+            direction = fixed_axis
+    if direction is None:
+        direction = (
+            _twist_child_direction(
+                cmds,
+                binding,
+                (role_joints or {}).get(_TWIST_CHILD_ROLES.get(role)),
+            )
+            if role in _TWIST_RING_ROLES
+            else _pmx_tail_direction(cmds, binding, indexed_joints)
         )
-        if role in _TWIST_RING_ROLES
-        else _pmx_tail_direction(cmds, binding, indexed_joints)
-    )
     if direction is None and role in _TWIST_RING_ROLES:
         direction = _vector_attribute(cmds, binding.joint, ATTR_MMD_FIXED_AXIS)
         if direction is None:
@@ -1528,7 +1558,7 @@ def _should_build_role_control(role_binding: MmdControlRigRoleBinding) -> bool:
         return False
     if role_binding.status == STATUS_FALLBACK:
         return role_binding.fallback == "model_root"
-    return True
+    return role_binding.status == STATUS_READY
 
 
 def _control_group_parent(spec: MmdControlRigSpec, root: str) -> Optional[str]:
@@ -1731,6 +1761,66 @@ def _controller_scale(cmds, root: str) -> float:
         return max(height * 0.04, 0.25)
     except Exception:
         return 1.0
+
+
+def _fit_foot_ik_parent_squares(cmds, controls):
+    """Lay each foot IK parent square at its pivot height around the foot and toe IK shapes.
+
+    Foot and toe IK positions vary per model, so the square is sized from
+    their world bounding box instead of a fixed template size.
+    """
+
+    for side in ("left", "right"):
+        parent = controls.get(f"{side}_foot_ik_parent")
+        covered = [controls[role] for role in (f"{side}_foot_ik", f"{side}_toe_ik") if role in controls]
+        if not parent or not covered:
+            continue
+        shapes = [shape for node in covered for shape in cmds.listRelatives(node, shapes=True, fullPath=True) or []]
+        x0, _, z0, x1, _, z1 = cmds.exactWorldBoundingBox(shapes)
+        pad = _FOOT_IK_PARENT_MARGIN * max(x1 - x0, z1 - z0)
+        x0, x1, z0, z1 = x0 - pad, x1 + pad, z0 - pad, z1 + pad
+        height = cmds.xform(parent, query=True, worldSpace=True, rotatePivot=True)[1]
+        corners = ((x0, z0), (x1, z0), (x1, z1), (x0, z1), (x0, z0))
+        for cv, (x, z) in zip(cmds.ls(f"{parent}.cv[*]", flatten=True) or [], corners):
+            cmds.xform(cv, worldSpace=True, translation=(x, height, z))
+
+
+def _both_eyes_goggle_span(cmds, rig_spec):
+    """Return the left/right eye bind midpoint and eye distance, or ``None``."""
+
+    joints = {bone.mmd_name: bone.joint for bone in rig_spec.bones}
+    if not all(joints.get(name) for name in ("左目", "右目")):
+        return None
+    try:
+        left, right = (
+            _saved_bind_world_matrix(cmds, joints[name])[12:15] for name in ("左目", "右目")
+        )
+    except MmdControlRigBuildError:
+        return None
+    distance = math.sqrt(sum((a - b) ** 2 for a, b in zip(left, right)))
+    if distance < 1e-6:
+        return None
+    midpoint = tuple((a + b) * 0.5 for a, b in zip(left, right))
+    return midpoint, distance
+
+
+def _place_goggle_cvs(cmds, control, midpoint, distance):
+    """Lay the goggle CVs on the world XY plane just in front of the eyes.
+
+    Template CVs are built in control-local units; re-place them in world space
+    so the head joint's local axes do not tilt the goggle.  Maya +Z is the model
+    front.  MMD eye bones sit deep inside the head (the face surface of the
+    test model is ~1.3 eye distances ahead), so float the curve two eye
+    distances ahead of the eye midpoint.
+    """
+
+    for cv in cmds.ls(f"{control}.cv[*]", flatten=True) or []:
+        x, y, _ = cmds.xform(cv, query=True, objectSpace=True, translation=True)
+        cmds.xform(
+            cv,
+            worldSpace=True,
+            translation=(midpoint[0] + x, midpoint[1] + y, midpoint[2] + 2.0 * distance),
+        )
 
 
 def _saved_bind_world_matrix(cmds, joint: str):

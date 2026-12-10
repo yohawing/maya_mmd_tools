@@ -11,6 +11,7 @@
         "left_ik": "左腿IK", "right_ik": "右腿IK", "master": "全域父級"
     },
     "ik_enable_side_tooltip": "切換單側腿部IK解算器",
+    "arm_ik_enable_side_tooltip": "切換單側手臂的IK / FK（切回FK時為目前姿勢設定關鍵影格）",
   "control_rig_manager": {
     "secondary_visibility": "顯示切換",
     "secondary_title_tooltip": "先設定控制綁定，再為物理驅動的骨骼建立手動控制器。",

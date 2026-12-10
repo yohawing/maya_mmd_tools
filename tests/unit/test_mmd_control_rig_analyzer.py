@@ -131,38 +131,42 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertEqual(len(templates["center"]), 4)
         self.assertEqual(len(templates["upper_body"]), 2)
         self.assertIn("finger", templates)
-        self.assertEqual(len(templates["left_leg"]), 1)
-        self.assertEqual(len(templates["left_knee"]), 1)
-        self.assertEqual(len(templates["right_leg"]), 1)
-        self.assertEqual(len(templates["right_knee"]), 1)
+        self.assertEqual(len(templates["left_leg"]), 3)
+        self.assertEqual(len(templates["left_knee"]), 3)
+        self.assertEqual(len(templates["right_leg"]), 3)
+        self.assertEqual(len(templates["right_knee"]), 3)
         self.assertEqual(len(templates["groove"]), 1)
         self.assertEqual(_control_curve_template_role("left_middle_1"), "finger")
         self.assertEqual(_control_curve_template_role("right_thumb_2"), "finger")
         self.assertEqual(_control_curve_template_role("left_arm"), "circle")
         self.assertEqual(_control_curve_template_role("right_arm"), "circle")
+        for role in ("left_upper_arm_ik", "right_upper_arm_ik", "left_leg", "right_leg"):
+            self.assertEqual(_control_curve_template_role(role), role)
+            self.assertEqual(len(templates[role]), 3)
+        self.assertEqual(len(templates["cube"]), 1)
         self.assertEqual(_control_curve_template_role("right_elbow"), "left_elbow")
         self.assertEqual(_control_curve_template_role("right_wrist"), "left_wrist")
         self.assertEqual(_control_curve_template_role("left_toe_ik"), "toe_ik")
         self.assertEqual(_control_curve_template_role("right_toe_ik"), "toe_ik")
+        # Toe IK is a hand-tuned box traced as one 16-point polyline like the IK cube.
         toe = templates["toe_ik"][0]
-        self.assertEqual(toe["degree"], 3)
-        self.assertTrue(toe["periodic"])
-        self.assertEqual(len(toe["points"]), 11)
+        self.assertEqual(toe["degree"], 1)
+        self.assertEqual(len(toe["points"]), len(templates["cube"][0]["points"]))
+        self.assertEqual(len({point[0] for point in toe["points"]}), 2)
+        for foot in ("left_foot_ik", "right_foot_ik"):
+            points = templates[foot][0]["points"]
+            self.assertEqual(len({tuple(point) for point in points}), 8)
         self.assertEqual(
-            toe["points"][0],
-            [0.6095177982355884, 0.6095177982357424, 0.8417220462218817],
+            templates["left_foot_ik"][0]["points"],
+            [[-x, y, z] for x, y, z in templates["right_foot_ik"][0]["points"]],
         )
-        self.assertEqual(toe["points"][8:], toe["points"][:3])
-        for role in (
-            "waist",
-            "left_foot_ik_parent",
-            "right_foot_ik_parent",
-        ):
+        self.assertEqual(_control_curve_template_role("waist"), "circle")
+        for role in ("left_foot_ik_parent", "right_foot_ik_parent"):
             with self.subTest(role=role):
-                self.assertEqual(_control_curve_template_role(role), "circle")
+                self.assertEqual(_control_curve_template_role(role), "ik_parent_square")
         self.assertEqual(
             templates["circle"],
-            templates[_control_curve_template_role("left_arm")],
+            templates[_control_curve_template_role("left_arm_twist")],
         )
         self.assertEqual(
             templates["finger"][0]["points"][0],
@@ -172,14 +176,14 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         self.assertTrue(all(shape["points"] for shapes in templates.values() for shape in shapes))
         self.assertTrue(all(shape["knots"] for shapes in templates.values() for shape in shapes))
 
-    def test_foot_ik_parent_circle_faces_positive_y_without_changing_shared_template(self):
+    def test_foot_ik_parent_square_faces_positive_y_without_changing_shared_template(self):
         templates = _control_curve_templates()
-        circle = templates["circle"][0]
+        square = templates["ik_parent_square"][0]
 
         for role in ("left_foot_ik_parent", "right_foot_ik_parent"):
             rotation = _control_curve_display_rotation(role)
             normal = _rotate_shape_point((0.0, 0.0, 1.0), rotation)
-            points = [_rotate_shape_point(point, rotation) for point in circle["points"]]
+            points = [_rotate_shape_point(point, rotation) for point in square["points"]]
             with self.subTest(role=role):
                 self.assertEqual(normal, (0.0, 1.0, 0.0))
                 self.assertTrue(all(abs(point[1]) < 1.0e-12 for point in points))
@@ -506,7 +510,7 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
             "twist.mmd_fixed_axis": [(0.0, 1.0, 0.0)],
         }
         cmds = _ShapeOrientationFake(values, children={"twist": ["elbow"]})
-        binding = SimpleNamespace(joint="twist", bone_index=10, pmx_flags=0)
+        binding = SimpleNamespace(joint="twist", bone_index=10, pmx_flags=0, input_kind="direct_channel")
         bind_matrix = (
             0.0, 0.0, -1.0, 0.0,
             0.0, 1.0, 0.0, 0.0,
@@ -559,19 +563,19 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
         left_points = templates["left_leg"][0]["points"]
         right_points = templates["right_leg"][0]["points"]
 
-        self.assertEqual(left_points[0], [-0.466608285, 2.472883346, 0.891672144])
+        self.assertEqual(left_points[0], [-0.157667596, 1.466602819, 3.468746358])
         self.assertEqual(len(left_points), 23)
         self.assertEqual(
             right_points,
             [[-point[0], point[1], point[2]] for point in left_points],
         )
 
-    def test_knee_curve_template_uses_edited_basis(self):
+    def test_knee_curve_template_uses_edited_band(self):
         templates = _control_curve_templates()
         left_points = templates["left_knee"][0]["points"]
         right_points = templates["right_knee"][0]["points"]
 
-        self.assertEqual(left_points[0], [-0.819720666, 0.767543818, 0.019164612])
+        self.assertEqual(left_points[0], [0.0, 0.958286917, 3.851182503])
         self.assertEqual(len(left_points), 23)
         self.assertEqual(
             right_points,
@@ -1323,7 +1327,10 @@ class TestMmdControlRigAnalyzer(unittest.TestCase):
         self.assertEqual(left.status, STATUS_BLOCKED)
         self.assertIn("duplicate MMD bone candidates", left.warnings[0])
         self.assertIn("no owned mmdCcdIk solver", left.blockers[0])
-        self.assertFalse(spec.can_build_mvp)
+        self.assertTrue(spec.can_build_mvp)
+        self.assertEqual(spec.roles_by_name["right_foot_ik"].status, STATUS_READY)
+        self.assertFalse(_should_build_role_control(left))
+        self.assertTrue(_should_build_role_control(spec.roles_by_name["right_foot_ik"]))
         self.assertEqual(spec.to_dict()["schema"], "mmd_tools.mmd_control_rig_spec")
 
 

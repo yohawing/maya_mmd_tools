@@ -33,6 +33,19 @@ from .translations import UITranslator
 logger = get_logger(__name__)
 
 
+def perform_arm_ik_action(cmds, root, side, action):
+    """Switch one arm of the supplied character to IK ("ik") or FK ("fk")."""
+    from ..core import mmd_control_rig_arm_ik
+
+    if action == "ik":
+        result = mmd_control_rig_arm_ik.enable_arm_ik(root, side, cmds_module=cmds)
+        cmds.select(result["target"], replace=True)
+    elif action == "fk":
+        mmd_control_rig_arm_ik.disable_arm_ik(root, side, match_fk=True, cmds_module=cmds)
+    else:
+        raise ValueError(f"unknown arm action: {action}")
+
+
 class ControlRigManagerWindow(QWidget):
     """Single-instance modeless Control Rig lifecycle manager."""
 

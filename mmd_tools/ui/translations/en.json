@@ -11,6 +11,7 @@
         "left_ik": "Left Leg IK", "right_ik": "Right Leg IK", "master": "Master"
     },
     "ik_enable_side_tooltip": "Toggle leg IK for this side",
+    "arm_ik_enable_side_tooltip": "Switch this arm between IK and FK (FK keys the current pose)",
   "control_rig_manager": {
     "secondary_visibility": "Visibility",
     "secondary_title_tooltip": "Create manual controls for physics-driven bones after setting up the Control Rig.",
