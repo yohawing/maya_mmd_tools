@@ -570,12 +570,12 @@ class MmdControlRigCurveTemplateTest(unittest.TestCase):
             [[-point[0], point[1], point[2]] for point in left_points],
         )
 
-    def test_knee_curve_template_is_centered_thigh_band(self):
+    def test_knee_curve_template_uses_edited_band(self):
         templates = _control_curve_templates()
         left_points = templates["left_knee"][0]["points"]
         right_points = templates["right_knee"][0]["points"]
 
-        self.assertEqual(left_points[0], [-0.716380278, 1.466602819, 3.468746358])
+        self.assertEqual(left_points[0], [0.0, 0.958286917, 3.851182503])
         self.assertEqual(len(left_points), 23)
         self.assertEqual(
             right_points,
