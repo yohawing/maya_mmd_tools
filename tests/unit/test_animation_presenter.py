@@ -1403,6 +1403,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
                     "left_toe",
                     "right_ik",
                     "right_toe_ik",
+                    "left_eye",
+                    "right_eye",
                 },
             )
             self.assertEqual(adapter._set_attrs, {})
