@@ -586,6 +586,22 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 self.assertGreater(outer[3], inner[3])
                 self.assertGreater(outer[5], inner[5])
 
+    def test_foot_ik_shape_reaches_toe_ik_and_ground(self):
+        """The foot IK shape spans from the ground and reaches forward to the toe IK."""
+        root = self._import_fixture()
+        rig = build_mmd_control_rig(root)
+        for side in ("left", "right"):
+            foot = rig.controls[f"{side}_foot_ik"]
+            toe = rig.controls[f"{side}_toe_ik"]
+            bounds = cmds.exactWorldBoundingBox(cmds.listRelatives(foot, shapes=True, fullPath=True))
+            ground = cmds.xform(
+                rig.controls[f"{side}_foot_ik_parent"], query=True, worldSpace=True, rotatePivot=True
+            )[1]
+            toe_z = cmds.xform(toe, query=True, worldSpace=True, rotatePivot=True)[2]
+            with self.subTest(side=side):
+                self.assertAlmostEqual(bounds[1], ground, places=4)
+                self.assertAlmostEqual(bounds[5], toe_z, places=4)
+
     def test_fixed_axis_twists_expose_only_roll_across_edit_restore(self):
         """Fixed-axis twist controls keep XYZ routing but lock artist X/Y."""
         root = self._import_fixture()

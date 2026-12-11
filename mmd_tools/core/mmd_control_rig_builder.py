@@ -476,6 +476,7 @@ def build_mmd_control_rig(
                 role_joints,
             )
             created_roots.extend(helper_nodes)
+            _fit_foot_ik_shapes(cmds, controls)
             _fit_foot_ik_parent_squares(cmds, controls)
             _apply_fallback_role_aliases(
                 rig_spec.roles,
@@ -1761,6 +1762,45 @@ def _controller_scale(cmds, root: str) -> float:
         return max(height * 0.04, 0.25)
     except Exception:
         return 1.0
+
+
+def _fit_foot_ik_shapes(cmds, controls):
+    """Stretch the foot IK template to this model's toe IK and ground.
+
+    The template is hand-tuned for one body; ankle height and foot length
+    vary per model.  Stretch the CVs in front of the ankle so the front reaches
+    the toe IK, and scale vertically about the ankle so the bottom sits on the
+    ground (the foot IK parent height).  The heel side and pivots are kept.
+    """
+
+    def pivot(control):
+        return cmds.xform(control, query=True, worldSpace=True, rotatePivot=True)
+
+    for side in ("left", "right"):
+        foot = controls.get(f"{side}_foot_ik")
+        toe = controls.get(f"{side}_toe_ik")
+        if not foot or not toe:
+            continue
+        parent = controls.get(f"{side}_foot_ik_parent")
+        ground = pivot(parent)[1] if parent else 0.0
+        _, ay, az = pivot(foot)
+        toe_z = pivot(toe)[2]
+        cvs = [
+            (cv, cmds.xform(cv, query=True, worldSpace=True, translation=True))
+            for cv in cmds.ls(f"{foot}.cv[*]", flatten=True) or []
+        ]
+        if not cvs:
+            continue
+        front = max(point[2] for _, point in cvs)
+        bottom = min(point[1] for _, point in cvs)
+        if front - az <= 1.0e-6 or toe_z - az <= 1.0e-6:
+            continue
+        forward = (toe_z - az) / (front - az)
+        vertical = (ay - ground) / (ay - bottom) if ay - bottom > 1.0e-6 else 1.0
+        for cv, (x, y, z) in cvs:
+            if z > az:
+                z = az + (z - az) * forward
+            cmds.xform(cv, worldSpace=True, translation=(x, ay + (y - ay) * vertical, z))
 
 
 def _fit_foot_ik_parent_squares(cmds, controls):
