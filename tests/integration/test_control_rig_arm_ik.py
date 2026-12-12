@@ -338,8 +338,12 @@ class TestControlRigArmIk(MayaTestBase):
         self.assertEqual(cmds.ls(selection=True, long=True), [row["target"]])
         self.assertLess(pose_delta(initial, arm_pose(joints)), 1e-4)
         move_target(row, joints)
-        cmds.setKeyframe(row["target"], attribute="translate")
-        cmds.setKeyframe(row["direction"], attribute="rotate")
+        # Maya Set Key (S) includes visibility as well as the transform channels.
+        for control in (row["target"], row["direction"]):
+            cmds.select(control, replace=True)
+            cmds.setKeyframe()
+            self.assertEqual(cmds.keyframe(control + ".visibility", query=True, timeChange=True), [5.0])
+        cmds.select(row["target"], replace=True)
         edited = arm_pose(joints)
         self.assertGreater(pose_delta(initial, edited), 0.01)
         perform_arm_ik_action(cmds, root, "right", "fk")

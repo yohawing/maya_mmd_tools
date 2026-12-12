@@ -76,8 +76,13 @@ def snapshot_ik_graph(cmds, row, editable_uuids):
         pairs = cmds.listConnections(node, source=True, destination=False, plugs=True, connections=True) or []
         for destination, source in zip(pairs[::2], pairs[1::2]):
             attribute = cmds.attributeName(destination, long=True)
-            if uuid in editable and attribute.startswith(("translate", "rotate")):
-                continue
+            if uuid in editable:
+                if attribute.startswith(("translate", "rotate")):
+                    continue
+                # Maya Set Key also animates the control transform's visibility.
+                # Shape visibility remains part of the owned IK/FK graph.
+                if attribute == "visibility" and cmds.nodeType(source.split(".", 1)[0]) == "animCurveTU":
+                    continue
             incoming.append([_ref(cmds, source), _ref(cmds, destination)])
         outgoing = []
         pairs = cmds.listConnections(node, source=False, destination=True, plugs=True, connections=True) or []
