@@ -144,3 +144,39 @@ def bake_fk_arm(cmds, model_root, side, frame_range):
             cmds.currentTime(original, update=True)
         result = inspect_arm_ik(model_root, side, cmds_module=cmds)
     return dict(result, frameRange=span, sampleCount=len(times))
+
+
+def bake_arm_ik_to_fk(model_root, side, *, frame_range, cmds_module):
+    """Key the solver's evaluated controller channels before releasing IK."""
+    from .mmd_control_rig_arm_ik import disable_arm_ik, resolve_arm_plug, validate_arm_ik
+    from .mmd_control_rig_motion import _unlock_fixed_twist_passthroughs, _relock_fixed_twist_passthroughs
+    from .mmd_control_rig_range import key_samples
+
+    cmds = cmds_module
+    metadata = _edit_metadata(cmds, model_root)
+    arm = validate_arm_ik(cmds, metadata, side)
+    if not arm["active"]:
+        raise MmdControlRigBuildError("Switch the arm to IK before baking IK to FK")
+    plugs = [resolve_arm_plug(cmds, item["controlRef"]) for item in arm["inputs"]]
+    axes = [resolve_arm_plug(cmds, item["controlRef"])[:-1] + axis
+            for item in arm["inputs"] if "baselineRef" in item for axis in "XY"
+            if item.get("baselineAxes")]
+    times = _dense_sample_times((_model_key_times(cmds, metadata) or []) + (
+        cmds.keyframe([_node(cmds, arm[k]) for k in ("targetUuid", "poleUuid")],
+                      query=True, timeChange=True) or []), frame_range)
+    samples = {plug: [] for plug in plugs + axes}
+    current = cmds.currentTime(query=True)
+    with _transaction(cmds, "Bake Arm IK to FK"):
+        try:
+            for time in times:
+                cmds.currentTime(time, update=True)
+                for plug, values in samples.items():
+                    values.append((time, cmds.getAttr(plug)))
+            disable_arm_ik(model_root, side, match_fk=False, select_wrist=True, cmds_module=cmds)
+            locked = _unlock_fixed_twist_passthroughs(cmds, axes)
+            try:
+                key_samples(cmds, samples)
+            finally:
+                _relock_fixed_twist_passthroughs(cmds, locked)
+        finally:
+            cmds.currentTime(current, update=True)
