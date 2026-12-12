@@ -125,9 +125,18 @@ def main() -> int:
         ))
 
     assert hit(218, 49) == "both_eyes"
+    original = body_picker._region_paths["both_eyes"]
     body_picker.set_hidden_regions({"left_eye", "right_eye", "left_shoulder_p", "right_shoulder_p"})
     assert hit(134, 52) == "both_eyes"
     assert hit(218, 49) is None
+    # Every cubic control point must follow the same uniform scale and translation.
+    compact = body_picker._region_paths["both_eyes"]
+    assert compact.elementCount() == original.elementCount()
+    for i in range(original.elementCount()):
+        src, dst = original.elementAt(i), compact.elementAt(i)
+        assert src.type == dst.type
+        assert abs(dst.x - (134 + (src.x - 217.77) * 0.46)) < 1e-5
+        assert abs(dst.y - (53.5 + (src.y - 49.45) * 0.46)) < 1e-5
     _render(body_picker, args.out_dir / "body-control-rig.png")
     body_picker.set_hidden_regions(set())
     assert hit(134, 52) is None

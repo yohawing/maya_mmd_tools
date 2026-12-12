@@ -149,7 +149,7 @@ class BodyPickerWidget(SvgPickerWidget):
         self._eye_panel = (self._svg_text, self._region_paths["both_eyes"])
         root = ET.fromstring(self._svg_text)
         eyes = root.find(".//*[@id='both_eyes']")
-        eyes.set("d", eyes.attrib["data-rig-d"])
+        eyes.set("transform", eyes.attrib["data-rig-transform"])
         self._rig_eyes = (ET.tostring(root, encoding="unicode"), _shape_path(eyes))
         self.setObjectName("BodyPickerWidget")
         self.shape_clicked.connect(self._on_shape_clicked)
