@@ -52,10 +52,9 @@ class _PreviewAdapter:
 
 
 def _populate_preview_lists(tab: AnimationTab) -> None:
-    presenter = object.__new__(AnimationPresenter)
-    presenter.view = tab
-    presenter.maya_adapter = _PreviewAdapter()
-    presenter._morph_sliders = {}
+    from mmd_tools.ui.application_state import ApplicationState
+
+    presenter = AnimationPresenter(tab, ApplicationState(), _PreviewAdapter())
     presenter._morph_targets = {
         "笑い": [("faceBS", 0)],
         "まばたき": [("faceBS", 1)],
@@ -110,14 +109,31 @@ def main() -> int:
     finger_picker = FingerPickerWidget()
     body_picker.resize(420, 530)
     finger_picker.resize(420, 530)
-    assert len(body_picker.region_ids) == 38
-    assert len(finger_picker.region_ids) == 32
+    assert len(body_picker.region_ids) == 45
+    assert len(finger_picker.region_ids) == 33
     canvas_rect = body_picker._canvas_rect()
     scaled_head_center = QPointF(
         canvas_rect.x() + canvas_rect.width() * 134.0 / 268.0,
         canvas_rect.y() + canvas_rect.height() * 30.0 / 378.0,
     )
     assert body_picker._region_at(scaled_head_center) == "head"
+
+    def hit(x, y):
+        return body_picker._region_at(QPointF(
+            canvas_rect.x() + canvas_rect.width() * x / 268.0,
+            canvas_rect.y() + canvas_rect.height() * y / 378.0,
+        ))
+
+    assert hit(218, 49) == "both_eyes"
+    body_picker.set_hidden_regions({"left_eye", "right_eye", "left_shoulder_p", "right_shoulder_p"})
+    assert hit(134, 52) == "both_eyes"
+    assert hit(218, 49) is None
+    _render(body_picker, args.out_dir / "body-control-rig.png")
+    body_picker.set_hidden_regions(set())
+    assert hit(134, 52) is None
+    assert hit(218, 49) == "both_eyes"
+    assert hit(232, 49) == "left_eye"
+    assert hit(203, 49) == "right_eye"
     selection_rect = canvas_rect.adjusted(1.0, 1.0, -1.0, -1.0)
     assert {"head", "left_upper_arm", "right_upper_arm"} <= set(
         body_picker._regions_in_rect(selection_rect)
@@ -150,7 +166,7 @@ def main() -> int:
 
     visibility_tab = AnimationTab()
     visibility_tab.resize(420, 805)
-    visibility_tab.visibility_toggle.setChecked(True)
+    visibility_tab.vis_checkboxes["control_rig"].setVisibilityAvailable(True)
     _render(visibility_tab, args.out_dir / "animation-tab-visibility.png")
 
     narrow_tab = AnimationTab()

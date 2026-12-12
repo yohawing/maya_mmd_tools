@@ -5,9 +5,10 @@ click regions.  A high-DPI PNG supplies the neutral character silhouette.
 """
 
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 from ..qt_compat import Signal
-from .svg_picker_widget import SvgPickerWidget, SvgRegionSource
+from .svg_picker_widget import SvgPickerWidget, SvgRegionSource, _shape_path
 
 _ASSET_DIR = Path(__file__).resolve().parents[1] / "assets" / "animator_toolset"
 
@@ -143,9 +144,23 @@ class BodyPickerWidget(SvgPickerWidget):
             removed_element_ids={"bg.png", "alignment-guides", "mirror_sel"},
             parent=parent,
         )
+        # The large eye panel holds the individual MMD eye buttons. In Control
+        # Rig mode only the small glasses on the face are interactive.
+        self._eye_panel = (self._svg_text, self._region_paths["both_eyes"])
+        root = ET.fromstring(self._svg_text)
+        eyes = root.find(".//*[@id='both_eyes']")
+        eyes.set("d", eyes.attrib["data-rig-d"])
+        self._rig_eyes = (ET.tostring(root, encoding="unicode"), _shape_path(eyes))
         self.setObjectName("BodyPickerWidget")
         self.shape_clicked.connect(self._on_shape_clicked)
         self.shapes_selected.connect(self._on_shapes_selected)
+
+    def set_hidden_regions(self, region_ids) -> None:
+        """Switch the artwork and hit path together when the individual eyes hide."""
+        hidden = set(region_ids)
+        rig = {"left_eye", "right_eye"} <= hidden
+        self._svg_text, self._region_paths["both_eyes"] = self._rig_eyes if rig else self._eye_panel
+        super().set_hidden_regions(hidden)
 
     def _on_shapes_selected(self, region_ids: list[str]) -> None:
         selectable = [
