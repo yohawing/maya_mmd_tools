@@ -406,39 +406,43 @@ def run_ui_check(
         tab.picker_tabs.setCurrentIndex(tab.TAB_FINGER)
         _safe_process_events()
         finger_bar_visible = _safe_visible(body_bar)
-        if _safe_visible(tab.arm_bake_bar):
-            raise RuntimeError("Arm bake must be hidden on the Finger tab")
+        if not _safe_visible(tab.bake_btn):
+            raise RuntimeError("The unified bake entry must remain visible on Finger")
         finger_button_ids = {
             key: id(button)
             for key, button in dict(getattr(tab, "common_action_buttons", {}) or {}).items()
         }
         tab.picker_tabs.setCurrentIndex(tab.TAB_BODY)
         _safe_process_events()
-        if not _safe_visible(tab.arm_bake_bar) or [
-            tab.arm_bake_side.itemData(index) for index in range(tab.arm_bake_side.count())
-        ] != ["left", "right"]:
-            raise RuntimeError("Body picker must offer left and right arm FK to IK bake")
-        from mmd_tools.ui.arm_bake_dialog import ArmBakeDialog
+        if not _safe_visible(tab.bake_btn) or "bake" in tab.tool_buttons:
+            raise RuntimeError("Expected one unified bake entry")
+        from mmd_tools.ui.rig_bake_dialog import RigBakeDialog
 
-        for selection in (None, (4, 8)):
-            dialog = ArmBakeDialog(tab, selection, (1, 24), (0, 42))
-            try:
-                if tuple(dialog.frame_range()) != (selection or (1, 24)):
-                    raise RuntimeError("Unexpected initial arm bake range")
-                dialog.mode.setCurrentIndex(2)
-                if tuple(dialog.frame_range()) != (0, 42):
-                    raise RuntimeError("Full arm bake range must include all model keys")
-                dialog.mode.setCurrentIndex(3)
-                dialog.start.setValue(7)
-                dialog.end.setValue(6)
-                if dialog.apply.isEnabled():
-                    raise RuntimeError("Reversed arm bake range must not be accepted")
-                dialog.end.setValue(7)
-                if not dialog.apply.isEnabled() or dialog.frame_range() != (7, 7):
-                    raise RuntimeError("Single-frame arm bake must be accepted")
-            finally:
-                dialog.deleteLater()
-        report["ui"]["armBakeRange"] = {"passed": True}
+        def inspect_bake_model(root):
+            if root == "a":
+                return "EDIT", {"left": {"active": False}, "right": {"active": True}}, True
+            return "BAKED", {}, False
+
+        dialog = RigBakeDialog(tab, [("A", "a"), ("B", "b")], "a", (4, 8), inspect_bake_model)
+        try:
+            if dialog.request().span != (4, 8) or dialog.request().side != "left" or dialog.buttons["right"].isEnabled():
+                raise RuntimeError("Unexpected initial arm bake settings")
+            dialog.start.setValue(9)
+            if dialog.apply.isEnabled():
+                raise RuntimeError("Reversed range must not be accepted")
+            dialog.end.setValue(9)
+            dialog.mode.setCurrentIndex(dialog.mode.findData("physics"))
+            if not dialog.apply.isEnabled() or dialog.request().span != (9, 9) or not dialog.arms.isHidden():
+                raise RuntimeError("Physics must use the edited range without arm selectors")
+            dialog.mode.setCurrentIndex(dialog.mode.findData("bake_mmd"))
+            if dialog.request().span is not None:
+                raise RuntimeError("Whole-rig conversion cannot trim the original motion")
+            dialog.model.setCurrentIndex(1)
+            if dialog.request().mode != "bake_control" or dialog.request().root != "b":
+                raise RuntimeError("Changing models must refresh available conversions")
+        finally:
+            dialog.deleteLater()
+        report["ui"]["unifiedBake"] = {"passed": True}
         report["ui"]["commonActionBar"] = {
             "bodyVisible": body_bar_visible,
             "fingerVisible": finger_bar_visible,
@@ -480,7 +484,7 @@ def run_ui_check(
                 report["ui"]["controlRigManager"]["refreshReadOnly"],
                 report["ui"]["controlRigManager"]["internalMetadataLabelsAbsent"],
                 report["ui"]["controlRigManager"]["diagnosticsActionAbsent"],
-                report["ui"]["controlRigManager"]["actionCount"] == 5,
+                report["ui"]["controlRigManager"]["actionCount"] == 3,
             )
         )
 

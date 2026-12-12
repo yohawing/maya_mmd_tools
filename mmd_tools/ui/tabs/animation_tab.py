@@ -178,46 +178,32 @@ class AnimationTab(BaseTab):
         self.tools_group = QWidget()
         tools_layout = QHBoxLayout(self.tools_group)
         tools_layout.setContentsMargins(4, 0, 0, 0)
-        tools_layout.setSpacing(4)
+        tools_layout.setSpacing(2)
         self.tool_buttons = {}
         for key, symbol in (("copy", "content_copy"), ("paste", "content_paste"),
-                            ("clean", "cleaning_services"), ("bake", "animation")):
+                            ("clean", "cleaning_services")):
             button = SymbolToolButton(symbol, key)
             tools_layout.addWidget(button)
             self.tool_buttons[key] = button
         common_layout.addWidget(self.tools_group)
 
         toolbar = QHBoxLayout()
+        toolbar.setSpacing(4)
         toolbar.addWidget(self.common_action_bar)
         toolbar.addStretch(1)
         self.control_rig_manager_btn = QPushButton()
         self.control_rig_manager_btn.setObjectName("ControlRigManagerButton")
         toolbar.addWidget(self.control_rig_manager_btn)
-        main_layout.addLayout(toolbar)
-
-        self.arm_bake_bar = QWidget()
-        bake_layout = QHBoxLayout(self.arm_bake_bar)
-        bake_layout.setContentsMargins(0, 0, 0, 0)
-        bake_layout.setSpacing(4)
-        self.arm_bake_label = QLabel()
-        self.arm_bake_label.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Preferred)
-        self.arm_bake_side = QComboBox()
-        self.arm_bake_side.setMinimumWidth(78)
-        for side in ("left", "right"):
-            self.arm_bake_side.addItem("", side)
-        self.arm_bake_btn = QPushButton()
-        self.arm_bake_btn.setObjectName("ArmFkToIkBake")
-        self.arm_bake_btn.setMinimumWidth(82)
-        self.arm_bake_btn.setEnabled(False)
-        self.arm_bake_btn.setStyleSheet(
+        self.bake_btn = QPushButton()
+        self.bake_btn.setObjectName("RigBakeButton")
+        self.bake_btn.setMinimumWidth(76)
+        self.bake_btn.setStyleSheet(
             "QPushButton:enabled { background-color: #365f7c; color: white; }"
             "QPushButton:hover:enabled { background-color: #42779c; }"
             "QPushButton:pressed { background-color: #274860; }"
         )
-        bake_layout.addWidget(self.arm_bake_label)
-        bake_layout.addWidget(self.arm_bake_side, 1)
-        bake_layout.addWidget(self.arm_bake_btn, 1)
-        main_layout.addWidget(self.arm_bake_bar)
+        toolbar.addWidget(self.bake_btn)
+        main_layout.addLayout(toolbar)
 
         self.status_label = QLabel("")
         self.status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -243,7 +229,6 @@ class AnimationTab(BaseTab):
         development_mode = SettingsService().is_development_mode()
         picker_tab = self.picker_tabs.currentIndex() in (self.TAB_BODY, self.TAB_FINGER)
         self.tools_group.setVisible(picker_tab and development_mode)
-        self.arm_bake_bar.setVisible(self.picker_tabs.currentIndex() == self.TAB_BODY)
         common_action_bar = getattr(self, "common_action_bar", None)
         if common_action_bar is not None:
             common_action_bar.setVisible(picker_tab)
@@ -329,12 +314,8 @@ class AnimationTab(BaseTab):
                     },
                     tr("visibility_unavailable"),
                 )
-        self.arm_bake_label.setText(tr("arm_bake_label"))
-        self.arm_bake_side.setAccessibleName(tr("arm_bake_label"))
-        self.arm_bake_side.setItemText(0, tr("arm_bake_left"))
-        self.arm_bake_side.setItemText(1, tr("arm_bake_right"))
-        self.arm_bake_btn.setText(tr("bake") + "…")
-        self.arm_bake_bar.setToolTip(tr("arm_bake_tooltip"))
+        self.bake_btn.setText(tr("bake") + "…")
+        self.bake_btn.setToolTip(tr("bake_open"))
         common_action_buttons = getattr(self, "common_action_buttons", {})
         if common_action_buttons:
             common_labels = {

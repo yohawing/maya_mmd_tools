@@ -112,10 +112,7 @@ def _retranslate_view(data):
         body_picker=_PickerTarget(),
         finger_picker=_PickerTarget(),
         vis_checkboxes={key: _TextTarget() for key in ("mesh", "joints", "colliders", "control_rig")},
-        arm_bake_label=_TextTarget(),
-        arm_bake_side=Mock(),
-        arm_bake_btn=_TextTarget(),
-        arm_bake_bar=Mock(),
+        bake_btn=_TextTarget(),
         control_rig_manager_btn=_TextTarget(),
         tool_buttons={"copy": _TextTarget()},
     )
@@ -136,7 +133,6 @@ def _view():
         TAB_FINGER=AnimationTab.TAB_FINGER,
         picker_tabs=_PickerTabs(AnimationTab.TAB_BODY),
         tools_group=_VisibilityTarget(),
-        arm_bake_bar=_VisibilityTarget(),
         control_rig_manager_btn=_VisibilityTarget(),
         vis_checkboxes={"control_rig": control_rig_visibility},
     )

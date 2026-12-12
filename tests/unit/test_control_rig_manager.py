@@ -38,6 +38,7 @@ def _manager(*, uuid="model-uuid", root="|character|MMDModel"):
     manager._model_records = [{"root": root, "uuid": uuid, "label": "Character"}]
     manager._cmds = MagicMock()
     manager._cmds.ls.side_effect = lambda value, **_kwargs: [root] if value == uuid else [uuid]
+    manager.message_label = MagicMock()
     manager._status_callback = None
     manager.state_changed = MagicMock()
     manager._set_status = MagicMock()
@@ -59,9 +60,9 @@ def test_rig_state_enables_only_applicable_actions():
     manager._refresh_secondary_status = MagicMock()
     for state, enabled in (
         (None, {"setup"}),
-        ("ATTACHED", {"bake_control", "delete"}),
-        ("EDIT", {"bake_mmd", "restore", "delete"}),
-        ("BAKED", {"bake_control", "restore", "delete"}),
+        ("ATTACHED", {"delete"}),
+        ("EDIT", {"restore", "delete"}),
+        ("BAKED", {"restore", "delete"}),
     ):
         with patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
                    return_value={"state": state} if state else None):
@@ -152,7 +153,7 @@ def test_status_message_stays_inside_the_manager():
 
 def test_manager_has_no_internal_metadata_or_diagnostics_surface():
     actions = {action for action, _label in ControlRigManagerWindow._ACTION_LABELS}
-    assert actions == {"setup", "bake_control", "bake_mmd", "restore", "delete"}
+    assert actions == {"setup", "restore", "delete"}
 
 
 def test_manager_language_change_rebuilds_model_labels():
@@ -197,7 +198,7 @@ def test_animator_cleanup_detaches_manager_callbacks_before_presenter_teardown()
 def test_secondary_status_is_query_only_and_reflects_physics_authority():
     manager = _manager()
     manager.isVisible = lambda: True
-    manager.secondary_buttons = {key: MagicMock() for key in ("build", "remove", "bake")}
+    manager.secondary_buttons = {key: MagicMock() for key in ("build", "remove")}
     manager.secondary_status = MagicMock()
     manager._translator = MagicMock()
     core = MagicMock()
@@ -207,12 +208,10 @@ def test_secondary_status_is_query_only_and_reflects_physics_authority():
     manager.secondary_status.setChecked.assert_called_once_with(True)
     manager.secondary_buttons["build"].setEnabled.assert_called_once_with(False)
     manager.secondary_buttons["remove"].setEnabled.assert_called_once_with(True)
-    manager.secondary_buttons["bake"].setEnabled.assert_called_once_with(True)
     core.inspect.return_value["physics_enabled"] = False
     with patch("mmd_tools.core.secondary_bone_controls", core, create=True):
         manager._refresh_secondary_status()
     manager.secondary_buttons["remove"].setEnabled.assert_called_with(True)
-    manager.secondary_buttons["bake"].setEnabled.assert_called_with(False)
     core.build.assert_not_called()
     core.bake.assert_not_called()
     manager._cmds.setAttr.assert_not_called()
@@ -221,7 +220,7 @@ def test_secondary_status_is_query_only_and_reflects_physics_authority():
 def test_secondary_inspection_failure_disables_mutations():
     manager = _manager()
     manager.isVisible = lambda: True
-    manager.secondary_buttons = {key: MagicMock() for key in ("build", "remove", "bake")}
+    manager.secondary_buttons = {key: MagicMock() for key in ("build", "remove")}
     manager.secondary_status = MagicMock()
     core = MagicMock()
     core.inspect.side_effect = ValueError("Missing physics world")
@@ -243,20 +242,10 @@ def test_secondary_group_label_and_visibility_do_not_edit_collision_settings():
     manager._cmds.setAttr.assert_not_called()
 
 
-def test_secondary_bake_uses_current_playback_range():
-    manager = _manager()
-    manager._cmds.playbackOptions.side_effect = [12, 48]
-    core = MagicMock()
-    with patch("mmd_tools.core.secondary_bone_controls", core, create=True):
-        manager.perform_secondary_action("bake")
-    core.bake.assert_called_once_with("|character|MMDModel", 12, 48, cmds_module=manager._cmds)
-    manager._cmds.currentTime.assert_not_called()
-
-
 def test_secondary_creation_requires_control_rig_base():
     manager = _manager()
     manager.isVisible = lambda: True
-    manager.secondary_buttons = {key: MagicMock() for key in ("build", "remove", "bake")}
+    manager.secondary_buttons = {key: MagicMock() for key in ("build", "remove")}
     manager.secondary_status = MagicMock()
     manager._translator = MagicMock()
     core = MagicMock()

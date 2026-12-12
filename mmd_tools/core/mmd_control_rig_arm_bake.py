@@ -27,15 +27,6 @@ def _model_key_times(cmds, metadata):
     return cmds.keyframe(sorted(plugs), query=True, timeChange=True) if plugs else []
 
 
-def arm_fk_frame_range(model_root, *, cmds_module):
-    """Report the model's inclusive FK sample bounds without building a frame grid."""
-    times = _model_key_times(cmds_module, _edit_metadata(cmds_module, model_root))
-    if times:
-        return math.floor(min(times)), math.ceil(max(times))
-    current = cmds_module.currentTime(query=True)
-    return current, current
-
-
 def _sample_fk(cmds, joints, twists, times):
     """Capture each local rotation before the solver takes over the arm."""
     from maya.api import OpenMaya as om

@@ -54,8 +54,6 @@ class ControlRigManagerWindow(QWidget):
 
     _ACTION_LABELS = (
         ("setup", "control_rig_setup"),
-        ("bake_control", "control_rig_bake_control"),
-        ("bake_mmd", "control_rig_bake_mmd"),
         ("restore", "control_rig_restore"),
         ("delete", "control_rig_delete"),
     )
@@ -96,56 +94,45 @@ class ControlRigManagerWindow(QWidget):
         layout.addLayout(header)
 
         self.rig_group = QGroupBox()
-        self.motion_group = QGroupBox()
         rig_layout = QHBoxLayout(self.rig_group)
-        motion_layout = QVBoxLayout(self.motion_group)
-        conversion = QHBoxLayout()
-        motion_layout.addLayout(conversion)
         self.action_buttons: dict[str, QPushButton] = {}
         for action, _ in self._ACTION_LABELS:
             button = QPushButton()
             button.setObjectName(f"ControlRigAction_{action}")
             button.clicked.connect(lambda _checked=False, key=action: self.perform_action(key))
             self.action_buttons[action] = button
-            target = conversion if action in ("bake_control", "bake_mmd") else rig_layout
-            target.addWidget(button)
+            rig_layout.addWidget(button)
         self.action_buttons["delete"].setStyleSheet("QPushButton:enabled { color: #efb9b2; }")
-        self.bake_hint = QLabel()
-        self.bake_hint.setWordWrap(True)
-        self.bake_hint.setStyleSheet("color: #c5c5c5;")
-        motion_layout.addWidget(self.bake_hint)
         layout.addWidget(self.rig_group)
-        layout.addWidget(self.motion_group)
-
-        self.secondary_toggle = QPushButton()
-        self.secondary_toggle.setCheckable(True)
-        self.secondary_toggle.setStyleSheet("text-align: left; padding: 6px;")
-        layout.addWidget(self.secondary_toggle)
-        self.secondary_group = QWidget()
-        self.secondary_group.hide()
-        self.secondary_toggle.toggled.connect(self._toggle_secondary_group)
-        secondary_layout = QVBoxLayout(self.secondary_group)
+        secondary_header = QHBoxLayout()
+        self.secondary_title = QLabel()
+        secondary_header.addWidget(self.secondary_title)
+        secondary_header.addStretch()
         self.secondary_status = QCheckBox()
         self.secondary_status.toggled.connect(self._toggle_secondary_physics)
-        secondary_layout.addWidget(self.secondary_status)
+        secondary_header.addWidget(self.secondary_status)
+        layout.addLayout(secondary_header)
         self.secondary_buttons = {}
         secondary_actions = QGridLayout()
-        for index, action in enumerate(("build", "remove", "bake")):
+        for index, action in enumerate(("build", "remove")):
             button = QPushButton()
             button.setObjectName(f"SecondaryBoneAction_{action}")
             button.clicked.connect(lambda _checked=False, key=action: self.perform_secondary_action(key))
             self.secondary_buttons[action] = button
             secondary_actions.addWidget(button, 0, index)
-        secondary_layout.addLayout(secondary_actions)
-        self.secondary_visibility_label = QLabel()
-        secondary_layout.addWidget(self.secondary_visibility_label)
+        layout.addLayout(secondary_actions)
+        self.secondary_toggle = QPushButton()
+        self.secondary_toggle.setCheckable(True)
+        self.secondary_toggle.setStyleSheet("text-align: left; padding: 6px;")
+        layout.addWidget(self.secondary_toggle)
+        self.secondary_toggle.toggled.connect(self._toggle_secondary_group)
         groups_widget = QWidget()
         self.secondary_groups_layout = QVBoxLayout(groups_widget)
-        groups_scroll = QScrollArea()
-        groups_scroll.setWidgetResizable(True)
-        groups_scroll.setMaximumHeight(180)
-        groups_scroll.setWidget(groups_widget)
-        secondary_layout.addWidget(groups_scroll)
+        self.secondary_group = QScrollArea()
+        self.secondary_group.setWidgetResizable(True)
+        self.secondary_group.setMaximumHeight(180)
+        self.secondary_group.setWidget(groups_widget)
+        self.secondary_group.hide()
         self._secondary_group_state = ()
         layout.addWidget(self.secondary_group)
 
@@ -230,16 +217,12 @@ class ControlRigManagerWindow(QWidget):
         self.setWindowTitle(tr("window_title"))
         self.refresh_btn.setText(tr("refresh"))
         self.message_label.setText("")
-        self.rig_group.setTitle(tr("rig_title"))
-        self.motion_group.setTitle(tr("motion_title"))
-        self.bake_hint.setText(tr("arm_bake_hint"))
+        self.secondary_title.setText(tr("secondary_title"))
+        self.secondary_title.setToolTip(tr("secondary_title_tooltip"))
         self._label_secondary_toggle()
-        self.secondary_toggle.setToolTip(tr("secondary_title_tooltip"))
-        self.secondary_visibility_label.setText(tr("secondary_visibility"))
-        self.secondary_group.setToolTip(tr("secondary_title_tooltip"))
+        self.secondary_toggle.setToolTip(tr("secondary_visibility_tooltip"))
         self.secondary_status.setText(tr("secondary_enable_physics"))
         self.secondary_status.setToolTip(tr("secondary_status_tooltip"))
-        self.secondary_visibility_label.setToolTip(tr("secondary_visibility_tooltip"))
         for action, button in self.secondary_buttons.items():
             button.setText(tr(f"secondary_{action}"))
             button.setToolTip(tr(f"secondary_{action}_tooltip"))
@@ -343,7 +326,6 @@ class ControlRigManagerWindow(QWidget):
         try:
             from ..core.mmd_control_rig_builder import build_mmd_control_rig
             from ..core.mmd_control_rig_motion import (
-                bake_mmd_control_rig,
                 enter_mmd_control_rig_edit,
                 restore_and_remove_mmd_control_rig,
                 restore_mmd_control_rig_attached,
@@ -352,10 +334,6 @@ class ControlRigManagerWindow(QWidget):
             if action == "setup":
                 build_mmd_control_rig(root)
                 metadata = enter_mmd_control_rig_edit(root)
-            elif action == "bake_control":
-                metadata = enter_mmd_control_rig_edit(root)
-            elif action == "bake_mmd":
-                metadata = bake_mmd_control_rig(root)
             elif action == "restore":
                 metadata = restore_mmd_control_rig_attached(root)
             elif action == "delete":
@@ -385,7 +363,7 @@ class ControlRigManagerWindow(QWidget):
 
     def _label_secondary_toggle(self):
         arrow = "▾" if self.secondary_toggle.isChecked() else "▸"
-        title = self._translator.translate("secondary_title", "control_rig_manager")
+        title = self._translator.translate("secondary_visibility", "control_rig_manager")
         self.secondary_toggle.setText(f"{arrow}  {title}")
 
     def _toggle_secondary_group(self, expanded):
@@ -401,17 +379,12 @@ class ControlRigManagerWindow(QWidget):
         try:
             metadata = read_mmd_control_rig_metadata(root, cmds_module=self._maya_cmds()) if root else None
             state = (metadata or {}).get("state")
-            if root:
-                self._set_status("editing" if state == "EDIT" else "mmd_active" if state else "status_not_found")
-            else:
-                self.message_label.clear()
+            self.message_label.clear()
         except Exception as exc:
             self._set_status("status_error", error=exc)
             state = None
             root = None
         self.action_buttons["setup"].setEnabled(bool(root and not state))
-        self.action_buttons["bake_control"].setEnabled(state in ("ATTACHED", "BAKED"))
-        self.action_buttons["bake_mmd"].setEnabled(state == "EDIT")
         self.action_buttons["restore"].setEnabled(state in ("EDIT", "BAKED"))
         self.action_buttons["delete"].setEnabled(bool(state))
         self._refresh_secondary_status(rebuild_groups=True)
@@ -436,7 +409,6 @@ class ControlRigManagerWindow(QWidget):
         exists = bool(state["exists"])
         self.secondary_buttons["build"].setEnabled(bool(root) and not exists and bool(state.get("can_build")))
         self.secondary_buttons["remove"].setEnabled(exists)
-        self.secondary_buttons["bake"].setEnabled(exists and bool(state["physics_enabled"]))
         blocked = self.secondary_status.blockSignals(True)
         try:
             self.secondary_status.setChecked(bool(state["physics_enabled"]))
@@ -509,10 +481,6 @@ class ControlRigManagerWindow(QWidget):
                 secondary_bone_controls.build(root, cmds_module=cmds)
             elif action == "remove":
                 secondary_bone_controls.remove(root, cmds_module=cmds)
-            elif action == "bake":
-                start = cmds.playbackOptions(query=True, minTime=True)
-                end = cmds.playbackOptions(query=True, maxTime=True)
-                secondary_bone_controls.bake(root, start, end, cmds_module=cmds)
             else:
                 raise ValueError(f"unknown secondary controller action: {action}")
             self._set_status("status_transition")

@@ -410,6 +410,7 @@ class _FakeView:
             "mirrored_pose": "Mirrored pose",
             "mirror_failed": "Mirror failed: {error}",
             "baked_animation": "Baked animation",
+            "arm_bake_left": "Left",
             "arm_bake_conflict": "{side} has existing IK keys",
             "arm_bake_done": "{side} baked {start:g}-{end:g}",
             "bake_failed": "Bake failed: {error}",
@@ -1581,52 +1582,55 @@ class TestBodyPickerPresenter(unittest.TestCase):
             return_value=SimpleNamespace(controls={}),
         )
 
-    def test_arm_bake_ranges_include_last_selected_frame_and_preserve_playback_bounds(self):
-        from mmd_tools.ui.arm_bake_dialog import timeline_ranges
+    def test_bake_range_prefers_selection_and_falls_back_to_fresh_playback(self):
+        from mmd_tools.ui.rig_bake_dialog import timeline_range
 
         cmds = MagicMock()
-        cmds.playbackOptions.side_effect = [-5, 40.5] * 3
-        cmds.timeControl.side_effect = [True, [3, 8], False, True, [4, 5]]
-        self.assertEqual(timeline_ranges(cmds, "slider"), ((3, 7), (-5, 40.5)))
-        self.assertEqual(timeline_ranges(cmds, "slider"), (None, (-5, 40.5)))
-        self.assertEqual(timeline_ranges(cmds, "slider"), ((4, 4), (-5, 40.5)))
+        cmds.playbackOptions.side_effect = [-5, 40.5, 1, 15]
+        cmds.timeControl.side_effect = [True, [3, 8], False, True, [4, 5], False]
+        self.assertEqual(timeline_range(cmds, "slider"), (3, 7))
+        self.assertEqual(timeline_range(cmds, "slider"), (-5, 40.5))
+        self.assertEqual(timeline_range(cmds, "slider"), (4, 4))
+        self.assertEqual(timeline_range(cmds, "slider"), (1, 15))
 
-    def test_arm_bake_reports_failure_then_success_and_disables_active_side(self):
+    def test_unified_bake_routes_requests_and_preserves_ik_keys(self):
+        from mmd_tools.ui.rig_bake_dialog import BakeRequest
+        from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+
         presenter, view, _, adapter = self._make_with_bones()
-        adapter._cmds = object()
-        metadata = self._arm_edit_metadata()
-        view.arm_bake_btn = MagicMock()
-        view.arm_bake_side = MagicMock()
+        cmds = adapter._cmds = MagicMock()
+        view.bake_btn = MagicMock()
         view.status_label.repaint = MagicMock()
-        view.arm_bake_side.currentData.return_value = "right"
-        read, inspect = self._patched_arm_metadata(metadata)
-        with read, inspect, patch("mmd_tools.core.mmd_control_rig_arm_ik.bake_arm_fk_to_ik") as bake, patch(
-            "mmd_tools.ui.arm_bake_dialog.ask_arm_bake_options"
-        ) as options:
-            presenter._sync_ik_picker_state(force=True)
-            view.arm_bake_btn.setEnabled.assert_called_with(False)
-            view.arm_bake_side.currentData.return_value = "left"
-            view.arm_bake_side.currentText.return_value = "Left"
-            presenter._sync_arm_bake_button()
-            view.arm_bake_btn.setEnabled.assert_called_with(True)
+        with patch("mmd_tools.core.mmd_control_rig_arm_ik.bake_arm_fk_to_ik") as bake, patch(
+            "mmd_tools.ui.rig_bake_dialog.ask_bake_options"
+        ) as options, patch.object(presenter, "_sync_ik_picker_state"), patch.object(
+            presenter, "refresh_for_scene_change"
+        ) as refresh:
             options.return_value = None
-            presenter.on_arm_bake_clicked()
+            presenter.on_bake_clicked()
             bake.assert_not_called()
-            options.return_value = ((0, 685), False)
-            from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+            options.return_value = BakeRequest("test_model", "arm", "left", (0, 685), False)
             bake.side_effect = ArmBakeKeyConflict("existing IK keys")
             with self.assertLogs(level="WARNING") as logs:
-                presenter.on_arm_bake_clicked()
+                presenter.on_bake_clicked()
             self.assertIn("Left has existing IK keys", view.status_label.text())
             self.assertIn("existing IK keys", " ".join(logs.output))
-            view.arm_bake_btn.setEnabled.assert_called_with(True)
-            metadata["armIk"]["left"] = {"active": True, "targetUuid": "target", "poleUuid": "pole"}
             bake.side_effect = None
-            bake.return_value = {"frameRange": (0, 685)}
-            presenter.on_arm_bake_clicked()
-            bake.assert_called_with("test_model", "left", frame_range=(0, 685), cmds_module=adapter._cmds)
+            presenter.on_bake_clicked()
+            bake.assert_called_with("test_model", "left", frame_range=(0, 685), cmds_module=cmds)
             self.assertIn("Left baked 0-685", view.status_label.text())
-            view.arm_bake_btn.setEnabled.assert_called_with(False)
+            with patch("mmd_tools.core.secondary_bone_controls.bake") as physics:
+                options.return_value = BakeRequest("test_model", "physics", "", (12, 48), True)
+                presenter.on_bake_clicked()
+                physics.assert_called_once_with("test_model", 12, 48, cmds_module=cmds)
+                cmds.currentTime.assert_called_once_with(12, update=True)
+            for mode, function in (("bake_mmd", "bake_mmd_control_rig"), ("bake_control", "enter_mmd_control_rig_edit")):
+                with patch("mmd_tools.core.mmd_control_rig_motion." + function) as convert:
+                    options.return_value = BakeRequest("test_model", mode, "", None, False)
+                    presenter.on_bake_clicked()
+                    convert.assert_called_once_with("test_model", cmds_module=cmds)
+            self.assertEqual(refresh.call_count, 2)
+            view.bake_btn.setEnabled.assert_called_with(True)
 
     def test_arm_ik_toggle_switches_ik_then_fk_and_swaps_picker_regions(self):
         presenter, view, _, adapter = self._make_with_bones()
@@ -3150,12 +3154,6 @@ class TestToolsSection(unittest.TestCase):
         presenter._on_tool_clicked("mirror")
         self.assertIn("Mirror", view.status_label.text())
         self.assertIn("not yet implemented", view.status_label.text().lower())
-
-    def test_bake_stub_shows_error(self):
-        presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("bake")
-        self.assertIn("Bake", view.status_label.text())
 
     def test_clean_stub_shows_error(self):
         presenter, view, _, adapter = self._make()
