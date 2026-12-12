@@ -477,7 +477,7 @@ class AnimationPresenter:
         self._set_status_text("")
 
     def on_ik_toggled(self, side: str, enabled: bool) -> None:
-        """Set one leg IK solver state without authoring animation keys."""
+        """Set one leg IK solver state and key only already animated switches."""
 
         side_label = {"left": "L", "right": "R"}.get(side, side.upper())
         node = self._active_ik_nodes_by_side().get(side)
@@ -496,7 +496,7 @@ class AnimationPresenter:
         self._set_status("ik_enabled" if enabled else "ik_disabled", side=side_label)
 
     def on_ik_enable_toggle_clicked(self, side: str) -> None:
-        """Toggle one side's foot and toe IK without authoring animation keys."""
+        """Toggle one side's foot and toe IK and key only already animated switches."""
 
         side_label = "L" if side == "left" else "R"
         nodes = tuple(
@@ -525,11 +525,28 @@ class AnimationPresenter:
         enabled = not all(current_states.values())
         updated_nodes = []
         try:
-            for node in nodes:
-                self.maya_adapter.set_attr(
-                    f"{node}.{self._active_ik_attribute()}", enabled
-                )
-                updated_nodes.append(node)
+            cmds = getattr(self.maya_adapter, "_cmds", None)
+            plugs = [f"{node}.{self._active_ik_attribute()}" for node in nodes]
+            keyed = set()
+            if self._ik_authority_owner == "CONTROL_OWNED" and hasattr(cmds, "connectionInfo"):
+                for plug in plugs:
+                    src = cmds.connectionInfo(plug, sourceFromDestination=True)
+                    if src and cmds.nodeType(src.split(".")[0]) == "animCurveTU":
+                        keyed.add(plug)
+            if keyed:
+                from ...core.mmd_control_rig_ik_common import _transaction
+
+                with _transaction(cmds, "Toggle Leg IK"):
+                    for plug in plugs:
+                        if plug in keyed:
+                            if not cmds.setKeyframe(plug, value=enabled, outTangentType="step"):
+                                raise RuntimeError(plug)
+                        else:
+                            cmds.setAttr(plug, enabled)
+            else:
+                for node, plug in zip(nodes, plugs):
+                    self.maya_adapter.set_attr(plug, enabled)
+                    updated_nodes.append(node)
         except Exception as exc:
             for node in reversed(updated_nodes):
                 try:
@@ -585,16 +602,24 @@ class AnimationPresenter:
         except Exception:
             logger.warning("Cannot inspect physics for %s", root, exc_info=True)
             physics = {}
-        return (metadata.get("state"), _arm_ik_states_from_metadata(metadata),
-                bool(physics.get("exists") and physics.get("physics_enabled")))
+        from ...core.mmd_control_rig_leg_bake import leg_bake_sides
+
+        arms = _arm_ik_states_from_metadata(metadata)
+        available = {}
+        for direction in ("to_ik", "to_fk"):
+            to_ik = direction == "to_ik"
+            targets = {side + "_arm" for side, state in arms.items() if state["active"] != to_ik}
+            if metadata.get("state") == "EDIT":
+                targets.update(side + "_leg" for side in leg_bake_sides(metadata, cmds, to_ik=to_ik))
+            available[direction] = targets
+        return metadata.get("state"), available, bool(physics.get("exists") and physics.get("physics_enabled"))
 
     def on_bake_clicked(self):
         from ..rig_bake_dialog import ask_bake_options
         from ..control_rig_manager import ControlRigManagerWindow
         from ...core import secondary_bone_controls
         from ...core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
-        from ...core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
-        from ...core.mmd_control_rig_motion import bake_mmd_control_rig, enter_mmd_control_rig_edit
+        from ...core.mmd_control_rig_range import bake_limbs, bake_rig_range
 
         cmds = self.maya_adapter._cmds
         root = self.app_state.current_model_root
@@ -603,24 +628,21 @@ class AnimationPresenter:
             request = ask_bake_options(self.view, root, cmds, self._bake_state)
             if request is None:
                 return
-            root, mode, side, span, jump = request
+            root, mode, targets, span, jump = request
             self.view.bake_btn.setEnabled(False)
             self._set_status("bake_busy")
             self.view.status_label.repaint()
-            if mode == "arm":
-                side_label = self.view.tr("arm_bake_" + side, "animation_toolset")
-                bake_arm_fk_to_ik(root, side, frame_range=span, cmds_module=cmds)
+            if mode in ("to_ik", "to_fk"):
+                bake_limbs(root, targets, to_ik=mode == "to_ik", frame_range=span, cmds_module=cmds)
             elif mode == "physics":
                 secondary_bone_controls.bake(root, *span, cmds_module=cmds)
-            elif mode == "bake_control":
-                enter_mmd_control_rig_edit(root, cmds_module=cmds)
-            elif mode == "bake_mmd":
-                bake_mmd_control_rig(root, cmds_module=cmds)
+            elif mode in ("bake_control", "bake_mmd"):
+                bake_rig_range(root, to_control=mode == "bake_control", frame_range=span, cmds_module=cmds)
             else:
                 raise ValueError(mode)
         except ArmBakeKeyConflict as exc:
             logger.warning("Bake failed (%s, %s): %s", root, mode, exc)
-            self._set_status("arm_bake_conflict", side=side_label)
+            self._set_status("arm_bake_conflict", side=self.view.tr("bake_" + exc.target, "animation_toolset"))
         except Exception as exc:
             logger.warning("Bake failed (%s, %s): %s", root, mode, exc)
             self._set_status("bake_failed", error=exc)
@@ -634,10 +656,7 @@ class AnimationPresenter:
             manager = ControlRigManagerWindow._instance
             if manager is not None and manager.isVisible():
                 manager.refresh()
-            if mode == "arm":
-                self._set_status("arm_bake_done", side=side_label, start=span[0], end=span[1])
-            else:
-                self._set_status("baked_animation")
+            self._set_status("bake_complete", start=span[0], end=span[1])
         finally:
             self.view.bake_btn.setEnabled(True)
             self._sync_ik_picker_state(force=True)

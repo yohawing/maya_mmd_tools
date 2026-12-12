@@ -11,8 +11,8 @@ from .qt_compat import (
 class BakeRequest(NamedTuple):
     root: str
     mode: str
-    side: str
-    span: tuple | None
+    targets: tuple[str, ...]
+    span: tuple
     jump: bool
 
 
@@ -49,25 +49,25 @@ class RigBakeDialog(QDialog):
         layout.addWidget(self.model)
         self.mode = QComboBox()
         for key, label in (
-            ("arm", self.text("arm_bake_label")),
+            ("to_ik", "FK → IK"),
+            ("to_fk", "IK → FK"),
             ("physics", self.text("bake_physics")),
             ("bake_control", parent.tr("bake_control", "control_rig_manager")),
             ("bake_mmd", parent.tr("bake_mmd", "control_rig_manager")),
         ):
             self.mode.addItem(label, key)
         layout.addWidget(self.mode)
-        self.arms = QWidget()
-        sides = QHBoxLayout(self.arms)
+        self.limbs = QWidget()
+        sides = QHBoxLayout(self.limbs)
         sides.setContentsMargins(0, 0, 0, 0)
         label = QLabel(self.text("bake_target"))
         label.setMinimumWidth(65)
         sides.addWidget(label)
         self.buttons = {}
-        for side in ("left", "right"):
-            button = QPushButton(self.text("arm_bake_" + side))
+        for side in ("left_arm", "right_arm", "left_leg", "right_leg"):
+            button = QPushButton(self.text("bake_" + side))
             button.setFixedHeight(36)
             button.setCheckable(True)
-            button.setAutoExclusive(True)
             button.setStyleSheet(
                 "QPushButton:checked:enabled { background-color: #365f7c; color: white; "
                 "border: 1px solid #6b99b6; border-radius: 3px; }"
@@ -75,7 +75,7 @@ class RigBakeDialog(QDialog):
             button.clicked.connect(self._validate)
             self.buttons[side] = button
             sides.addWidget(button, 1)
-        layout.addWidget(self.arms)
+        layout.addWidget(self.limbs)
         self.range_group = QWidget()
         options = QVBoxLayout(self.range_group)
         options.setContentsMargins(0, 0, 0, 0)
@@ -111,18 +111,10 @@ class RigBakeDialog(QDialog):
 
     def _sync_model(self):
         root = self.model.currentData()
-        state, arms, physics = self.inspect(root) if root else (None, {}, False)
-        for side, button in self.buttons.items():
-            available = side in arms and not arms[side]["active"]
-            button.setEnabled(available)
-            button.setToolTip(self.text("arm_bake_note" if available else "arm_requires"))
-        if not any(b.isEnabled() and b.isChecked() for b in self.buttons.values()):
-            for button in self.buttons.values():
-                if button.isEnabled():
-                    button.setChecked(True)
-                    break
+        state, self.available, physics = self.inspect(root) if root else (None, {}, False)
         enabled = {
-            "arm": any(b.isEnabled() for b in self.buttons.values()),
+            "to_ik": bool(self.available.get("to_ik")),
+            "to_fk": bool(self.available.get("to_fk")),
             "physics": physics,
             "bake_control": state in ("ATTACHED", "BAKED"),
             "bake_mmd": state == "EDIT",
@@ -133,8 +125,8 @@ class RigBakeDialog(QDialog):
             item.setEnabled(enabled[key])
             if not enabled[key]:
                 tip = self.text(key + "_requires")
-            elif key in ("arm", "physics"):
-                tip = self.text("arm_bake_note" if key == "arm" else "physics_hint")
+            elif key in ("to_ik", "to_fk", "physics"):
+                tip = self.text(key + "_hint")
             else:
                 tip = self.parent().tr(key + "_tooltip", "control_rig_manager")
             item.setToolTip(tip)
@@ -145,8 +137,15 @@ class RigBakeDialog(QDialog):
 
     def _sync_mode(self):
         mode = self.mode.currentData()
-        self.arms.setVisible(mode == "arm")
-        self.range_group.setVisible(mode in ("arm", "physics"))
+        self.limbs.setVisible(mode in ("to_ik", "to_fk"))
+        available = self.available.get(mode, ())
+        for target, button in self.buttons.items():
+            button.setEnabled(target in available)
+            if target not in available:
+                button.setChecked(False)
+            button.setToolTip(self.text(mode + ("_hint" if target in available else "_requires")))
+        if available and not any(b.isChecked() for b in self.buttons.values()):
+            next(b for b in self.buttons.values() if b.isEnabled()).setChecked(True)
         self.mode.setToolTip(self.mode.currentData(Qt.ToolTipRole))
         self.range_group.setToolTip(self.mode.toolTip())
         self._validate()
@@ -154,14 +153,15 @@ class RigBakeDialog(QDialog):
         self.adjustSize()
 
     def _validate(self):
-        valid = self.range_group.isHidden() or self.start.value() <= self.end.value()
-        self.apply.setEnabled(valid and self.mode.model().item(self.mode.currentIndex()).isEnabled())
+        valid = self.start.value() <= self.end.value()
+        chosen = self.limbs.isHidden() or any(b.isChecked() and b.isEnabled() for b in self.buttons.values())
+        self.apply.setEnabled(valid and chosen and self.mode.model().item(self.mode.currentIndex()).isEnabled())
         self.apply.setToolTip(self.mode.toolTip() if valid else self.text("bake_invalid"))
 
     def request(self):
-        side = next((side for side, button in self.buttons.items() if button.isChecked()), "")
-        span = None if self.range_group.isHidden() else (self.start.value(), self.end.value())
-        return BakeRequest(self.model.currentData(), self.mode.currentData(), side, span, bool(span and self.jump.isChecked()))
+        targets = tuple(k for k, b in self.buttons.items() if b.isEnabled() and b.isChecked())
+        span = self.start.value(), self.end.value()
+        return BakeRequest(self.model.currentData(), self.mode.currentData(), targets, span, self.jump.isChecked())
 
 
 def ask_bake_options(parent, current, cmds, inspect):

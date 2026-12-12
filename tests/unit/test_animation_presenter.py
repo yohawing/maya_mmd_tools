@@ -410,9 +410,9 @@ class _FakeView:
             "mirrored_pose": "Mirrored pose",
             "mirror_failed": "Mirror failed: {error}",
             "baked_animation": "Baked animation",
-            "arm_bake_left": "Left",
+            "bake_left_arm": "Left",
             "arm_bake_conflict": "{side} has existing IK keys",
-            "arm_bake_done": "{side} baked {start:g}-{end:g}",
+            "bake_complete": "Frames baked {start:g}-{end:g}",
             "bake_failed": "Bake failed: {error}",
             "cleaned_curves": "Cleaned curves",
             "clean_failed": "Clean failed: {error}",
@@ -1424,6 +1424,21 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
         self.assertFalse(adapter._attrs["legacy_left_toe_solver", "enabled"])
 
+    def test_keyed_leg_switch_updates_only_animated_channels(self):
+        presenter, _, _, adapter = self._make_with_bones()
+        presenter._ik_authority_owner = "CONTROL_OWNED"
+        cmds = adapter._cmds = MagicMock()
+        cmds.connectionInfo.side_effect = ["curve.output", ""]
+        cmds.nodeType.return_value = "animCurveTU"
+        adapter._attrs["foot", "ikEnabled"] = True
+        adapter._attrs["toe", "ikEnabled"] = True
+        with patch.object(presenter, "_active_ik_nodes_by_side", return_value={"left": "foot"}), \
+                patch.object(presenter, "_active_toe_ik_nodes_by_side", return_value={"left": "toe"}), \
+                patch.object(presenter, "_sync_ik_picker_state"):
+            presenter.on_ik_enable_toggle_clicked("left")
+        cmds.setKeyframe.assert_called_once_with("foot.ikEnabled", value=False, outTangentType="step")
+        cmds.setAttr.assert_called_once_with("toe.ikEnabled", False)
+
     def test_metadata_read_failure_disables_legacy_ik_writer(self):
         presenter, _view, _, adapter = self._make_with_bones()
         adapter._attrs["legacy_left_solver", "enabled"] = False
@@ -1601,7 +1616,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         cmds = adapter._cmds = MagicMock()
         view.bake_btn = MagicMock()
         view.status_label.repaint = MagicMock()
-        with patch("mmd_tools.core.mmd_control_rig_arm_ik.bake_arm_fk_to_ik") as bake, patch(
+        with patch("mmd_tools.core.mmd_control_rig_range.bake_limbs") as bake, patch(
             "mmd_tools.ui.rig_bake_dialog.ask_bake_options"
         ) as options, patch.object(presenter, "_sync_ik_picker_state"), patch.object(
             presenter, "refresh_for_scene_change"
@@ -1609,26 +1624,28 @@ class TestBodyPickerPresenter(unittest.TestCase):
             options.return_value = None
             presenter.on_bake_clicked()
             bake.assert_not_called()
-            options.return_value = BakeRequest("test_model", "arm", "left", (0, 685), False)
+            options.return_value = BakeRequest("test_model", "to_ik", ("left_arm", "right_arm"), (0, 685), False)
             bake.side_effect = ArmBakeKeyConflict("existing IK keys")
+            bake.side_effect.target = "left_arm"
             with self.assertLogs(level="WARNING") as logs:
                 presenter.on_bake_clicked()
             self.assertIn("Left has existing IK keys", view.status_label.text())
             self.assertIn("existing IK keys", " ".join(logs.output))
             bake.side_effect = None
             presenter.on_bake_clicked()
-            bake.assert_called_with("test_model", "left", frame_range=(0, 685), cmds_module=cmds)
-            self.assertIn("Left baked 0-685", view.status_label.text())
+            bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
+            self.assertIn("Frames baked 0-685", view.status_label.text())
             with patch("mmd_tools.core.secondary_bone_controls.bake") as physics:
-                options.return_value = BakeRequest("test_model", "physics", "", (12, 48), True)
+                options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
                 presenter.on_bake_clicked()
                 physics.assert_called_once_with("test_model", 12, 48, cmds_module=cmds)
                 cmds.currentTime.assert_called_once_with(12, update=True)
-            for mode, function in (("bake_mmd", "bake_mmd_control_rig"), ("bake_control", "enter_mmd_control_rig_edit")):
-                with patch("mmd_tools.core.mmd_control_rig_motion." + function) as convert:
-                    options.return_value = BakeRequest("test_model", mode, "", None, False)
+            for mode in ("bake_mmd", "bake_control"):
+                with patch("mmd_tools.core.mmd_control_rig_range.bake_rig_range") as convert:
+                    options.return_value = BakeRequest("test_model", mode, (), (15, 25), False)
                     presenter.on_bake_clicked()
-                    convert.assert_called_once_with("test_model", cmds_module=cmds)
+                    convert.assert_called_once_with("test_model", to_control=mode == "bake_control",
+                                                    frame_range=(15, 25), cmds_module=cmds)
             self.assertEqual(refresh.call_count, 2)
             view.bake_btn.setEnabled.assert_called_with(True)
 

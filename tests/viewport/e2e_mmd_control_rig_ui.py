@@ -420,25 +420,37 @@ def run_ui_check(
 
         def inspect_bake_model(root):
             if root == "a":
-                return "EDIT", {"left": {"active": False}, "right": {"active": True}}, True
+                return "EDIT", {"to_ik": {"left_arm", "right_arm"}, "to_fk": {"left_leg", "right_leg"}}, True
             return "BAKED", {}, False
 
         dialog = RigBakeDialog(tab, [("A", "a"), ("B", "b")], "a", (4, 8), inspect_bake_model)
         try:
-            if dialog.request().span != (4, 8) or dialog.request().side != "left" or dialog.buttons["right"].isEnabled():
+            if dialog.request().span != (4, 8) or dialog.request().targets != ("left_arm",):
                 raise RuntimeError("Unexpected initial arm bake settings")
+            dialog.buttons["right_arm"].click()
+            if dialog.request().targets != ("left_arm", "right_arm"):
+                raise RuntimeError("Both arms must be selectable")
+            dialog.mode.setCurrentIndex(dialog.mode.findData("to_fk"))
+            dialog.buttons["right_leg"].click()
+            if dialog.request().targets != ("left_leg", "right_leg"):
+                raise RuntimeError("Both legs must be selectable")
+            for button in dialog.buttons.values():
+                button.setChecked(False)
+            dialog._validate()
+            if dialog.apply.isEnabled():
+                raise RuntimeError("No targets must disable the bake")
             dialog.start.setValue(9)
             if dialog.apply.isEnabled():
                 raise RuntimeError("Reversed range must not be accepted")
             dialog.end.setValue(9)
             dialog.mode.setCurrentIndex(dialog.mode.findData("physics"))
-            if not dialog.apply.isEnabled() or dialog.request().span != (9, 9) or not dialog.arms.isHidden():
+            if not dialog.apply.isEnabled() or dialog.request().span != (9, 9) or not dialog.limbs.isHidden():
                 raise RuntimeError("Physics must use the edited range without arm selectors")
             dialog.mode.setCurrentIndex(dialog.mode.findData("bake_mmd"))
-            if dialog.request().span is not None:
-                raise RuntimeError("Whole-rig conversion cannot trim the original motion")
+            if dialog.request().span != (9, 9) or dialog.range_group.isHidden():
+                raise RuntimeError("Rig conversion must use the edited range")
             dialog.model.setCurrentIndex(1)
-            if dialog.request().mode != "bake_control" or dialog.request().root != "b":
+            if dialog.request().mode != "bake_control" or dialog.request().root != "b" or dialog.request().span != (9, 9):
                 raise RuntimeError("Changing models must refresh available conversions")
         finally:
             dialog.deleteLater()
