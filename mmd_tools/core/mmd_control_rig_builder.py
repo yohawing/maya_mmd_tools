@@ -1779,12 +1779,12 @@ def _fit_foot_ik_shapes(cmds, controls):
     for side in ("left", "right"):
         foot = controls.get(f"{side}_foot_ik")
         toe = controls.get(f"{side}_toe_ik")
-        if not foot or not toe:
+        if not foot:
             continue
         parent = controls.get(f"{side}_foot_ik_parent")
         ground = pivot(parent)[1] if parent else 0.0
         _, ay, az = pivot(foot)
-        toe_z = pivot(toe)[2]
+        toe_z = pivot(toe)[2] if toe else az
         cvs = [
             (cv, cmds.xform(cv, query=True, worldSpace=True, translation=True))
             for cv in cmds.ls(f"{foot}.cv[*]", flatten=True) or []
@@ -1793,10 +1793,9 @@ def _fit_foot_ik_shapes(cmds, controls):
             continue
         front = max(point[2] for _, point in cvs)
         bottom = min(point[1] for _, point in cvs)
-        if front - az <= 1.0e-6 or toe_z - az <= 1.0e-6:
-            continue
-        forward = (toe_z - az) / (front - az)
-        vertical = (ay - ground) / (ay - bottom) if ay - bottom > 1.0e-6 else 1.0
+        # Missing toe IK and ground-level ankles only affect their own axis.
+        forward = (toe_z - az) / (front - az) if min(front, toe_z) - az > 1.0e-6 else 1.0
+        vertical = (ay - ground) / (ay - bottom) if ay - max(bottom, ground) > 1.0e-6 else 1.0
         for cv, (x, y, z) in cvs:
             if z > az:
                 z = az + (z - az) * forward

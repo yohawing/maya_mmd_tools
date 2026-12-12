@@ -602,6 +602,26 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 self.assertAlmostEqual(bounds[1], ground, places=4)
                 self.assertAlmostEqual(bounds[5], toe_z, places=4)
 
+    def test_foot_ik_fits_height_and_length_independently(self):
+        """A missing toe or a ground-level ankle must not flatten the foot box."""
+        from mmd_tools.core.mmd_control_rig_builder import _fit_foot_ik_shapes
+
+        controls = {}
+        for side, height in (("left", 2.0), ("right", 0.0)):
+            foot = cmds.curve(degree=1, point=[(0, -1, -1), (0, -1, 1), (0, 1, 1)])
+            cmds.setAttr(f"{foot}.translateY", height)
+            controls[f"{side}_foot_ik"] = foot
+        toe = cmds.createNode("transform")
+        cmds.setAttr(f"{toe}.translateZ", 3.0)
+        controls["right_toe_ik"] = toe
+
+        _fit_foot_ik_shapes(cmds, controls)
+
+        left = cmds.exactWorldBoundingBox(controls["left_foot_ik"])
+        right = cmds.exactWorldBoundingBox(controls["right_foot_ik"])
+        self.assertEqual((left[1], left[2], left[5]), (0.0, -1.0, 1.0))
+        self.assertEqual((right[1], right[4], right[5]), (-1.0, 1.0, 3.0))
+
     def test_fixed_axis_twists_expose_only_roll_across_edit_restore(self):
         """Fixed-axis twist controls keep XYZ routing but lock artist X/Y."""
         root = self._import_fixture()
