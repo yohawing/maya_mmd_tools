@@ -2,6 +2,7 @@
 
 import math
 import unittest
+from unittest.mock import patch
 
 from mmd_tools.core.mmd_control_rig_basis import (
     BASIS_SOURCE_IDENTITY,
@@ -23,6 +24,8 @@ from mmd_tools.core.mmd_control_rig_basis import (
 
 
 class TestMmdControlRigBasis(unittest.TestCase):
+    # Exercise the pure XYZ fallback even when other tests install Maya stubs.
+    @patch.dict("sys.modules", {"maya.api.OpenMaya": None})
     def test_xyz_euler_degrees_roundtrip(self):
         angles = (20.0, -35.0, 50.0)
         restored = euler_degrees_from_quaternion(quaternion_from_euler_degrees(angles))
@@ -34,6 +37,8 @@ class TestMmdControlRigBasis(unittest.TestCase):
             import maya.api.OpenMaya as om
         except ImportError:
             self.skipTest("ZYX conversion requires OpenMaya")
+        if not isinstance(om.MEulerRotation, type):
+            self.skipTest("ZYX conversion requires real OpenMaya rotations")
 
         angles = (20.0, -35.0, 50.0)
         order = om.MEulerRotation.kZYX

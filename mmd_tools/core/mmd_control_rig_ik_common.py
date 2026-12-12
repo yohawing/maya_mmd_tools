@@ -129,4 +129,3 @@ def _match_world_pose(cmds, node, matrix, *, rotate_only=False):
             else:
                 cmds.setAttr(plug, value)
     cmds.currentTime(cmds.currentTime(q=True), update=True)
-
