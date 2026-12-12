@@ -83,7 +83,7 @@ def _rotation_composers(cmds, joint, targets):
             return list(reversed(chain))
 
 
-def enable_arm_ik(model_root, side, *, cmds_module=None):
+def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
     """Match a wrist target and a pre-IK upper-arm rotation to the FK pose."""
     from maya import cmds as maya_cmds
     from maya.api import OpenMaya as om
@@ -96,7 +96,7 @@ def enable_arm_ik(model_root, side, *, cmds_module=None):
     if not metadata or metadata["state"] != "EDIT" or metadata.get("owner") != "CONTROL_OWNED":
         raise MmdControlRigBuildError("arm IK requires Control Rig EDIT")
     if metadata.get("armIk", {}).get(side):
-        return _reenable(cmds, model_root, metadata, side)
+        return _reenable(cmds, model_root, metadata, side, select_wrist)
     roles = [side + suffix for suffix in ("_arm", "_elbow", "_wrist")]
     joints = [_node(cmds, metadata["bindings"][role]["jointUuid"]) for role in roles]
     controls = [_node(cmds, metadata["controls"][role]) for role in roles]
@@ -331,10 +331,12 @@ def enable_arm_ik(model_root, side, *, cmds_module=None):
         row["graph"] = _graph_snapshot(cmds, row)
         metadata.setdefault("armIk", {})[side] = row
         _write_metadata(cmds, model_root, metadata)
+        if select_wrist:
+            cmds.select(target, replace=True)
     return inspect_arm_ik(model_root, side, cmds_module=cmds)
 
 
-def disable_arm_ik(model_root, side, *, match_fk=False, cmds_module=None):
+def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds_module=None):
     """Restore exact stashed FK inputs, optionally keying the current IK pose."""
     from maya import cmds as maya_cmds
 
@@ -366,6 +368,8 @@ def disable_arm_ik(model_root, side, *, match_fk=False, cmds_module=None):
         row["graph"] = _graph_snapshot(cmds, row)
         row["active"] = False
         _write_metadata(cmds, model_root, metadata)
+        if select_wrist:
+            cmds.select(_node(cmds, metadata["controls"][side + "_wrist"]), replace=True)
     return row
 
 
@@ -382,7 +386,7 @@ def inspect_arm_ik(model_root, side, *, cmds_module=None):
     return dict(row, target=_node(cmds, row["targetUuid"]), pole=direction, direction=direction)
 
 
-def _reenable(cmds, root, metadata, side):
+def _reenable(cmds, root, metadata, side, select_wrist):
     """Reuse the owned chain and rematch its target from the current FK pose."""
     from maya.api import OpenMaya as om
 
@@ -436,6 +440,8 @@ def _reenable(cmds, root, metadata, side):
         row["graph"] = _graph_snapshot(cmds, row)
         row["active"] = True
         _write_metadata(cmds, root, metadata)
+        if select_wrist:
+            cmds.select(target, replace=True)
     return inspect_arm_ik(root, side, cmds_module=cmds)
 
 

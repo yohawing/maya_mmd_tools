@@ -269,6 +269,45 @@ class TestControlRigArmIk(MayaTestBase):
                     bend = (mid - shoulder - axis * ((mid - shoulder) * axis)).normal()
                 self.assertGreater((mid - shoulder) * bend, 0)
 
+    def test_picker_switch_keeps_wrist_editable_through_undo_and_bake(self):
+        """Edit between existing keys, switch back, then bake the resulting FK motion."""
+        from mmd_tools.ui.control_rig_manager import perform_arm_ik_action
+        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+
+        root, controls, joints = create_arm_case()
+        cmds.select(controls[2], replace=True)
+        initial = arm_pose(joints)
+        perform_arm_ik_action(cmds, root, "right", "ik")
+        row = inspect_arm_ik(root, "right")
+        self.assertEqual(cmds.ls(selection=True, long=True), [row["target"]])
+        self.assertLess(pose_delta(initial, arm_pose(joints)), 1e-4)
+        move_target(row, joints)
+        cmds.setKeyframe(row["target"], attribute="translate")
+        cmds.setKeyframe(row["direction"], attribute="rotate")
+        edited = arm_pose(joints)
+        self.assertGreater(pose_delta(initial, edited), 0.01)
+        perform_arm_ik_action(cmds, root, "right", "fk")
+        self.assertLess(pose_delta(edited, arm_pose(joints)), 1e-4)
+        self.assertEqual(cmds.ls(selection=True, long=True), [controls[2]])
+        cmds.undo()
+        self.assertTrue(inspect_arm_ik(root, "right")["active"])
+        self.assertEqual(cmds.ls(selection=True, long=True), [row["target"]])
+        cmds.redo()
+        self.assertFalse(inspect_arm_ik(root, "right")["active"])
+        self.assertEqual(cmds.ls(selection=True, long=True), [controls[2]])
+        for frame, value in ((1, 25), (10, 45)):
+            self.assertEqual(cmds.keyframe(controls[1] + ".rotateZ", query=True,
+                                           time=(frame, frame), valueChange=True), [value])
+        expected = {}
+        for frame in range(1, 11):
+            cmds.currentTime(frame, update=True)
+            expected[frame] = arm_pose(joints)
+        self.assertLess(pose_delta(edited, expected[5]), 1e-4)
+        self.assertEqual(bake_mmd_control_rig(root)["state"], "BAKED")
+        for frame, pose in expected.items():
+            cmds.currentTime(frame, update=True)
+            self.assertLess(pose_delta(pose, arm_pose(joints)), 1e-4, f"frame {frame}")
+
     def test_match_fk_preserves_pose_and_undo_redo(self):
         root, _controls, joints = create_arm_case()
         row = enable_arm_ik(root, 'right')

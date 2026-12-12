@@ -38,10 +38,9 @@ def perform_arm_ik_action(cmds, root, side, action):
     from ..core import mmd_control_rig_arm_ik
 
     if action == "ik":
-        result = mmd_control_rig_arm_ik.enable_arm_ik(root, side, cmds_module=cmds)
-        cmds.select(result["target"], replace=True)
+        mmd_control_rig_arm_ik.enable_arm_ik(root, side, select_wrist=True, cmds_module=cmds)
     elif action == "fk":
-        mmd_control_rig_arm_ik.disable_arm_ik(root, side, match_fk=True, cmds_module=cmds)
+        mmd_control_rig_arm_ik.disable_arm_ik(root, side, match_fk=True, select_wrist=True, cmds_module=cmds)
     else:
         raise ValueError(f"unknown arm action: {action}")
 

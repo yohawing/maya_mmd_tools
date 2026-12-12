@@ -265,12 +265,10 @@ def test_physics_checkbox_dispatches_to_selected_model_and_refreshes():
 def test_arm_ik_action_switches_ik_and_matches_fk():
     cmds = MagicMock()
     core = MagicMock()
-    core.enable_arm_ik.return_value = {"target": "|owned|wrist"}
     with patch("mmd_tools.core.mmd_control_rig_arm_ik", core, create=True):
         perform_arm_ik_action(cmds, "|character|MMDModel", "left", "ik")
-        core.enable_arm_ik.assert_called_once_with("|character|MMDModel", "left", cmds_module=cmds)
-        cmds.select.assert_called_once_with("|owned|wrist", replace=True)
+        core.enable_arm_ik.assert_called_once_with("|character|MMDModel", "left", select_wrist=True, cmds_module=cmds)
         perform_arm_ik_action(cmds, "|character|MMDModel", "right", "fk")
         core.disable_arm_ik.assert_called_once_with(
-            "|character|MMDModel", "right", match_fk=True, cmds_module=cmds,
+            "|character|MMDModel", "right", match_fk=True, select_wrist=True, cmds_module=cmds,
         )
