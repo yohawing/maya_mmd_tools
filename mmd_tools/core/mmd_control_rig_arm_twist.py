@@ -8,7 +8,33 @@ import math
 from .mmd_control_rig_basis import matrix_from_quaternion
 
 
-def create_auto_twist(cmds, metadata, side, group, joints, direction, target, solver):
+def _twist_baseline(cmds, control, group, destination, static):
+    # A quaternion animCurveTA must stay on a rotate channel. Wiring it
+    # directly to the additive node exposes quaternion Z instead of roll.
+    from .mmd_control_rig_ik_common import create_fk_storage
+
+    storage = create_fk_storage(cmds, control, group, "twist_FK_storage", static)
+    baseline = storage + ".rotateZ"
+    cmds.connectAttr(baseline, destination)
+    return baseline
+
+
+def _tap_twist_axes(cmds, control, baseline, source):
+    """Keep quaternion XYZ grouped while the locked X/Y stay on the control."""
+    from .mmd_control_rig_ik_common import _ref
+
+    taps = []
+    if source and str(cmds.rotationInterpolation(source.split(".")[0], query=True)).startswith("quaternion"):
+        for axis in "XY":
+            writer = cmds.connectionInfo(control + ".rotate" + axis, sourceFromDestination=True)
+            if writer:
+                destination = baseline[:-1] + axis
+                cmds.connectAttr(writer, destination)
+                taps.append(_ref(cmds, destination))
+    return taps
+
+
+def create_auto_twist(cmds, metadata, side, group, joints, direction, target, solver, static):
     """Return owned nodes, ordinary EDIT input records, and rematch references."""
     from maya.api import OpenMaya as om
     from .mmd_control_rig_arm_ik import _node, _ref, _require_fk_curve
@@ -78,14 +104,17 @@ def create_auto_twist(cmds, metadata, side, group, joints, direction, target, so
         add = new("animBlendNodeAdditiveDA", suffix + "Baseline")
         cmds.setAttr(add + ".weightA", 1)
         cmds.setAttr(add + ".weightB", 1)
-        cmds.setAttr(add + ".inputA", value)
+        baseline = _twist_baseline(cmds, control, group, add + ".inputA", static)
+        taps = _tap_twist_axes(cmds, control, baseline, source)
+        cmds.setAttr(baseline, value)
         if source:
-            cmds.connectAttr(source, add + ".inputA")
+            cmds.connectAttr(source, baseline)
             cmds.disconnectAttr(source, plug)
         cmds.connectAttr(angle + ".outputRotateZ", add + ".inputB")
         cmds.connectAttr(add + ".output", plug)
         inputs.append({"controlRef": _ref(cmds, plug), "sourceRef": _ref(cmds, source) if source else None,
-                       "value": value, "outputRef": _ref(cmds, add + ".output"), "baselineRef": _ref(cmds, add + ".inputA")})
+                       "value": value, "outputRef": _ref(cmds, add + ".output"),
+                       "baselineRef": _ref(cmds, baseline), "baselineAxes": taps})
         references.append({"matrices": [_ref(cmds, m) for m in matrices], "reference": _ref(cmds, reference)})
         link_control_visibility(cmds, group, control)
         if index == 0:
@@ -112,7 +141,7 @@ def create_auto_twist(cmds, metadata, side, group, joints, direction, target, so
     return nodes, inputs, references, _ref(cmds, lower + ".rotate"), _ref(cmds, group + ".twistControlsVisible")
 
 
-def rematch_auto_twist(cmds, row, inputs):
+def rematch_auto_twist(cmds, metadata, row, inputs):
     """Rebase only at an explicit FK-to-IK match; keep the saved FK curves live."""
     from maya.api import OpenMaya as om
     from .mmd_control_rig_arm_ik import resolve_arm_plug
@@ -121,17 +150,39 @@ def rematch_auto_twist(cmds, row, inputs):
         current = om.MMatrix()
         for matrix in reference["matrices"]:
             current *= om.MMatrix(cmds.getAttr(resolve_arm_plug(cmds, matrix)))
-        cmds.setAttr(resolve_arm_plug(cmds, reference["reference"]), *list(current.inverse()), type="matrix")
+        if reference.get("bakedRotation"):
+            from .mmd_control_rig_arm_bake import key_rotation
+            key_rotation(cmds, resolve_arm_plug(cmds, reference["bakedRotation"]),
+                         om.MTransformationMatrix(current).rotation(), cmds.currentTime(query=True))
+        else:
+            cmds.setAttr(resolve_arm_plug(cmds, reference["reference"]), *list(current.inverse()), type="matrix")
     for item in inputs:
         if "baselineRef" not in item:
             continue
         plug = resolve_arm_plug(cmds, item["baselineRef"])
+        control = resolve_arm_plug(cmds, item["controlRef"]).split(".")[0]
+        if item["baselineRef"]["attribute"] == "inputA":
+            # Upgrade previously built inactive IK before moving the FK curve.
+            from .mmd_control_rig_ik_common import _node, _ref
+            group = _node(cmds, row["twistVisibilityRef"]["nodeUuid"])
+            plug = _twist_baseline(cmds, control, group, plug, row["static"])
+            item["baselineRef"] = _ref(cmds, plug)
+            uuid = item["baselineRef"]["nodeUuid"]
+            row["nodes"].append(uuid)
+            metadata["nodes"].append({"uuid": uuid, "name": plug.split(".")[0]})
+        if row.get("bakedSeeds"):
+            output = resolve_arm_plug(cmds, item["outputRef"])
+            cmds.setKeyframe(output.split(".")[0] + ".inputA", time=cmds.currentTime(query=True),
+                             value=item["value"], inTangentType="linear", outTangentType="linear")
         source = cmds.connectionInfo(plug, sourceFromDestination=True)
         if source:
             cmds.disconnectAttr(source, plug)
         if item["sourceRef"]:
-            cmds.connectAttr(resolve_arm_plug(cmds, item["sourceRef"]), plug)
+            writer = resolve_arm_plug(cmds, item["sourceRef"])
+            item["baselineAxes"] = _tap_twist_axes(cmds, control, plug, writer)
+            cmds.connectAttr(writer, plug)
         else:
+            item["baselineAxes"] = []
             cmds.setAttr(plug, item["value"])
 
 
@@ -171,8 +222,9 @@ def release_auto_twist(cmds, row):
     from .mmd_control_rig_arm_ik import resolve_arm_plug
     for item in row["inputs"]:
         if item.get("baselineRef"):
-            plug = resolve_arm_plug(cmds, item["baselineRef"])
-            source = cmds.connectionInfo(plug, sourceFromDestination=True)
-            if source:
-                cmds.disconnectAttr(source, plug)
+            for ref in [item["baselineRef"], *item.get("baselineAxes", ())]:
+                plug = resolve_arm_plug(cmds, ref)
+                source = cmds.connectionInfo(plug, sourceFromDestination=True)
+                if source:
+                    cmds.disconnectAttr(source, plug)
     set_twist_controls_visible(cmds, row, True)

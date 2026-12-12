@@ -1428,6 +1428,7 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
     arms = [validate_arm_ik(cmds, metadata, side) for side in active]
     controls = {row["control"]: row for row in rows}
     inputs = []
+    twist_axes = []
     times = set()
     source_times = set()
     # Other EDIT controls can move the shoulder after the arm's last key.
@@ -1456,6 +1457,16 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
             source = resolve_arm_plug(cmds, item["sourceRef"]) if item.get("sourceRef") else None
             output = resolve_arm_plug(cmds, item["outputRef"])
             inputs.append((item, control, source, output))
+            # Maya must receive one complete XYZ quaternion key grid. Mixing
+            # the sparse locked X/Y with a new dense Z can crash AnimEngine.
+            if bake:
+                for ref in item.get("baselineAxes", ()):
+                    axis = control[:-1] + ref["attribute"][-1]
+                    writer = cmds.connectionInfo(axis, sourceFromDestination=True)
+                    if not writer or axis not in controls or not cmds.isConnected(writer, resolve_arm_plug(cmds, ref)):
+                        raise MmdControlRigBuildError("missing twist passthrough: " + axis)
+                    twist_axes.append(axis)
+                    inputs.append(({}, axis, writer, writer))
             for plug in (source, controls[control].get("source")):
                 if plug:
                     source_times.update(cmds.keyframe(plug.split(".", 1)[0], query=True, timeChange=True) or [])
@@ -1486,12 +1497,15 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
             cmds.currentTime(current_time, update=True)
     twist_plugs = [resolve_arm_plug(cmds, item[key])
                    for key in ("baselineRef", "storageRef") for item, _, _, _ in inputs if item.get(key)]
+    twist_plugs.extend(resolve_arm_plug(cmds, ref) for item, _, _, _ in inputs
+                       for ref in item.get("baselineAxes", ()))
     twist_plugs.extend(resolve_arm_plug(cmds, arm["twistVisibilityRef"])
                        for arm in arms if arm.get("twistVisibilityRef"))
     states = _capture_plug_states(cmds, [control for _, control, _, _ in inputs] + twist_plugs)
     raw_metadata = _raw_metadata(cmds, root)
     created = []
     with _undo_chunk(cmds, "Stage Arm IK Exit"):
+        locked = _unlock_fixed_twist_passthroughs(cmds, twist_axes)
         try:
             for item, control, source, output in inputs:
                 staged_source = source
@@ -1546,6 +1560,8 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
                     cmds.delete(curve)
             _restore_raw_metadata(cmds, root, raw_metadata)
             raise
+        finally:
+            _relock_fixed_twist_passthroughs(cmds, locked)
 
 
 def _resolve_edit_journal(cmds, metadata: Mapping[str, Any]):

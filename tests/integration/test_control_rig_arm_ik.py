@@ -799,6 +799,137 @@ class TestControlRigArmIk(MayaTestBase):
             disable_arm_ik(root, 'left', match_fk=True)
             self.assertLess(pose_delta(expected, arm_pose(joints)), 1e-4)
 
+    def test_fk_to_ik_bake_matches_animated_chain_and_undo_redo(self):
+        """The world-space wrist must follow torso keys beyond the last elbow key."""
+        from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
+        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+
+        root, _, joints = create_arm_case()
+        meta = read_mmd_control_rig_metadata(root)
+        twist_z_curves = []
+        for role in ("right_arm_twist", "right_wrist_twist"):
+            joints.append(cmds.ls(meta["bindings"][role]["jointUuid"], long=True)[0])
+        for role, channel, start, end in (
+            ("upper_body", "rotateY", 0, 28),
+            ("right_arm", "rotateX", -5, 28),
+            ("right_wrist", "rotateY", 12, -30),
+            ("right_arm_twist", "rotateZ", 10, 52),
+            ("right_wrist_twist", "rotateZ", -32, -10),
+        ):
+            control = cmds.ls(meta["controls"][role], long=True)[0]
+            cmds.setKeyframe(control, attribute=channel, time=1, value=start)
+            cmds.setKeyframe(control, attribute=channel, time=13 if role == "upper_body" else 10, value=end)
+            if role.endswith("_twist"):
+                # VMD keeps locked X/Y keys as part of the same quaternion as Z.
+                for axis in "XY":
+                    plug = control + ".rotate" + axis
+                    cmds.setAttr(plug, lock=False)
+                    for frame in (1, 10):
+                        cmds.setKeyframe(plug, time=frame, value=0)
+                    cmds.setAttr(plug, lock=True)
+                twist_curves = [
+                    cmds.connectionInfo(control + ".rotate" + axis, sourceFromDestination=True).split(".")[0]
+                    for axis in "XYZ"
+                ]
+                cmds.rotationInterpolation(*twist_curves, convert="quaternionSlerp")
+                twist_z_curves.append(twist_curves[2])
+                self.assertEqual(cmds.nodeType(twist_curves[2]), "animCurveTA")
+                self.assertEqual(cmds.rotationInterpolation(twist_curves[2], query=True), "quaternionSlerp")
+
+        expected = {}
+        for frame in range(1, 14):
+            cmds.currentTime(frame, update=True)
+            expected[frame] = arm_pose(joints)
+        cmds.currentTime(5, update=True)
+        curves = curve_snapshot()
+        result = bake_arm_fk_to_ik(root, "right")
+        self.assertEqual(result["frameRange"], (1, 13))
+        self.assertEqual(result["sampleCount"], len(expected))
+        self.assertEqual(cmds.currentTime(query=True), 5)
+        self.assertFalse(inspect_arm_ik(root, "left")["active"])
+        self.assertTrue(inspect_arm_ik(root, "right")["active"])
+
+        def check_poses(stage):
+            for frame, pose in expected.items():
+                cmds.currentTime(frame, update=True)
+                self.assertLess(pose_delta(pose, arm_pose(joints)), 1e-4, f"{stage} frame {frame}")
+
+        self.assertLess(pose_delta(expected[5], arm_pose(joints)), 1e-4)
+        cmds.undo()
+        self.assertEqual(read_mmd_control_rig_metadata(root), meta)
+        self.assertEqual(curve_snapshot(), curves)
+        self.assertLess(pose_delta(expected[5], arm_pose(joints)), 1e-4)
+        cmds.redo()
+        row = inspect_arm_ik(root, "right")
+        self.assertTrue(row["active"])
+        for node, channel in ((row["target"], "translate"), (row["target"], "rotate"), (row["direction"], "rotate")):
+            for axis in "XYZ":
+                self.assertEqual(cmds.keyframe(node + "." + channel + axis, query=True, timeChange=True), list(expected))
+
+        check_poses("IK redo")
+        for curve in twist_z_curves:
+            self.assertEqual(cmds.rotationInterpolation(curve, query=True), "quaternionSlerp")
+        # Matching one edited pose must not spread the edit into adjacent IK frames.
+        cmds.currentTime(5, update=True)
+        direction = row["direction"] + ".rotateX"
+        cmds.setKeyframe(direction, time=5, value=cmds.getAttr(direction) + 10)
+        cmds.currentTime(5, update=True)
+        edited = arm_pose(joints)
+        self.assertGreater(pose_delta(expected[5], edited), 0.01)
+        expected[5] = edited
+        disable_arm_ik(root, "right", match_fk=True)
+        self.assertLess(pose_delta(edited, arm_pose(joints)), 1e-4)
+        enable_arm_ik(root, "right")
+        check_poses("IK reactivation")
+        self.assertEqual(bake_mmd_control_rig(root)["state"], "BAKED")
+        check_poses("MMD")
+
+    def test_fk_to_ik_bake_range_is_editable_and_restores_original_fk(self):
+        from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
+
+        root, _, joints = create_arm_case("left")
+        curves = curve_snapshot()
+        original = arm_pose(joints)
+        bake_arm_fk_to_ik(root, "left", frame_range=(3, 7))
+        scene = self.get_temp_filename("baked_left_arm.ma")
+        cmds.file(rename=scene)
+        cmds.file(save=True, type="mayaAscii", force=True)
+        cmds.file(scene, open=True, force=True)
+        row = inspect_arm_ik(root, "left")
+        plug = row["target"] + ".translateY"
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), [3, 4, 5, 6, 7])
+        self.assertLess(pose_delta(original, arm_pose(joints)), 1e-4)
+        cmds.setKeyframe(plug, time=5, value=cmds.getAttr(plug) + 0.25)
+        cmds.currentTime(7, update=True)
+        cmds.currentTime(5, update=True)
+        edited = arm_pose(joints)
+        self.assertGreater(pose_delta(original, edited), 0.01)
+        disable_arm_ik(root, "left", match_fk=False)
+        self.assertLess(pose_delta(original, arm_pose(joints)), 1e-4)
+        restored = curve_snapshot()
+        for name, curve in curves.items():
+            self.assertEqual(restored[name], curve)
+        enable_arm_ik(root, "left")
+        self.assertLess(pose_delta(original, arm_pose(joints)), 1e-4)
+
+    def test_fk_to_ik_bake_does_not_overwrite_existing_ik_edits(self):
+        from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
+
+        root, _, joints = create_arm_case()
+        row = enable_arm_ik(root, "right")
+        move_target(row, joints)
+        cmds.setKeyframe(row["target"], attribute="translate")
+        for active in (True, False):
+            if not active:
+                disable_arm_ik(root, "right", match_fk=False)
+            with self.subTest(active=active):
+                curves = curve_snapshot()
+                meta = read_mmd_control_rig_metadata(root)
+                with self.assertRaises(MmdControlRigBuildError):
+                    bake_arm_fk_to_ik(root, "right")
+                self.assertEqual(read_mmd_control_rig_metadata(root), meta)
+                self.assertEqual(curve_snapshot(), curves)
+
     def test_bake_preserves_all_animated_arm_frames(self):
         from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
         cmds.currentUnit(time='ntsc')

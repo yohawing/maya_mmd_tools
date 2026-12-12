@@ -186,6 +186,9 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
             static.append({"uuid": _uuid(cmds, joint), "values": values})
             cmds.xform(helper, ws=True, matrix=cmds.xform(joint, q=True, ws=True, matrix=True))
             helpers.append(helper)
+        # The first helper shares the shoulder parent. Replaying a world-space
+        # xform on Redo can otherwise bake in the old animated parent offset.
+        cmds.connectAttr(joints[0] + ".translate", helpers[0] + ".translate")
         segment_nodes = _create_segment_offsets(cmds, joints, helpers, side, segments)
         target = _create_control_curve(cmds, side + "_wrist_IK", "cube", max(reach * 0.08, 0.01))
         target = cmds.parent(target, group)[0]
@@ -293,7 +296,7 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
             link_ik_control_visibility,
         )
         twist_nodes, twist_inputs, twist_refs, lower_ref, visibility_ref = create_auto_twist(
-            cmds, metadata, side, group, joints, pole, target, solver)
+            cmds, metadata, side, group, joints, pole, target, solver, static)
         # Arm, elbow and wrist FK rotations are solver-driven while IK is active.
         for control in controls:
             link_control_visibility(cmds, group, control)
@@ -334,6 +337,14 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         if select_wrist:
             cmds.select(target, replace=True)
     return inspect_arm_ik(model_root, side, cmds_module=cmds)
+
+
+def bake_arm_fk_to_ik(model_root, side, *, frame_range=None, cmds_module=None):
+    """Sample one FK arm into editable IK keys, leaving its FK curves intact."""
+    from maya import cmds as maya_cmds
+    from .mmd_control_rig_arm_bake import bake_fk_arm
+
+    return bake_fk_arm(cmds_module or maya_cmds, model_root, side, frame_range)
 
 
 def _match_fk_rotation_times(cmds, metadata, inputs, frame):
@@ -436,11 +447,15 @@ def _reenable(cmds, root, metadata, side, select_wrist):
         arm_world, elbow_world = [om.MMatrix(cmds.xform(joint, q=True, ws=True, matrix=True)) for joint in joints[:2]]
         lower = om.MTransformationMatrix(elbow_world * arm_world.inverse()).rotation()
         lower_input = resolve_arm_plug(cmds, row["lowerInputRef"])
-        cmds.setAttr(lower_input, *[math.degrees(value) for value in lower])
+        if row.get("bakedSeeds"):
+            from .mmd_control_rig_arm_bake import key_rotation
+            key_rotation(cmds, lower_input, lower, cmds.currentTime(query=True))
+        else:
+            cmds.setAttr(lower_input, *[math.degrees(value) for value in lower])
         _match_world_pose(cmds, target, cmds.xform(joints[-1], q=True, ws=True, matrix=True))
         _match_world_pose(cmds, pole, list(arm_world), rotate_only=True)
         from .mmd_control_rig_arm_twist import rematch_auto_twist, set_twist_controls_visible
-        rematch_auto_twist(cmds, row, fresh)
+        rematch_auto_twist(cmds, metadata, row, fresh)
         set_twist_controls_visible(cmds, row, False)
         for item in fresh:
             plug = resolve_arm_plug(cmds, item["controlRef"])
