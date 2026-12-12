@@ -115,6 +115,7 @@ _FINGER_ROLE_CHAINS = tuple(
     )
 )
 _FINGER_ROLES = tuple(role for chain in _FINGER_ROLE_CHAINS for role in chain)
+_FINGER_TIP_ROLES = frozenset(chain[-1] for chain in _FINGER_ROLE_CHAINS)
 _FINGER_ROOT_ROLES = frozenset(chain[0] for chain in _FINGER_ROLE_CHAINS)
 _TWIST_RING_ROLES = frozenset(
     {
@@ -1104,6 +1105,14 @@ def _control_shape_rotation(
             if role in _TWIST_RING_ROLES
             else _pmx_tail_direction(cmds, binding, indexed_joints)
         )
+    if role in _FINGER_TIP_ROLES and _normalized_vector(direction) is None:
+        # Terminal PMX bones can point at -1 with no offset. Continue the
+        # preceding phalanx in bind space, independent of the current pose.
+        parent = (role_joints or {}).get(_FINGER_ROLE_PARENTS[role])
+        start = _vector_attribute(cmds, parent, ATTR_MMD_PMX_REST_POSITION)
+        end = _vector_attribute(cmds, binding.joint, ATTR_MMD_PMX_REST_POSITION)
+        if start is not None and end is not None:
+            direction = tuple(b - a for a, b in zip(start, end))
     if direction is None and role in _TWIST_RING_ROLES:
         direction = _vector_attribute(cmds, binding.joint, ATTR_MMD_FIXED_AXIS)
         if direction is None:

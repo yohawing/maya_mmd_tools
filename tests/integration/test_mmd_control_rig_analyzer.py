@@ -567,6 +567,26 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         twist_shapes = cmds.listRelatives(rig.controls["left_arm_twist"], shapes=True) or []
         self.assertEqual(len(twist_shapes), 1)
 
+    def test_fingertips_without_a_tail_continue_the_previous_phalanx(self):
+        from mmd_tools.core.constants import ATTR_MMD_BONE_OFFSET, ATTR_MMD_CONNECT_INDEX
+
+        root = self._import_fixture()
+        spec = analyze_mmd_control_rig(root)
+        roles = {role.role: role.binding for role in spec.roles}
+        tips = ("left_index_3", "right_thumb_2")
+        for tip in tips:
+            joint = roles[tip].joint
+            for attr in (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_BONE_OFFSET):
+                if cmds.objExists(f"{joint}.{attr}"):
+                    cmds.deleteAttr(f"{joint}.{attr}")
+        rig = build_mmd_control_rig(root, spec=spec)
+        for tip, previous in zip(tips, ("left_index_2", "right_thumb_1")):
+            with self.subTest(tip=tip):
+                matrix = cmds.xform(rig.controls[tip], query=True, worldSpace=True, matrix=True)
+                start = cmds.xform(rig.controls[previous], query=True, worldSpace=True, rotatePivot=True)
+                direction = (om.MVector(*matrix[12:15]) - om.MVector(*start)).normal()
+                self.assertGreater(om.MVector(*matrix[8:11]).normal() * direction, 0.9999)
+
     def test_foot_ik_parent_square_covers_foot_and_toe_ik(self):
         """The foot IK parent is a flat square around the foot and toe IK shapes."""
         root = self._import_fixture()
