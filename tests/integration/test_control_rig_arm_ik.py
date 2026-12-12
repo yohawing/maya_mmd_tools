@@ -269,6 +269,62 @@ class TestControlRigArmIk(MayaTestBase):
                     bend = (mid - shoulder - axis * ((mid - shoulder) * axis)).normal()
                 self.assertGreater((mid - shoulder) * bend, 0)
 
+    def test_vmd_twist_translation_keys_allow_arm_ik_switch_and_rematch(self):
+        """VMD translation curves stay on the twist joints during Control Rig edits."""
+        root, _, joints = create_arm_case()
+        meta = read_mmd_control_rig_metadata(root)
+        twist = cmds.ls(meta["bindings"]["right_arm_twist"]["jointUuid"], long=True)[0]
+        plug = twist + ".translateX"
+        # Reproduce the constant translation keys left by a VMD on a rotation-only control.
+        for frame in (1, 10):
+            cmds.setKeyframe(plug, time=frame, value=cmds.getAttr(plug))
+        source = cmds.connectionInfo(plug, sourceFromDestination=True)
+        self.assertEqual(cmds.nodeType(source.split(".")[0]), "animCurveTL")
+        keys = cmds.keyframe(plug, query=True, valueChange=True)
+        cmds.currentTime(5, update=True)
+        for _ in range(2):
+            before = arm_pose(joints)
+            enable_arm_ik(root, "right")
+            self.assertLess(pose_delta(before, arm_pose(joints)), 1e-4)
+            disable_arm_ik(root, "right", match_fk=True)
+            self.assertEqual(cmds.connectionInfo(plug, sourceFromDestination=True), source)
+            self.assertEqual(cmds.keyframe(plug, query=True, valueChange=True), keys)
+
+        # A custom upstream time driver is not an ordinary VMD translation key.
+        custom = cmds.createNode("animCurveTT")
+        cmds.connectAttr(custom + ".output", source.split(".")[0] + ".input", force=True)
+        with self.assertRaisesRegex(MmdControlRigBuildError, "unsupported intermediate"):
+            enable_arm_ik(root, "right")
+        self.assertFalse(inspect_arm_ik(root, "right")["active"])
+
+    def test_match_fk_keys_current_pose_inside_vmd_rotation_bezier(self):
+        from mmd_tools.converters.vmd_rotation_time_curve import (
+            apply_vmd_rotation_time_curve, record_vmd_rotation_time_curve_metadata,
+        )
+
+        root, controls, joints = create_arm_case()
+        plugs = [controls[1] + ".rotate" + axis for axis in "XYZ"]
+        for plug in plugs[:2]:
+            for frame in (1, 10):
+                cmds.setKeyframe(plug, time=frame, value=0)
+        curves = [cmds.connectionInfo(p, sourceFromDestination=True).split(".")[0] for p in plugs]
+        cmds.rotationInterpolation(*curves, convert="quaternionSlerp")
+        record = apply_vmd_rotation_time_curve(
+            [{"frame_number": 1}, {"frame_number": 10, "interpolation": {"rotation": (.2, .05, .8, .4)}}],
+            plugs, "右ひじ",
+        )
+        record_vmd_rotation_time_curve_metadata(root, [record])
+        cmds.currentTime(5, update=True)
+        self.assertGreater(abs(cmds.getAttr(curves[0] + ".input") - 5), .1)
+        row = enable_arm_ik(root, "right")
+        move_target(row, joints)
+        edited = arm_pose(joints)
+        disable_arm_ik(root, "right", match_fk=True)
+        cmds.currentTime(10, update=True)
+        cmds.currentTime(5, update=True)
+        self.assertAlmostEqual(cmds.getAttr(curves[0] + ".input"), 5)
+        self.assertLess(pose_delta(edited, arm_pose(joints)), 1e-4)
+
     def test_picker_switch_keeps_wrist_editable_through_undo_and_bake(self):
         """Edit between existing keys, switch back, then bake the resulting FK motion."""
         from mmd_tools.ui.control_rig_manager import perform_arm_ik_action

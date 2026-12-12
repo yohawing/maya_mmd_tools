@@ -336,6 +336,19 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
     return inspect_arm_ik(model_root, side, cmds_module=cmds)
 
 
+def _match_fk_rotation_times(cmds, metadata, inputs, frame):
+    """Make the new FK key an interpolation endpoint on imported VMD tracks."""
+    from ..converters.vmd_rotation_time_curve import resolve_vmd_rotation_time_curve_record
+
+    controls = {item["controlRef"]["nodeUuid"] for item in inputs}
+    for record in metadata.get("rotationTimeCurves", ()):
+        if record["controlUuid"] not in controls:
+            continue
+        time_curve, _, _ = resolve_vmd_rotation_time_curve_record(record, cmds_module=cmds)
+        if not cmds.keyframe(time_curve, query=True, time=(frame, frame), keyframeCount=True):
+            cmds.setKeyframe(time_curve, time=frame, value=frame)
+
+
 def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds_module=None):
     """Restore exact stashed FK inputs, optionally keying the current IK pose."""
     from maya import cmds as maya_cmds
@@ -349,6 +362,9 @@ def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds
         raise MmdControlRigBuildError("arm IK requires Control Rig EDIT ownership")
     values = [cmds.getAttr(resolve_arm_plug(cmds, item["controlRef"])) for item in row["inputs"]]
     with _transaction(cmds, "Disable Arm IK"):
+        if match_fk:
+            frame = cmds.currentTime(query=True)
+            _match_fk_rotation_times(cmds, metadata, row["inputs"], frame)
         for item, value in zip(row["inputs"], values):
             plug = resolve_arm_plug(cmds, item["controlRef"])
             cmds.disconnectAttr(resolve_arm_plug(cmds, item["outputRef"]), plug)
@@ -357,7 +373,7 @@ def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds
             else:
                 cmds.setAttr(plug, item["value"])
             if match_fk:
-                cmds.setKeyframe(plug, time=cmds.currentTime(q=True), value=value)
+                cmds.setKeyframe(plug, time=frame, value=value)
         if match_fk:
             for item in row["inputs"]:
                 cmds.dgdirty(resolve_arm_plug(cmds, item["controlRef"]))
@@ -584,6 +600,19 @@ def _depends_on_solved_arm(cmds, source_plug, solved):
     return False
 
 
+def _is_edit_input(cmds, edge, owned):
+    """EDIT owns the rotation converter; VMD can still key translation directly."""
+    node = edge.source_plug.split(".", 1)[0]
+    if _uuid(cmds, node) in owned:
+        return True
+    if edge.source_node_type != "animCurveTL" or not edge.destination_plug.endswith(
+        (".translateX", ".translateY", ".translateZ")
+    ):
+        return False
+    source = cmds.connectionInfo(node + ".input", sourceFromDestination=True)
+    return not source or cmds.nodeType(source.split(".", 1)[0]) == "time"
+
+
 def _segment_intermediates(cmds, metadata, joints):
     """Check current intermediate routes, including bones without a named control role."""
     from .mmd_control_rig_analyzer import analyze_mmd_control_rig
@@ -604,10 +633,8 @@ def _segment_intermediates(cmds, metadata, joints):
             binding = bindings.get(uuid)
             current = live.get(uuid)
             kind = current.input_kind if current else "direct_channel"
-            # Existing EDIT converters are owned writers, not a new external route.
             if (binding and binding["inputKind"] == "direct_channel" and kind == "unsupported"
-                    and current.incoming and all(_uuid(cmds, edge.source_plug.split(".", 1)[0]) in owned
-                                                 for edge in current.incoming)):
+                    and current.incoming and all(_is_edit_input(cmds, edge, owned) for edge in current.incoming)):
                 kind = "direct_channel"
             if kind in {"append_base", "bone_morph_base"}:
                 if any(_depends_on_solved_arm(cmds, edge.source_plug, solved) for edge in current.incoming):
