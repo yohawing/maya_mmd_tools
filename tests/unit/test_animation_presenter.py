@@ -108,6 +108,9 @@ class _FakeLabel:
     def __init__(self, text=""):
         self._text = text
 
+    def setToolTip(self, text):
+        self.tooltip = text
+
     def text(self):
         return self._text
 
@@ -1632,14 +1635,21 @@ class TestBodyPickerPresenter(unittest.TestCase):
         presenter, view, _, adapter = self._make_with_bones()
         adapter._cmds = object()
         read_patch, inspect_patch = self._patched_arm_metadata(self._arm_edit_metadata())
-        with read_patch, inspect_patch, patch(
+        log_patch = patch("mmd_tools.ui.presenters.animation_presenter.logger.warning")
+        with log_patch as warning, read_patch, inspect_patch, patch(
             "mmd_tools.ui.control_rig_manager.perform_arm_ik_action",
             side_effect=RuntimeError("arm IK requires static unit scale"),
         ):
             presenter._sync_ik_picker_state(force=True)
             view.body_picker.arm_ik_toggle_clicked.emit("left")
 
+        warning.assert_called_once()
+        fmt, *args = warning.call_args.args
+        self.assertIn("arm IK requires static unit scale", fmt % tuple(args))
         self.assertIn("IK toggle failed", view.status_label.text())
+        self.assertEqual(view.status_label.tooltip, view.status_label.text())
+        presenter.on_clear_clicked()
+        self.assertEqual(view.status_label.tooltip, "")
         self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
 
     def test_active_arm_ik_regions_select_wrist_target_and_upper_arm_input(self):

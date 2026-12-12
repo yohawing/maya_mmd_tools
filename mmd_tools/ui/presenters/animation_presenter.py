@@ -472,7 +472,7 @@ class AnimationPresenter:
             self._select_nodes([])
         except Exception:
             pass
-        self.view.status_label.setText("")
+        self._set_status_text("")
 
     def on_ik_toggled(self, side: str, enabled: bool) -> None:
         """Set one leg IK solver state without authoring animation keys."""
@@ -487,7 +487,7 @@ class AnimationPresenter:
                 f"{node}.{self._active_ik_attribute()}", bool(enabled)
             )
         except Exception as exc:
-            logger.debug("IK toggle failed for %s: %s", node, exc)
+            logger.warning("IK toggle failed for %s: %s", node, exc)
             self._set_status("ik_toggle_failed", error=exc)
             return
         self._sync_ik_picker_state(force=True)
@@ -536,7 +536,7 @@ class AnimationPresenter:
                     )
                 except Exception:
                     logger.debug("Failed to restore IK Enable for %s", node)
-            logger.debug("IK Enable toggle failed: %s", exc)
+            logger.warning("Leg IK toggle failed (%s): %s", side, exc)
             self._sync_ik_picker_state(force=True)
             self._set_status("ik_toggle_failed", error=exc)
             return
@@ -561,7 +561,7 @@ class AnimationPresenter:
                 from maya import cmds
             perform_arm_ik_action(cmds, root, side, "ik" if enable else "fk")
         except Exception as exc:
-            logger.debug("Arm IK toggle failed for %s: %s", side, exc)
+            logger.warning("Arm IK toggle failed (%s, %s): %s", root, side, exc)
             self._sync_ik_picker_state(force=True)
             self._set_status("ik_toggle_failed", error=exc)
             return
@@ -581,11 +581,16 @@ class AnimationPresenter:
                     nodes[region_id] = path
         return nodes
 
+    def _set_status_text(self, text: str) -> None:
+        """Keep the complete message available when the narrow footer clips it."""
+        self.view.status_label.setText(text)
+        self.view.status_label.setToolTip(text)
+
     def _set_status(self, key: str, **values) -> None:
         """Show a localized Animator status message."""
 
         message = self.view.tr(key, "animation_toolset")
-        self.view.status_label.setText(message.format(**values))
+        self._set_status_text(message.format(**values))
 
     def _sync_common_action_state(self) -> None:
         """Keep the shared one-shot Reset Pose action localized."""
@@ -632,7 +637,7 @@ class AnimationPresenter:
         try:
             accepted = self._select_nodes([self._preferred_rig_control(node_name)])
             if accepted:
-                self.view.status_label.setText(item.text(0))
+                self._set_status_text(item.text(0))
             else:
                 self._set_status("no_selectable_bones")
         except Exception:
@@ -708,7 +713,7 @@ class AnimationPresenter:
                 if preferred:
                     joints.append(preferred)
 
-        self.view.status_label.setText("、".join(labels))
+        self._set_status_text("、".join(labels))
         if not joints:
             if labels:
                 self._set_status("unassigned_bones", names="、".join(labels))
@@ -1581,7 +1586,7 @@ class AnimationPresenter:
         self._populate_display_frame_tree(self._picker_groups)
         self._reload_morph_tab(model_root, morph_metadata)
         self._sync_visibility_controls(model_root)
-        self.view.status_label.setText("")
+        self._set_status_text("")
         self._sync_common_action_state()
         self._sync_picker_to_actual_selection()
 
@@ -1942,7 +1947,7 @@ class AnimationPresenter:
         self.view.display_frame_tree.clear()
         self._clear_morph_tab()
         self._sync_visibility_controls(None)
-        self.view.status_label.setText("")
+        self._set_status_text("")
         self._sync_common_action_state()
         self._set_picker_selection_from_nodes([])
 
