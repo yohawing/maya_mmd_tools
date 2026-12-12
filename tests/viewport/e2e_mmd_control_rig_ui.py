@@ -381,7 +381,7 @@ def run_ui_check(
             "animatorButtonText": _safe_text(manager_button),
             "passed": menu_exists
             and menu_label == "Manage Control Rig"
-            and _safe_text(manager_button) == "コントロールリグを管理",
+            and _safe_text(manager_button) == "リグ管理",
         }
         if not report["ui"]["controlRigEntryPoints"]["passed"]:
             raise RuntimeError("Control Rig Manager entry points are missing or mislabeled")
@@ -406,12 +406,39 @@ def run_ui_check(
         tab.picker_tabs.setCurrentIndex(tab.TAB_FINGER)
         _safe_process_events()
         finger_bar_visible = _safe_visible(body_bar)
+        if _safe_visible(tab.arm_bake_bar):
+            raise RuntimeError("Arm bake must be hidden on the Finger tab")
         finger_button_ids = {
             key: id(button)
             for key, button in dict(getattr(tab, "common_action_buttons", {}) or {}).items()
         }
         tab.picker_tabs.setCurrentIndex(tab.TAB_BODY)
         _safe_process_events()
+        if not _safe_visible(tab.arm_bake_bar) or [
+            tab.arm_bake_side.itemData(index) for index in range(tab.arm_bake_side.count())
+        ] != ["left", "right"]:
+            raise RuntimeError("Body picker must offer left and right arm FK to IK bake")
+        from mmd_tools.ui.arm_bake_dialog import ArmBakeDialog
+
+        for selection in (None, (4, 8)):
+            dialog = ArmBakeDialog(tab, selection, (1, 24), (0, 42))
+            try:
+                if tuple(dialog.frame_range()) != (selection or (1, 24)):
+                    raise RuntimeError("Unexpected initial arm bake range")
+                dialog.mode.setCurrentIndex(2)
+                if tuple(dialog.frame_range()) != (0, 42):
+                    raise RuntimeError("Full arm bake range must include all model keys")
+                dialog.mode.setCurrentIndex(3)
+                dialog.start.setValue(7)
+                dialog.end.setValue(6)
+                if dialog.apply.isEnabled():
+                    raise RuntimeError("Reversed arm bake range must not be accepted")
+                dialog.end.setValue(7)
+                if not dialog.apply.isEnabled() or dialog.frame_range() != (7, 7):
+                    raise RuntimeError("Single-frame arm bake must be accepted")
+            finally:
+                dialog.deleteLater()
+        report["ui"]["armBakeRange"] = {"passed": True}
         report["ui"]["commonActionBar"] = {
             "bodyVisible": body_bar_visible,
             "fingerVisible": finger_bar_visible,

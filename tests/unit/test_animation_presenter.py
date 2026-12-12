@@ -410,6 +410,8 @@ class _FakeView:
             "mirrored_pose": "Mirrored pose",
             "mirror_failed": "Mirror failed: {error}",
             "baked_animation": "Baked animation",
+            "arm_bake_conflict": "{side} has existing IK keys",
+            "arm_bake_done": "{side} baked {start:g}-{end:g}",
             "bake_failed": "Bake failed: {error}",
             "cleaned_curves": "Cleaned curves",
             "clean_failed": "Clean failed: {error}",
@@ -1578,6 +1580,53 @@ class TestBodyPickerPresenter(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
             return_value=SimpleNamespace(controls={}),
         )
+
+    def test_arm_bake_ranges_include_last_selected_frame_and_preserve_playback_bounds(self):
+        from mmd_tools.ui.arm_bake_dialog import timeline_ranges
+
+        cmds = MagicMock()
+        cmds.playbackOptions.side_effect = [-5, 40.5] * 3
+        cmds.timeControl.side_effect = [True, [3, 8], False, True, [4, 5]]
+        self.assertEqual(timeline_ranges(cmds, "slider"), ((3, 7), (-5, 40.5)))
+        self.assertEqual(timeline_ranges(cmds, "slider"), (None, (-5, 40.5)))
+        self.assertEqual(timeline_ranges(cmds, "slider"), ((4, 4), (-5, 40.5)))
+
+    def test_arm_bake_reports_failure_then_success_and_disables_active_side(self):
+        presenter, view, _, adapter = self._make_with_bones()
+        adapter._cmds = object()
+        metadata = self._arm_edit_metadata()
+        view.arm_bake_btn = MagicMock()
+        view.arm_bake_side = MagicMock()
+        view.status_label.repaint = MagicMock()
+        view.arm_bake_side.currentData.return_value = "right"
+        read, inspect = self._patched_arm_metadata(metadata)
+        with read, inspect, patch("mmd_tools.core.mmd_control_rig_arm_ik.bake_arm_fk_to_ik") as bake, patch(
+            "mmd_tools.ui.arm_bake_dialog.ask_arm_bake_options"
+        ) as options:
+            presenter._sync_ik_picker_state(force=True)
+            view.arm_bake_btn.setEnabled.assert_called_with(False)
+            view.arm_bake_side.currentData.return_value = "left"
+            view.arm_bake_side.currentText.return_value = "Left"
+            presenter._sync_arm_bake_button()
+            view.arm_bake_btn.setEnabled.assert_called_with(True)
+            options.return_value = None
+            presenter.on_arm_bake_clicked()
+            bake.assert_not_called()
+            options.return_value = ((0, 685), False)
+            from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+            bake.side_effect = ArmBakeKeyConflict("existing IK keys")
+            with self.assertLogs(level="WARNING") as logs:
+                presenter.on_arm_bake_clicked()
+            self.assertIn("Left has existing IK keys", view.status_label.text())
+            self.assertIn("existing IK keys", " ".join(logs.output))
+            view.arm_bake_btn.setEnabled.assert_called_with(True)
+            metadata["armIk"]["left"] = {"active": True, "targetUuid": "target", "poleUuid": "pole"}
+            bake.side_effect = None
+            bake.return_value = {"frameRange": (0, 685)}
+            presenter.on_arm_bake_clicked()
+            bake.assert_called_with("test_model", "left", frame_range=(0, 685), cmds_module=adapter._cmds)
+            self.assertIn("Left baked 0-685", view.status_label.text())
+            view.arm_bake_btn.setEnabled.assert_called_with(False)
 
     def test_arm_ik_toggle_switches_ik_then_fk_and_swaps_picker_regions(self):
         presenter, view, _, adapter = self._make_with_bones()

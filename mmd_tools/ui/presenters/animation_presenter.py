@@ -246,6 +246,9 @@ class AnimationPresenter:
             cb.stateChanged.connect(
                 lambda state, k=key: self._on_visibility_changed(k, state != 0)
             )
+        if hasattr(self.view, "arm_bake_btn"):
+            self.view.arm_bake_btn.clicked.connect(self.on_arm_bake_clicked)
+            self.view.arm_bake_side.currentIndexChanged.connect(self._sync_arm_bake_button)
         for key, btn in self.view.tool_buttons.items():
             btn.clicked.connect(
                 lambda _checked=False, k=key: self._on_tool_clicked(k)
@@ -434,6 +437,7 @@ class AnimationPresenter:
         self._control_toe_ik_nodes_by_side = {}
         self._last_ik_states = {}
         self._arm_ik_by_side = {}
+        self._sync_arm_bake_button()
         try:
             self.app_state.clear_cache()
         except Exception:
@@ -567,6 +571,48 @@ class AnimationPresenter:
             return
         self._sync_ik_picker_state(force=True)
         self._set_status("ik_enabled" if enable else "ik_disabled", side=side_label)
+
+    def _sync_arm_bake_button(self) -> None:
+        """Only an FK arm on the current editable rig can be converted."""
+        if not hasattr(self.view, "arm_bake_btn"):
+            return
+        side = self.view.arm_bake_side.currentData()
+        state = self._arm_ik_by_side.get(side)
+        self.view.arm_bake_btn.setEnabled(bool(self.app_state.current_model_root and state and not state["active"]))
+
+    def on_arm_bake_clicked(self) -> None:
+        """Convert the selected arm's complete FK motion into editable IK keys."""
+        from ..arm_bake_dialog import ask_arm_bake_options
+        from ...core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+        from ...core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
+
+        root = self.app_state.current_model_root
+        side = self.view.arm_bake_side.currentData()
+        if not root or side not in ("left", "right"):
+            return
+        cmds = self.maya_adapter._cmds
+        try:
+            options = ask_arm_bake_options(self.view, root, cmds)
+            if options is None:
+                return
+            span, jump = options
+            self.view.arm_bake_btn.setEnabled(False)
+            self._set_status("arm_bake_busy")
+            self.view.status_label.repaint()
+            result = bake_arm_fk_to_ik(root, side, frame_range=span, cmds_module=cmds)
+        except Exception as exc:
+            logger.warning("FK to IK bake failed (%s, %s): %s", root, side, exc)
+            if isinstance(exc, ArmBakeKeyConflict):
+                self._set_status("arm_bake_conflict", side=self.view.arm_bake_side.currentText())
+            else:
+                self._set_status("bake_failed", error=exc)
+        else:
+            start, end = result["frameRange"]
+            if jump:
+                cmds.currentTime(start, update=True)
+            self._set_status("arm_bake_done", side=self.view.arm_bake_side.currentText(), start=start, end=end)
+        finally:
+            self._sync_ik_picker_state(force=True)
 
     def _arm_ik_region_nodes(self) -> dict[str, str]:
         """Map picker regions to active arm IK inputs (wrist target, upper-arm input)."""
@@ -1779,6 +1825,7 @@ class AnimationPresenter:
                 self._control_ik_nodes_by_side = {}
                 self._control_toe_ik_nodes_by_side = {}
                 self._arm_ik_by_side = {}
+                self._sync_arm_bake_button()
                 self._last_ik_states = {}
                 self._sync_picker_regions()
             return
@@ -1829,6 +1876,7 @@ class AnimationPresenter:
         if not force and combined_states == self._last_ik_states:
             return
         self._last_ik_states = combined_states
+        self._sync_arm_bake_button()
         hidden = set()
         for side in _IK_BONE_NAMES:
             foot_enabled = states.get(side, False)
@@ -1935,6 +1983,7 @@ class AnimationPresenter:
         self._ik_authority_model_root = None
         self._last_ik_states = {}
         self._arm_ik_by_side = {}
+        self._sync_arm_bake_button()
         self._bone_name_to_joint.clear()
         self._sync_picker_regions()
         if hasattr(self.view.body_picker, "set_hidden_regions"):

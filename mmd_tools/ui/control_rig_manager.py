@@ -95,18 +95,35 @@ class ControlRigManagerWindow(QWidget):
         header.addWidget(self.refresh_btn)
         layout.addLayout(header)
 
-        actions_group = QGroupBox()
-        actions_layout = QGridLayout(actions_group)
+        self.rig_group = QGroupBox()
+        self.motion_group = QGroupBox()
+        rig_layout = QHBoxLayout(self.rig_group)
+        motion_layout = QVBoxLayout(self.motion_group)
+        conversion = QHBoxLayout()
+        motion_layout.addLayout(conversion)
         self.action_buttons: dict[str, QPushButton] = {}
-        for index, (action, translation_key) in enumerate(self._ACTION_LABELS):
+        for action, _ in self._ACTION_LABELS:
             button = QPushButton()
             button.setObjectName(f"ControlRigAction_{action}")
             button.clicked.connect(lambda _checked=False, key=action: self.perform_action(key))
             self.action_buttons[action] = button
-            actions_layout.addWidget(button, index // 2, index % 2)
-        layout.addWidget(actions_group)
+            target = conversion if action in ("bake_control", "bake_mmd") else rig_layout
+            target.addWidget(button)
+        self.action_buttons["delete"].setStyleSheet("QPushButton:enabled { color: #efb9b2; }")
+        self.bake_hint = QLabel()
+        self.bake_hint.setWordWrap(True)
+        self.bake_hint.setStyleSheet("color: #c5c5c5;")
+        motion_layout.addWidget(self.bake_hint)
+        layout.addWidget(self.rig_group)
+        layout.addWidget(self.motion_group)
 
-        self.secondary_group = QGroupBox()
+        self.secondary_toggle = QPushButton()
+        self.secondary_toggle.setCheckable(True)
+        self.secondary_toggle.setStyleSheet("text-align: left; padding: 6px;")
+        layout.addWidget(self.secondary_toggle)
+        self.secondary_group = QWidget()
+        self.secondary_group.hide()
+        self.secondary_toggle.toggled.connect(self._toggle_secondary_group)
         secondary_layout = QVBoxLayout(self.secondary_group)
         self.secondary_status = QCheckBox()
         self.secondary_status.toggled.connect(self._toggle_secondary_physics)
@@ -213,7 +230,11 @@ class ControlRigManagerWindow(QWidget):
         self.setWindowTitle(tr("window_title"))
         self.refresh_btn.setText(tr("refresh"))
         self.message_label.setText("")
-        self.secondary_group.setTitle(tr("secondary_title"))
+        self.rig_group.setTitle(tr("rig_title"))
+        self.motion_group.setTitle(tr("motion_title"))
+        self.bake_hint.setText(tr("arm_bake_hint"))
+        self._label_secondary_toggle()
+        self.secondary_toggle.setToolTip(tr("secondary_title_tooltip"))
         self.secondary_visibility_label.setText(tr("secondary_visibility"))
         self.secondary_group.setToolTip(tr("secondary_title_tooltip"))
         self.secondary_status.setText(tr("secondary_enable_physics"))
@@ -343,17 +364,17 @@ class ControlRigManagerWindow(QWidget):
                 # transaction reinstates the exact pre-EDIT MMD connections
                 # and channel values before the UUID-owned controls vanish.
                 removed = restore_and_remove_mmd_control_rig(root)
-                metadata = None
-                self._set_status("status_deleted" if removed else "status_not_found")
             else:
                 raise ValueError(f"unknown Control Rig action: {action}")
 
-            if action != "delete":
+            self.state_changed.emit(root, action)
+            self.refresh()
+            if action == "delete":
+                self._set_status("status_deleted" if removed else "status_not_found")
+            else:
                 self._set_status(
                     "status_not_found" if not metadata else "status_transition",
                 )
-            self.state_changed.emit(root, action)
-            self.refresh()
         except Exception as exc:
             logger.error("Control Rig Manager action failed", exc_info=True)
             self._set_status("status_error", error=exc)
@@ -362,11 +383,37 @@ class ControlRigManagerWindow(QWidget):
         self.message_label.clear()
         self._sync_selected_state()
 
-    def _sync_selected_state(self) -> None:
-        """Clear stale messages when the selected character is unavailable."""
+    def _label_secondary_toggle(self):
+        arrow = "▾" if self.secondary_toggle.isChecked() else "▸"
+        title = self._translator.translate("secondary_title", "control_rig_manager")
+        self.secondary_toggle.setText(f"{arrow}  {title}")
 
-        if self.selected_model_root() is None:
-            self.message_label.clear()
+    def _toggle_secondary_group(self, expanded):
+        self.secondary_group.setVisible(expanded)
+        self._label_secondary_toggle()
+        self.adjustSize()
+
+    def _sync_selected_state(self) -> None:
+        """Show only actions applicable to the selected character's current rig."""
+        from ..core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+
+        root = self.selected_model_root()
+        try:
+            metadata = read_mmd_control_rig_metadata(root, cmds_module=self._maya_cmds()) if root else None
+            state = (metadata or {}).get("state")
+            if root:
+                self._set_status("editing" if state == "EDIT" else "mmd_active" if state else "status_not_found")
+            else:
+                self.message_label.clear()
+        except Exception as exc:
+            self._set_status("status_error", error=exc)
+            state = None
+            root = None
+        self.action_buttons["setup"].setEnabled(bool(root and not state))
+        self.action_buttons["bake_control"].setEnabled(state in ("ATTACHED", "BAKED"))
+        self.action_buttons["bake_mmd"].setEnabled(state == "EDIT")
+        self.action_buttons["restore"].setEnabled(state in ("EDIT", "BAKED"))
+        self.action_buttons["delete"].setEnabled(bool(state))
         self._refresh_secondary_status(rebuild_groups=True)
 
     def _refresh_secondary_status(self, *, rebuild_groups=False) -> None:

@@ -53,6 +53,23 @@ def test_selected_root_is_resolved_from_combo_uuid_not_display_name():
     manager._cmds.ls.assert_called_once_with("model-uuid", long=True)
 
 
+def test_rig_state_enables_only_applicable_actions():
+    manager = _manager()
+    manager.action_buttons = {name: MagicMock() for name, _ in manager._ACTION_LABELS}
+    manager._refresh_secondary_status = MagicMock()
+    for state, enabled in (
+        (None, {"setup"}),
+        ("ATTACHED", {"bake_control", "delete"}),
+        ("EDIT", {"bake_mmd", "restore", "delete"}),
+        ("BAKED", {"bake_control", "restore", "delete"}),
+    ):
+        with patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+                   return_value={"state": state} if state else None):
+            manager._sync_selected_state()
+        for action, button in manager.action_buttons.items():
+            button.setEnabled.assert_called_with(action in enabled)
+
+
 def test_refresh_is_read_only_and_does_not_call_lifecycle_core(monkeypatch):
     manager = _manager()
     manager._scene_model_service = MagicMock()
