@@ -538,7 +538,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             ("right_leg", "right_knee"),
         ):
             control = rig.controls[role]
-            shapes = cmds.listRelatives(control, shapes=True, fullPath=True) or []
+            shapes = cmds.listRelatives(control, shapes=True, noIntermediate=True, fullPath=True) or []
             joint_position = world_position(joints[role])
             child_direction = (world_position(joints[child_role]) - joint_position).normal()
             pivot = om.MVector(
@@ -1065,14 +1065,16 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         arm_roles = tuple(
             f"{side}_{role}"
             for side in ("left", "right")
-            for role in ("shoulder", "arm", "arm_twist", "elbow", "wrist_twist", "wrist")
+            for role in ("shoulder_p", "shoulder", "arm", "arm_twist", "elbow", "wrist_twist", "wrist")
             if f"{side}_{role}" in result.controls
         )
         knee_roles = tuple(
             role for role in ("left_knee", "right_knee") if role in result.controls
         )
         follow_roles = finger_roots + arm_roles + knee_roles
-        self.assertEqual(len(metadata.get("helperNodes", [])), len(follow_roles))
+        helpers = [cmds.ls(uid, long=True)[0] for uid in metadata["helperNodes"]]
+        self.assertEqual(sum(cmds.nodeType(n) == "parentConstraint" for n in helpers), len(follow_roles))
+        self.assertEqual(sum(cmds.nodeType(n) == "transformGeometry" for n in helpers), 6)
         for role in follow_roles:
             zero = result.zero_groups[role]
             self.assertEqual(
@@ -1163,8 +1165,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(set(reopened.controls), set(result.controls))
         reopened_metadata = read_mmd_control_rig_metadata(reopened_root)
         self.assertEqual(
-            len(reopened_metadata.get("helperNodes", [])),
-            len(follow_roles),
+            set(reopened_metadata["helperNodes"]),
+            set(metadata["helperNodes"]),
         )
         helper_uuids = tuple(reopened_metadata["helperNodes"])
 
