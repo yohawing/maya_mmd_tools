@@ -7,6 +7,7 @@ MMD files through the importer entry points used by the UI.
 from __future__ import annotations
 
 import os
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional
 from urllib.parse import unquote, urlparse
@@ -126,7 +127,10 @@ def _partial_import_warning(asset_label: str, file_path: str, warnings: Iterable
             code = warning.get("code") or warning.get("reason") or warning.get("message")
             if code:
                 details.append(str(code))
-    suffix = ", ".join(details) if details else f"{len(warning_list)} warning(s)"
+    suffix = ", ".join(
+        code if count == 1 else f"{code} (x{count})"
+        for code, count in Counter(details).items()
+    ) or f"{len(warning_list)} warning(s)"
     return f"Maya MMD Tools: imported {asset_label} with warnings ({Path(file_path).name}: {suffix})."
 
 

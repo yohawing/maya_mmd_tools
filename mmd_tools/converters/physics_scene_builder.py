@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Optional
 
@@ -98,12 +99,16 @@ def _build_rigid_body(
 
         effective_position = _scaled_vector(rb.position, scale)
         _set_vector_attr(shape, "shapeSize", _scaled_vector(rb.size, scale))
-        set_collider_authoring_pose(
-            transform,
-            shape,
-            effective_position,
-            rb.rotation,
-        )
+        # Native PMX metadata can encode NaN as a string. Repair only the
+        # imported Euler components, before they contaminate the Maya matrix.
+        rotation = tuple(float(value) for value in rb.rotation)
+        if not all(map(math.isfinite, rotation)):
+            logger.warning(
+                "PMX rigid body %d (%s): replacing non-finite rotation components with 0: %s",
+                index, rb.name, rotation,
+            )
+            rotation = tuple(value if math.isfinite(value) else 0.0 for value in rotation)
+        set_collider_authoring_pose(transform, shape, effective_position, rotation)
 
         cmds.setAttr(f"{shape}.physicsMode", rb.physics_mode)
         cmds.setAttr(f"{shape}.mass", rb.mass)
