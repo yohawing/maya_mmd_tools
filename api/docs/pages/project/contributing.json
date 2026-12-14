@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/project/contributing.json",
+  "lastModified": null,
+  "locale": "ja",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/project/contributing.md",
+  "route": "/project/contributing",
+  "title": "コントリビュート",
+  "url": "https://yohawing.github.io/maya_mmd_tools/project/contributing",
+  "description": "不具合の報告と、リポジトリへ変更を提案する手順です。",
+  "markdown": "---\ntitle: コントリビュート\ndescription: 不具合の報告と、リポジトリへ変更を提案する手順です。\n---\n\n不具合の報告と、リポジトリへ変更を提案する手順をまとめています。報告は同じ手順で同じ症状を再現できる形で書いてください。\n\n## 不具合を報告する\n\n[GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues)に、次の情報を添えて報告します。\n\n- MayaとOSのバージョン\n- 再現手順と、期待した結果・実際の結果\n- エラー内容（スクリプトエディタの出力など）\n- 可能であれば、モデルやモーションの配布元リンクとスクリーンショット\n\nMMDのモデルやモーションには再配布が禁止されているものが多くあります。ファイルを添付する前に配布条件を確かめ、添付できない場合は配布元へのリンクを示します。ローカルの絶対パスや個人情報は報告から除いてください。\n\n報告の前に[トラブルシューティング](/maya_mmd_tools/reference/troubleshooting)と[互換性](/maya_mmd_tools/reference/compatibility)の既知の制限も確認してください。\n\n## 変更を提案する\n\n1. [開発環境](/maya_mmd_tools/project/development)に従ってリポジトリを準備します。\n2. `develop`ブランチから作業用のブランチを作成します。\n3. 変更を加え、関係するテストとlintを実行します。\n4. `develop`ブランチへのプルリクエストを作成します。\n\nプルリクエストには、解決する問題、変更後の動作、実行した検証を記載します。プルリクエストではGitHub ActionsのCIが、Ruffによるlint、Mayaを使わない単体テスト、数値比較テストを実行します。\n\nコミットは1つの目的ごとに分け、コミットメッセージは`fix:`や`docs:`などの接頭辞を付けたConventional Commits形式で書きます。インポートや描画に関わる変更は、単体テストに加えてMaya上で実際に動作を確かめてください。\n"
+}

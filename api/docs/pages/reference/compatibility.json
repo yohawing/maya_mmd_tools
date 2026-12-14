@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/reference/compatibility.json",
+  "lastModified": null,
+  "locale": "ja",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/reference/compatibility.md",
+  "route": "/reference/compatibility",
+  "title": "互換性",
+  "url": "https://yohawing.github.io/maya_mmd_tools/reference/compatibility",
+  "description": "対応するMaya・OS・Pythonのバージョン、DirectX 11要件、既知の制限です。",
+  "markdown": "---\ntitle: 互換性\ndescription: 対応するMaya・OS・Pythonのバージョン、DirectX 11要件、既知の制限です。\n---\n\nMaya MMD Toolsが動作する環境と、現在のバージョンで分かっている制限をまとめています。機能ごとの対応状況は[機能サポート一覧](/maya_mmd_tools/reference/features)を参照してください。\n\n## 動作環境\n\n| 項目 | 対応範囲 |\n| --- | --- |\n| Maya | 2024〜2027 |\n| OS | Windows 11 |\n| Python | 3.10以降（Maya 2024〜2027に同梱） |\n\nリリースのWindows用バイナリはMaya 2024〜2027向けにビルドしています。macOS向けバイナリは再ビルドを見送っており、現在のリリースでは検証対象外です。\n\n## ビューポートの描画方式\n\nMMDシェーダーでの描画（MMD Render）はDirectX 11専用で、試験的な機能です。Viewport 2.0のレンダリングエンジンがOpenGLの場合、モデルは読み込めますがMMD Renderでは表示されず標準のビューポート表示になります。\n\nOpenGLで読み込んだモデルを後からMMD Renderで表示するには、レンダリングエンジンをDirectX 11へ切り替えてMayaを再起動し、新しいシーンでモデルを読み込み直します。設定手順は[インストール](/maya_mmd_tools/getting-started/installation)を参照してください。\n\n## 既知の制限\n\n- 本ツールはアルファ版です。UIや操作手順は変更される可能性があります。\n- QDEF・SDEFはBDEF4へ変換して読み込みます。固有の変形方式を保持しないため、モデルとモーションの組み合わせによってはメッシュが痩せて見える場合があります。\n- 脚の回転や、ボーンモーフと接続が競合するボーンは、コントロールリグの下でしか動作しません。ボーンモーフとボーンの接続が競合すると、ボーンを動かせなくなる場合があります。\n- PMDはインポートのみに対応しています。モデルの書き出しはPMX 2.0です。\n- MMD Renderでは、セルフシャドウの距離の値は保持されますが描画には反映されません。\n- コントロールリグのタイムラインのベイクは、カーブ当てはめの許容誤差を超えるモーションを拒否する場合があります。\n\n物理演算の精度やエクスポートの対象範囲など、機能ごとの制限は[機能サポート一覧](/maya_mmd_tools/reference/features)の備考を参照してください。\n"
+}

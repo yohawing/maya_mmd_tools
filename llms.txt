@@ -1,0 +1,55 @@
+# Maya MMD Tools
+
+> MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。
+
+## Docs
+
+- [Maya MMD Tools](https://yohawing.github.io/maya_mmd_tools): MayaでMMDのPMD・PMX・VMDを読み込み、編集、書き出しするためのツールです。
+
+## はじめに
+
+- [はじめに](https://yohawing.github.io/maya_mmd_tools/getting-started): Maya MMD Toolsを導入し、最初のモデルとアニメーションを読み込むまでの手順です。
+- [インストール](https://yohawing.github.io/maya_mmd_tools/getting-started/installation): リリースZIPのダウンロードからプラグインの有効化、DirectX 11の設定、更新・アンインストールまでの手順です。
+- [最初のモデルを読み込む](https://yohawing.github.io/maya_mmd_tools/getting-started/first-model): MMD EditorからPMXまたはPMDモデルをMayaに読み込み、ビューポートで表示を確かめます。
+- [最初のアニメーションを読み込む](https://yohawing.github.io/maya_mmd_tools/getting-started/first-animation): 読み込んだモデルにVMDモーションを適用し、タイムラインで再生します。
+
+## ガイド
+
+- [ガイド](https://yohawing.github.io/maya_mmd_tools/guides): モデルの読み込みから編集、物理、描画、書き出しまでの目的別操作ガイドです。
+- [モデルのインポート](https://yohawing.github.io/maya_mmd_tools/guides/import-model): PMX・PMDモデルの読み込み設定、テンプレートからの新規作成、名前変換とテクスチャ修復の手順です。
+- [アニメーション](https://yohawing.github.io/maya_mmd_tools/guides/animation): VMDモーション・VPDポーズ・カメラ・ライトの読み込みと、Animator Toolsetでのポーズ調整の手順です。
+- [物理](https://yohawing.github.io/maya_mmd_tools/guides/physics): PMXの剛体・ジョイントをBulletで動かし、リアルタイム再生・コライダー確認・値編集・ベイクを行います。
+- [レンダリング](https://yohawing.github.io/maya_mmd_tools/guides/rendering): DirectX 11環境でMMD Renderへ切り替え、セルフシャドウとマテリアルの描画設定を調整します。
+- [モデルの編集](https://yohawing.github.io/maya_mmd_tools/guides/editing): MMD Editorの各タブで、モデル情報、マテリアル、ボーン、モーフ、表示枠を編集する手順です。
+- [エクスポート](https://yohawing.github.io/maya_mmd_tools/guides/export): MayaのシーンからPMXモデル、VMDモーション、VPDポーズ、カメラ・ライトのVMDを書き出す手順です。
+- [コントロールリグ](https://yohawing.github.io/maya_mmd_tools/guides/control-rig): 準標準ボーン構成のモデルにコントロールリグを作成し、Mayaのコントローラーでモーションを手付けする手順です。
+- [HumanIK](https://yohawing.github.io/maya_mmd_tools/guides/humanik): MayaのHumanIKを使って、MMDモデルへモーションをリターゲットする手順です。
+
+## リファレンス
+
+- [リファレンス](https://yohawing.github.io/maya_mmd_tools/reference): 機能の対応状況、動作環境、トラブルシューティング、用語集への案内です。
+- [機能サポート一覧](https://yohawing.github.io/maya_mmd_tools/reference/features): モデルとアニメーションの機能ごとの対応状況と、MMDメニューの構成です。
+- [互換性](https://yohawing.github.io/maya_mmd_tools/reference/compatibility): 対応するMaya・OS・Pythonのバージョン、DirectX 11要件、既知の制限です。
+- [トラブルシューティング](https://yohawing.github.io/maya_mmd_tools/reference/troubleshooting): インストール、インポート、表示、物理で問題が起きたときの診断と対処方法です。
+- [用語集](https://yohawing.github.io/maya_mmd_tools/reference/glossary): ドキュメントで使うMMDとMayaの主な用語の定義です。
+
+## プロジェクト
+
+- [プロジェクト](https://yohawing.github.io/maya_mmd_tools/project): Maya MMD Toolsの開発への参加方法と開発環境の構築手順への案内です。
+- [コントリビュート](https://yohawing.github.io/maya_mmd_tools/project/contributing): 不具合の報告と、リポジトリへ変更を提案する手順です。
+- [開発環境](https://yohawing.github.io/maya_mmd_tools/project/development): ソースコードからのビルド、テスト、lint、ドキュメント確認の手順です。
+
+## Agent skills
+
+- [maya-mmd-tools](https://yohawing.github.io/maya_mmd_tools/.well-known/agent-skills/maya-mmd-tools/SKILL.md): Read the Maya MMD Tools docs instead of answering from memory. MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。 Use when a task involves Maya MMD Tools: how it works, how to set it up or configure it, or its API.
+
+## Agent resources
+
+- [llms-full.txt](https://yohawing.github.io/maya_mmd_tools/llms-full.txt): The full Markdown of every page in one file.
+- [Page Markdown](https://yohawing.github.io/maya_mmd_tools/index.md): Append `.md` to any page URL to fetch that page as raw Markdown.
+- [JSON API](https://yohawing.github.io/maya_mmd_tools/api/docs/pages.json): Page index of the JSON docs API; each entry links the page's JSON and Markdown forms. Described by the OpenAPI document at https://yohawing.github.io/maya_mmd_tools/openapi.json.
+- [Agent skills](https://yohawing.github.io/maya_mmd_tools/.well-known/agent-skills/index.json): Agent Skills discovery index of the skills this site publishes.
+- [API catalog](https://yohawing.github.io/maya_mmd_tools/.well-known/api-catalog): RFC 9727 linkset of the APIs documented here.
+- [AI catalog](https://yohawing.github.io/maya_mmd_tools/.well-known/ai-catalog.json): ARD manifest of the agent-facing resources on this site (MCP server, skills, APIs).
+- [agent-readability.json](https://yohawing.github.io/maya_mmd_tools/agent-readability.json): Manifest of every agent-facing artifact on this site.
+- [Sitemap](https://yohawing.github.io/maya_mmd_tools/sitemap.xml): Every indexable page URL with its last-modified date.

@@ -1,0 +1,30 @@
+{
+  "code": "PAGE_NOT_FOUND",
+  "detail": "お探しのページが見つかりませんでした。",
+  "resolution": "Where to look next: https://yohawing.github.io/maya_mmd_tools, https://yohawing.github.io/maya_mmd_tools, https://yohawing.github.io/maya_mmd_tools/sitemap.xml, https://yohawing.github.io/maya_mmd_tools/llms.txt, https://yohawing.github.io/maya_mmd_tools/openapi.json",
+  "status": 404,
+  "title": "ページが見つかりません",
+  "type": "about:blank",
+  "links": [
+    {
+      "href": "https://yohawing.github.io/maya_mmd_tools",
+      "label": "ホームに戻る"
+    },
+    {
+      "href": "https://yohawing.github.io/maya_mmd_tools",
+      "label": "ドキュメント"
+    },
+    {
+      "href": "https://yohawing.github.io/maya_mmd_tools/sitemap.xml",
+      "label": "Sitemap"
+    },
+    {
+      "href": "https://yohawing.github.io/maya_mmd_tools/llms.txt",
+      "label": "Docs index for AI agents (llms.txt)"
+    },
+    {
+      "href": "https://yohawing.github.io/maya_mmd_tools/openapi.json",
+      "label": "JSON API description (openapi.json)"
+    }
+  ]
+}

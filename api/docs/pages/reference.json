@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/reference.json",
+  "lastModified": null,
+  "locale": "ja",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/reference.md",
+  "route": "/reference",
+  "title": "リファレンス",
+  "url": "https://yohawing.github.io/maya_mmd_tools/reference",
+  "description": "機能の対応状況、動作環境、トラブルシューティング、用語集への案内です。",
+  "markdown": "---\ntitle: リファレンス\ndescription: 機能の対応状況、動作環境、トラブルシューティング、用語集への案内です。\n---\n\n機能の対応状況、動作環境、問題の調べ方、用語をまとめています。操作手順は[ガイド](/maya_mmd_tools/guides)を参照してください。\n\n1. [機能サポート一覧](/maya_mmd_tools/reference/features)：モデルとアニメーションの各機能の対応状況と`MMD`メニューの一覧です。\n2. [互換性](/maya_mmd_tools/reference/compatibility)：対応するMaya・OS・Pythonのバージョンと既知の制限です。\n3. [トラブルシューティング](/maya_mmd_tools/reference/troubleshooting)：よくある問題と対処方法です。\n4. [用語集](/maya_mmd_tools/reference/glossary)：MMDとMayaに関する主な用語です。\n"
+}

@@ -1,0 +1,19 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://yohawing.github.io/maya_mmd_tools/api/docs",
+      "service-desc": [
+        {
+          "href": "https://yohawing.github.io/maya_mmd_tools/openapi.json",
+          "type": "application/json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://yohawing.github.io/maya_mmd_tools",
+          "type": "text/html"
+        }
+      ]
+    }
+  ]
+}

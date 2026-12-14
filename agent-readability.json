@@ -1,0 +1,27 @@
+{
+  "artifacts": {
+    "markdown": {
+      "pattern": "https://yohawing.github.io/maya_mmd_tools/{route}.md"
+    },
+    "api": {
+      "openapi": "https://yohawing.github.io/maya_mmd_tools/openapi.json",
+      "pages": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages.json"
+    },
+    "llmsFullTxt": "https://yohawing.github.io/maya_mmd_tools/llms-full.txt",
+    "llmsTxt": "https://yohawing.github.io/maya_mmd_tools/llms.txt",
+    "aiCatalog": "https://yohawing.github.io/maya_mmd_tools/.well-known/ai-catalog.json",
+    "apiCatalog": "https://yohawing.github.io/maya_mmd_tools/.well-known/api-catalog",
+    "agentSkills": "https://yohawing.github.io/maya_mmd_tools/.well-known/agent-skills/index.json",
+    "sitemap": "https://yohawing.github.io/maya_mmd_tools/sitemap.xml"
+  },
+  "description": "MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。",
+  "generator": "blume@2.2.7",
+  "name": "Maya MMD Tools",
+  "site": "https://yohawing.github.io",
+  "contentUsage": {
+    "search": true,
+    "ai-input": true,
+    "ai-train": true
+  },
+  "repository": "https://github.com/yohawing/maya_mmd_tools"
+}

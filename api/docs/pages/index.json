@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/index.json",
+  "lastModified": null,
+  "locale": "ja",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/index.md",
+  "route": "/",
+  "title": "Maya MMD Tools",
+  "url": "https://yohawing.github.io/maya_mmd_tools",
+  "description": "MayaでMMDのPMD・PMX・VMDを読み込み、編集、書き出しするためのツールです。",
+  "markdown": "---\ntitle: Maya MMD Tools\ndescription: MayaでMMDのPMD・PMX・VMDを読み込み、編集、書き出しするためのツールです。\n---\n\nMikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モーフ・物理などの構造を保ったままMayaのシーンに取り込めます。取り込んだモデルはMMD Editorで編集し、PMXやVMDとして書き出せます。ビューポートではMMDシェーダーによる表示も確認できます。\n\n![Maya MMD Toolsのスクリーンショット](/maya_mmd_tools/blume-assets/content/_/530d4201124cd3af.png)\n\nクレジット：モデル[げのげ式ミク](https://bowlroll.net/file/320915)\n\n> **注意**：本ツールは現在アルファ版で、UIや操作手順が変更される可能性があります。\n\n## クイックスタート\n\n1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードし、一時フォルダへ解凍します。\n2. 解凍したフォルダ内の`drag_drop_install.py`をMayaのビューポートへドラッグ＆ドロップし、Mayaを再起動します。\n3. `ウィンドウ > 設定・プリファレンス > プラグインマネージャー`で`mmd_tools_plugin.py`の`ロード`にチェックを入れます。\n4. `MMD > MMD Editor`を開き、`インポート`タブでPMXまたはPMDファイルを選んで`モデルをインポート`をクリックします。\n\n詳しい導入手順は[はじめに](/maya_mmd_tools/getting-started)を参照してください。\n\n## できること\n\n- PMX・PMDモデルのインポート（メッシュ、マテリアル・テクスチャ、ボーン・IK・付与、モーフ、表示枠、剛体・ジョイント）\n- VMDモーションとVPDポーズのインポート（ボーン、モーフ、カメラ、ライト、IKオン／オフ）\n- RenderOverrideによるMMDシェーダーでのビューポート描画（DirectX 11専用）\n- Bulletによる物理演算（リアルタイム／ベイク）\n- MMD Editorでのモデル編集と、PMX・VMD・VPDの書き出し（試験的）\n- HumanIKによるリターゲットとコントロールリグの生成（試験的）\n\n## 目的から探す\n\n| やりたいこと | 入口 |\n| --- | --- |\n| インストールして最初のモデルとモーションを読み込む | [はじめに](/maya_mmd_tools/getting-started) |\n| モーションやポーズ、カメラを読み込む | [アニメーション](/maya_mmd_tools/guides/animation) |\n| 髪や衣装を物理演算で動かす | [物理](/maya_mmd_tools/guides/physics) |\n| MMDに近い見た目でビューポートに表示する | [レンダリング](/maya_mmd_tools/guides/rendering) |\n| マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/maya_mmd_tools/guides/editing) |\n| PMXやVMD、VPDを書き出す | [エクスポート](/maya_mmd_tools/guides/export) |\n| 機能の対応状況を調べる | [機能サポート一覧](/maya_mmd_tools/reference/features) |\n| 動作しない原因を調べる | [トラブルシューティング](/maya_mmd_tools/reference/troubleshooting) |\n\n## 関連プロジェクト\n\nVMDのベイク書き出しなどには[mmd-anim](https://github.com/yohawing/mmd-anim)を使用しています。開発にあたり、[mmdpaimaya](https://github.com/phyblas/mmdpaimaya)と[blender_mmd_tools](https://github.com/MMD-Blender/blender_mmd_tools)を参考にしています。\n"
+}

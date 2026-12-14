@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/project.json",
+  "lastModified": null,
+  "locale": "ja",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/project.md",
+  "route": "/project",
+  "title": "プロジェクト",
+  "url": "https://yohawing.github.io/maya_mmd_tools/project",
+  "description": "Maya MMD Toolsの開発への参加方法と開発環境の構築手順への案内です。",
+  "markdown": "---\ntitle: プロジェクト\ndescription: Maya MMD Toolsの開発への参加方法と開発環境の構築手順への案内です。\n---\n\nMaya MMD Toolsの開発への参加方法と、開発環境の構築手順をまとめています。ソースコードは[GitHub](https://github.com/yohawing/maya_mmd_tools)で公開しています。\n\n1. [コントリビュート](/maya_mmd_tools/project/contributing)：不具合の報告や変更の提案方法です。\n2. [開発環境](/maya_mmd_tools/project/development)：ビルドとテストの実行方法です。\n"
+}

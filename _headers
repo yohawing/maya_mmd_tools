@@ -1,0 +1,26 @@
+/maya_mmd_tools/*.md
+  Content-Type: text/markdown; charset=utf-8
+/maya_mmd_tools/*.mdx
+  Content-Type: text/markdown; charset=utf-8
+/maya_mmd_tools/*.txt
+  Content-Type: text/plain; charset=utf-8
+/maya_mmd_tools/*
+  X-Powered-By: Blume
+/maya_mmd_tools/
+  Link: </maya_mmd_tools/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json; profile=\"https://www.rfc-editor.org/info/rfc9727\"", </maya_mmd_tools/.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", </maya_mmd_tools/openapi.json>; rel="service-desc"; type="application/json", </maya_mmd_tools/agent-readability.json>; rel="describedby"; type="application/json", </maya_mmd_tools/llms.txt>; rel="describedby"; type="text/plain", </maya_mmd_tools/index.md>; rel="alternate"; type="text/markdown"
+/maya_mmd_tools/.well-known/api-catalog
+  Content-Type: application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"
+/maya_mmd_tools/.well-known/ai-catalog.json
+  Access-Control-Allow-Origin: *
+/maya_mmd_tools/.well-known/ard.json
+  Access-Control-Allow-Origin: *
+/maya_mmd_tools/.well-known/api-catalog
+  Access-Control-Allow-Origin: *
+/maya_mmd_tools/.well-known/agent-skills/*.md
+  Content-Type: text/markdown; charset=utf-8
+/maya_mmd_tools/.well-known/agent-skills/*.tar.gz
+  Content-Type: application/gzip
+/maya_mmd_tools/blume-assets/*.svg
+  Content-Security-Policy: sandbox
+/maya_mmd_tools/blume-assets/*.svg
+  X-Content-Type-Options: nosniff

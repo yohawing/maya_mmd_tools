@@ -1,0 +1,44 @@
+{
+  "entries": [
+    {
+      "displayName": "maya-mmd-tools",
+      "identifier": "urn:air:yohawing.github.io:skill:maya-mmd-tools",
+      "representativeQueries": [
+        "load the maya-mmd-tools agent skill",
+        "how do I use maya-mmd-tools"
+      ],
+      "type": "application/agent-skills+md",
+      "url": "https://yohawing.github.io/maya_mmd_tools/.well-known/agent-skills/maya-mmd-tools/SKILL.md",
+      "description": "Read the Maya MMD Tools docs instead of answering from memory. MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。 Use when a task involves Maya MMD Tools: how it works, how to set it up or configure it, or its API."
+    },
+    {
+      "displayName": "Maya MMD Tools docs API",
+      "identifier": "urn:air:yohawing.github.io:api:docs",
+      "representativeQueries": [
+        "fetch a page of the Maya MMD Tools docs as JSON",
+        "list the pages in the Maya MMD Tools docs",
+        "get the navigation tree of the Maya MMD Tools docs"
+      ],
+      "type": "application/vnd.oai.openapi+json",
+      "url": "https://yohawing.github.io/maya_mmd_tools/openapi.json",
+      "description": "REST API over the Maya MMD Tools documentation: the page index, each page as JSON or Markdown, and the navigation tree, described by this OpenAPI document."
+    },
+    {
+      "displayName": "Maya MMD Tools llms.txt",
+      "identifier": "urn:air:yohawing.github.io:docs:llms-txt",
+      "representativeQueries": [
+        "what is Maya MMD Tools",
+        "overview of the Maya MMD Tools documentation"
+      ],
+      "type": "text/plain",
+      "url": "https://yohawing.github.io/maya_mmd_tools/llms.txt",
+      "description": "llms.txt index of the Maya MMD Tools documentation: every page with a one-line summary, plus the agent-facing resources on this site."
+    }
+  ],
+  "host": {
+    "displayName": "Maya MMD Tools",
+    "documentationUrl": "https://yohawing.github.io/maya_mmd_tools",
+    "identifier": "did:web:yohawing.github.io"
+  },
+  "specVersion": "1.0"
+}

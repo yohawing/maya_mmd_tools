@@ -1,0 +1,1253 @@
+# Maya MMD Tools
+
+> MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。
+
+# Maya MMD Tools
+Source: https://yohawing.github.io/maya_mmd_tools
+
+MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モーフ・物理などの構造を保ったままMayaのシーンに取り込めます。取り込んだモデルはMMD Editorで編集し、PMXやVMDとして書き出せます。ビューポートではMMDシェーダーによる表示も確認できます。
+
+![Maya MMD Toolsのスクリーンショット](/maya_mmd_tools/blume-assets/content/_/530d4201124cd3af.png)
+
+クレジット：モデル[げのげ式ミク](https://bowlroll.net/file/320915)
+
+> **注意**：本ツールは現在アルファ版で、UIや操作手順が変更される可能性があります。
+
+## クイックスタート
+
+1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードし、一時フォルダへ解凍します。
+2. 解凍したフォルダ内の`drag_drop_install.py`をMayaのビューポートへドラッグ＆ドロップし、Mayaを再起動します。
+3. `ウィンドウ > 設定・プリファレンス > プラグインマネージャー`で`mmd_tools_plugin.py`の`ロード`にチェックを入れます。
+4. `MMD > MMD Editor`を開き、`インポート`タブでPMXまたはPMDファイルを選んで`モデルをインポート`をクリックします。
+
+詳しい導入手順は[はじめに](/maya_mmd_tools/getting-started)を参照してください。
+
+## できること
+
+- PMX・PMDモデルのインポート（メッシュ、マテリアル・テクスチャ、ボーン・IK・付与、モーフ、表示枠、剛体・ジョイント）
+- VMDモーションとVPDポーズのインポート（ボーン、モーフ、カメラ、ライト、IKオン／オフ）
+- RenderOverrideによるMMDシェーダーでのビューポート描画（DirectX 11専用）
+- Bulletによる物理演算（リアルタイム／ベイク）
+- MMD Editorでのモデル編集と、PMX・VMD・VPDの書き出し（試験的）
+- HumanIKによるリターゲットとコントロールリグの生成（試験的）
+
+## 目的から探す
+
+| やりたいこと | 入口 |
+| --- | --- |
+| インストールして最初のモデルとモーションを読み込む | [はじめに](/maya_mmd_tools/getting-started) |
+| モーションやポーズ、カメラを読み込む | [アニメーション](/maya_mmd_tools/guides/animation) |
+| 髪や衣装を物理演算で動かす | [物理](/maya_mmd_tools/guides/physics) |
+| MMDに近い見た目でビューポートに表示する | [レンダリング](/maya_mmd_tools/guides/rendering) |
+| マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/maya_mmd_tools/guides/editing) |
+| PMXやVMD、VPDを書き出す | [エクスポート](/maya_mmd_tools/guides/export) |
+| 機能の対応状況を調べる | [機能サポート一覧](/maya_mmd_tools/reference/features) |
+| 動作しない原因を調べる | [トラブルシューティング](/maya_mmd_tools/reference/troubleshooting) |
+
+## 関連プロジェクト
+
+VMDのベイク書き出しなどには[mmd-anim](https://github.com/yohawing/mmd-anim)を使用しています。開発にあたり、[mmdpaimaya](https://github.com/phyblas/mmdpaimaya)と[blender_mmd_tools](https://github.com/MMD-Blender/blender_mmd_tools)を参考にしています。
+
+---
+
+# はじめに
+Source: https://yohawing.github.io/maya_mmd_tools/getting-started
+
+インストールから、PMXモデルにVMDモーションを適用して再生するまでの最短の流れです。Windows 11上のMaya 2024〜2027を前提にしています。
+
+1. [インストール](/maya_mmd_tools/getting-started/installation)：リリースZIPをダウンロードし、`drag_drop_install.py`で導入してプラグインを有効にします。
+2. [最初のモデルを読み込む](/maya_mmd_tools/getting-started/first-model)：MMD Editorの`インポート`タブからPMXまたはPMDモデルを読み込み、ビューポートで表示を確かめます。
+3. [最初のアニメーションを読み込む](/maya_mmd_tools/getting-started/first-animation)：読み込んだモデルにVMDモーションを適用し、タイムラインで再生します。
+
+各機能の詳しい設定や操作は[ガイド](/maya_mmd_tools/guides)を、対応範囲は[機能サポート一覧](/maya_mmd_tools/reference/features)を参照してください。
+
+---
+
+# 最初のアニメーションを読み込む
+Source: https://yohawing.github.io/maya_mmd_tools/getting-started/first-animation
+
+読み込んだモデルにVMDモーションを適用し、Mayaのタイムラインで再生します。先に[最初のモデルを読み込む](/maya_mmd_tools/getting-started/first-model)を済ませておいてください。
+
+## VMDモーションを読み込む
+
+![インポートタブのアニメーションページにあるVMDファイル選択とインポートボタン。図の1がBrowse...、図の2がImport Animationです](/maya_mmd_tools/blume-assets/content/_/364b44e4adb24847.png)
+
+1. MMD Editor上部の`Current Model`（現在のモデル）で、モーションを適用するモデルを選びます。
+2. `Import`（インポート）タブを開き、`Animation`（アニメーション）ページを表示します。
+3. `Animation Import (VMD)`（アニメーションインポート (VMD)）の`VMD File`（VMDファイル）の横にある`Browse...`（参照...）（図の1）をクリックし、VMDファイルを選びます。
+4. `Import Animation`（アニメーションをインポート）（図の2）をクリックします。
+5. Mayaのタイムラインで再生します。
+
+インポート時にシーンのフレームレートが`Frame Rate`（フレームレート）の設定値（初期値は30）へ変わり、タイムラインの範囲がモーションの長さに合わせて設定されます。MMDのモーションは30fpsが標準です。
+
+ボーンやモーフのキーを含むVMDは、`Current Model`が選ばれていないと読み込めません。
+
+## よく使う設定とその他の読み込み方
+
+`Animation`（アニメーション）ページ左側では、読み込み時のオプションを切り替えられます。
+
+![アニメーションページ左側の読み込みオプション。図の1がBake Motion、図の2がBake Physics、図の3がClear Existing Motionです](/maya_mmd_tools/blume-assets/content/_/80d382b2ec5f5715.png)
+
+- 複雑なモーションで元のMMDに近い動きを得たい場合は、`Bake Motion`（モーションをベイク）（図の1）を有効にします。物理演算も一緒にベイクしたい場合は、`Bake Physics`（物理をベイク）（図の2）も有効にします。
+- 同じモデルに別のVMDを読み込み直すときは、`Clear Existing Motion`（既存モーションをクリア）（図の3）を有効にすると前のモーションと混ざりません。
+
+VMDやVPDファイルはMayaのウィンドウへのドラッグ＆ドロップでも読み込めます。カメラやライトのキーだけを含むVMDは、モデルを選ばずに読み込めます。設定の詳細、ドラッグ＆ドロップのルール、VPDポーズ、カメラ・ライトの扱いについては[アニメーション](/maya_mmd_tools/guides/animation)を参照してください。
+
+---
+
+# 最初のモデルを読み込む
+Source: https://yohawing.github.io/maya_mmd_tools/getting-started/first-model
+
+MMD EditorからPMXまたはPMDモデルをインポートし、ビューポートで表示を確かめます。事前に[インストール](/maya_mmd_tools/getting-started/installation)を済ませておいてください。MMDシェーダーで表示する場合は、ビューポートをDirectX 11にしてから読み込みます。
+
+## モデルをインポートする
+
+![インポートタブのモデルページにあるファイル選択とインポートボタン。図の1がBrowse...、図の2がImport Modelです](/maya_mmd_tools/blume-assets/content/_/fc4cb9c7fed40306.png)
+
+1. `MMD > MMD Editor`を選び、MMD Editorを開きます。
+2. `Import`（インポート）タブを開き、`Model`（モデル）ページを表示します。
+3. `Model Import (PMX/PMD)`（モデルインポート (PMX/PMD)）の`File Path`（ファイルパス）の横にある`Browse...`（参照...）（図の1）をクリックし、PMXまたはPMDファイルを選びます。
+4. `Import Model`（モデルをインポート）（図の2）をクリックします。
+
+読み込みが終わると、MMD Editor上部の`Current Model`（現在のモデル）に読み込んだモデルが選ばれます。以降の編集やモーションの読み込みは、この`Current Model`が対象になります。モデルにコメント（利用規約など）が含まれている場合は、インポート後にダイアログで表示されます。
+
+PMX・PMDファイルをMayaのウィンドウへ直接ドラッグ＆ドロップしても、同じ設定でインポートできます。`Scale`（スケール）や`Use Namespace`（ネームスペースを使用）、`Import Physics`（物理をインポート）などの読み込み設定は、`Model`ページ左側で調整できます。各設定の詳細は[モデルのインポート](/maya_mmd_tools/guides/import-model)を参照してください。
+
+## 表示を確かめる
+
+インポート後、ビューポートにモデルが表示されることを確かめます。
+
+- MMDに近い見た目で表示するには、ビューポートのパネルメニューで`レンダラ > MMD Render`を選びます。詳しくは[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
+- 物理演算は読み込み直後はオフです。髪や衣装を動かす場合は、`Physics`（物理演算）タブの`Enable Physics`（物理を有効化）にチェックを入れます。詳しくは[物理](/maya_mmd_tools/guides/physics)を参照してください。
+
+![物理演算タブの物理を有効化チェックボックス](/maya_mmd_tools/blume-assets/content/_/f030c3dcd6be59ab.png)
+
+Mayaで表示できないテクスチャがあると、インポート後に`Some textures can't be displayed`（表示できないテクスチャがあります）ダイアログが開きます。`Fix all`（すべて修復）をクリックすると、テクスチャを現在のMayaプロジェクトの`sourceimages`フォルダへ英数字名でコピーして貼り直します。元のファイルは変更されません。詳しい仕組みと後から修復する手順は[モデルのインポート](/maya_mmd_tools/guides/import-model)を参照してください。
+
+次は[最初のアニメーションを読み込む](/maya_mmd_tools/getting-started/first-animation)へ進みます。
+
+---
+
+# インストール
+Source: https://yohawing.github.io/maya_mmd_tools/getting-started/installation
+
+リリースZIPを入手し、Mayaへドラッグ＆ドロップでインストールして、プラグインを有効にします。MMDシェーダーで表示するためのDirectX 11設定と、更新・アンインストール手順もまとめています。
+
+## システム要件
+
+- Maya：2024〜2027
+- OS：Windows 11
+- Python：3.10以降（Maya 2024〜2027に同梱）
+
+リリースに含まれるWindows用バイナリはMaya 2024〜2027向けです。macOS向けバイナリは現在のリリースでは検証対象外です。詳しくは[互換性](/maya_mmd_tools/reference/compatibility)を参照してください。
+
+## ファイルをダウンロードする
+
+1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードします。
+2. ZIPファイルを一時フォルダへ解凍します。
+
+## ドラッグ＆ドロップでインストールする
+
+1. Mayaを起動します。
+2. 解凍したフォルダ内の`drag_drop_install.py`をMayaのビューポートへドラッグ＆ドロップします。
+3. インストール完了ダイアログでコピー先フォルダとモジュールファイルを確認し、`OK`をクリックします。
+4. Mayaを再起動します。
+
+インストーラーはMaya MMD Toolsのファイル一式をMayaのユーザー`modules`フォルダ内の`maya_mmd_tools`フォルダへコピーし、同じ`modules`フォルダに`maya_mmd_tools.mod`を作成します。インストール直後のセッションでもプラグインの読み込みを試みますが、`MMD`メニューが表示されない場合はMayaを再起動します。
+
+## プラグインを有効にする
+
+1. Mayaを起動します。既に起動している場合は再起動します。
+2. `ウィンドウ > 設定・プリファレンス > プラグインマネージャー`を開きます。
+3. `mmd_tools_plugin.py`を探します。
+4. `ロード`にチェックを入れます。Maya起動時に自動で読み込む場合は`自動ロード`にもチェックを入れます。
+
+## インストールを確かめる
+
+Mayaのメニューバーに`MMD`メニューが追加され、その中に`MMD Editor`があればインストールは完了です。`MMD > MMD Editor`を選ぶとMMD Editorウィンドウが開きます。
+
+MMD Editorの表示言語は`Settings`（設定）タブ（図の1）の`Language`（言語）（図の2）で切り替えられます。初期値は日本語です。
+
+![MMD Editorの設定タブにある言語の切り替え。図の1がSettingsタブ、図の2がLanguageです](/maya_mmd_tools/blume-assets/content/_/e256376fdb39d382.png)
+
+## ビューポートをDirectX 11にする
+
+MMDシェーダーでの描画（MMD Render）はDirectX 11専用です。OpenGLのままでもモデルは読み込めますが、MMD Renderで表示されません。MMD Renderを使う場合は、モデルを読み込む前に次の設定をします。
+
+1. Mayaのプリファレンスを開きます。
+2. `Display > Viewport 2.0`（英語UIでの表記）の`Rendering engine`を`DirectX 11`にします。
+3. Mayaを再起動します。
+
+表示の切り替え方は[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
+
+## 更新する
+
+新しいバージョンのZIPを解凍し、同じ手順で`drag_drop_install.py`をMayaのビューポートへドラッグ＆ドロップしてからMayaを再起動します。インストーラーは`modules`フォルダ内の既存の`maya_mmd_tools`フォルダの中身を削除してから新しいファイルをコピーし、`maya_mmd_tools.mod`を書き直します。
+
+## アンインストールする
+
+専用のアンインストーラーはありません。次の手順で削除します。
+
+1. プラグインマネージャーで`mmd_tools_plugin.py`の`ロード`と`自動ロード`のチェックを外します。
+2. Mayaを終了します。
+3. Mayaのユーザー`modules`フォルダから`maya_mmd_tools`フォルダと`maya_mmd_tools.mod`を削除します。
+
+`modules`フォルダの場所は、インストール完了ダイアログに表示されたパスで確認できます。
+
+次は[最初のモデルを読み込む](/maya_mmd_tools/getting-started/first-model)へ進みます。
+
+---
+
+# ガイド
+Source: https://yohawing.github.io/maya_mmd_tools/guides
+
+[はじめに](/maya_mmd_tools/getting-started)でモデルとモーションを読み込んだ後に、よく使う操作を目的別にまとめたガイドです。本ツールはアルファ版のため、UIや操作手順は変更される可能性があります。各機能の対応状況は[機能サポート一覧](/maya_mmd_tools/reference/features)を参照してください。
+
+| やりたいこと | ガイド |
+| --- | --- |
+| PMX・PMDモデルの読み込み設定や、名前・テクスチャパスの扱いを知る | [モデルのインポート](/maya_mmd_tools/guides/import-model) |
+| VMD・VPDを読み込む、Time Editorでモーションをつなぐ | [アニメーション](/maya_mmd_tools/guides/animation) |
+| 髪やスカートを物理演算で動かす、ベイクする | [物理](/maya_mmd_tools/guides/physics) |
+| MMDに近い見た目でビューポートに表示する | [レンダリング](/maya_mmd_tools/guides/rendering) |
+| マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/maya_mmd_tools/guides/editing) |
+| PMX・VMD・VPDを書き出す（試験的） | [エクスポート](/maya_mmd_tools/guides/export) |
+| コントローラーでポーズを作る、腕や脚のIKとFKを切り替える（試験的） | [コントロールリグ](/maya_mmd_tools/guides/control-rig) |
+| HumanIKでモーションをリターゲットする（試験的） | [HumanIK](/maya_mmd_tools/guides/humanik) |
+
+うまく動かないときは[トラブルシューティング](/maya_mmd_tools/reference/troubleshooting)を、用語の意味は[用語集](/maya_mmd_tools/reference/glossary)を参照してください。
+
+---
+
+# アニメーション
+Source: https://yohawing.github.io/maya_mmd_tools/guides/animation
+
+VMDモーションとVPDポーズを読み込み、モデルやカメラ、ライトへ適用します。Animator Toolsetを使ったポーズの調整方法もまとめています。最小手順は[最初のアニメーションを読み込む](/maya_mmd_tools/getting-started/first-animation)を参照してください。
+
+## 通常のVMD読み込み先
+
+VMDに含まれるデータの種類によって、読み込み先が変わります。
+
+| VMDの内容 | 読み込み先 |
+| --- | --- |
+| ボーン・モーフ・IKオン／オフ | MMD Editor上部の`Current Model`（現在のモデル）で選んでいるモデル |
+| カメラ | シーンの`mmd_camera`（ない場合は作成） |
+| ライト | `mmd_light`コントローラー |
+
+カメラやライトだけのVMDは、モデルを選んでいなくても読み込めます。ボーンやモーフを含むVMDを読み込むときは、事前に`Current Model`で対象モデルを選びます。
+
+## VMDを読み込む
+
+![インポートタブのアニメーションページ右側。図の1がBrowse...、図の2がImport Animation、図の3がFile Historyです](/maya_mmd_tools/blume-assets/content/_/2fff42ba5b342efc.png)
+
+1. `MMD > MMD Editor`を開き、上部の`Current Model`（現在のモデル）で対象モデルを選びます。
+2. `Import`（インポート）タブを開き、`Animation`（アニメーション）ページを表示します。
+3. `VMD File`（VMDファイル）の横の`Browse...`（参照...）（図の1）でVMDファイルを選びます。
+4. 左側の設定を確認し、`Import Animation`（アニメーションをインポート）（図の2）をクリックします。
+
+VMDファイルをMayaのウィンドウへドラッグ＆ドロップしても読み込めます。適用先は、同時にドロップしたPMX・PMDモデル、Mayaで選択中のMMDモデル、シーンに1体だけあるMMDモデルの順で決まります。モデルが複数あってどれも選択していない場合は、警告が表示されて読み込まれません。
+
+インポート履歴は`File History`（ファイル履歴）（図の3）に表示されます。項目をダブルクリックすると、そのパスが入力欄に入ります。
+
+## 読み込み設定を選ぶ
+
+`Animation`（アニメーション）ページ左側の設定は次のとおりです。
+
+![インポートタブのアニメーションページ左側の設定。番号は下の表と対応しています](/maya_mmd_tools/blume-assets/content/_/0c3a2b84f08e1140.png)
+
+| 番号 | 設定 | 内容 |
+| --- | --- | --- |
+| 1 | `Frame Rate`（フレームレート） | VMDを読み込むときのフレームレートです。24・30・60から選びます。MMDは30fpsが標準です。 |
+| 2 | `Bake Motion`（モーションをベイク） | 全フレームをベイクしてキーフレームに変換します。IKや付与のリグは作成されません。 |
+| 3 | `Bake Physics`（物理をベイク） | 物理演算の結果もキーとしてベイクします。`Bake Motion`が有効なときに使えます。詳しくは[物理](/maya_mmd_tools/guides/physics)を参照してください。 |
+| 4 | `Reduce Bake Keys`（ベイクキーを削減） | ベイクしたキーを許容誤差の範囲で間引きます。`Bake Motion`が有効なときに使えます。 |
+| — | `Reduce Quality`（削減品質） | `Reduce Bake Keys`の強さです。1.0が最高精度、0.0が最大削減です。`Bake Motion`と`Reduce Bake Keys`が有効なときに表示されます。 |
+| 5 | `Clear Existing Motion`（既存モーションをクリア） | 読み込む前に、対象モデルの既存のVMDキーと`VMD_Motion`レイヤーを削除します。 |
+
+`Bake Motion`を有効にすると`Bake Physics`と`Reduce Bake Keys`が選べるようになり、`Reduce Bake Keys`も有効にすると`Reduce Quality`のスライダーが表示されます。
+
+![Bake Motionを有効にするとBake PhysicsとReduce Bake Keysが選べるようになり、Reduce Bake Keysを有効にするとReduce Qualityが表示される操作の様子](/maya_mmd_tools/blume-assets/content/_/7198eaa116e49201.gif)
+
+`Bake Motion`を無効にすると、IKや付与をMayaのリグとして再現し、その入力へキーを打ちます。複雑なモーションでは、`Bake Motion`を有効にした方が元のMMDの動きに近くなります。
+
+同じモデルに別のVMDを読み込み直すときは、`Clear Existing Motion`を有効にすると前のモーションと混ざりません。
+
+## VMDをTime Editorのクリップとして読み込む
+
+v0.9.0以降の機能です。VMDモーションをTime Editorのクリップとして管理し、複数のモーションをつなげたり、体の動きに表情を重ねたりできます。
+
+モデルを動かす場合は、先に[モデルを読み込みます](/maya_mmd_tools/guides/import-model)。
+
+1. `MMD > Tools > Time Editor > Import VMD as Clip...`を選び、VMDファイルを選択します。
+2. モデル用のモーションなら、`Target`で対象モデルを選び、`Import`をクリックします。カメラのみのVMDは自動でMMDカメラへ読み込まれます。
+3. 表情を追加したいときは、モーフのみのVMDを同じ手順で読み込みます。体のクリップと並行して再生されます。
+
+同じボーンを動かすVMDを続けて読み込むと、前のクリップの末尾に次のクリップが付きます。ライトの動きはクリップに含まれません。
+
+### 既存のキーをクリップへ変換する
+
+1. `MMD > Tools > Time Editor > Convert Animation to Clip`を選びます。
+2. `Target`で対象モデルまたは`MMD Camera`を選びます。
+3. `Convert`をクリックします。
+
+変換すると、対象のキーはクリップに移ります。Time Editorにクリップが表示されたら、タイムラインを再生して動きを確認します。
+
+### クリップを追加できないとき
+
+アニメーションレイヤーにある動きは直接クリップに変換できません。元のシーンを残したまま別のシーンにモデルを読み込み、VMDを`Import VMD as Clip...`から追加します。
+
+クリップで動いているモデルやMMDカメラには、通常の方法でVMDを読み込めません。追加のVMDも`Import VMD as Clip...`から読み込みます。
+
+## IKのオン／オフ
+
+VMDに含まれるIKのオン／オフ切り替えも読み込まれます。`Bake Motion`（モーションをベイク）が有効な場合は、切り替えを反映した最終的な姿勢がキーになります。無効な場合は、`mmdCcdIk.enabled`にキーが打たれます。
+
+## カメラとライト
+
+カメラのVMDを読み込むと、`mmd_camera`にキーが打たれます。カメラのモーションをビューポートで確認するには、表示カメラを`mmd_camera`へ切り替えます。カメラのモーションを手付けで作る場合は、`Animation`（アニメーション）ページの`Create MMD Camera`（MMDカメラを作成）をクリックします。シーンにMMDカメラがなければ作成され、既にあればそのカメラのコントローラーが選択されます。
+
+![アニメーションページにあるCreate MMD Cameraボタン](/maya_mmd_tools/blume-assets/content/_/0125820ce2b0fef5.png)
+
+ライトのVMDは`mmd_light`コントローラーを動かします。MMD Renderのセルフシャドウ設定も`mmd_light`に保存されます。詳しくは[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
+
+## VPDポーズを適用する
+
+VPDファイルは、Mayaのウィンドウへのドラッグ＆ドロップで適用します。
+
+1. ポーズを適用するMMDモデルをMayaで選択します（シーンに1体だけなら未選択でも適用されます）。
+2. タイムラインを、キーを打ちたいフレームに合わせます。
+3. VPDファイルをMayaのウィンドウへドラッグ＆ドロップします。
+
+ポーズが適用され、現在のフレームにキーが打たれます。シーンにMMDモデルが複数あり、どれも選択していない場合は警告が表示されて適用されません。
+
+## ポーズを手で調整する
+
+`MMD > Animator Toolset`を開くと、ボーンやモーフをピッカーから選んでポーズを調整できます。
+
+![Animator Toolsetウィンドウの全体像](/maya_mmd_tools/blume-assets/content/_/d2f58d2049fd82a4.png)
+
+- `Body`（ボディ）・`Finger`（指）・`Morph`（モーフ）・`Display`（表示枠）のタブを切り替えて、ボーンの選択やモーフ値の調整ができます。
+- `Body`または`Finger`タブでは、下部のアイコンボタンで`Reset Pose`（ポーズをリセット：初期姿勢へ戻す）と`Mirror`（ミラー：ポーズを左右反転）を実行できます。
+- 上部の`Visibility`（表示）の横にあるアイコンボタンで、`Mesh`（メッシュ）・`Joints`（ボーン）・`Colliders`（コライダー）・`Control Rig`（コントロールリグ）の表示状態を切り替えられます。
+
+## 制限事項
+
+- 基本的なMMDリグに対応していますが、複雑なギミックを持つモデルには未対応です。
+- UVモーフのアニメーションは未検証です。
+- 材質モーフは、通常のビューポート表示では色と不透明度を近似して表示します。
+- HumanIKのターゲットプレビューやHumanIKのコントロールリグが有効なモデルには、VMDを読み込めません。先に[HumanIK](/maya_mmd_tools/guides/humanik)で`Restore MMD Rig`（MMDリグを復元）してください。
+- UIからインポートするとき、`Create MMD Control Rig`（MMDコントロールリグを作成）と`Bake Motion`（モーションをベイク）を両方有効にすると、`Bake Motion`が優先されコントロールリグには読み込まれません。
+
+---
+
+# コントロールリグ
+Source: https://yohawing.github.io/maya_mmd_tools/guides/control-rig
+
+すでにVMDを読み込んでいる場合は、リグを作成した後に[モーションを移します](/maya_mmd_tools/guides/control-rig#リグ間でモーションを移す)。
+
+> **注意**：コントロールリグは試験的な機能です。復元やベイクには既知の問題があります。作業前にシーンを保存してください。
+
+## コントロールリグを作成する
+
+コントロールリグは、モデルの読み込み時に作成するか、読み込んだ後に`MMD > Manage Control Rig`から作成します。
+
+読み込み時に作成する場合は、`Import`（インポート）タブの`Model`（モデル）ページで`Create MMD Control Rig`（MMDコントロールリグを作成）にチェックを入れてからPMXを読み込みます。リグは自動的にモデルへ接続され、以降に読み込んだVMDはコントロールリグへ直接読み込まれます。
+
+![インポートタブのモデルページにあるCreate MMD Control Rigチェックボックス](/maya_mmd_tools/blume-assets/content/_/5f318e7ea259e296.png)
+
+読み込んだ後に作成する場合は、次の手順でセットアップします。
+
+![MMDコントロールリグ管理ウィンドウのSetupボタン](/maya_mmd_tools/blume-assets/content/_/55dc9c7b9886a85f.png)
+
+1. `MMD > Manage Control Rig`を選びます。[アニメーターツールセット](/maya_mmd_tools/guides/animation#ポーズを手で調整する)から開く場合は、右下の`Manage rig`（リグ管理）をクリックします。
+2. 上部のドロップダウンで対象のキャラクターを選びます。一覧にない場合は`Refresh`（更新）をクリックします。
+3. `Setup`（セットアップ）をクリックします。
+
+## リグ間でモーションを移す
+
+MMDのボーンにある動きをコントローラーで編集したいときや、編集した動きをボーンに戻したいときは、リグ間でキーを変換します。この操作をベイクと呼びます。
+
+### v0.9.0以降
+
+1. アニメーターツールセットの右下にある`Bake…`（ベイク…）をクリックします。
+2. コントローラーで編集するには「MMD → コントロールリグ」を選びます。編集結果をボーンに戻すには「コントロールリグ → MMD」を選びます。
+3. 対象モデルと開始・終了フレームを確認し、「ベイク」を押します。
+
+リグはモデル全体で切り替わります。全編の動きを移したいときは、モーションの先頭から末尾までを指定します。
+
+### v0.8.5
+
+リグ管理ウィンドウで対象のキャラクターを選び、変換する方向に合わせて次のボタンを使います。
+
+**コントローラーで編集する場合**は`Bake to Control Rig`をクリックします。
+
+![リグ管理画面でコントローラーに動きを移すボタン](/maya_mmd_tools/blume-assets/content/_/d1198c19dd322efd.png)
+
+**編集結果をボーンに戻す場合**は`Bake to MMD Rig`をクリックします。戻した動きは[エクスポート](/maya_mmd_tools/guides/export)の手順でVMDに書き出せます。
+
+![リグ管理画面でボーンに動きを戻すボタン](/maya_mmd_tools/blume-assets/content/_/d4a20c4de5108401.png)
+
+## 腕のIK/FK切替と範囲ベイク
+
+v0.9.0以降の機能です。肩やひじを順に回してポーズを作る方法をFK、手首を動かして腕の曲がり方を決める方法をIKと呼びます。
+
+### 腕をIK/FKで切り替える
+
+1. `Animator Toolset`のボディピッカーで、左腕または右腕の「IK」ボタンを押します。
+2. 現在の姿勢のまま手首のコントローラーが選択されます。手首を移動・回転し、ひじの向きを変えるには、ピッカーの上腕をクリックして回転します。
+3. 再度「IK」を押すとFKへ戻り、現在の姿勢がそのフレームのFKキーに記録されます。腕のIKとFKの切り替え自体にはキーを打てません。
+
+腕が一直線で曲がらないときは、先に上腕を少し回転させてから手首を動かします。
+
+### 腕や脚を範囲ベイクする
+
+1. 「ベイク…」を開き、モデルと「FK → IK」または「IK → FK」を選びます。
+2. 変換する腕や脚を選びます。複数の部位を一度に選べます。脚は足IKとつま先IKのオン・オフをそろえます。
+3. 「開始」と「終了」を確認します。タイムスライダーで区間を選んでいればその範囲、選んでいなければ再生範囲が入ります。数値は直接変更できます。
+4. 「ベイク」を押すと、指定した範囲の各フレームにキーが入ります。ビューポートで区間の前後も再生し、姿勢が急に変わらないか確認します。直後なら「元に戻す」1回で取り消せます。
+
+> **注意**：腕と、切り替えのキーがない脚では、IKとFKの切り替えが指定範囲の外にも及びます。全編の動きを保つには、全編を指定します。
+
+「FK → IK」は元のFKキーを残します。区間内にIKキーがあると変換を中止します。「IK → FK」は区間内のFKキーを更新します。
+
+エラーの全文は画面下部のメッセージにマウスを合わせると確認できます。
+
+[Time Editorのクリップ](/maya_mmd_tools/guides/animation)で動かしているときは、クリップの動きが失われる操作を実行できません。リグの切り替えやベイクが必要な場合は、クリップに変換する前のシーンで作業します。
+
+## MMDリグを復元する・リグを削除する
+
+編集した動きをボーンに残したい場合は、先に[リグ間でモーションを移す](/maya_mmd_tools/guides/control-rig#リグ間でモーションを移す)手順でベイクします。
+
+![リグ管理画面の左からセットアップ、復元、削除のボタン。図の1が復元、2が削除です](/maya_mmd_tools/blume-assets/content/_/4b91710515029640.png)
+
+コントロールリグを残して元の接続に戻すには、`Restore MMD rig`（図の1）をクリックします。
+
+コントロールリグ自体が不要なときは、`Delete rig`（図の2）をクリックします。元の接続に戻してからコントロールリグを削除します。
+
+## 物理で動くボーンを手付けする
+
+髪やスカートなど、物理で動くボーンにもコントローラーを作成できます。コントロールリグをセットアップしたモデルで使えます。
+
+> **注意**：物理のオン・オフは同じ物理ワールドを共有する他のモデルにも影響します。ベイク後は、そのワールドの物理演算が停止します。
+
+### 物理コントローラーを使う（v0.9.0以降）
+
+![物理コントローラーの操作。図の1が作成、2が物理の切り替え、3が削除です](/maya_mmd_tools/blume-assets/content/_/f2ce0ee52bda6201.png)
+
+1. リグ管理の`Physics Controls`で`Create`（図の1）を押します。
+2. `Enable Physics`（図の2）のチェックを外します。
+3. ビューポートでコントローラーを動かしてキーを打ちます。
+
+物理演算の動きをキーに残したい場合は、図の2にチェックを入れます。アニメーターツールセットの「ベイク…」で「物理 → コントローラ」を選び、モデルと範囲を確認して「ベイク」を押します。
+
+物理コントローラーを削除するには、図の3の`Delete`を押します。打ったキーはボーンに引き継がれます。
+
+### 物理コントローラーを使う（v0.8.5）
+
+![旧画面の物理コントローラーの操作。図の1が作成、2が物理の切り替え、3がベイクです](/maya_mmd_tools/blume-assets/content/_/6dd6ff8aaf38926b.png)
+
+リグ管理の`Create Controllers from Physics`で、図の1からコントローラーを作成します。手で動かすときは図の2のチェックを外します。現在の再生範囲の物理演算をキーに変えるときは、図の2にチェックを入れて図の3の`Bake`を押します。
+
+## 制限事項
+
+- コントロールリグは準標準ボーン構成に基づいて作成されます。
+- 脚の回転や、ボーンモーフと接続が競合するボーンは、コントロールリグ上でのみ動かせます。
+- コントロールリグのベイクは、カーブ当てはめの許容誤差を超えるモーションを拒否する場合があります。
+- UIからインポートするとき、`Create MMD Control Rig`（MMDコントロールリグを作成）と`Bake Motion`（モーションをベイク）を両方有効にすると、`Bake Motion`が優先されます。
+- HumanIKとMMDコントロールリグは、同じモデルを同時に編集できません。
+
+---
+
+# モデルの編集
+Source: https://yohawing.github.io/maya_mmd_tools/guides/editing
+
+読み込んだモデルやテンプレートから作ったモデルは、`MMD > MMD Editor`の各タブで編集できます。タブの構成と項目名はPMX Editorを参考にしています。
+
+## 編集の基本
+
+各タブは、MMD Editor上部の`Current Model`（現在のモデル）で選んでいるモデルを対象にします。モデルを切り替えたときやシーンを変更したときは、`Current Model`の横の更新ボタンで一覧を更新します。
+
+![MMD Editor上部の現在のモデル選択欄とタブバー](/maya_mmd_tools/blume-assets/content/_/e4a6ae4b4858b5ff.png)
+
+`Material`（材質）、`Bone`（ボーン）、`Morph`（モーフ）、`Display Pane`（表示枠）、`Physics`（物理演算）の各タブは、次の流れで操作します。
+
+1. 左側の一覧で項目を選びます。`Material`、`Bone`、`Morph`、`Physics`では下の検索欄で名前を絞り込めます。
+2. 右側で値を変更します。
+3. `Apply`（適用）をクリックしてシーンへ反映します。変更を取り消す場合は`Reset`（リセット）をクリックします。
+
+一覧の上のアイコンツールバーで、項目の作成や削除、`Up`（上へ）・`Down`（下へ）による並べ替えができます（ボタン名はツールチップに表示されます）。使える操作はタブによって異なります。
+
+## モデル情報を編集する
+
+`Info`（情報）タブで、`Model Name (JP)`（モデル名 (JP)）（図の1）、`Model Name (EN)`（モデル名 (EN)）（図の2）、`Comment (JP)`（コメント (JP)）（図の3）、`Comment (EN)`（コメント (EN)）（図の4）を編集できます。入力欄からフォーカスを外すと変更が反映されます。
+
+![情報タブのモデル情報入力欄。図の1〜4がモデル名とコメントの日英入力欄です](/maya_mmd_tools/blume-assets/content/_/9cbd45801e50e865.png)
+
+## マテリアルを編集する
+
+`Material`（材質）タブでは、マテリアルの色、テクスチャ、描画フラグ、エッジを編集できます。一覧では複数のマテリアルを同時に選択できます。
+
+![材質タブの一覧と編集欄。図の1がTexture Path、図の2がBrowse...、図の3がApplyです](/maya_mmd_tools/blume-assets/content/_/6a00c2779fb6fc64.png)
+
+- `Material List`（マテリアルリスト）上部のツールバーにある`Create`（作成）、`Duplicate`（複製）、`Delete`（削除）のアイコンボタンでマテリアルを追加・削除できます。
+- `Up`（上へ）・`Down`（下へ）でマテリアルの順番を変えられます。順番は描画順や、マテリアルを参照するモーフのインデックスに影響します。
+- テクスチャは`Texture Path`（テクスチャパス）（図の1）などの横の`Browse...`（参照...）（図の2）で選び直せます。`Original Texture Path`（元テクスチャパス：右ペインのスクロール下）には、PMXに書かれていた元のパスが表示されます。
+- 変更を反映するときは`Apply`（適用）（図の3）をクリックします。
+
+描画に関わる項目の意味は[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
+
+## ボーンを編集する
+
+`Bone`（ボーン）タブでは、ボーンの名前、`Deform Layer`（変形階層）（図の1）、`Transform Control`（変形制御）（図の2）の各種フラグ、IK（図の3の`Enable IK`（IKを有効にする））、付与（図の4の`Rotation Grant`（回転付与）など）、軸固定、ローカル軸を編集できます。IKや付与、軸固定、ローカル軸の詳細設定は、対応するチェックボックスが有効なときに表示されます。変更後は`Apply`（適用）（図の5）をクリックします。
+
+![ボーンタブの編集画面。図の1がDeform Layer、図の2がTransform Control、図の3がEnable IK、図の4がRotation Grant、図の5がApplyです](/maya_mmd_tools/blume-assets/content/_/0e8cbae12cae8b86.png)
+
+ボーンの追加、削除、位置（Rest位置）の変更は、Mayaのジョイントを操作してから同期します。
+
+1. Mayaでモデルのスケルトンにあるジョイントを追加、削除、または移動します。
+2. `Bone`タブのツールバーにある更新ボタンをクリックします。
+3. `Synchronize MMD Bones`（MMDボーンを同期）ダイアログにシーンとの差分が表示されます。内容を確認して承認します。
+
+ボーンの順番を変える場合は、`Up`（上へ）・`Down`（下へ）で並べ替えた後に同じく更新ボタンで確定します。選択中のボーンに未適用の変更があるときは同期できないため、先に`Apply`または`Reset`（リセット）をクリックします。
+
+## モーフを編集する
+
+`Morph`（モーフ）タブでは、モーフの`Japanese Name`（日本語名）（図の1）、`English Name`（英語名）、`Panel`（パネル）（図の2）、`Type`（タイプ）（図の3）を編集できます。`Morph List`（モーフ一覧）上部のツールバーにある`Create`（作成）、`Delete`（削除）、`Up`（上へ）、`Down`（下へ）のアイコンボタンでモーフの追加や並べ替えができます。
+
+![モーフタブの編集画面。図の1がJapanese Name、図の2がPanel、図の3がType、図の4がPreviewです](/maya_mmd_tools/blume-assets/content/_/614fda7c22401d15.png)
+
+`Preview`（プレビュー）（図の4）の`Apply Rate`（適用率）スライダーを動かすと、モーフの効き方をビューポートで確認できます。`Reset`（リセット）で選択中のモーフを、`Reset All`（全てリセット）ですべてのモーフを0に戻します。
+
+材質モーフの値は、一時的な作業用マテリアルで見た目を確かめながら編集します。
+
+1. 材質モーフを選び、編集する対象をドロップダウンで選びます。
+2. `Create Work Material`（作業マテリアル作成）をクリックし、作業用マテリアルを作ります。
+3. 作業用マテリアルの値を調整します。
+4. `Apply Work Material`（作業マテリアル適用）をクリックしてモーフに反映します。
+5. 作業用マテリアルが不要になったら`Clear Work Material`（作業マテリアル解除）をクリックします。解除しても、モーフに反映済みの値は変わりません。
+
+> **注意**：頂点モーフを作成するには、モデルにメッシュが1つ以上必要です。PMX 2.1のフリップモーフとインパルスモーフは作成できません。
+
+## 表示枠を編集する
+
+`Display Pane`（表示枠）タブでは、MMDの表示枠と所属要素を編集できます。
+
+![表示枠タブの編集画面。図の1がFrame Properties、図の2がContained Bones / Morphs、図の3がApplyです](/maya_mmd_tools/blume-assets/content/_/b63bd3287675d5cf.png)
+
+1. 左側の`Display Frames`（表示枠）一覧で表示枠を選びます。ツールバーの`Add Frame`（枠を追加）と`Delete Frame`（枠を削除）で表示枠を増減でき、`Up`（上へ）・`Down`（下へ）で並べ替えられます。
+2. `Frame Properties`（表示枠の設定）（図の1）で`Japanese Name`（日本語名）、`English Name`（英語名）、`Special frame (Root / Facial)`（特殊枠（Root／表情））を設定します。
+3. `Contained Bones / Morphs`（所属ボーン／モーフ）（図の2）で`Add Element`（要素を追加）をクリックし、ボーンまたはモーフを選んで追加します。不要な項目は`Delete Item`（項目を削除）で外します。
+4. `Apply`（適用）（図の3）をクリックします。
+
+表情枠にはモーフのみ追加できます。
+
+## 剛体とジョイントを編集する
+
+剛体とジョイントの値は`Physics`（物理演算）タブで編集します。手順は[物理](/maya_mmd_tools/guides/physics)を参照してください。
+
+## 制限事項
+
+- ボーンの追加、削除、位置の変更はMayaのジョイントを操作して同期します。`Bone`（ボーン）タブから直接ボーンを作成することはできません。
+- 剛体とジョイントの作成、複製、削除には対応していません。
+- UVモーフと追加UVモーフはメタデータとして保持されますが、MayaのUVセットには反映されません。
+
+---
+
+# エクスポート
+Source: https://yohawing.github.io/maya_mmd_tools/guides/export
+
+MayaのシーンからPMXモデル、VMDモーション、VPDポーズ、カメラ・ライトのVMDを書き出します。書き出しはすべて`MMD > MMD Editor`の`Export`（エクスポート）タブから操作します。
+
+> **注意**：エクスポートは試験的な機能です。書き出したファイルは、MMDやPMX Editorで内容を確認してから使用してください。
+
+書き出されるのは、書き出した時点のMayaのシーンの状態です。読み込んだ元のVMDのキーがそのまま保持されるわけではありません。
+
+## PMXモデルを書き出す
+
+![エクスポートタブのモデルページにある保存先指定と書き出しボタン。図の1がBrowse...、図の2がExport Modelです](/maya_mmd_tools/blume-assets/content/_/1782adc742794e9b.png)
+
+1. `MMD > MMD Editor`を開き、上部の`Current Model`（現在のモデル）で書き出すモデルを選びます。
+2. `Export`（エクスポート）タブを開き、`Model`（モデル）ページを表示します。
+3. `File Path`（ファイルパス）の横の`Browse...`（参照...）（図の1）で保存先を指定します。
+4. `Export Model`（モデルを書き出す）（図の2）をクリックします。
+
+## VMDモーションを書き出す
+
+1. `Current Model`（現在のモデル）で書き出すモデルを選びます。
+2. `Export`（エクスポート）タブの`Animation`（アニメーション）ページを開き、`Format`（フォーマット）で`VMD`を選びます。
+3. 一部の範囲だけを書き出す場合は、`Use frame range`（フレーム範囲を使用）にチェックを入れて`Start`（開始）と`End`（終了）を指定します。
+4. `File Path`（ファイルパス）で保存先を指定し、`Export Animation`（アニメーションを書き出し）をクリックします。
+
+VMDは、現在のタイムラインをベイクして書き出します。フレーム範囲を指定した場合は、その範囲だけが書き出されます。
+
+## VPDポーズを書き出す
+
+1. `Current Model`（現在のモデル）で書き出すモデルを選び、タイムラインを書き出したいフレームに合わせます。
+2. `Animation`（アニメーション）ページの`Format`（フォーマット）で`VPD`を選びます。
+3. `File Path`（ファイルパス）で保存先を指定し、`Export Pose`（ポーズを書き出し）をクリックします。
+
+現在のフレームで評価されたモデルのポーズが書き出されます。
+
+## カメラとライトを書き出す
+
+カメラのVMDは、モデルを選んでいなくても書き出せます。シーンにMMDカメラがある場合はそのカメラを、ない場合はMayaで選択しているカメラ1つを書き出します。
+
+1. `Export`（エクスポート）タブの`Camera`（カメラ）ページを開きます。
+2. `Export Strategy`（書き出し方法）を選びます。
+
+    | 書き出し方法 | 内容 |
+    | --- | --- |
+    | `Bake Timeline` | タイムラインをベイクして書き出します。`Use frame range`（フレーム範囲を使用）で範囲を指定できます。 |
+    | `Preserve Keys` | カメラのキーを保ったまま書き出します。フレーム範囲は指定できません。 |
+
+3. ライトのモーションも書き出す場合は、`Light`（ライト）にチェックを入れます。
+4. `File Path`（ファイルパス）で保存先を指定し、`Export Camera`（カメラを書き出し）をクリックします。
+
+## 書き出し前の検証を確認する
+
+書き出しの前にデータの検証が走り、状態表示と検証結果が`Export`（エクスポート）タブの右側に表示されます（初期状態は`Editing`（編集中））。検証結果の下にある`Copy`ボタンで内容をコピーできます。
+
+![エクスポートタブの状態表示と検証結果欄](/maya_mmd_tools/blume-assets/content/_/5b0825cd650511af.png)
+
+- エラーがある場合は書き出されず、状態が`Blocked`（ブロック済み）になります。検証結果を確認し、原因を修正してから再実行します。
+- 警告だけの場合は確認ダイアログが表示されます。内容を確認して書き出すときは`Export Anyway`を、中止するときは`Cancel`をクリックします。
+
+## 制限事項
+
+- PMDの書き出しには対応していません。PMX 2.0として書き出します。
+- SDEF・QDEFのウェイトは、BDEF4として書き出されます。
+- VMDのセルフシャドウのモーション書き出しには対応していません。
+- PMX 2.1のフリップモーフ、インパルスモーフ、ソフトボディを含むデータは書き出せません。
+
+---
+
+# HumanIK
+Source: https://yohawing.github.io/maya_mmd_tools/guides/humanik
+
+MayaのHumanIKを使い、あるMMDモデルのモーションを体格の違う別のMMDモデルへリターゲットします。操作は、`MMD > HumanIK (Experimental)`で開く`HumanIK (Experimental)`ウィンドウで行います。
+
+> **注意**：HumanIKによるリターゲットは試験的な機能です。主に読み込んだMMDモデル同士のリターゲットを前提にしています。作業前にシーンを保存してください。
+
+以下では、モーションを持つモデルを「ソース」、モーションを移す先のモデルを「ターゲット」と呼びます。
+
+## モデルをセットアップする
+
+ソースとターゲットのモデルを、HumanIK用にセットアップします。
+
+![HumanIK (Experimental)ウィンドウのSet Up Selected Modelボタン](/maya_mmd_tools/blume-assets/content/_/c5696e977acff6e2.png)
+
+1. ソースのモデルとVMDモーションを読み込み、続けてターゲットのモデルを読み込みます。
+2. `MMD > HumanIK (Experimental)`を選びます。
+3. Mayaでソースのモデルを選択し、`Set Up Selected Model`（選択モデルをセットアップ）をクリックします。
+4. ターゲットのモデルも同じ手順でセットアップします。
+
+セットアップしたモデルは、`Character`（キャラクタ）と`SOURCE`の一覧に表示されます。
+
+## モーションをプレビューする
+
+![HumanIK (Experimental)ウィンドウのSOURCE選択欄](/maya_mmd_tools/blume-assets/content/_/eb54938c81a9e3bf.png)
+
+1. `Character`（キャラクタ）でターゲットのモデルを選びます。
+2. `SOURCE`でソースのモデルを選びます。
+
+ソースとターゲットが接続され、タイムラインを再生するとターゲットがソースのモーションで動きます。`SOURCE`で`(none)`（(なし)）を選ぶと接続を外します。
+
+`SOURCE`には、シーン内で既にキャラクタ定義されたHumanIKキャラクターも指定できます。
+
+## モーションをベイクする
+
+プレビューで確認したモーションを、ターゲットのキーとして残します。
+
+![HumanIK (Experimental)ウィンドウのベイク設定。図の1がStart、図の2がBake to Control Rig、図の3がBake to MMD Rig、図の4がExecute Bakeです](/maya_mmd_tools/blume-assets/content/_/46523d98dddc935d.png)
+
+1. `Bake`（ベイク）セクションで、`Start`（開始）（図の1）と`End`（終了）にベイクするフレーム範囲を指定します（閉じている場合は`Bake`をクリックして開きます）。
+2. ベイク先を選びます。
+
+    | 番号 | ベイク先 | 内容 |
+    | --- | --- | --- |
+    | 2 | `Bake to Control Rig`（コントロールリグへベイク） | HumanIKのコントロールリグへキーを打ちます。事前に`Create Control Rig`（コントロールリグ作成）で作成しておきます。ベイク後も`Restore MMD Rig`（MMDリグを復元）まで編集できます。 |
+    | 3 | `Bake to MMD Rig`（MMDリグへベイク） | ターゲットのMMDボーンへキーを打ちます（既定）。足IKも含めてベイクされ、完了後にプレビューが終了します。 |
+
+3. `Execute Bake`（ベイクを実行）（図の4）をクリックします。
+
+MMDリグへベイクしたモーションは、[エクスポート](/maya_mmd_tools/guides/export)の手順でVMDとして書き出せます。
+
+## MMDリグを復元する
+
+![HumanIK (Experimental)ウィンドウのRestore MMD Rigボタン](/maya_mmd_tools/blume-assets/content/_/c3f4664e0d814f40.png)
+
+HumanIKでの作業が終わったら、`Restore MMD Rig`（MMDリグを復元）をクリックします。HumanIKのコントロールリグやターゲットのプレビューが終了し、一時的に外していたMMDの足IK、付与、制約の接続が元に戻ります。HumanIKのキャラクタ定義は残ります。
+
+> **注意**：HumanIKが使用しているノードを、アウトライナーなどから直接削除しないでください。状態の解除は必ず`Restore MMD Rig`を使います。
+
+## 制限事項
+
+- ターゲット（`Character`（キャラクタ））としてセットアップできるのは、読み込んだMMDモデルです。
+- セットアップ時のTポーズ調整で、モデルによっては腕の角度などにわずかなずれが残る場合があります（警告が出ても処理は続行されます）。
+- ターゲットのプレビューやHumanIKのコントロールリグが有効なモデルには、VMDを読み込めません。読み込む場合は、先に`Restore MMD Rig`（MMDリグを復元）を実行します。
+- HumanIKとMMDコントロールリグは、同じモデルを同時に編集できません。
+
+---
+
+# モデルのインポート
+Source: https://yohawing.github.io/maya_mmd_tools/guides/import-model
+
+PMX・PMDモデルを読み込むときの設定と、読み込み時にツールが自動で行う名前変換・テクスチャ修復の扱いをまとめています。基本的な読み込み手順は[最初のモデルを読み込む](/maya_mmd_tools/getting-started/first-model)を参照してください。
+
+MMD Renderで表示する場合は、モデルを読み込む前にViewport 2.0のレンダリングエンジンをDirectX 11へ切り替えます。設定方法は[インストール](/maya_mmd_tools/getting-started/installation)と[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
+
+## インポート設定を選ぶ
+
+設定は`MMD > MMD Editor`の`Import`（インポート）タブにある、`Model`（モデル）ページの左側に並びます。変更した値は保存され、次回以降のインポートやドラッグ＆ドロップ読み込みにも使われます。
+
+![インポートタブのモデルページ左側の設定。番号は下の表と対応しています](/maya_mmd_tools/blume-assets/content/_/2dfdb975c21fe15c.png)
+
+| 番号 | 設定 | 内容 |
+| --- | --- | --- |
+| 1 | `Scale`（スケール） | インポート時にモデルへ掛ける倍率です。 |
+| 2 | `Use Namespace`（ネームスペースを使用） | モデルごとにMayaのネームスペースを作り、名前の衝突を防ぎます。`Custom namespace`（カスタムnamespace）にチェックを入れると名前を指定でき、空欄なら自動生成されます。 |
+| 3 | `New File`（新規ファイル） | インポートの前に新しいシーンを作成します。 |
+| 4 | `Create MMD Control Rig`（MMDコントロールリグを作成） | インポート後にコントロールリグを作成します（試験的）。詳しくは[コントロールリグ](/maya_mmd_tools/guides/control-rig)を参照してください。 |
+| 5 | `Separate Meshes by Material`（マテリアルごとにメッシュを分割） | マテリアルごとに別々のメッシュとして読み込みます。 |
+| 6 | `Auto-resolve textures`（テクスチャを自動修復） | 非ASCII文字を含むテクスチャパスを自動で修復します。既定で有効です。 |
+| 7 | `Import Physics`（物理をインポート） | PMXの物理データから剛体とジョイントを作成します。既定で有効です。 |
+
+同じモデルを複数読み込む場合や、同名のノードが既にシーンにある場合は、`Use Namespace`を有効にします。モデルにコメント（利用規約など）が含まれている場合は、インポート後にダイアログで表示されます。
+
+## テンプレートから新しいモデルを作る
+
+PMXファイルを読み込まずに、同梱のテンプレートから新しいMMDモデルを作成できます。
+
+![インポートタブのモデルページにあるNew MMD Modelボタン](/maya_mmd_tools/blume-assets/content/_/42f6dc8736d39df6.png)
+
+1. `Import`（インポート）タブの`Model`（モデル）ページで`New MMD Model`（MMDモデルを新規作成）をクリックします。
+2. `Template`（テンプレート）で`1ボーン1Cube`または`準標準ボーン`を選びます。
+3. `Model Name (JP)`（モデル名 (JP)）と`Model Name (EN)`（モデル名 (EN)）を入力し、`OK`をクリックします。
+
+作成したモデルは`Current Model`（現在のモデル）に選ばれます。続けて[モデルの編集](/maya_mmd_tools/guides/editing)の手順でマテリアル、ボーン、モーフなどを編集できます。
+
+## 名前の変換
+
+Mayaのノード名には日本語などの文字を使えません。そのため、ボーン、マテリアル、モーフなどの名前は、インポート時に辞書で英語名へ、辞書にない場合はハッシュを使った安全な名前へ変換されます。元のPMX名はノード名とは別に保持され、MMD Editorの各タブで`Japanese Name`（日本語名）と`English Name`（英語名）として確認・編集できます。
+
+インポート後に英語名をまとめて付け直したい場合は、`MMD > Tools > Translate MMD Names`を使います。
+
+1. シーンにMMDモデルが複数ある場合は、Mayaで対象のモデルを選択します（シーンに1体だけの場合は自動で選ばれます）。
+2. `MMD > Tools > Translate MMD Names`を選びます。
+3. `Dictionary CSV`に辞書CSVを指定します。初期値は同梱の標準名辞書です。
+4. `Preview`をクリックし、変更内容を確認します。
+5. 変更が見つかると`Apply`が有効になります。`Apply`をクリックして反映します。
+
+`Also rename Maya nodes`を有効にすると、アウトライナーのノード名も安全な一意の名前に変更されます。適用は1回のアンドゥで元に戻せます。
+
+## 非ASCIIのテクスチャパスを修復する
+
+日本語などを含むテクスチャパスは、Mayaで読み込めずテクスチャが表示されないことがあります。`Auto-resolve textures`（テクスチャを自動修復）が有効な場合、インポート時に該当テクスチャを英数字名のファイルとしてコピーし、マテリアルに貼り直します。元のファイルは変更されません。
+
+自動で修復できなかったテクスチャがあると、インポート後に`Some textures can't be displayed`（表示できないテクスチャがあります）ダイアログが開きます。
+
+1. 一覧で問題のあるテクスチャと理由を確認します。行を選ぶと完全なパスが表示されます。
+2. `Fix all`（すべて修復）をクリックします。各ファイルが現在のMayaプロジェクトの`sourceimages`フォルダへ英数字名でコピーされ、貼り直されます。
+3. コピー先を確かめたいときは`Open folder`（フォルダを開く）をクリックします。
+
+インポート後に改めて修復したいときは、MMD Editorで対象モデルを`Current Model`（現在のモデル）にしてから`MMD > Repair Texture Paths`を選びます。
+
+> **注意**：モデルフォルダの外を指すパス、存在しないファイル、対応していない形式のファイルは修復できません。ダイアログの`Problem`（問題）列に理由が表示されます。
+
+## SDEF・QDEFの扱い
+
+PMXのSDEF・QDEFウェイトは、BDEF4相当の線形スキンウェイトとして読み込まれます。SDEF・QDEF固有の変形は再現されないため、モデルとモーションの組み合わせによっては、関節まわりのメッシュが痩せて見えることがあります。書き出し時もBDEF4として出力されます。
+
+## 制限事項
+
+- PMDはインポートのみに対応しています。書き出しはPMX 2.0のみです。
+- 追加UVはメタデータとして保持されますが、MayaのUVセットには反映されません。
+- PMX 2.1のフリップモーフ、インパルスモーフ、ソフトボディには対応していません。
+- 複雑なリグを持つモデルでは、IKや付与の動作に既知の問題があります。
+
+---
+
+# 物理
+Source: https://yohawing.github.io/maya_mmd_tools/guides/physics
+
+PMXモデルの剛体とジョイントをBulletで計算し、髪や衣装を動かします。タイムラインに合わせて計算するリアルタイム再生と、結果をキーとして残すベイクの2通りで使えます。
+
+> **注意**：物理演算はパフォーマンスや品質に既知の問題があり、精度はまだ限定的です。モデルやモーションによっては、MMDと同じ揺れにならない場合があります。
+
+## 剛体とジョイントを読み込む
+
+`Import`（インポート）タブの`Import Physics`（物理をインポート）が有効な状態でPMXを読み込むと、剛体とジョイントが作成されます。この設定は既定で有効です。物理が不要なモデルでは、読み込む前にチェックを外します。
+
+![インポートタブのモデルページにあるImport Physicsチェックボックス](/maya_mmd_tools/blume-assets/content/_/7feac7350b24e634.png)
+
+読み込んだ直後の物理演算はオフです。
+
+## リアルタイムで再生する
+
+![物理演算タブのEnable Physicsチェックボックス](/maya_mmd_tools/blume-assets/content/_/31b682a8a573aab0.png)
+
+1. `MMD > MMD Editor`を開き、`Current Model`（現在のモデル）で対象モデルを選びます。
+2. `Physics`（物理演算）タブを開きます。
+3. `Enable Physics`（物理を有効化）にチェックを入れます。
+4. タイムラインを再生します。
+
+チェックを外すと物理演算が止まります。`Enable Physics`は、物理データを持つモデルを選んでいるときだけ使えます。
+
+> **注意**：物理のオン／オフは、同じ物理ワールドを共有している他のモデルにも影響します。
+
+物理演算は直前の状態から計算を進めるため、タイムラインを逆方向に動かしたり、大きく離れたフレームへ移動したりすると、シミュレーションがリセットされます。結果を確認するときは、開始フレームから通して再生します。
+
+## コライダーを確認する
+
+`Physics`（物理演算）タブの`Show Colliders`（コライダーを表示）にチェックを入れると、剛体の形状がビューポートに表示されます。髪や衣装が体にめり込む場合は、コライダーの大きさや位置を確認します。
+
+![物理演算タブのShow Collidersチェックボックス](/maya_mmd_tools/blume-assets/content/_/2620fb2dac32bf58.png)
+
+## 剛体とジョイントの値を編集する
+
+`Physics`（物理演算）タブでは、PMX Editorに倣った項目で剛体とジョイントの値を編集できます。
+
+![物理演算タブの剛体一覧と剛体の値。図の1がShape、図の2がPhysics Mode、図の3がRelated Bone、図の4がCollision Group、図の5がNon-collision Groups、図の6がMassです](/maya_mmd_tools/blume-assets/content/_/ecb956e3ffc039c8.png)
+
+1. 左側の`Rigid Bodies`（剛体）または`Joints`（ジョイント）タブで項目を選びます。下の`Search rigid bodies...`（剛体を検索...）や`Search joints...`（ジョイントを検索...）で名前を絞り込めます。
+2. 右側のフォームで値を変更します。
+3. 右ペイン下部の`Apply`（適用）をクリックしてシーンへ反映します。変更を取り消す場合は`Reset`（リセット）をクリックします。
+
+剛体では`Shape`（形状）（図の1）、`Physics Mode`（物理モード）（図の2：`Bone`（ボーン追従）・`Physics`（物理演算）・`Physics + Bone`（物理演算 + ボーン））、`Related Bone`（関連ボーン）（図の3）、`Collision Group`（衝突グループ）（図の4）、`Non-collision Groups`（非衝突グループ）（図の5）、`Mass`（質量）（図の6）、`Linear Damping`（移動減衰）、`Angular Damping`（回転減衰）、`Restitution`（反発力）、`Friction`（摩擦力）などを編集できます。ジョイントでは`Joint Type`（ジョイント種別）、接続する`Rigid Body A`（剛体 A）・`Rigid Body B`（剛体 B）、移動・回転の上下限、ばねの値を編集できます。
+
+適用した変更はMayaのアンドゥで元に戻せます。
+
+## 物理をベイクする
+
+物理演算の結果をキーとして残したい場合は、VMDの読み込み時にベイクします。
+
+![アニメーションページのベイク設定とインポートボタン。図の1がBake Motion、図の2がBake Physics、図の3がImport Animationです](/maya_mmd_tools/blume-assets/content/_/434bb9f40d5e75ba.png)
+
+1. `Import`（インポート）タブの`Animation`（アニメーション）ページを開きます。
+2. `Bake Motion`（モーションをベイク）（図の1）と`Bake Physics`（物理をベイク）（図の2）にチェックを入れます。
+3. VMDを選び、`Import Animation`（アニメーションをインポート）（図の3）をクリックします。
+
+ベイクしたキーは通常のアニメーションとして再生できるため、再生のたびに物理演算を計算する必要がありません。
+
+コントロールリグを使っている場合は、[物理で動くボーンを手付けする](/maya_mmd_tools/guides/control-rig#物理で動くボーンを手付けする)の手順で、髪やスカートの動きをコントローラーのキーに変換できます。
+
+## 制限事項
+
+- リアルタイム再生で対応しているジョイント種別は、バネ付き6DOF（Spring 6DOF）のみです。
+- 剛体とジョイントの作成、複製、削除には対応していません。
+- 物理演算の結果のキャッシュには対応していません。
+- PMX 2.1のソフトボディには対応していません。
+- 衣装と体の衝突は、すべてのモデルとモーションでめり込みがないことを保証するものではありません。
+
+---
+
+# レンダリング
+Source: https://yohawing.github.io/maya_mmd_tools/guides/rendering
+
+MMD Renderは、ビューポートでMMDに近いシェーディングを表示するためのレンダラーです。ビューポートのレンダラーを`MMD Render`へ切り替えると、PMXのマテリアル設定に基づいてトゥーン、スフィア、輪郭線、セルフシャドウなどを描画します。
+
+> **注意**：MMD Renderは試験的な機能で、DirectX 11のビューポートでのみ動作します。MMDと完全に同じ見た目になることは保証していません。
+
+## 事前に準備する
+
+MMD Renderの描画用データは、モデルのインポート時に作成されます。モデルを読み込む前に、MayaのプリファレンスでViewport 2.0のレンダリングエンジンを`DirectX 11`へ切り替えてMayaを再起動します。手順は[インストール](/maya_mmd_tools/getting-started/installation)を参照してください。
+
+DirectX 11以外の状態で読み込んだモデルは、`MMD Render`へ切り替えても標準のビューポート表示になり、スクリプトエディタに警告が出ます。この場合は、DirectX 11を有効にしてから新しいシーンでモデルを読み込み直します。
+
+## MMD Renderに切り替える
+
+1. MMD Renderで表示したいビューポートパネルを選びます。
+2. パネルメニューの`レンダラ`から`MMD Render`を選びます。
+
+切り替えはパネルごとに行われます。1つのパネルをMMD Renderでプレビューしながら、別のパネルは標準のビューポートで編集できます。
+
+MMD Renderで描画できない状態になると、自動的に標準のビューポート表示へ戻り、警告が表示されます。原因はスクリプトエディタで確認します。
+
+標準のビューポートでは、マテリアルはStandard Surfaceで近似表示されます。MMDのマテリアル値はモデル側に別に保持されているため、表示を切り替えてもマテリアル設定は変わりません。
+
+## セルフシャドウを設定する
+
+セルフシャドウの設定はシーン共通で、`mmd_light`コントローラーに保存されます。
+
+1. パネルメニューの`レンダラ`で、`MMD Render`の横にあるオプションボックスを開きます。
+2. `MMD Render`ウィンドウの`セルフ影`でモードを選びます。
+
+シーンにMMDライトがない場合は、ウィンドウに`MMDライトを作成`ボタンが表示されます。クリックするとライトが作成され、設定を変更できるようになります。MMDライトが複数ある場合は設定を変更できないため、シーン内で1つに整理してから`再読込`をクリックします。
+
+VMDのセルフシャドウのモードと距離も、ライトのモーションと一緒に読み込まれます。
+
+## マテリアルの描画設定を変える
+
+マテリアルごとの描画設定は、`MMD > MMD Editor`の`Material`（材質）タブで変更します。
+
+![材質タブ右側の描画設定。図の1がBasic Properties、図の2〜4がTextures内の主な項目、図の5がApplyです](/maya_mmd_tools/blume-assets/content/_/623e46f659146861.png)
+
+1. 左側の`Material List`（マテリアルリスト）でマテリアルを選びます。
+2. 右側で値を変更し、`Apply`（適用）（図の5）をクリックします。
+
+| 番号 | グループ | 主な項目 |
+| --- | --- | --- |
+| 1 | `Basic Properties`（基本プロパティ） | `Diffuse Color`（Diffuse色）、`Transparency`（透明度）、`Specular Color`（Specular色）、`Specular Coefficient`（スペキュラ係数）、`Ambient Color`（Ambient色） |
+| 2〜4 | `Textures`（テクスチャ） | `Texture Path`（テクスチャパス）（図の2）、`Sphere Texture Path`（スフィアテクスチャパス）、`Sphere Mode`（スフィアモード）（図の3）、`Toon Sharing`（トゥーン共有）（図の4）、`Toon Texture`（トゥーンテクスチャ） |
+| — | `Rendering Flags`（描画フラグ） | `Double Sided`（両面描画）、`Ground Shadow`（地面影）、`Cast Self Shadow`（セルフシャドウマップへの描画）、`Receive Self Shadow`（セルフシャドウ）、`Edge Drawing`（エッジ描画）、`Vertex Color`（頂点色）、`Point Drawing`（ポイント描画）、`Line Drawing`（ライン描画）（スクロール下に表示） |
+| — | `Edge Properties`（エッジ設定） | `Edge Color`（エッジ色）、`Edge Size`（エッジサイズ）（スクロール下に表示） |
+
+`Sphere Mode`（図の3）は`Disabled`（無効）、`Multiply (SPH)`（乗算(SPH)）、`Additive (SPA)`（加算(SPA)）、`Subtexture`（サブテクスチャ）から選べます。`Toon Sharing`（図の4）にチェックを入れると、`toon01.bmp`から`toon10.bmp`の共有トゥーンを使います。
+
+輪郭線を表示するには、`Edge Drawing`にチェックを入れ、`Edge Color`と`Edge Size`を設定します。`Edge Properties`にある`Shader Outline`（シェーダーアウトライン）は旧DX11シェーダー専用の設定のため、MMD Renderでは`Edge Drawing`を使います。裏面も表示したいマテリアルには`Double Sided`にチェックを入れます。
+
+## 半透明の重なりを調整する
+
+MMD Renderは、MMDと同じくPMXのマテリアル順に描画します。髪や服の半透明部分の重なり方がおかしい場合は、`Material`（材質）タブのツールバーの`Up`（上へ）・`Down`（下へ）でマテリアルの順番を入れ替えます。
+
+## 制限事項
+
+- MMD RenderはDirectX 11専用です。OpenGLのビューポートでは使えません。
+- `MMD Render`ウィンドウの`影距離（保存値）`は保存とモーション用の値で、描画には反映されません。
+- 標準のビューポートでの材質モーフは、色と不透明度を近似して表示します。
+- MMDとの見た目の完全な一致は保証していません。
+
+---
+
+# プロジェクト
+Source: https://yohawing.github.io/maya_mmd_tools/project
+
+Maya MMD Toolsの開発への参加方法と、開発環境の構築手順をまとめています。ソースコードは[GitHub](https://github.com/yohawing/maya_mmd_tools)で公開しています。
+
+1. [コントリビュート](/maya_mmd_tools/project/contributing)：不具合の報告や変更の提案方法です。
+2. [開発環境](/maya_mmd_tools/project/development)：ビルドとテストの実行方法です。
+
+---
+
+# コントリビュート
+Source: https://yohawing.github.io/maya_mmd_tools/project/contributing
+
+不具合の報告と、リポジトリへ変更を提案する手順をまとめています。報告は同じ手順で同じ症状を再現できる形で書いてください。
+
+## 不具合を報告する
+
+[GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues)に、次の情報を添えて報告します。
+
+- MayaとOSのバージョン
+- 再現手順と、期待した結果・実際の結果
+- エラー内容（スクリプトエディタの出力など）
+- 可能であれば、モデルやモーションの配布元リンクとスクリーンショット
+
+MMDのモデルやモーションには再配布が禁止されているものが多くあります。ファイルを添付する前に配布条件を確かめ、添付できない場合は配布元へのリンクを示します。ローカルの絶対パスや個人情報は報告から除いてください。
+
+報告の前に[トラブルシューティング](/maya_mmd_tools/reference/troubleshooting)と[互換性](/maya_mmd_tools/reference/compatibility)の既知の制限も確認してください。
+
+## 変更を提案する
+
+1. [開発環境](/maya_mmd_tools/project/development)に従ってリポジトリを準備します。
+2. `develop`ブランチから作業用のブランチを作成します。
+3. 変更を加え、関係するテストとlintを実行します。
+4. `develop`ブランチへのプルリクエストを作成します。
+
+プルリクエストには、解決する問題、変更後の動作、実行した検証を記載します。プルリクエストではGitHub ActionsのCIが、Ruffによるlint、Mayaを使わない単体テスト、数値比較テストを実行します。
+
+コミットは1つの目的ごとに分け、コミットメッセージは`fix:`や`docs:`などの接頭辞を付けたConventional Commits形式で書きます。インポートや描画に関わる変更は、単体テストに加えてMaya上で実際に動作を確かめてください。
+
+---
+
+# 開発環境
+Source: https://yohawing.github.io/maya_mmd_tools/project/development
+
+リポジトリのソースコードからMaya MMD Toolsをビルドし、テストを実行するための手順です。ツールを使うだけの場合は、[インストール](/maya_mmd_tools/getting-started/installation)へ進んでください。
+
+## 環境を用意する
+
+開発には次のツールを使います。
+
+- Maya 2024〜2027（テストは`mayapy`で実行します）
+- [uv](https://docs.astral.sh/uv/)（`uvx nox`でタスクを実行します）
+- CMakeとMaya devkit（C++プラグインをビルドする場合）
+- RustとCargo（`mmd-anim`のネイティブライブラリをビルドする場合）
+
+リポジトリはGit LFSとサブモジュールを使います。クローン後にサブモジュールを初期化します。
+
+```sh
+git clone https://github.com/yohawing/maya_mmd_tools.git
+cd maya_mmd_tools
+git lfs pull
+git submodule update --init external/mmd-anim
+```
+
+Mayaのインストール先は、環境変数`MAYA_LOCATION_<バージョン>`（例：`MAYA_LOCATION_2024`）、`MAYA_LOCATION`の順に参照し、未設定ならOSごとの標準インストール先を使います。
+
+## リポジトリの構成
+
+| パス | 内容 |
+| --- | --- |
+| `mmd_tools/` | Pythonパッケージ本体。`core`、`io`、`converters`、`ui`などに分かれています。 |
+| `plug-ins/` | Mayaプラグインの入口`mmd_tools_plugin.py`と、MayaバージョンごとのC++プラグインです。 |
+| `cpp/` | C++プラグイン`mmd_tools_cpp`のソースです。 |
+| `external/mmd-anim/` | MMDアニメーション評価ライブラリ[mmd-anim](https://github.com/yohawing/mmd-anim)のサブモジュールです。 |
+| `tests/` | 単体・統合・GUIのテストケースとフィクスチャです。 |
+| `tools/` | Noxタスクの実装や検証用スクリプトなどの開発用ツールです。 |
+| `docs/`、`docs-site/` | このドキュメントの本文とサイト設定です。 |
+| `noxfile.py` | ビルドと検証のタスクの共通入口です。 |
+
+## Noxでタスクを実行する
+
+ビルドと検証のタスクは`noxfile.py`にまとめています。Noxは仮想環境を作らず、`mayapy`、CMake、Cargoなどの既存ツールを呼び出します。
+
+```sh
+# Mayaを使わない単体テスト（CIと同じ）
+uvx nox -s ci_unit
+
+# mayapyでの単体テスト
+uvx nox -s tests
+
+# mayapyでの統合テスト
+uvx nox -s tests -- --type integration
+
+# MayaのGUIテスト
+uvx nox -s gui_tests
+
+# mmd-anim FFIのビルドと、Pythonからの読み込み確認
+uvx nox -s ffi_build
+uvx nox -s native_smoke
+
+# C++プラグインのビルドと、mayapyでの読み込み確認
+uvx nox -s cpp_build -- --maya 2024 --config Debug
+uvx nox -s maya_smoke -- --maya 2024 --config Debug
+
+# C++とネイティブ経路をまとめて検証
+uvx nox -s cpp_verify -- --maya 2024 --config Debug
+
+# mayapyでのオフスクリーンのビューポートキャプチャ
+uvx nox -s maya_viewport_capture -- --maya 2024
+```
+
+`tests`セッションは`--test`で対象を絞り込めます。Mayaのバージョンを指定しない場合は2024を使います。利用できるセッションの一覧は`uvx nox --list`で確認できます。
+
+## テストの種類
+
+| 種類 | 場所 | 内容 |
+| --- | --- | --- |
+| 単体テスト | `tests/unit/` | 個々のモジュールの動作を確かめます。Mayaに依存しないものはCIでも実行します。 |
+| 統合テスト | `tests/integration/` | `mayapy`上でインポートや変換などの一連の処理を確かめます。 |
+| GUIテスト | `tests/gui/` | Mayaを起動し、MMD EditorなどのUIを操作して確かめます。 |
+
+インポート、リグ、描画に関わる変更は、単体テストが通ったうえでMaya上でも動作を確かめてください。
+
+## lintを実行する
+
+lintにはRuffを使います。`pyproject.toml`で自動修正が有効になっているため、変更したファイルだけを対象に実行します。
+
+```sh
+ruff check <変更したファイル>
+```
+
+CIではファイルを書き換えない`ruff check --no-fix .`を実行します。
+
+## ドキュメントを編集する
+
+本文は`docs/`、サイト設定は`docs-site/blume.config.ts`にあります。`docs-site`で依存を導入してから、次のコマンドを実行します。
+
+```sh
+cd docs-site
+npm ci
+npm run dev
+npm run check
+npm run build
+```
+
+`npm run dev`で開発サーバーを起動し、`npm run check`でサイトを検査し、`npm run build`で静的サイトを生成します。
+
+## ドキュメント用スクリーンショット
+
+UIを変更したときは、Mayaをバックグラウンド起動してUIスクリーンショットを`docs/assets/screenshots/ui/`へ一括で撮り直せます。
+
+```sh
+uvx nox -s docs_screenshots -- --maya 2024
+```
+
+撮影対象は`tools/maya_gui/docs_shots.json`で管理しています。撮影に使うモデルを変える場合は、`--model`でPMXファイルを指定します。
+
+各項目の`marks`に英語UIの表記（ボタン名やチェックボックス名など）を並べると、その部品を赤枠で囲み、並び順の番号を付けます。`crop`に表記を並べると、それらを含む範囲だけを切り出します。UIは常に英語で撮影します。
+
+`steps`に英語UIの表記を並べると、その順にクリックしながら1コマずつ撮影し、`<name>.gif`として保存します。GIFの作成にはffmpegが必要です。クリックでUIの状態が変わるため、`steps`の項目は同じウィンドウの静止画より後に並べます。ダイアログが開く操作は指定できません。
+
+---
+
+# リファレンス
+Source: https://yohawing.github.io/maya_mmd_tools/reference
+
+機能の対応状況、動作環境、問題の調べ方、用語をまとめています。操作手順は[ガイド](/maya_mmd_tools/guides)を参照してください。
+
+1. [機能サポート一覧](/maya_mmd_tools/reference/features)：モデルとアニメーションの各機能の対応状況と`MMD`メニューの一覧です。
+2. [互換性](/maya_mmd_tools/reference/compatibility)：対応するMaya・OS・Pythonのバージョンと既知の制限です。
+3. [トラブルシューティング](/maya_mmd_tools/reference/troubleshooting)：よくある問題と対処方法です。
+4. [用語集](/maya_mmd_tools/reference/glossary)：MMDとMayaに関する主な用語です。
+
+---
+
+# 互換性
+Source: https://yohawing.github.io/maya_mmd_tools/reference/compatibility
+
+Maya MMD Toolsが動作する環境と、現在のバージョンで分かっている制限をまとめています。機能ごとの対応状況は[機能サポート一覧](/maya_mmd_tools/reference/features)を参照してください。
+
+## 動作環境
+
+| 項目 | 対応範囲 |
+| --- | --- |
+| Maya | 2024〜2027 |
+| OS | Windows 11 |
+| Python | 3.10以降（Maya 2024〜2027に同梱） |
+
+リリースのWindows用バイナリはMaya 2024〜2027向けにビルドしています。macOS向けバイナリは再ビルドを見送っており、現在のリリースでは検証対象外です。
+
+## ビューポートの描画方式
+
+MMDシェーダーでの描画（MMD Render）はDirectX 11専用で、試験的な機能です。Viewport 2.0のレンダリングエンジンがOpenGLの場合、モデルは読み込めますがMMD Renderでは表示されず標準のビューポート表示になります。
+
+OpenGLで読み込んだモデルを後からMMD Renderで表示するには、レンダリングエンジンをDirectX 11へ切り替えてMayaを再起動し、新しいシーンでモデルを読み込み直します。設定手順は[インストール](/maya_mmd_tools/getting-started/installation)を参照してください。
+
+## 既知の制限
+
+- 本ツールはアルファ版です。UIや操作手順は変更される可能性があります。
+- QDEF・SDEFはBDEF4へ変換して読み込みます。固有の変形方式を保持しないため、モデルとモーションの組み合わせによってはメッシュが痩せて見える場合があります。
+- 脚の回転や、ボーンモーフと接続が競合するボーンは、コントロールリグの下でしか動作しません。ボーンモーフとボーンの接続が競合すると、ボーンを動かせなくなる場合があります。
+- PMDはインポートのみに対応しています。モデルの書き出しはPMX 2.0です。
+- MMD Renderでは、セルフシャドウの距離の値は保持されますが描画には反映されません。
+- コントロールリグのタイムラインのベイクは、カーブ当てはめの許容誤差を超えるモーションを拒否する場合があります。
+
+物理演算の精度やエクスポートの対象範囲など、機能ごとの制限は[機能サポート一覧](/maya_mmd_tools/reference/features)の備考を参照してください。
+
+---
+
+# 機能サポート一覧
+Source: https://yohawing.github.io/maya_mmd_tools/reference/features
+
+PMX・PMDモデルとVMD・VPDアニメーションについて、機能ごとの対応状況をまとめています。本ツールはアルファ版のため、対応範囲は今後変わる可能性があります。動作環境と既知の制限は[互換性](/maya_mmd_tools/reference/compatibility)を参照してください。
+
+凡例：✅ 対応 · ℹ️ 一部対応／制限あり · 🧪 試験的
+
+## モデル（PMX・PMD）
+
+| 機能 | 状態 | 備考 |
+| --- | --- | --- |
+| [メッシュ](/maya_mmd_tools/guides/import-model#sdefqdefの扱い) | ℹ️ | SDEF・QDEFは近似して読み込みます。変形はBDEF4相当です。追加UVはメタデータとして保持します。 |
+| [マテリアル・テクスチャ](/maya_mmd_tools/guides/rendering) | ℹ️ | DirectX 11専用です。ビューポートの`レンダラ > MMD Render`で切り替えます。 |
+| Maya向け名前解決 | ✅ | Mayaで使える名前に変換します。画像が表示されない場合は[テクスチャパスを修復します](/maya_mmd_tools/guides/import-model#非asciiのテクスチャパスを修復する)。 |
+| ボーン・スケルトン・リグ（IK・付与・ローカル軸） | ℹ️ | PMX 2.0の基本的なIK・付与・軸・物理後変形などに対応しています。複雑なリグには既知の問題があります。 |
+| [表示枠](/maya_mmd_tools/guides/editing#表示枠を編集する) | ✅ | 表示枠の名前・特殊枠・ボーン／モーフ項目を編集できます。 |
+| モーフ（頂点・ボーン・材質・グループ・UV） | ℹ️ | 頂点・ボーン・材質・グループに対応しています。PMX 2.0のUV／追加UVモーフ（type 3〜7）はメタデータを保持しますが、MayaのUVセットには反映されません。 |
+| [物理（剛体・ジョイント）](/maya_mmd_tools/guides/physics#剛体とジョイントの値を編集する) | ℹ️ | パフォーマンスや品質に既知の問題があります。作成・複製・削除などの操作は未対応です。 |
+| エクスポート | 🧪 | PMX 2.0の書き出しは試験的です。幅広いモデルでの動作確認は終わっていません。PMDはインポートのみ対応しています。 |
+
+## アニメーション（VMD・VPD）
+
+| 機能 | 状態 | 備考 |
+| --- | --- | --- |
+| [ボーンアニメーション](/maya_mmd_tools/guides/animation) | ℹ️ | 基本的なMMDリグに対応していますが、複雑なギミックには未対応です。ベイク処理には[mmd-anim](https://github.com/yohawing/mmd-anim)を使用します。 |
+| VPD | ✅ | ドラッグ＆ドロップでインポートできます。 |
+| モーフアニメーション | ℹ️ | UVモーフは未検証です。材質モーフは標準マテリアルのプレビュー（色・不透明度を近似表示）とMMD Renderに反映されます。 |
+| カメラアニメーション | ✅ | `mmd_camera`を作成してキーを設定します。ライトは`mmd_light`コントローラーを動かします。 |
+| IKオン／オフフレーム | ℹ️ | インポートとベイクに対応しています。ランタイムベイクでは最終姿勢に反映し、リグモードでは`mmdCcdIk.enabled`にキーを設定します。 |
+| 物理 | ℹ️ | Bulletによるリアルタイム計算とベイクに対応しています。読み込み直後はオフで、`Physics`（物理演算）タブでオンにできます。精度はまだ限定的です。 |
+| [HumanIK・リターゲット](/maya_mmd_tools/guides/humanik) | 🧪 | MMDモデル同士でモーションを移せます。 |
+| [コントロールリグ](/maya_mmd_tools/guides/control-rig) | 🧪 | 準標準ボーン構成に基づくコントロールリグをオプションで生成できます。復元やベイクに既知の問題があります。 |
+| エクスポート | 🧪 | VMD（キャラクター・カメラ・ライト）とVPDに対応しています。キャラクターはベイク書き出しのみ、カメラは`Bake Timeline`と`Preserve Keys`に対応します。セルフシャドウは未対応です。 |
+
+## MMDメニュー
+
+プラグインを有効にすると、Mayaのメニューバーに`MMD`メニューが追加されます。
+
+| 項目 | 内容 |
+| --- | --- |
+| `MMD Editor` | インポート、エクスポート、材質・ボーン・モーフ・表示枠・物理演算を編集するメインウィンドウを開きます。 |
+| `Repair Texture Paths` | 現在のモデルで表示できないテクスチャパスを修復します。 |
+| `Tools` | 追加ツールのサブメニューです。MMDの名前を辞書で変換する`Translate MMD Names`があります。 |
+| `Animator Toolset` | ポーズやモーフを調整するツールセットを開きます。 |
+| `Manage Control Rig` | コントロールリグの管理ウィンドウを開きます（試験的）。 |
+| `HumanIK (Experimental)` | HumanIKによるリターゲット用のウィンドウを開きます（試験的）。 |
+
+操作手順は[目的別ガイド](/maya_mmd_tools/guides)から探せます。エラーが出た場合は[トラブルシューティング](/maya_mmd_tools/reference/troubleshooting)で症状を確認します。
+
+---
+
+# 用語集
+Source: https://yohawing.github.io/maya_mmd_tools/reference/glossary
+
+このドキュメントで使うMMDとMayaの主な用語をまとめています。
+
+## ファイル形式
+
+| 用語 | 意味 |
+| --- | --- |
+| PMX | MMDのモデル形式。頂点、マテリアル、ボーン、モーフ、表示枠、剛体・ジョイントなどを格納します。本ツールはPMX 2.0を対象にしています。 |
+| PMD | PMXより古いMMDのモデル形式。本ツールではインポートのみに対応しています。 |
+| VMD | ボーン、モーフ、カメラ、ライトなどのキーフレームを格納するモーション形式です。 |
+| VPD | ボーンの静止ポーズを格納する形式です。 |
+
+## モデルの構成要素
+
+| 用語 | 意味 |
+| --- | --- |
+| マテリアル（材質） | 色やテクスチャ、描画フラグなど、面の見た目を決める設定です。MMD Editorでは`材質`タブで編集します。 |
+| ボーン | モデルを動かすための骨です。Mayaではジョイントとして作成されます。 |
+| IK | 目標位置に近づくように、つながったボーンの回転を求める仕組みです。MMDでは主に足に使われます。 |
+| 付与 | 別のボーンの回転や移動を、指定した割合で受け取る仕組みです。 |
+| ローカル軸 | ボーンごとに定義された回転の基準軸です。 |
+| モーフ | 表情などを変形させる仕組みです。頂点・ボーン・材質・グループ・UVなどの種類があります。 |
+| 表示枠 | MMDでボーンやモーフを分類して一覧に並べるための枠です。 |
+| 剛体 | 物理演算で重力や衝突の計算対象になる立体です。 |
+| ジョイント（物理） | 2つの剛体をつなぎ、可動範囲やばねの制約を与える要素です。Mayaのジョイント（ボーン）とは別のものです。 |
+| SDEF・QDEF | PMXの特殊な頂点変形方式です。本ツールではBDEF4に変換して読み込みます。 |
+| BDEF4 | 最大4本のボーンのウェイトで頂点を変形する方式です。 |
+| 準標準ボーン | MMDで広く使われる、標準ボーンに追加されるボーン構成です。コントロールリグの生成はこの構成を前提にしています。 |
+
+## Mayaでの機能
+
+| 用語 | 意味 |
+| --- | --- |
+| MMD Editor | `MMD > MMD Editor`で開く、本ツールのメインウィンドウです。 |
+| 現在のモデル | MMD Editor上部で選んでいるモデルです。編集やモーション読み込みの対象になります。 |
+| MMD Render | MMDシェーダーでビューポートを描画するRenderOverrideです。DirectX 11専用です。 |
+| RenderOverride | Viewport 2.0の描画処理を差し替えるMayaの仕組みです。 |
+| Viewport 2.0 | Mayaの標準ビューポートです。レンダリングエンジンとしてDirectX 11とOpenGLを選べます。 |
+| ベイク | IKや付与、物理の結果を毎フレームのキーフレームとして書き出すことです。 |
+| コントローラー | リグやライト、カメラを操作するためにビューポート上に配置される操作用ハンドルです。 |
+| コントロールリグ | アニメーション作業用に生成するコントローラー群です（試験的）。 |
+| HumanIK | Mayaのキャラクターリグ機能です。本ツールではMMDモデルへのリターゲットに使います（試験的）。 |
+| Bullet | 物理演算に使う物理エンジンです。 |
+| mmd-anim | VMDのベイク処理などに使う、MMDアニメーションの評価ライブラリです。 |
+
+---
+
+# トラブルシューティング
+Source: https://yohawing.github.io/maya_mmd_tools/reference/troubleshooting
+
+インストール、インポート、表示、物理で問題が起きたときに、症状から最初に調べる箇所と対処を探せます。
+
+まずMayaのスクリプトエディタを開き、最初に出ているエラーや警告を確認します。MMD Editorの下部にあるステータスバーにも、インポート結果やエラーの要約が表示されます。
+
+| 症状 | 最初に調べる箇所 | 対処 |
+| --- | --- | --- |
+| `MMD`メニューが表示されない | プラグインマネージャーの`mmd_tools_plugin.py`、スクリプトエディタの`Plugin initialization failed` | `ロード`にチェックを入れる。インストール直後なら[インストール](/maya_mmd_tools/getting-started/installation)の手順どおりにMayaを再起動する |
+| モデルのインポートが`PMX import requires C++ Fast Load`で失敗する | Mayaのバージョン、インストール先の`maya_mmd_tools`フォルダ | Maya 2024〜2027で使っているか確かめ、リリースZIPから再インストールする |
+| `MMD Render`を選んでも標準表示のままになる | スクリプトエディタの`This model has no MMD render data` | DirectX 11の状態で、新しいシーンにモデルを読み込み直す |
+| `MMD Render`が`Could not use MMD rendering`と警告して標準表示に戻る | 警告に続く`Reason:`の内容 | 理由を確認し、DirectX 11で動作しているか確かめる |
+| テクスチャが表示されない、モデルが透明になる | テクスチャパスの非ASCII文字、テクスチャファイルの有無 | [テクスチャパスを修復する](/maya_mmd_tools/guides/import-model#非asciiのテクスチャパスを修復する)手順で画像の参照先を直す |
+| `Repair Texture Paths`で対象モデルの選択を求められる | MMD Editorの`Current Model`（現在のモデル） | 対象モデルを`Current Model`にしてから再実行する |
+| VMDが`VMD model motion requires a current model`で読み込めない | MMD Editorの`Current Model` | モーションを適用するモデルを`Current Model`に選んでから読み込む |
+| ドロップしたVMD・VPDが`select one MMD model before dropping`で適用されない | シーン内のMMDモデルの数と選択状態 | 適用先のモデルをMayaで1体だけ選択してから再度ドロップする |
+| 警告付きでインポートが完了する | 警告ダイアログ、スクリプトエディタ | 警告の内容を確認する。テクスチャだけの警告ならテクスチャ修復で解消できる |
+| 髪や衣装が揺れない | 物理演算タブの`Enable Physics`と、読み込み時の`Import Physics` | `Enable Physics`にチェックを入れる。剛体がない場合は[物理の読み込み設定](/maya_mmd_tools/guides/physics#剛体とジョイントを読み込む)を確認して読み込み直す |
+| 一部のモデルやモーションでメッシュが痩せて見える | PMXの頂点がSDEF・QDEFかどうか | 既知の制限です。SDEF・QDEFはBDEF4に変換して読み込みます |
+| 脚や一部のボーンを動かせない | ボーンモーフとの競合 | [コントロールリグを作成](/maya_mmd_tools/guides/control-rig#コントロールリグを作成する)し、コントローラーを選んで動かす |
+
+既知の制限の一覧は[互換性](/maya_mmd_tools/reference/compatibility)を、物理と描画の設定は[物理](/maya_mmd_tools/guides/physics)と[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
+
+## 問題を報告する
+
+解決しない場合は、次の情報を添えて[GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues)で報告してください。
+
+- MayaとOSのバージョン
+- 再現手順
+- エラー内容（スクリプトエディタの出力など）
+- 可能であれば、モデルの配布元リンクとスクリーンショット
+
+報告の書き方は[コントリビュート](/maya_mmd_tools/project/contributing)も参照してください。
