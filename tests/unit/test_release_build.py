@@ -17,6 +17,14 @@ class ReleaseBuildTest(unittest.TestCase):
         self.stage = self.root / "stage"
         self.stage.mkdir()
 
+    def test_mac_requires_local_settings_before_transfer(self):
+        for missing in ("mmdtools.macSSH", "mmdtools.macDevkits"):
+            with self.subTest(missing=missing), patch.object(rb, "_git") as git:
+                git.side_effect = lambda *args: "" if args[-1] == missing else "builder"
+                with self.assertRaisesRegex(RuntimeError, missing):
+                    rb._mac(self.root, self.stage, [])
+                git.assert_called_with(self.root, "config", "--local", "--default=", "--get", missing)
+
     def test_archive_uses_parent_pin(self):
         with patch.object(rb, "_git", side_effect=["parent", "", "pinned", "", ""]) as git:
             self.assertEqual(rb._sources(self.root, self.stage), "parent")

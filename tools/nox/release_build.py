@@ -4,11 +4,13 @@ Run "uvx nox -s build_macos" for Mac artifacts or "uvx nox -s prepare_release"
 on Windows for both platforms plus the quick gate and ZIP. Commit native
 source edits first. Review and commit generated binaries before tagging.
 
-Set the SSH destination once per checkout (defaults to the SSH alias lily):
+Set the SSH destination and remote DevKit directory once per checkout:
     git config --local mmdtools.macSSH "builder@mac.local"
+    git config --local mmdtools.macDevkits "devkits"
+The directory can be absolute or relative to the SSH user's home.
 Use SSH config for keys. The Mac needs Xcode CLI tools, uv, Rust with
 aarch64-apple-darwin and x86_64-apple-darwin, and DevKit include/lib under
-~/Develop/maya_mmd_tools/devkits/<year>. Windows needs VS C++ tools, Rust,
+<macDevkits>/<year>. Windows needs VS C++ tools, Rust,
 CMake, Ninja and the Maya DevKits. Neither task pushes or publishes.
 """
 
@@ -27,14 +29,19 @@ from tools.nox import native
 
 REMOTE = """set -eu
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-base="$HOME/Develop/maya_mmd_tools"
-work=$(mktemp -d "$base/build.XXXXXXXX")
+kits=$1
+case "$kits" in
+    /*) ;;
+    *) kits="$HOME/$kits" ;;
+esac
+test -d "$kits" || { echo "Missing DevKit directory: $kits" >&2; exit 1; }
+work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 tar xzf -
 tar xf sources.tar
 tar xf anim.tar
-uv run --no-project --with cmake --with ninja bash tools/build_macos.sh "$base/devkits" >&2
+uv run --no-project --with cmake --with ninja bash tools/build_macos.sh "$kits" >&2
 uv run --no-project python -c '
 import ctypes
 lib = ctypes.CDLL("mmd_tools/native/macos/libmmd_runtime_ffi.dylib")
@@ -79,8 +86,16 @@ def _paths(manifest, platform):
             yield spec[key].format(maya_version=version)
 
 
+def _mac_setting(root, key):
+    value = _git(root, "config", "--local", "--default=", "--get", key)
+    if not value:
+        raise RuntimeError(f"Configure the Mac build host with git config --local {key} <value>")
+    return value
+
+
 def _mac(root, stage, paths):
-    options = _git(root, "config", "--default=lily", "--get", "mmdtools.macSSH")
+    options = _mac_setting(root, "mmdtools.macSSH")
+    kits = _mac_setting(root, "mmdtools.macDevkits")
     upload = stage / "upload.tgz"
     with tarfile.open(upload, "w:gz") as archive:
         for name in ("sources.tar", "anim.tar"):
@@ -92,7 +107,7 @@ def _mac(root, stage, paths):
         "-oConnectTimeout=12",
         "-oServerAliveInterval=30",
         *shlex.split(options),
-        "bash -c " + shlex.quote(REMOTE),
+        shlex.join(["bash", "-c", REMOTE, "build_macos", kits]),
     ]
     with upload.open("rb") as src, (stage / "mac.tgz").open("wb") as dst:
         subprocess.run(cmd, stdin=src, stdout=dst, check=True)
