@@ -130,7 +130,12 @@ class _FakeAdapter:
 
 class TestBindWorldContexts(unittest.TestCase):
     def test_child_translation_is_scaled_in_parent_bind_space(self):
-        from maya.api import OpenMaya as om
+        try:
+            from maya.api import OpenMaya as om
+        except ImportError:
+            self.skipTest("Bind matrix composition requires OpenMaya")
+        if not isinstance(om.MTransformationMatrix, type):
+            self.skipTest("Bind matrix composition requires real OpenMaya matrices")
 
         root = om.MTransformationMatrix()
         root.setScale((2, 1, 1), om.MSpace.kTransform)

@@ -459,8 +459,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         fixture_basis = read_mmd_control_rig_metadata(fixture_root)["authoringBases"]
         self.assertIn("pmx_tail", {record["source"] for record in fixture_basis.values()})
 
-    def test_arm_controls_use_mirrored_depth_axes_and_twists_aim_at_children(self):
-        """The checked-in A-pose fixture keeps ergonomic arm axes end to end."""
+    def test_arm_controls_use_mirrored_depth_axes_and_twists_follow_fixed_axes(self):
+        """Fixed-axis twist roll follows PMX authority; other controls aim at children."""
         root = self._import_fixture()
         spec = analyze_mmd_control_rig(root)
         rig = build_mmd_control_rig(root, spec=spec)
@@ -508,11 +508,139 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 )
             )
             child_direction = (target - source).normal()
+            if role.endswith("_twist"):
+                fixed_axis = cmds.getAttr(joints[role] + ".mmd_fixed_axis")[0]
+                expected_direction = om.MVector(fixed_axis[0], fixed_axis[1], -fixed_axis[2]).normal()
+            else:
+                expected_direction = child_direction
             expected_depth_sign = -1.0 if role.startswith("left_") else 1.0
 
             with self.subTest(role=role):
-                self.assertGreater(z_axis * child_direction, 0.9998)
+                self.assertGreater(z_axis * expected_direction, 0.9998)
                 self.assertGreater(x_axis.z * expected_depth_sign, 0.99)
+
+    def test_thigh_controls_extend_toward_child(self):
+        """Thigh bands extend from the joint toward the knee."""
+        root = self._import_fixture()
+        spec = analyze_mmd_control_rig(root)
+        rig = build_mmd_control_rig(root, spec=spec)
+        joints = {
+            role.role: role.binding.joint
+            for role in spec.roles
+            if role.binding is not None
+        }
+
+        def world_position(node):
+            return om.MVector(*cmds.xform(node, query=True, worldSpace=True, translation=True))
+
+        for role, child_role in (
+            ("left_leg", "left_knee"),
+            ("right_leg", "right_knee"),
+        ):
+            control = rig.controls[role]
+            shapes = cmds.listRelatives(control, shapes=True, fullPath=True) or []
+            joint_position = world_position(joints[role])
+            child_direction = (world_position(joints[child_role]) - joint_position).normal()
+            pivot = om.MVector(
+                *cmds.xform(control, query=True, worldSpace=True, rotatePivot=True)
+            )
+            points = [
+                om.MVector(*cmds.pointPosition(f"{shape}.cv[{index}]", world=True))
+                for shape in shapes
+                for index in range(cmds.getAttr(f"{shape}.spans") + cmds.getAttr(f"{shape}.degree"))
+            ]
+            centroid = sum(points, om.MVector()) / len(points)
+            ring = [
+                om.MVector(*cmds.pointPosition(f"{shapes[0]}.cv[{index}]", world=True))
+                for index in (0, 2, 4, 6)
+            ]
+            normal = ((ring[0] - ring[2]) ^ (ring[1] - ring[3])).normal()
+            with self.subTest(role=role):
+                self.assertEqual(len(shapes), 3)
+                self.assertLess((pivot - joint_position).length(), 1.0e-4)
+                self.assertGreater((centroid - joint_position) * child_direction, 0.0)
+                self.assertGreater(abs(normal * child_direction), 0.99)
+
+            knee_shapes = cmds.listRelatives(rig.controls[child_role], shapes=True) or []
+            self.assertEqual(len(knee_shapes), 3)
+
+        twist_shapes = cmds.listRelatives(rig.controls["left_arm_twist"], shapes=True) or []
+        self.assertEqual(len(twist_shapes), 1)
+
+    def test_fingertips_without_a_tail_continue_the_previous_phalanx(self):
+        from mmd_tools.core.constants import ATTR_MMD_BONE_OFFSET, ATTR_MMD_CONNECT_INDEX
+
+        root = self._import_fixture()
+        spec = analyze_mmd_control_rig(root)
+        roles = {role.role: role.binding for role in spec.roles}
+        tips = ("left_index_3", "right_thumb_2")
+        for tip in tips:
+            joint = roles[tip].joint
+            for attr in (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_BONE_OFFSET):
+                if cmds.objExists(f"{joint}.{attr}"):
+                    cmds.deleteAttr(f"{joint}.{attr}")
+        rig = build_mmd_control_rig(root, spec=spec)
+        for tip, previous in zip(tips, ("left_index_2", "right_thumb_1")):
+            with self.subTest(tip=tip):
+                matrix = cmds.xform(rig.controls[tip], query=True, worldSpace=True, matrix=True)
+                start = cmds.xform(rig.controls[previous], query=True, worldSpace=True, rotatePivot=True)
+                direction = (om.MVector(*matrix[12:15]) - om.MVector(*start)).normal()
+                self.assertGreater(om.MVector(*matrix[8:11]).normal() * direction, 0.9999)
+
+    def test_foot_ik_parent_square_covers_foot_and_toe_ik(self):
+        """The foot IK parent is a flat square around the foot and toe IK shapes."""
+        root = self._import_fixture()
+        rig = build_mmd_control_rig(root)
+        for side in ("left", "right"):
+            parent = rig.controls[f"{side}_foot_ik_parent"]
+            covered = [rig.controls[f"{side}_foot_ik"], rig.controls[f"{side}_toe_ik"]]
+            shapes = [shape for node in covered for shape in cmds.listRelatives(node, shapes=True, fullPath=True)]
+            inner = cmds.exactWorldBoundingBox(shapes)
+            outer = cmds.exactWorldBoundingBox(cmds.listRelatives(parent, shapes=True, fullPath=True))
+            height = cmds.xform(parent, query=True, worldSpace=True, rotatePivot=True)[1]
+            with self.subTest(side=side):
+                self.assertAlmostEqual(outer[1], height, places=4)
+                self.assertAlmostEqual(outer[4], height, places=4)
+                self.assertLess(outer[0], inner[0])
+                self.assertLess(outer[2], inner[2])
+                self.assertGreater(outer[3], inner[3])
+                self.assertGreater(outer[5], inner[5])
+
+    def test_foot_ik_shape_reaches_toe_ik_and_ground(self):
+        """The foot IK shape spans from the ground and reaches forward to the toe IK."""
+        root = self._import_fixture()
+        rig = build_mmd_control_rig(root)
+        for side in ("left", "right"):
+            foot = rig.controls[f"{side}_foot_ik"]
+            toe = rig.controls[f"{side}_toe_ik"]
+            bounds = cmds.exactWorldBoundingBox(cmds.listRelatives(foot, shapes=True, fullPath=True))
+            ground = cmds.xform(
+                rig.controls[f"{side}_foot_ik_parent"], query=True, worldSpace=True, rotatePivot=True
+            )[1]
+            toe_z = cmds.xform(toe, query=True, worldSpace=True, rotatePivot=True)[2]
+            with self.subTest(side=side):
+                self.assertAlmostEqual(bounds[1], ground, places=4)
+                self.assertAlmostEqual(bounds[5], toe_z, places=4)
+
+    def test_foot_ik_fits_height_and_length_independently(self):
+        """A missing toe or a ground-level ankle must not flatten the foot box."""
+        from mmd_tools.core.mmd_control_rig_builder import _fit_foot_ik_shapes
+
+        controls = {}
+        for side, height in (("left", 2.0), ("right", 0.0)):
+            foot = cmds.curve(degree=1, point=[(0, -1, -1), (0, -1, 1), (0, 1, 1)])
+            cmds.setAttr(f"{foot}.translateY", height)
+            controls[f"{side}_foot_ik"] = foot
+        toe = cmds.createNode("transform")
+        cmds.setAttr(f"{toe}.translateZ", 3.0)
+        controls["right_toe_ik"] = toe
+
+        _fit_foot_ik_shapes(cmds, controls)
+
+        left = cmds.exactWorldBoundingBox(controls["left_foot_ik"])
+        right = cmds.exactWorldBoundingBox(controls["right_foot_ik"])
+        self.assertEqual((left[1], left[2], left[5]), (0.0, -1.0, 1.0))
+        self.assertEqual((right[1], right[4], right[5]), (-1.0, 1.0, 3.0))
 
     def test_fixed_axis_twists_expose_only_roll_across_edit_restore(self):
         """Fixed-axis twist controls keep XYZ routing but lock artist X/Y."""
@@ -1259,7 +1387,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(control_source.rsplit(".", 1)[-1], "rotateX")
         self.assertEqual(cmds.ls(control_source.split(".", 1)[0], long=True)[0], control)
         self.assertTrue(
-            (cmds.listConnections(f"{thigh}.rotate", source=True, destination=False, plugs=True) or [""])[0]
+            (cmds.listConnections(f"{thigh}.rotateX", source=True, destination=False, plugs=True) or [""])[0]
             .startswith(f"{solver}.outputRotate[")
         )
 
@@ -1463,7 +1591,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(len(target_sources), 1)
         self.assertEqual(cmds.ls(target_sources[0].split(".", 1)[0], long=True)[0], control)
         thigh_sources = cmds.listConnections(
-            f"{thigh}.rotate",
+            f"{thigh}.rotateX",
             source=True,
             destination=False,
             plugs=True,
@@ -1566,7 +1694,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         frames = (0, 10, 20, 30)
         before = self._capture_indexed_world_matrices(root, frames)
         control_world_before = tuple(
-            cmds.getAttr(f"{result.controls[role]}.worldMatrix[0]")
+            round(float(value), 8)
+            for value in cmds.getAttr(f"{result.controls[role]}.worldMatrix[0]")
         )
 
         edit = enter_mmd_control_rig_edit(root)
@@ -1575,7 +1704,10 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(before, self._capture_indexed_world_matrices(root, frames))
         self.assertEqual(
             control_world_before,
-            tuple(cmds.getAttr(f"{result.controls[role]}.worldMatrix[0]")),
+            # Match the existing all-bone world-matrix comparison precision:
+            # EDIT evaluates the optional eye control through a basis matrix.
+            tuple(round(float(value), 8) for value in
+                  cmds.getAttr(f"{result.controls[role]}.worldMatrix[0]")),
         )
         self.assertTrue(cmds.ls(original_curve_uuid, long=True))
         control_row = next(
@@ -1974,7 +2106,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         build_mmd_control_rig(root)
         metadata = read_mmd_control_rig_metadata(root)
         target = None
-        for binding in metadata["bindings"].values():
+        for role, binding in metadata["bindings"].items():
             if binding.get("inputKind") != INPUT_DIRECT_CHANNEL:
                 continue
             for compound in binding.get("authoredPlugs", []):
@@ -1984,6 +2116,12 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                     else [compound]
                 )
                 for candidate in candidates:
+                    control = cmds.ls(metadata["controls"][role], long=True)[0]
+                    channel = candidate.rsplit(".", 1)[-1]
+                    # Optional rotate-only roles also describe static translation
+                    # inputs; those are deliberately outside the EDIT journal.
+                    if not cmds.getAttr(f"{control}.{channel}", keyable=True):
+                        continue
                     if cmds.objExists(candidate):
                         try:
                             cmds.setKeyframe(candidate, time=0, value=0.0)
@@ -2584,7 +2722,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(append_node)
         append_joint = (
             cmds.listConnections(
-                f"{append_node}.outputRotate",
+                f"{append_node}.outputRotateX",
                 source=False,
                 destination=True,
                 type="joint",
@@ -2697,7 +2835,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(append_node)
         append_joint = (
             cmds.listConnections(
-                f"{append_node}.outputRotate",
+                f"{append_node}.outputRotateX",
                 source=False,
                 destination=True,
                 type="joint",
@@ -2903,7 +3041,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(append_node)
         append_joint = (
             cmds.listConnections(
-                f"{append_node}.outputRotate",
+                f"{append_node}.outputRotateX",
                 source=False,
                 destination=True,
                 type="joint",
@@ -3013,6 +3151,12 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                     else [compound]
                 )
                 for target in channels:
+                    control = cmds.ls(metadata["controls"][role], long=True)[0]
+                    channel = target.rsplit(".", 1)[-1]
+                    if not cmds.attributeQuery(channel, node=control, exists=True):
+                        continue
+                    if not cmds.getAttr(f"{control}.{channel}", keyable=True):
+                        continue
                     sources = cmds.listConnections(
                         target, source=True, destination=False, plugs=True
                     ) or []
