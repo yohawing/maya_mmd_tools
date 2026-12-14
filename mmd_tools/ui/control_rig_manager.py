@@ -331,6 +331,10 @@ class ControlRigManagerWindow(QWidget):
                 restore_mmd_control_rig_attached,
             )
 
+            if action in ("restore", "delete"):
+                from ..core.mmd_time_editor import require_direct_rig_edit
+
+                require_direct_rig_edit(root)
             if action == "setup":
                 build_mmd_control_rig(root)
                 metadata = enter_mmd_control_rig_edit(root)

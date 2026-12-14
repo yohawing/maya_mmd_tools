@@ -196,6 +196,9 @@ def _to_control(cmds, root, metadata, span):
 
 def bake_rig_range(root, *, to_control, frame_range, cmds_module):
     cmds = cmds_module
+    from .mmd_time_editor import require_direct_rig_edit
+
+    require_direct_rig_edit(root)
     span = motion._normalize_dense_frame_range(frame_range)
     metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
     states = ("ATTACHED", "BAKED") if to_control else ("EDIT",)
@@ -213,6 +216,9 @@ def bake_limbs(root, targets, *, to_ik, frame_range, cmds_module):
     from .mmd_control_rig_arm_ik import bake_arm_fk_to_ik
     from .mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk
 
+    from .mmd_time_editor import require_direct_rig_edit
+
+    require_direct_rig_edit(root)
     operations = {"arm": bake_arm_fk_to_ik if to_ik else bake_arm_ik_to_fk,
                   "leg": bake_leg_fk_to_ik if to_ik else bake_leg_ik_to_fk}
     with _transaction(cmds_module, "Bake FK to IK" if to_ik else "Bake IK to FK"):

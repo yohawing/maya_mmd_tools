@@ -25,6 +25,15 @@
       "_comment": "Settings for importing morphs (blend shapes)",
       "import_morphs": true
     },
+    "light": {
+      "_comment": "Settings for the MMD light created on model import",
+      "create_controller": true
+    },
+    "view": {
+      "_comment": "Viewport setup applied after model import",
+      "setup_color_management": true,
+      "setup_transparency": true
+    },
     "rig": {
       "_comment": "Settings for rigging system setup",
       "add_semi_standard_bones": false,
@@ -38,6 +47,7 @@
       "vmd_fps": 30,
       "motion_scale": 1.0,
       "clear_existing_motion": false,
+      "use_animation_layers": true,
       "vmd_rotation_time_curve": true,
       "resample_curves": false,
       "use_native_physics_bake": false,
@@ -73,6 +83,7 @@
     },
     "camera": {
       "_comment": "VMD camera export settings",
+      "strategy": "bake_timeline",
       "use_frame_range": false,
       "start_frame": 0,
       "end_frame": 120,
