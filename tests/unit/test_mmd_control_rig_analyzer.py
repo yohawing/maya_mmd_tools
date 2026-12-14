@@ -921,6 +921,18 @@ class TestMmdControlRigAnalyzer(unittest.TestCase):
         self.assertEqual(fake.parent_by_child["left_middle_2_ZERO"], "left_middle_1_CTRL")
         self.assertEqual(fake.parent_by_child["left_middle_3_ZERO"], "left_middle_2_CTRL")
 
+    def test_optional_shoulder_p_parents_only_the_matching_shoulder(self):
+        roles = classify_mmd_control_rig("|model", [_bone(1, "左肩P")]).roles_by_name
+        self.assertEqual(roles["left_shoulder_p"].status, STATUS_READY)
+        self.assertEqual(_control_curve_template_role("left_shoulder_p"), "circle")
+        fake = _HierarchyFake()
+        names = ("upper_body2", "left_shoulder_p", "left_shoulder", "right_shoulder")
+        controls = {role: role + "_CTRL" for role in names}
+        zeros = {role: role + "_ZERO" for role in names}
+        _parent_zero_groups(fake, zeros, controls, {})
+        self.assertEqual(fake.parent_by_child["left_shoulder_ZERO"], "left_shoulder_p_CTRL")
+        self.assertEqual(fake.parent_by_child["right_shoulder_ZERO"], "upper_body2_CTRL")
+
     def test_arm_roles_follow_omitted_concrete_helper_joints(self):
         fake = _HierarchyFake(
             {

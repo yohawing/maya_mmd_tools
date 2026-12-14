@@ -136,7 +136,7 @@ _TWIST_CHILD_ROLES = {
 _ARM_ORIENTATION_ROLES = frozenset(
     f"{side}_{role}"
     for side in ("left", "right")
-    for role in ("shoulder", "arm", "arm_twist", "elbow", "wrist_twist", "wrist")
+    for role in ("shoulder_p", "shoulder", "arm", "arm_twist", "elbow", "wrist_twist", "wrist")
 )
 _IK_DISPLAY_ONLY_ROLES = frozenset(
     {
@@ -171,10 +171,12 @@ _ROLE_COLORS = {
     "neck": 17,
     "head": 17,
     "both_eyes": 17,
+    "left_shoulder_p": 6,
     "left_shoulder": 6,
     "left_arm": 6,
     "left_elbow": 6,
     "left_wrist": 6,
+    "right_shoulder_p": 13,
     "right_shoulder": 13,
     "right_arm": 13,
     "right_elbow": 13,
@@ -206,7 +208,8 @@ _ROLE_PARENTS = {
     "neck": "upper_body2",
     "head": "neck",
     "both_eyes": "head",
-    "left_shoulder": "upper_body2",
+    "left_shoulder_p": "upper_body2",
+    "left_shoulder": "left_shoulder_p",
     "left_arm": "left_shoulder",
     # Keep the optional primary twist joints in the visible FK chain.  The
     # Kokomi hierarchy (arm -> arm twist -> elbow -> wrist twist -> wrist)
@@ -215,7 +218,8 @@ _ROLE_PARENTS = {
     "left_elbow": "left_arm_twist",
     "left_wrist_twist": "left_elbow",
     "left_wrist": "left_wrist_twist",
-    "right_shoulder": "upper_body2",
+    "right_shoulder_p": "upper_body2",
+    "right_shoulder": "right_shoulder_p",
     "right_arm": "right_shoulder",
     "right_elbow": "right_arm_twist",
     "right_wrist_twist": "right_elbow",
@@ -232,7 +236,9 @@ _ROLE_PARENTS = {
 _ROLE_TEMPLATE_ALIASES = {
     "both_eyes": "head",
     **{role: "finger" for role in _FINGER_ROLES},
+    "left_shoulder_p": "circle",
     "left_arm": "circle",
+    "right_shoulder_p": "circle",
     "right_arm": "circle",
     "right_elbow": "left_elbow",
     "right_wrist": "left_wrist",
@@ -255,10 +261,12 @@ _AUTO_ORIENT_SHAPE_ROLES = frozenset(
         "upper_body2",
         "neck",
         "head",
+        "left_shoulder_p",
         "left_shoulder",
         "left_arm",
         "left_elbow",
         "left_wrist",
+        "right_shoulder_p",
         "right_shoulder",
         "right_arm",
         "right_elbow",
