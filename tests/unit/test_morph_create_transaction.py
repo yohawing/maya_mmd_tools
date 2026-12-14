@@ -1,5 +1,6 @@
 """Focused narrow Morph creation transaction contracts."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -45,6 +46,34 @@ def test_empty_create_writes_one_binding_and_one_controller_slot() -> None:
     assert registry.members[-1] == result.binding_identity
     assert adapter.aliases["controller.inputWeight[1]"] == "New"
     assert adapter.connections["controller.outputWeight[1]"] == [f"{result.binding_identity}.weight"]
+
+
+def test_create_syncs_imported_list_and_recovers_missing_tail() -> None:
+    adapter, registry = _setup_adapter()
+    key = ("|Model", "mmdMorphData")
+    adapter.attrs[key] = '[{"index":0}]'
+    morph = MmdMorphSpec("New", name_english="EN", morph_type="bone", panel=2)
+    apply_morph_create("|Model", morph, adapter, registry_api=registry)
+    expected = {"index": 1, "name_jp": "New", "name_en": "EN", "type": 2, "panel": 2}
+    assert json.loads(adapter.attrs[key]) == [{"index": 0}, expected]
+
+    # Simulate a scene saved before the fix for #209.
+    adapter.attrs[key] = '[{"index":0}]'
+    apply_morph_create("|Model", MmdMorphSpec("Next", morph_type="uv"), adapter, registry_api=registry)
+    entries = json.loads(adapter.attrs[key])
+    assert entries[1] == expected
+    assert entries[2]["index"] == 2
+    assert entries[2]["type"] == 3
+
+
+@pytest.mark.parametrize("raw", ['[{"index":1}]', '[{"index":0},{"index":1}]', 'bad'])
+def test_create_rejects_inconsistent_source_before_writes(raw):
+    adapter, registry = _setup_adapter()
+    adapter.attrs[("|Model", "mmdMorphData")] = raw
+    with pytest.raises(MayaMorphAuthoringError):
+        apply_morph_create("|Model", MmdMorphSpec("New", morph_type="bone"), adapter, registry_api=registry)
+    assert registry.members == ["morph0"]
+    assert not any(call[0] == "create_node" for call in adapter.calls)
 
 
 def test_nonempty_create_fails_before_any_scene_write() -> None:

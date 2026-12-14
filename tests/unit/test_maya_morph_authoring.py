@@ -353,8 +353,10 @@ def test_delete_non_vertex_unregisters_after_controller_disconnect() -> None:
     _install_morph(adapter, morph)
     registry = FakeRegistry(["boneNode"])
 
+    adapter.attrs[("|Model", "mmdMorphData")] = '[{"index":0}]'
     apply_morph_spec_change("|Model", _spec(morph), _spec(), adapter, registry)
 
+    assert adapter.attrs[("|Model", "mmdMorphData")] == "[]"
     assert "boneNode" not in adapter.types
     assert registry.members == []
     disconnect_index = next(i for i, call in enumerate(adapter.calls) if call[0] == "disconnect_attr")

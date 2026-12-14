@@ -253,7 +253,10 @@ def test_backend_narrow_begin_commit_and_rollback_fingerprint():
 
 def test_adapter_swaps_controller_refs_and_only_selected_indices() -> None:
     adapter = _ReindexAdapter()
+    key = ("|Root", "mmdMorphData")
+    adapter.attrs[key] = '[{"index":0,"name_jp":"A"},{"index":1,"name_jp":"B"}]'
     result = apply_morph_reindex("|Root", 0, 1, adapter, registry_api=_Registry())
+    assert adapter.attrs[key] == '[{"index":0,"name_jp":"B"},{"index":1,"name_jp":"A"}]'
     assert isinstance(result, MorphReindexResult)
     assert adapter.attrs[("|Root|m0", "mmd_morph_index")] == 1
     assert adapter.attrs[("|Root|m1", "mmd_morph_index")] == 0
