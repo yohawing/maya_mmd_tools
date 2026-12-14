@@ -6,8 +6,7 @@ from ..qt_compat import (
     QIcon,
     QSize,
     QComboBox,
-    QGridLayout,
-    QGroupBox,
+    QSizePolicy,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -176,63 +175,48 @@ class AnimationTab(BaseTab):
             button.setObjectName(f"CommonPickerAction_{key}")
             common_layout.addWidget(button)
             self.common_action_buttons[key] = button
-        common_layout.addStretch(1)
-        main_layout.addWidget(self.common_action_bar)
+        self.tools_group = QWidget()
+        tools_layout = QHBoxLayout(self.tools_group)
+        tools_layout.setContentsMargins(4, 0, 0, 0)
+        tools_layout.setSpacing(2)
+        self.tool_buttons = {}
+        for key, symbol in (("copy", "content_copy"), ("paste", "content_paste"),
+                            ("clean", "cleaning_services")):
+            button = SymbolToolButton(symbol, key)
+            tools_layout.addWidget(button)
+            self.tool_buttons[key] = button
+        common_layout.addWidget(self.tools_group)
 
-        # --- Status bar ---
-        status_layout = QHBoxLayout()
-        self.status_label = QLabel("")
-        status_layout.addWidget(self.status_label, 1)
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(4)
+        toolbar.addWidget(self.common_action_bar)
+        toolbar.addStretch(1)
         self.control_rig_manager_btn = QPushButton()
         self.control_rig_manager_btn.setObjectName("ControlRigManagerButton")
-        status_layout.addWidget(self.control_rig_manager_btn)
-        # Kept as hidden compatibility endpoints; the visible actions live in
-        # the two blue Body picker buttons.
+        toolbar.addWidget(self.control_rig_manager_btn)
+        self.bake_btn = QPushButton()
+        self.bake_btn.setObjectName("RigBakeButton")
+        self.bake_btn.setMinimumWidth(76)
+        self.bake_btn.setStyleSheet(
+            "QPushButton:enabled { background-color: #365f7c; color: white; }"
+            "QPushButton:hover:enabled { background-color: #42779c; }"
+            "QPushButton:pressed { background-color: #274860; }"
+        )
+        toolbar.addWidget(self.bake_btn)
+        main_layout.addLayout(toolbar)
+
+        self.status_label = QLabel("")
+        self.status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.status_label.setMinimumHeight(22)
+        main_layout.addWidget(self.status_label)
+        # Selection actions live in the Body picker artwork.
         self.select_all_btn = QPushButton("Select All", self)
         self.select_all_btn.hide()
         self.clear_btn = QPushButton("Clear", self)
         self.clear_btn.hide()
-        main_layout.addLayout(status_layout)
-
-        # --- Tools section ---
-        self.tools_group = QGroupBox("Tools")
-        tools_layout = QGridLayout()
-        tools_layout.setContentsMargins(4, 4, 4, 4)
-        tools_layout.setSpacing(4)
-
-        self.tool_buttons: dict[str, QPushButton] = {}
-        for i, (key, label, symbol) in enumerate(
-            [
-                ("copy", "Copy", "content_copy"),
-                ("paste", "Paste", "content_paste"),
-                ("clean", "Clean", "cleaning_services"),
-                ("bake", "Bake", "animation"),
-            ]
-        ):
-            btn = SymbolToolButton(symbol, label)
-            row, col = divmod(i, 6)
-            tools_layout.addWidget(btn, row, col)
-            self.tool_buttons[key] = btn
-
-        self.tools_group.setLayout(tools_layout)
-        self.picker_tabs.currentChanged.connect(self._update_tools_placement)
-        self._update_tools_placement(self.picker_tabs.currentIndex())
-        self.retranslateUi()
-
-    def _update_tools_placement(self, tab_index: int) -> None:
-        """Keep Tools inside Body/Finger pages and absent from data editors."""
-
-        target_page = {
-            self.TAB_BODY: self.body_page,
-            self.TAB_FINGER: self.finger_page,
-        }.get(tab_index)
-        if target_page is not None:
-            for page in (self.body_page, self.finger_page):
-                page.layout().removeWidget(self.tools_group)
-            self.tools_group.setParent(target_page)
-            target_layout = target_page.layout()
-            target_layout.insertWidget(max(0, target_layout.count() - 1), self.tools_group)
+        self.picker_tabs.currentChanged.connect(self.refresh_development_mode_visibility)
         self.refresh_development_mode_visibility()
+        self.retranslateUi()
 
     def refresh_development_mode_visibility(self):
         """Refresh visibility for legacy tools and the public rig controls.
@@ -310,6 +294,8 @@ class AnimationTab(BaseTab):
                 "fingers_right": tr("finger_picker_tooltip"),
                 "ik_enable_left": self.tr("ik_enable_side_tooltip"),
                 "ik_enable_right": self.tr("ik_enable_side_tooltip"),
+                "arm_ik_enable_left": self.tr("arm_ik_enable_side_tooltip"),
+                "arm_ik_enable_right": self.tr("arm_ik_enable_side_tooltip"),
             },
         )
         self.finger_picker.update_region_texts(
@@ -328,7 +314,8 @@ class AnimationTab(BaseTab):
                     },
                     tr("visibility_unavailable"),
                 )
-        self.tools_group.setTitle(tr("tools"))
+        self.bake_btn.setText(tr("bake") + "…")
+        self.bake_btn.setToolTip(tr("bake_open"))
         common_action_buttons = getattr(self, "common_action_buttons", {})
         if common_action_buttons:
             common_labels = {

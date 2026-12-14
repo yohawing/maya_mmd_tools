@@ -5,9 +5,10 @@ click regions.  A high-DPI PNG supplies the neutral character silhouette.
 """
 
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 from ..qt_compat import Signal
-from .svg_picker_widget import SvgPickerWidget, SvgRegionSource
+from .svg_picker_widget import SvgPickerWidget, SvgRegionSource, _shape_path
 
 _ASSET_DIR = Path(__file__).resolve().parents[1] / "assets" / "animator_toolset"
 
@@ -87,6 +88,12 @@ _BODY_SOURCES = tuple(
         ("right_ik", "right_ik"),
         ("mirror_sel-2", "ik_enable_left"),
         ("mirror_sel-3", "ik_enable_right"),
+        # Arm IK wrist targets share the wrist FK artwork and replace it while
+        # the Control Rig arm is in IK; the buttons switch one arm IK/FK.
+        ("left_arm_ik", "left_arm_ik"),
+        ("right_arm_ik", "right_arm_ik"),
+        ("arm_ik_toggle_left", "arm_ik_enable_left"),
+        ("arm_ik_toggle_right", "arm_ik_enable_right"),
         ("master", "master"),
         ("some_function", "select_all"),
         ("some_function-2", "clear_selection"),
@@ -108,6 +115,7 @@ class BodyPickerWidget(SvgPickerWidget):
     clear_selection_clicked = Signal()
     ik_toggled = Signal(str, bool)
     ik_enable_toggle_clicked = Signal(str)
+    arm_ik_toggle_clicked = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(
@@ -128,13 +136,31 @@ class BodyPickerWidget(SvgPickerWidget):
                 "fingers_right": "Open the finger picker",
                 "ik_enable_left": "Toggle left leg IK",
                 "ik_enable_right": "Toggle right leg IK",
+                "arm_ik_enable_left": "Switch left arm IK / FK",
+                "arm_ik_enable_right": "Switch right arm IK / FK",
+                "left_arm_ik": "left_wrist_IK",
+                "right_arm_ik": "right_wrist_IK",
             },
             removed_element_ids={"bg.png", "alignment-guides", "mirror_sel"},
             parent=parent,
         )
+        # The large eye panel holds the individual MMD eye buttons. In Control
+        # Rig mode only the small glasses on the face are interactive.
+        self._eye_panel = (self._svg_text, self._region_paths["both_eyes"])
+        root = ET.fromstring(self._svg_text)
+        eyes = root.find(".//*[@id='both_eyes']")
+        eyes.set("transform", eyes.attrib["data-rig-transform"])
+        self._rig_eyes = (ET.tostring(root, encoding="unicode"), _shape_path(eyes))
         self.setObjectName("BodyPickerWidget")
         self.shape_clicked.connect(self._on_shape_clicked)
         self.shapes_selected.connect(self._on_shapes_selected)
+
+    def set_hidden_regions(self, region_ids) -> None:
+        """Switch the artwork and hit path together when the individual eyes hide."""
+        hidden = set(region_ids)
+        rig = {"left_eye", "right_eye"} <= hidden
+        self._svg_text, self._region_paths["both_eyes"] = self._rig_eyes if rig else self._eye_panel
+        super().set_hidden_regions(hidden)
 
     def _on_shapes_selected(self, region_ids: list[str]) -> None:
         selectable = [
@@ -149,6 +175,8 @@ class BodyPickerWidget(SvgPickerWidget):
                 "fingers_right",
                 "ik_enable_left",
                 "ik_enable_right",
+                "arm_ik_enable_left",
+                "arm_ik_enable_right",
             }
         ]
         self.regions_selected.emit(selectable)
@@ -164,6 +192,8 @@ class BodyPickerWidget(SvgPickerWidget):
             self.reset_pose_clicked.emit()
         elif region_id in {"ik_enable_left", "ik_enable_right"}:
             self.ik_enable_toggle_clicked.emit(region_id.removeprefix("ik_enable_"))
+        elif region_id in {"arm_ik_enable_left", "arm_ik_enable_right"}:
+            self.arm_ik_toggle_clicked.emit(region_id.removeprefix("arm_ik_enable_"))
         else:
             if region_id in {"left_ik", "right_ik"}:
                 self.ik_toggled.emit(region_id.removesuffix("_ik"), True)

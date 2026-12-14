@@ -381,7 +381,7 @@ def run_ui_check(
             "animatorButtonText": _safe_text(manager_button),
             "passed": menu_exists
             and menu_label == "Manage Control Rig"
-            and _safe_text(manager_button) == "コントロールリグを管理",
+            and _safe_text(manager_button) == "リグ管理",
         }
         if not report["ui"]["controlRigEntryPoints"]["passed"]:
             raise RuntimeError("Control Rig Manager entry points are missing or mislabeled")
@@ -406,12 +406,55 @@ def run_ui_check(
         tab.picker_tabs.setCurrentIndex(tab.TAB_FINGER)
         _safe_process_events()
         finger_bar_visible = _safe_visible(body_bar)
+        if not _safe_visible(tab.bake_btn):
+            raise RuntimeError("The unified bake entry must remain visible on Finger")
         finger_button_ids = {
             key: id(button)
             for key, button in dict(getattr(tab, "common_action_buttons", {}) or {}).items()
         }
         tab.picker_tabs.setCurrentIndex(tab.TAB_BODY)
         _safe_process_events()
+        if not _safe_visible(tab.bake_btn) or "bake" in tab.tool_buttons:
+            raise RuntimeError("Expected one unified bake entry")
+        from mmd_tools.ui.rig_bake_dialog import RigBakeDialog
+
+        def inspect_bake_model(root):
+            if root == "a":
+                return "EDIT", {"to_ik": {"left_arm", "right_arm"}, "to_fk": {"left_leg", "right_leg"}}, True
+            return "BAKED", {}, False
+
+        dialog = RigBakeDialog(tab, [("A", "a"), ("B", "b")], "a", (4, 8), inspect_bake_model)
+        try:
+            if dialog.request().span != (4, 8) or dialog.request().targets != ("left_arm",):
+                raise RuntimeError("Unexpected initial arm bake settings")
+            dialog.buttons["right_arm"].click()
+            if dialog.request().targets != ("left_arm", "right_arm"):
+                raise RuntimeError("Both arms must be selectable")
+            dialog.mode.setCurrentIndex(dialog.mode.findData("to_fk"))
+            dialog.buttons["right_leg"].click()
+            if dialog.request().targets != ("left_leg", "right_leg"):
+                raise RuntimeError("Both legs must be selectable")
+            for button in dialog.buttons.values():
+                button.setChecked(False)
+            dialog._validate()
+            if dialog.apply.isEnabled():
+                raise RuntimeError("No targets must disable the bake")
+            dialog.start.setValue(9)
+            if dialog.apply.isEnabled():
+                raise RuntimeError("Reversed range must not be accepted")
+            dialog.end.setValue(9)
+            dialog.mode.setCurrentIndex(dialog.mode.findData("physics"))
+            if not dialog.apply.isEnabled() or dialog.request().span != (9, 9) or not dialog.limbs.isHidden():
+                raise RuntimeError("Physics must use the edited range without arm selectors")
+            dialog.mode.setCurrentIndex(dialog.mode.findData("bake_mmd"))
+            if dialog.request().span != (9, 9) or dialog.range_group.isHidden():
+                raise RuntimeError("Rig conversion must use the edited range")
+            dialog.model.setCurrentIndex(1)
+            if dialog.request().mode != "bake_control" or dialog.request().root != "b" or dialog.request().span != (9, 9):
+                raise RuntimeError("Changing models must refresh available conversions")
+        finally:
+            dialog.deleteLater()
+        report["ui"]["unifiedBake"] = {"passed": True}
         report["ui"]["commonActionBar"] = {
             "bodyVisible": body_bar_visible,
             "fingerVisible": finger_bar_visible,
@@ -453,7 +496,7 @@ def run_ui_check(
                 report["ui"]["controlRigManager"]["refreshReadOnly"],
                 report["ui"]["controlRigManager"]["internalMetadataLabelsAbsent"],
                 report["ui"]["controlRigManager"]["diagnosticsActionAbsent"],
-                report["ui"]["controlRigManager"]["actionCount"] == 5,
+                report["ui"]["controlRigManager"]["actionCount"] == 3,
             )
         )
 

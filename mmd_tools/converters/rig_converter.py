@@ -986,7 +986,8 @@ class RigConverter:
                 cmds.disconnectAttr(anim_src[0], axis_plug)
                 cmds.connectAttr(anim_src[0], f"{node}.base{suffix}{axis}")
 
-        cmds.connectAttr(f"{node}.output{suffix}", target_plug)
+        for axis in "XYZ":
+            cmds.connectAttr(f"{node}.output{suffix}{axis}", f"{target_plug}{axis}")
 
     def _create_append_nodes_from_manifest(
         self,
@@ -1046,6 +1047,11 @@ class RigConverter:
                 # MMD runtime uses the source append contribution for non-local append chains.
                 if affect_rotation and source_append_node and not local_append:
                     cmds.connectAttr(f"{source_append_node}.appendRotate", f"{node}.sourceRotate")
+                    # Preserve the native MMD basis across grants. The array is
+                    # empty on legacy sources, leaving the Euler fallback intact.
+                    if cmds.attributeQuery("appendMmdQuaternion", node=source_append_node, exists=True):
+                        cmds.connectAttr(f"{source_append_node}.appendMmdQuaternion", f"{node}.sourceMmdLinkQuaternions")
+                        cmds.setAttr(f"{node}.sourceMmdLinkIndex", 0)
                     source_jo = (0.0, 0.0, 0.0)
                 else:
                     cmds.connectAttr(f"{source_joint}.rotate", f"{node}.sourceRotate")
@@ -1369,27 +1375,33 @@ class RigConverter:
             if not maya_scene_utils.object_exists(link_joint):
                 continue
 
-            compound_sources = cmds.listConnections(
-                f"{link_joint}.rotate", s=True, d=False, p=True
-            ) or []
-            for source in compound_sources:
+            # Parent queries also report inherited child sources. Disconnect only
+            # exact edges so a compound connection is not disconnected three times.
+            incoming_edges = {}
+            for suffix in ("", "X", "Y", "Z"):
+                destination = f"{link_joint}.rotate{suffix}"
+                if cmds.connectionInfo(destination, isExactDestination=True):
+                    incoming_edges[destination] = cmds.connectionInfo(
+                        destination, sourceFromDestination=True
+                    )
+            forwarded_append_nodes = set()
+            for source in dict.fromkeys(incoming_edges.values()):
                 source_node = source.split(".", 1)[0]
-                if cmds.nodeType(source_node) == self._append_node_type():
-                    cmds.connectAttr(source, f"{node}.inputRotate[{link_slot}]")
-                try:
-                    cmds.disconnectAttr(source, f"{link_joint}.rotate")
-                except Exception:
-                    pass
+                if (
+                    cmds.nodeType(source_node) == self._append_node_type()
+                    and source_node not in forwarded_append_nodes
+                ):
+                    cmds.connectAttr(f"{source_node}.outputRotate", f"{node}.inputRotate[{link_slot}]")
+                    forwarded_append_nodes.add(source_node)
+            for destination, source in incoming_edges.items():
+                cmds.disconnectAttr(source, destination)
 
-            for axis in ("X", "Y", "Z"):
-                src = cmds.listConnections(f"{link_joint}.rotate{axis}", s=True, d=False, p=True)
-                if src:
-                    try:
-                        cmds.disconnectAttr(src[0], f"{link_joint}.rotate{axis}")
-                    except Exception:
-                        pass
-
-            cmds.connectAttr(f"{node}.outputRotate[{link_i}]", f"{link_joint}.rotate")
+            # Maya animation layers preserve dynamic sources on child channels.
+            for axis in "XYZ":
+                cmds.connectAttr(
+                    f"{node}.outputRotate[{link_i}].outputRotateElement{axis}",
+                    f"{link_joint}.rotate{axis}",
+                )
 
             if not cmds.attributeQuery("outputMmdLinkQuaternions", node=node, exists=True):
                 continue

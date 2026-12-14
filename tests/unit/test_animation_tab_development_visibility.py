@@ -112,7 +112,7 @@ def _retranslate_view(data):
         body_picker=_PickerTarget(),
         finger_picker=_PickerTarget(),
         vis_checkboxes={key: _TextTarget() for key in ("mesh", "joints", "colliders", "control_rig")},
-        tools_group=_TextTarget(),
+        bake_btn=_TextTarget(),
         control_rig_manager_btn=_TextTarget(),
         tool_buttons={"copy": _TextTarget()},
     )
