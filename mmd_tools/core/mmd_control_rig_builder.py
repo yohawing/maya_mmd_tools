@@ -345,6 +345,7 @@ def build_mmd_control_rig(
 
     metadata_before = _raw_metadata(cmds, root)
     created_roots: List[str] = []
+    display_nodes: List[str] = []
     with _undo_chunk(cmds, "Build MMD Control Rig"):
         try:
             namespace = _namespace_prefix(root)
@@ -467,8 +468,14 @@ def build_mmd_control_rig(
                         _channel_policy_role(role), binding
                     ),
                 )
-                _color_control(cmds, control, _ROLE_COLORS[role])
                 cmds.sets(control, add=selection_set)
+                if role in {"left_leg", "right_leg"} and len(binding.ik_solvers) == 1:
+                    _follow_solved_curve(
+                        cmds, control, binding.joint, display_nodes,
+                        basis=matrix_from_quaternion(basis.quaternion),
+                        enabled=binding.ik_solvers[0] + ".enabled",
+                    )
+                _color_control(cmds, control, _ROLE_COLORS[role])
                 controls[role] = str(control)
                 zero_groups[role] = str(zero)
                 role_joints[role] = str(binding.joint)
@@ -485,6 +492,7 @@ def build_mmd_control_rig(
                 role_joints,
             )
             created_roots.extend(helper_nodes)
+            helper_nodes += tuple(display_nodes)
             _fit_foot_ik_shapes(cmds, controls)
             _fit_foot_ik_parent_squares(cmds, controls)
             _apply_fallback_role_aliases(
@@ -537,7 +545,7 @@ def build_mmd_control_rig(
             _write_metadata(cmds, root, metadata)
             return _result_from_metadata(cmds, root, metadata, created=True)
         except Exception:
-            for node in reversed(created_roots):
+            for node in reversed(created_roots + display_nodes):
                 if cmds.objExists(node):
                     cmds.delete(node)
             _restore_raw_metadata(cmds, root, metadata_before)
@@ -982,6 +990,39 @@ def _control_curve_templates() -> Mapping[str, Tuple[Mapping[str, Any], ...]]:
         for role, shapes in templates.items()
         if isinstance(shapes, list)
     }
+
+
+def _follow_solved_curve(cmds, control, joint, nodes, *, basis=None, enabled=None):
+    """Draw the solved joint in control space without driving any input channel."""
+    def create(kind):
+        node = cmds.createNode(kind, name=control.rsplit("|", 1)[-1] + "_display_" + kind)
+        nodes.append(node)
+        return node
+
+    matrix = create("multMatrix")
+    if basis is not None:
+        cmds.setAttr(matrix + ".matrixIn[0]", *basis, type="matrix")
+    cmds.connectAttr(joint + ".worldMatrix[0]", matrix + ".matrixIn[1]")
+    cmds.connectAttr(control + ".worldInverseMatrix[0]", matrix + ".matrixIn[2]")
+    output = matrix + ".matrixSum"
+    if enabled:
+        # Identity in FK leaves the original local CVs untouched.
+        blend = create("blendMatrix")
+        cmds.connectAttr(output, blend + ".target[0].targetMatrix")
+        cmds.connectAttr(enabled, blend + ".enable")
+        output = blend + ".outputMatrix"
+
+    for shape in cmds.listRelatives(control, shapes=True, fullPath=True) or []:
+        geometry = create("transformGeometry")
+        # Keep an immutable source shape. transformGeometry can reuse and
+        # mutate a stored input data object across evaluation frames.
+        name = shape.rsplit("|", 1)[-1]
+        source = cmds.rename(shape, name + "Orig")
+        shape = cmds.createNode("nurbsCurve", name=name, parent=control)
+        cmds.setAttr(source + ".intermediateObject", True)
+        cmds.connectAttr(source + ".local", geometry + ".inputGeometry")
+        cmds.connectAttr(output, geometry + ".transform")
+        cmds.connectAttr(geometry + ".outputGeometry", shape + ".create")
 
 
 def _create_control_curve(
