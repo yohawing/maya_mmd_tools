@@ -54,11 +54,7 @@
       "**/Thumbs.db",
       "**/*-local.*",
       "**/local-*/**",
-      "plug-ins/**/.gitkeep",
-      "**/*.bundle",
-      "**/*.bundle/**",
-      "**/*.dylib",
-      "mmd_tools/native/macos/**"
+      "plug-ins/**/.gitkeep"
     ]
   },
   "maya_versions": [
@@ -68,7 +64,8 @@
     "2027"
   ],
   "platform_policy": [
-    "windows"
+    "windows",
+    "macos"
   ],
   "platforms": {
     "windows": {

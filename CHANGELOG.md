@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep model morph metadata in sync when editing morphs. Adding a morph could previously prevent physics initialization (#209). Adding or reordering morphs also restores missing trailing entries from registered nodes.
 
 ### Compatibility
-- Windows builds target Maya 2024 through 2027. This package excludes macOS binaries.
+- Restored universal macOS plug-ins and the mmd-anim runtime alongside Windows builds for Maya 2024 through 2027. Testing in Maya on macOS is pending.
 
 ## [0.8.5] - 2026-11-06
 

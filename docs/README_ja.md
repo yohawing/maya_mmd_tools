@@ -56,7 +56,7 @@ MayaでMikuMikuDance (MMD) のPMD/PMX/VMDを読み込み、編集、書き出し
 ### 必須要件
 
 - **Maya**: 2024〜2027
-- **OS**: Windows 11
+- **OS**: Windows 11 または macOS（Apple Silicon・Intel 両対応のバイナリを同梱。Mac 版 Maya での動作は未確認）
 - **Python**: 3.10以降（Maya 2024〜2027に同梱）
 
 ## インストール
