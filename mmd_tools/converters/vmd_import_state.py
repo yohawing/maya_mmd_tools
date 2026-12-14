@@ -214,12 +214,14 @@ def collect_clearable_authoring_attrs(
     return routed_attrs
 
 
-def _delete_layer_preserving_static_bases(layer_name: str) -> None:
+def _delete_layer_preserving_static_bases(
+    layer_name: str, proxy_plugs: Tuple[str, ...] = (),
+) -> None:
     """Remove VMD contribution without baking it into a surviving layer's base.
 
     Maya retains the deleted blend's evaluated output in a downstream static
-    inputA. Preserve its original static base instead; connected authored bases
-    are left to Maya's normal reconnection and are never reset here.
+    inputA or directly driven authoring proxy. Preserve the original static
+    base in both cases, leaving connected authored bases to Maya.
     """
     static_bases = {}
     scalar_types = {"animBlendNodeAdditiveDA", "animBlendNodeAdditiveDL", "animBlendNodeAdditiveF"}
@@ -241,7 +243,7 @@ def _delete_layer_preserving_static_bases(layer_name: str) -> None:
                 if (
                     cmds.nodeType(target) in scalar_types | {"animBlendNodeAdditiveRotation"}
                     and attribute in {"inputA", "inputAX", "inputAY", "inputAZ"}
-                ):
+                ) or destination in proxy_plugs:
                     static_bases[destination] = cmds.getAttr(base)
     cmds.delete(layer_name)
     for destination, value in static_bases.items():
@@ -312,11 +314,12 @@ def clear_existing_motion(
                     translate["XYZ".index(channel[-1])]
                     if channel.startswith("translate") else 0.0
                 )
-    for node, attrs in collect_clearable_authoring_attrs(
+    routed_attrs = collect_clearable_authoring_attrs(
         authored_routes,
         target_joints,
         context.logger,
-    ).items():
+    )
+    for node, attrs in routed_attrs.items():
         owned_motion_nodes.add(node)
         secondary_locks = {
             attr: bool(cmds.getAttr(f"{node}.{attr}", lock=True))
@@ -462,7 +465,15 @@ def clear_existing_motion(
     )
     if cmds.objExists(layer_name) and can_delete_layer and not retains_morph_controller:
         try:
-            _delete_layer_preserving_static_bases(layer_name)
+            # Match listConnections' shortest unique DAG names for the validated routes.
+            proxy_plugs = tuple(
+                f"{name}.{attr}"
+                for node, attrs in routed_attrs.items()
+                if cmds.nodeType(node) == "transform"
+                for name in (cmds.ls(node) or [])
+                for attr in attrs
+            )
+            _delete_layer_preserving_static_bases(layer_name, proxy_plugs)
             cleared += 1
         except Exception as exc:
             context.logger.debug(f"failed to delete existing animLayer {layer_name}: {exc}")
