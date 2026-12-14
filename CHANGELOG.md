@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bake arm and leg poses between IK and FK with editable frame ranges. The unified bake dialog also covers rig transfer and physics.
 
 ### Changed
+- Updated the bundled mmd-anim runtime to v0.5.8 for faster IK evaluation and VMD scanning.
 - Control Rig operations that would discard Time Editor motion now stop with a warning.
 - The Control Rig picker places the combined eye control on the face and hides arm IK controls while FK is active.
 
