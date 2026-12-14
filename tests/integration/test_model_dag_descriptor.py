@@ -119,6 +119,16 @@ class TestModelDagDescriptor(MayaTestBase):
             type="string",
         )
 
+    def test_zero_iteration_ik_omits_solver_but_keeps_bones_and_append(self):
+        root = self._scene()
+        cmds.setAttr(f"bone_0.{ATTR_MMD_IK_LOOP}", 0)
+        descriptors = build_model_descriptors_from_dag(root)
+        self.assertEqual(len(descriptors.bones), 2)
+        self.assertEqual(descriptors.ik_solvers, [])
+        self.assertEqual(descriptors.ik_links, [])
+        self.assertEqual(len(descriptors.append_transforms), 1)
+        self.assertEqual(cmds.getAttr(f"bone_0.{ATTR_MMD_IK_LOOP}"), 0)
+
     def test_compiles_complete_scene_metadata(self):
         descriptors = build_model_descriptors_from_dag(self._scene())
         self.assertEqual(len(descriptors.bones), 2)

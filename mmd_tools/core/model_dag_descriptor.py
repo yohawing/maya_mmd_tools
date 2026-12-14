@@ -206,7 +206,10 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
             )
         )
 
-        if pmx_flags & int(PmxBoneFlag.IK):
+        # A zero-loop IK performs no solve. Keep the bone and its append
+        # transform, but omit the inactive chain from the native runtime.
+        iterations = int(_required(joint, ATTR_MMD_IK_LOOP)) if pmx_flags & int(PmxBoneFlag.IK) else 0
+        if iterations:
             entries = _json_list(joint, ATTR_MMD_IK_LINKS)
             link_offset = len(ik_links)
             for entry in entries:
@@ -237,7 +240,7 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
                     target_bone_index=target,
                     link_offset=link_offset,
                     link_count=len(entries),
-                    iteration_count=int(_required(joint, ATTR_MMD_IK_LOOP)),
+                    iteration_count=iterations,
                     limit_angle=_finite_float(joint, ATTR_MMD_IK_LIMIT_ANGLE),
                 )
             )
