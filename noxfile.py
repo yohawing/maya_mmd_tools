@@ -1129,6 +1129,25 @@ def native_export_smoke(session: nox.Session) -> None:
 
 
 @nox.session(venv_backend="none")
+def build_macos(session: nox.Session) -> None:
+    """Build universal Maya binaries over SSH and retrieve them."""
+    from tools.nox.release_build import build
+
+    build(session, ROOT, windows=False)
+
+
+@nox.session(venv_backend="none")
+def prepare_release(session: nox.Session) -> None:
+    """Build both platforms, run the quick gate and package without publishing."""
+    from tools.nox.release_build import build
+
+    if platform.system() != "Windows":
+        session.error("Run prepare_release on the Windows build host")
+    build(session, ROOT, windows=True)
+    session.notify("release_gate", posargs=["--quick"])
+
+
+@nox.session(venv_backend="none")
 def release_package(session: nox.Session) -> None:
     """Build and fail-closed validate the release ZIP from the package manifest.
 
