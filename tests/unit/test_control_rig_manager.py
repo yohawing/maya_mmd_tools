@@ -124,7 +124,7 @@ def test_delete_restores_mmd_graph_before_removing_control_rig():
 
 
 def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
-    for action, core in (("bake_mmd", "bake_mmd_control_rig"), ("restore", "restore_mmd_control_rig_attached"),
+    for action, core in (("restore", "restore_mmd_control_rig_attached"),
                          ("delete", "restore_and_remove_mmd_control_rig")):
         manager = _manager()
         with patch(f"mmd_tools.core.mmd_control_rig_motion.{core}") as call, patch(

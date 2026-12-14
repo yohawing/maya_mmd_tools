@@ -45,6 +45,15 @@ def is_time_editor_driven(root=None):
     return bool(_upstream(root, "timeEditorInterpolator"))
 
 
+def require_direct_rig_edit(root):
+    """Rewiring clip-driven controls can silently discard their motion."""
+    if is_time_editor_driven(root):
+        raise ValueError(
+            "This model is driven by Time Editor clips. "
+            "Remove its clips in the Time Editor first, then try again"
+        )
+
+
 def clip_import_blocker(root):
     """Return why ``root`` cannot get a Time Editor clip, or None when it can."""
     if root and _upstream(root, "animBlendNodeBase"):
