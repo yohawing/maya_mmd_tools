@@ -98,6 +98,7 @@ def plugin_candidate_paths(
 
     candidates: list[Path] = []
     seen: set[Path] = set()
+    extensions = (".bundle",) if sys.platform == "darwin" else PLUGIN_EXTENSIONS
     for root in roots:
         try:
             root_path = Path(root).expanduser()
@@ -113,7 +114,7 @@ def plugin_candidate_paths(
             continue
         seen.add(key)
         for config in plugin_configurations(version):
-            for extension in PLUGIN_EXTENSIONS:
+            for extension in extensions:
                 candidates.append(
                     root_path
                     / "plug-ins"
