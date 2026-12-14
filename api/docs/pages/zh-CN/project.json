@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/zh-CN/project.json",
+  "lastModified": null,
+  "locale": "zh-CN",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/zh-CN/project.md",
+  "route": "/zh-CN/project",
+  "title": "项目",
+  "url": "https://yohawing.github.io/maya_mmd_tools/zh-CN/project",
+  "description": "介绍如何参与 Maya MMD Tools 的开发以及开发环境的搭建步骤。",
+  "markdown": "---\ntitle: 项目\ndescription: 介绍如何参与 Maya MMD Tools 的开发以及开发环境的搭建步骤。\n---\n本页汇总了参与 Maya MMD Tools 开发的方式以及开发环境的搭建步骤。源代码已在 [GitHub](https://github.com/yohawing/maya_mmd_tools) 上公开。\n\n1. [贡献](/maya_mmd_tools/zh-CN/project/contributing)：如何报告问题或提出修改建议。\n2. [开发环境](/maya_mmd_tools/zh-CN/project/development)：如何进行构建和运行测试。\n"
+}

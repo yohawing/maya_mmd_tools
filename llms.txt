@@ -39,6 +39,123 @@
 - [コントリビュート](https://yohawing.github.io/maya_mmd_tools/project/contributing): 不具合の報告と、リポジトリへ変更を提案する手順です。
 - [開発環境](https://yohawing.github.io/maya_mmd_tools/project/development): ソースコードからのビルド、テスト、lint、ドキュメント確認の手順です。
 
+## English
+
+### Docs
+
+- [Maya MMD Tools](https://yohawing.github.io/maya_mmd_tools/en): Tools for importing, editing, and exporting MMD PMD, PMX, and VMD files in Maya.
+
+### Getting Started
+
+- [Getting Started](https://yohawing.github.io/maya_mmd_tools/en/getting-started): How to install Maya MMD Tools and load your first model and animation.
+- [Installation](https://yohawing.github.io/maya_mmd_tools/en/getting-started/installation): Steps for downloading the release ZIP, enabling the plugin, configuring DirectX 11, and updating or uninstalling.
+- [Load Your First Model](https://yohawing.github.io/maya_mmd_tools/en/getting-started/first-model): Import a PMX or PMD model into Maya from MMD Editor and check how it looks in the viewport.
+- [Import Your First Animation](https://yohawing.github.io/maya_mmd_tools/en/getting-started/first-animation): Apply a VMD motion to an imported model and play it back on the timeline.
+
+### Guides
+
+- [Guides](https://yohawing.github.io/maya_mmd_tools/en/guides): Task-based guides covering everything from loading models to editing, physics, rendering, and export.
+- [Importing Models](https://yohawing.github.io/maya_mmd_tools/en/guides/import-model): How to configure PMX and PMD imports, create a new model from a template, and handle name conversion and texture repair.
+- [Animation](https://yohawing.github.io/maya_mmd_tools/en/guides/animation): How to load VMD motions, VPD poses, cameras, and lights, and how to adjust poses with the Animator Toolset.
+- [Physics](https://yohawing.github.io/maya_mmd_tools/en/guides/physics): Simulate PMX rigid bodies and joints with Bullet, play them back in real time, inspect colliders, edit values, and bake the results.
+- [Rendering](https://yohawing.github.io/maya_mmd_tools/en/guides/rendering): Switch to MMD Render in a DirectX 11 environment and adjust self-shadow and material drawing settings.
+- [Editing Models](https://yohawing.github.io/maya_mmd_tools/en/guides/editing): How to edit model info, materials, bones, morphs, and display frames in each tab of the MMD Editor.
+- [Export](https://yohawing.github.io/maya_mmd_tools/en/guides/export): How to export PMX models, VMD motions, VPD poses, and camera and light VMDs from a Maya scene.
+- [Control Rig](https://yohawing.github.io/maya_mmd_tools/en/guides/control-rig): How to create a control rig for a model with the semi-standard bone structure and hand-animate motion with Maya controllers.
+- [HumanIK](https://yohawing.github.io/maya_mmd_tools/en/guides/humanik): How to retarget motion to MMD models using Maya's HumanIK.
+
+### Reference
+
+- [Reference](https://yohawing.github.io/maya_mmd_tools/en/reference): An overview of feature support, system requirements, troubleshooting, and the glossary.
+- [Feature Support](https://yohawing.github.io/maya_mmd_tools/en/reference/features): Support status for each model and animation feature, plus the layout of the MMD menu.
+- [Compatibility](https://yohawing.github.io/maya_mmd_tools/en/reference/compatibility): Supported Maya, OS, and Python versions, DirectX 11 requirements, and known limitations.
+- [Troubleshooting](https://yohawing.github.io/maya_mmd_tools/en/reference/troubleshooting): How to diagnose and fix problems with installation, import, display, and physics.
+- [Glossary](https://yohawing.github.io/maya_mmd_tools/en/reference/glossary): Definitions of the main MMD and Maya terms used in this documentation.
+
+### Project
+
+- [Project](https://yohawing.github.io/maya_mmd_tools/en/project): A guide to contributing to Maya MMD Tools and setting up a development environment.
+- [Contributing](https://yohawing.github.io/maya_mmd_tools/en/project/contributing): How to report bugs and propose changes to the repository.
+- [Development Environment](https://yohawing.github.io/maya_mmd_tools/en/project/development): How to build from source, run tests and lint, and preview the documentation.
+
+## 简体中文
+
+### Docs
+
+- [Maya MMD Tools](https://yohawing.github.io/maya_mmd_tools/zh-CN): 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 文件的工具。
+
+### 入门
+
+- [快速入门](https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started): 介绍安装 Maya MMD Tools 并加载第一个模型和动画的步骤。
+- [安装](https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/installation): 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更新和卸载的操作步骤。
+- [加载第一个模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/first-model): 通过 MMD Editor 将 PMX 或 PMD 模型加载到 Maya 中，并在视口中确认显示效果。
+- [加载第一个动画](https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/first-animation): 将 VMD 动作应用到已加载的模型上，并在时间轴中播放。
+
+### 指南
+
+- [指南](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides): 按用途分类的操作指南，涵盖模型的导入、编辑、物理、渲染和导出。
+- [导入模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/import-model): 介绍 PMX/PMD 模型的导入设置、从模板新建模型，以及名称转换和纹理修复的操作步骤。
+- [动画](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animation): 介绍如何导入VMD动作、VPD姿势、相机和灯光，以及如何使用Animator Toolset调整姿势。
+- [物理](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/physics): 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、碰撞体检查、数值编辑和烘焙。
+- [渲染](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/rendering): 在 DirectX 11 环境下切换到 MMD Render，并调整自阴影和材质的绘制设置。
+- [编辑模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/editing): 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示枠。
+- [导出](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/export): 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄像机和灯光 VMD 的步骤。
+- [控制绑定](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/control-rig): 为采用准标准骨骼结构的模型创建控制绑定，并使用 Maya 控制器手动制作动作的步骤。
+- [HumanIK](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/humanik): 使用 Maya 的 HumanIK 将动作重定向到 MMD 模型的步骤。
+
+### 参考
+
+- [参考](https://yohawing.github.io/maya_mmd_tools/zh-CN/reference): 功能支持情况、运行环境、故障排除和术语表的导航页。
+- [功能支持一览](https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/features): 按功能列出模型与动画的支持情况，以及 MMD 菜单的结构。
+- [兼容性](https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/compatibility): 支持的 Maya、操作系统和 Python 版本，DirectX 11 要求，以及已知限制。
+- [故障排除](https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/troubleshooting): 安装、导入、显示或物理出现问题时的诊断与处理方法。
+- [术语表](https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/glossary): 本文档中使用的 MMD 和 Maya 主要术语的定义。
+
+### 项目
+
+- [项目](https://yohawing.github.io/maya_mmd_tools/zh-CN/project): 介绍如何参与 Maya MMD Tools 的开发以及开发环境的搭建步骤。
+- [参与贡献](https://yohawing.github.io/maya_mmd_tools/zh-CN/project/contributing): 报告问题以及向仓库提交变更的步骤。
+- [开发环境](https://yohawing.github.io/maya_mmd_tools/zh-CN/project/development): 介绍从源代码构建、运行测试、执行 lint 以及预览文档的步骤。
+
+## 繁體中文
+
+### Docs
+
+- [Maya MMD Tools](https://yohawing.github.io/maya_mmd_tools/zh-TW): 在 Maya 中匯入、編輯及匯出 MMD 的 PMD、PMX、VMD 檔案的工具。
+
+### 快速入門
+
+- [開始使用](https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started): 安裝 Maya MMD Tools 並載入第一個模型與動畫的步驟。
+- [安裝](https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/installation): 從下載發行版 ZIP、啟用外掛程式、設定 DirectX 11，到更新與解除安裝的步驟。
+- [載入第一個模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/first-model): 從 MMD Editor 將 PMX 或 PMD 模型載入 Maya，並在視埠中確認顯示結果。
+- [載入第一個動畫](https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/first-animation): 將 VMD 動作套用到已載入的模型，並在時間軸上播放。
+
+### 指南
+
+- [指南](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides): 依目的整理的操作指南，涵蓋模型的載入、編輯、物理、繪製到匯出。
+- [匯入模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/import-model): 說明 PMX・PMD 模型的匯入設定、從範本新建模型，以及名稱轉換與材質貼圖修復的步驟。
+- [動畫](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animation): 說明如何載入 VMD 動作、VPD 姿勢、攝影機與燈光，以及如何使用 Animator Toolset 調整姿勢。
+- [物理](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/physics): 以 Bullet 驅動 PMX 的剛體與關節，進行即時播放、碰撞體檢查、數值編輯與烘焙。
+- [算繪](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/rendering): 在 DirectX 11 環境中切換至 MMD Render，並調整自陰影與材質的繪製設定。
+- [編輯模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/editing): 說明如何在 MMD Editor 的各分頁中編輯模型資訊、材質、骨骼、Morph 與顯示框。
+- [匯出](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/export): 從 Maya 場景匯出 PMX 模型、VMD 動作、VPD 姿勢，以及攝影機與燈光 VMD 的步驟。
+- [控制骨架](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/control-rig): 為採用準標準骨骼結構的模型建立控制骨架，並使用 Maya 的控制器手動製作動作的步驟。
+- [HumanIK](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/humanik): 說明如何使用 Maya 的 HumanIK，將動作重新定向（retarget）到 MMD 模型。
+
+### 參考資料
+
+- [參考資料](https://yohawing.github.io/maya_mmd_tools/zh-TW/reference): 功能支援狀況、執行環境、疑難排解與術語表的導覽。
+- [功能支援一覽](https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/features): 各項模型與動畫功能的支援狀況，以及 MMD 選單的構成。
+- [相容性](https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/compatibility): 支援的 Maya、作業系統與 Python 版本，以及 DirectX 11 需求與已知限制。
+- [疑難排解](https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/troubleshooting): 在安裝、匯入、顯示或物理模擬發生問題時的診斷與處理方式。
+- [術語表](https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/glossary): 本文件中使用的 MMD 與 Maya 主要術語定義。
+
+### 專案
+
+- [專案](https://yohawing.github.io/maya_mmd_tools/zh-TW/project): 說明如何參與 Maya MMD Tools 的開發，並引導您建置開發環境。
+- [貢獻](https://yohawing.github.io/maya_mmd_tools/zh-TW/project/contributing): 回報問題與向儲存庫提出變更的步驟。
+- [開發環境](https://yohawing.github.io/maya_mmd_tools/zh-TW/project/development): 從原始碼建置、測試、lint 及確認文件的步驟。
+
 ## Agent skills
 
 - [maya-mmd-tools](https://yohawing.github.io/maya_mmd_tools/.well-known/agent-skills/maya-mmd-tools/SKILL.md): Read the Maya MMD Tools docs instead of answering from memory. MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。 Use when a task involves Maya MMD Tools: how it works, how to set it up or configure it, or its API.

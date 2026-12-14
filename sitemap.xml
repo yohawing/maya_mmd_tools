@@ -1,5 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/getting-started/first-animation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/getting-started/first-model</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/getting-started/installation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/getting-started</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/animation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/control-rig</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/editing</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/export</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/humanik</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/import-model</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/physics</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides/rendering</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/guides</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/project/contributing</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/project/development</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/project</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/reference/compatibility</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/reference/features</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/reference/glossary</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/reference/troubleshooting</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en/reference</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/en</loc></url>
   <url><loc>https://yohawing.github.io/maya_mmd_tools/getting-started/first-animation</loc></url>
   <url><loc>https://yohawing.github.io/maya_mmd_tools/getting-started/first-model</loc></url>
   <url><loc>https://yohawing.github.io/maya_mmd_tools/getting-started/installation</loc></url>
@@ -21,5 +43,49 @@
   <url><loc>https://yohawing.github.io/maya_mmd_tools/reference/glossary</loc></url>
   <url><loc>https://yohawing.github.io/maya_mmd_tools/reference/troubleshooting</loc></url>
   <url><loc>https://yohawing.github.io/maya_mmd_tools/reference</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/first-animation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/first-model</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/installation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/control-rig</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/editing</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/export</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/humanik</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/import-model</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/physics</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/rendering</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/guides</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/project/contributing</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/project/development</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/project</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/compatibility</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/features</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/glossary</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/troubleshooting</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN/reference</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-CN</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/first-animation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/first-model</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/installation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animation</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/control-rig</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/editing</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/export</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/humanik</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/import-model</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/physics</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/rendering</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/guides</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/project/contributing</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/project/development</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/project</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/compatibility</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/features</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/glossary</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/troubleshooting</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW/reference</loc></url>
+  <url><loc>https://yohawing.github.io/maya_mmd_tools/zh-TW</loc></url>
   <url><loc>https://yohawing.github.io/maya_mmd_tools</loc></url>
 </urlset>

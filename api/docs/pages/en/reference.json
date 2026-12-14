@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/en/reference.json",
+  "lastModified": null,
+  "locale": "en",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/en/reference.md",
+  "route": "/en/reference",
+  "title": "Reference",
+  "url": "https://yohawing.github.io/maya_mmd_tools/en/reference",
+  "description": "An overview of feature support, system requirements, troubleshooting, and the glossary.",
+  "markdown": "---\ntitle: Reference\ndescription: >-\n  An overview of feature support, system requirements, troubleshooting, and the\n  glossary.\n---\nThis section covers feature support, system requirements, how to diagnose problems, and terminology. For step-by-step instructions, see the [Guides](/maya_mmd_tools/en/guides).\n\n1. [Feature Support](/maya_mmd_tools/en/reference/features): Support status for model and animation features, plus a list of items in the `MMD` menu.\n2. [Compatibility](/maya_mmd_tools/en/reference/compatibility): Supported Maya, OS, and Python versions, and known limitations.\n3. [Troubleshooting](/maya_mmd_tools/en/reference/troubleshooting): Common problems and how to fix them.\n4. [Glossary](/maya_mmd_tools/en/reference/glossary): Key terms related to MMD and Maya.\n"
+}

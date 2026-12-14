@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/zh-TW.json",
+  "lastModified": null,
+  "locale": "zh-TW",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/zh-TW.md",
+  "route": "/zh-TW",
+  "title": "Maya MMD Tools",
+  "url": "https://yohawing.github.io/maya_mmd_tools/zh-TW",
+  "description": "在 Maya 中匯入、編輯及匯出 MMD 的 PMD、PMX、VMD 檔案的工具。",
+  "markdown": "---\ntitle: Maya MMD Tools\ndescription: 在 Maya 中匯入、編輯及匯出 MMD 的 PMD、PMX、VMD 檔案的工具。\n---\n可將 MikuMikuDance（MMD）的模型與動作匯入 Maya 場景，同時保留骨骼、IK、表情（Morph）、物理等結構。匯入的模型可在 MMD Editor 中編輯，並匯出為 PMX 或 VMD。也能在 Viewport 中確認以 MMD 著色器呈現的效果。\n\n![Maya MMD Tools 的螢幕截圖](/maya_mmd_tools/blume-assets/content/_/530d4201124cd3af.png)\n\n版權資訊：模型 [げのげ式ミク](https://bowlroll.net/file/320915)\n\n> **注意**：本工具目前為 Alpha 版，UI 與操作步驟可能會有所變更。\n\n## 快速入門 [#クイックスタート]\n\n1. 從 [GitHub Releases 頁面](https://github.com/yohawing/maya_mmd_tools/releases)下載最新版的 ZIP，並解壓縮至暫存資料夾。\n2. 將解壓縮後資料夾中的 `drag_drop_install.py` 拖放到 Maya 的 Viewport 上，然後重新啟動 Maya。\n3. 在 `Windows > Settings/Preferences > Plug-in Manager`中，勾選 `mmd_tools_plugin.py` 的 `Loaded`。\n4. 開啟 `MMD > MMD Editor`，在 `Import`分頁中選擇 PMX 或 PMD 檔案，然後點選 `Import Model`（匯入模型）。\n\n詳細的安裝步驟請參閱[入門指南](/maya_mmd_tools/zh-TW/getting-started)。\n\n## 功能概覽 [#できること]\n\n- 匯入 PMX、PMD 模型（網格、材質與紋理、骨骼／IK／賦予、表情、顯示框、剛體與關節）\n- 匯入 VMD 動作與 VPD 姿勢（骨骼、表情、攝影機、燈光、IK 開／關）\n- 透過 RenderOverride 以 MMD 著色器繪製 Viewport（僅支援 DirectX 11）\n- 使用 Bullet 進行物理模擬（即時／烘焙）\n- 在 MMD Editor 中編輯模型，以及匯出 PMX、VMD、VPD（實驗性功能）\n- 透過 HumanIK 進行重定向（Retarget）及產生控制骨架（Control Rig）（實驗性功能）\n\n## 依目的查找 [#目的から探す]\n\n| 想做的事 | 入口 |\n| --- | --- |\n| 安裝並匯入第一個模型與動作 | [入門指南](/maya_mmd_tools/zh-TW/getting-started) |\n| 匯入動作、姿勢或攝影機 | [動畫](/maya_mmd_tools/zh-TW/guides/animation) |\n| 以物理模擬讓頭髮或服裝動起來 | [物理](/maya_mmd_tools/zh-TW/guides/physics) |\n| 在 Viewport 中以接近 MMD 的外觀顯示 | [算圖](/maya_mmd_tools/zh-TW/guides/rendering) |\n| 編輯材質、骨骼、表情、顯示框 | [編輯模型](/maya_mmd_tools/zh-TW/guides/editing) |\n| 匯出 PMX、VMD 或 VPD | [匯出](/maya_mmd_tools/zh-TW/guides/export) |\n| 查詢各功能的支援狀況 | [功能支援一覽](/maya_mmd_tools/zh-TW/reference/features) |\n| 調查無法正常運作的原因 | [疑難排解](/maya_mmd_tools/zh-TW/reference/troubleshooting) |\n\n## 相關專案 [#関連プロジェクト]\n\nVMD 的烘焙匯出等功能使用了 [mmd-anim](https://github.com/yohawing/mmd-anim)。開發時參考了 [mmdpaimaya](https://github.com/phyblas/mmdpaimaya) 與 [blender_mmd_tools](https://github.com/MMD-Blender/blender_mmd_tools)。\n"
+}

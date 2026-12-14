@@ -1,0 +1,12 @@
+{
+  "contentType": "doc",
+  "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/en/getting-started.json",
+  "lastModified": null,
+  "locale": "en",
+  "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/en/getting-started.md",
+  "route": "/en/getting-started",
+  "title": "Getting Started",
+  "url": "https://yohawing.github.io/maya_mmd_tools/en/getting-started",
+  "description": "How to install Maya MMD Tools and load your first model and animation.",
+  "markdown": "---\ntitle: Getting Started\ndescription: How to install Maya MMD Tools and load your first model and animation.\n---\nThis is the shortest path from installation to applying a VMD motion to a PMX model and playing it back. It assumes Maya 2024–2027 on Windows 11.\n\n1. [Installation](/maya_mmd_tools/en/getting-started/installation): Download the release ZIP, install it with `drag_drop_install.py`, and enable the plugin.\n2. [Load your first model](/maya_mmd_tools/en/getting-started/first-model): Load a PMX or PMD model from the `Import` tab in the MMD Editor and check how it looks in the viewport.\n3. [Load your first animation](/maya_mmd_tools/en/getting-started/first-animation): Apply a VMD motion to the loaded model and play it back on the timeline.\n\nFor detailed settings and how to use each feature, see the [Guides](/maya_mmd_tools/en/guides). For what is supported, see the [Feature Support List](/maya_mmd_tools/en/reference/features).\n"
+}
