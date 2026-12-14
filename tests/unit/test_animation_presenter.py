@@ -1654,6 +1654,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         adapter._cmds = object()
         metadata = self._arm_edit_metadata()
         metadata["controls"]["left_shoulder_p"] = "shoulder-p-uuid"
+        metadata["controls"]["right_shoulder_p"] = "right-shoulder-p-uuid"
         calls = []
 
         def perform(cmds, root, side, action):
@@ -1678,6 +1679,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
             self.assertEqual(calls[-1], (adapter._cmds, "test_model", "left", "ik"))
             hidden = view.body_picker.hidden_regions
             self.assertTrue({"left_lower_arm", "left_wrist"} <= hidden)
+            self.assertIn("left_shoulder_p", hidden)
+            self.assertNotIn("right_shoulder_p", hidden)
             self.assertNotIn("left_arm_ik", hidden)
             self.assertNotIn("left_upper_arm", hidden)
             self.assertIn("right_arm_ik", hidden)
@@ -1689,7 +1692,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
             self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
             self.assertNotIn("left_wrist", view.body_picker.hidden_regions)
             self.assertNotIn("left_shoulder_p", view.body_picker.hidden_regions)
-            self.assertIn("right_shoulder_p", view.body_picker.hidden_regions)
+            self.assertNotIn("right_shoulder_p", view.body_picker.hidden_regions)
             self.assertIn("L IK disabled", view.status_label.text())
 
     def test_arm_ik_toggle_is_unavailable_outside_control_rig_edit(self):

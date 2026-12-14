@@ -84,8 +84,8 @@ _TOE_FK_REGIONS = {
 # Control Rig arm IK drives the elbow and wrist FK controls; the upper-arm
 # region stays visible and selects the upper-arm IK input instead.
 _ARM_FK_REGIONS = {
-    "left": {"left_lower_arm", "left_wrist"},
-    "right": {"right_lower_arm", "right_wrist"},
+    "left": {"left_shoulder_p", "left_lower_arm", "left_wrist"},
+    "right": {"right_shoulder_p", "right_lower_arm", "right_wrist"},
 }
 
 
