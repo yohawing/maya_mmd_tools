@@ -879,11 +879,11 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(len(control_source), 1)
         baseline_node = control_source[0].split(".", 1)[0]
         self.assertEqual(cmds.nodeType(baseline_node), "plusMinusAverage")
-        self.assertTrue(control_source[0].endswith(".output1D"))
+        self.assertTrue(control_source[0].endswith(".output3Dx"))
         self.assertTrue(
             cmds.isConnected(
-                f"{control}.translateX",
-                f"{baseline_node}.input1D[0]",
+                f"{control}.translate",
+                f"{baseline_node}.input3D[0]",
             )
         )
         self.assertEqual(
@@ -1761,6 +1761,28 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertAlmostEqual(cmds.getAttr(target, time=6), 0.2, places=6)
         self.assertAlmostEqual(cmds.getAttr(target, time=11), 0.8, places=6)
 
+    def test_unkeyed_master_move_does_not_survive_scrub_on_skeleton(self):
+        """A walking Z curve must not leave the previous X edit on the rig (#207)."""
+        root = self._import_fixture()
+        rig = build_mmd_control_rig(root)
+        metadata = enter_mmd_control_rig_edit(root)
+        master = rig.controls["master"]
+        foot = rig.controls["left_foot_ik"]
+        joint = cmds.ls(metadata["bindings"]["master"]["jointUuid"], long=True)[0]
+        for frame, z in ((0, 0), (40, 15)):
+            for axis, value in zip("XYZ", (0, 0, z)):
+                cmds.setKeyframe(master + ".translate" + axis, time=frame, value=value)
+        cmds.currentTime(0, update=True)
+        start = cmds.getAttr(joint + ".translateX")
+        cmds.move(7.5, 0, 0, master, relative=True, objectSpace=True, worldSpaceDistance=True)
+        self.assertAlmostEqual(cmds.getAttr(joint + ".translateX"), start + 7.5, places=5)
+        cmds.currentTime(1, update=True)
+        cmds.currentTime(0, update=True)
+        cmds.move(0, 1, 0, foot, relative=True, objectSpace=True)
+        cmds.dgdirty(joint + ".translateX")
+        self.assertAlmostEqual(cmds.getAttr(master + ".translateX"), 0.0, places=5)
+        self.assertAlmostEqual(cmds.getAttr(joint + ".translateX"), start, places=5)
+
     def test_translate_controls_use_zero_baseline_and_restore_target_on_reset(self):
         """Translate-authorable controls expose deltas without moving rest pose."""
         root = self._import_fixture()
@@ -2091,8 +2113,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             self.assertEqual(restored_source[0], row["translateBaselineOutput"])
             self.assertTrue(
                 cmds.isConnected(
-                    row["control"],
-                    f"{row['translateBaselineOutput'].split('.', 1)[0]}.input1D[0]",
+                    row["control"][:-1],
+                    f"{row['translateBaselineOutput'].split('.', 1)[0]}.input3D[0]",
                 )
             )
         else:
@@ -2795,8 +2817,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                     self.assertEqual(cmds.nodeType(baseline_node), "plusMinusAverage")
                     self.assertTrue(
                         cmds.isConnected(
-                            control_plug,
-                            f"{baseline_node}.input1D[0]",
+                            control_plug[:-1],
+                            f"{baseline_node}.input3D[0]",
                         )
                     )
                 else:
