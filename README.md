@@ -2,6 +2,8 @@
 
 [日本語ドキュメント](docs/README_ja.md)
 
+Documentation site: https://yohawing.github.io/maya_mmd_tools/
+
 Maya MMD Tools imports, edits, and exports MikuMikuDance (MMD) PMD/PMX/VMD data in Maya.
 
 ![feature](docs/assets/feature.png)

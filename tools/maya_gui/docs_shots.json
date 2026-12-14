@@ -1,0 +1,442 @@
+[
+  {
+    "name": "installation-language",
+    "window": "editor",
+    "page": "SettingsTab",
+    "marks": [
+      "Settings",
+      "Language"
+    ],
+    "crop": [
+      "Current Model",
+      "UI Settings"
+    ]
+  },
+  {
+    "name": "first-model-import",
+    "window": "editor",
+    "page": "ImportExportTab/model",
+    "marks": [
+      "Browse...",
+      "Import Model"
+    ],
+    "crop": [
+      "Model Import (PMX/PMD)"
+    ]
+  },
+  {
+    "name": "first-model-physics",
+    "window": "editor",
+    "page": "PhysicsTab",
+    "marks": [
+      "Enable Physics"
+    ],
+    "crop": [
+      "Show Colliders",
+      "Enable Physics"
+    ]
+  },
+  {
+    "name": "first-animation-import",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "marks": [
+      "Browse...",
+      "Import Animation"
+    ],
+    "crop": [
+      "Animation Import (VMD)"
+    ]
+  },
+  {
+    "name": "first-animation-options",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "marks": [
+      "Bake Motion",
+      "Bake Physics",
+      "Clear Existing Motion"
+    ],
+    "crop": [
+      "Frame Rate",
+      "Clear Existing Motion"
+    ]
+  },
+  {
+    "name": "import-model-settings",
+    "window": "editor",
+    "page": "ImportExportTab/model",
+    "marks": [
+      "Scale",
+      "Use Namespace",
+      "New File",
+      "Create MMD Control Rig",
+      "Separate Meshes by Material",
+      "Auto-resolve textures",
+      "Import Physics"
+    ],
+    "crop": [
+      "General",
+      "Import Physics"
+    ]
+  },
+  {
+    "name": "import-model-new-model",
+    "window": "editor",
+    "page": "ImportExportTab/model",
+    "marks": [
+      "New MMD Model"
+    ],
+    "crop": [
+      "Model Import (PMX/PMD)"
+    ]
+  },
+  {
+    "name": "animation-vmd-import",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "marks": [
+      "Browse...",
+      "Import Animation",
+      "File History"
+    ],
+    "crop": [
+      "Animation Import (VMD)",
+      "File History"
+    ]
+  },
+  {
+    "name": "animation-import-settings",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "marks": [
+      "Frame Rate",
+      "Bake Motion",
+      "Bake Physics",
+      "Reduce Bake Keys",
+      "Clear Existing Motion"
+    ],
+    "crop": [
+      "Frame Rate",
+      "Clear Existing Motion"
+    ]
+  },
+  {
+    "name": "animation-create-camera",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "marks": [
+      "Create MMD Camera"
+    ],
+    "crop": [
+      "Animation Import (VMD)"
+    ]
+  },
+  {
+    "name": "animator-toolset",
+    "window": "animator_toolset"
+  },
+  {
+    "name": "editing-current-model",
+    "window": "editor",
+    "page": "InfoTab",
+    "marks": [
+      "Current Model"
+    ],
+    "crop": [
+      "Current Model",
+      "Settings"
+    ]
+  },
+  {
+    "name": "editing-info",
+    "window": "editor",
+    "page": "InfoTab",
+    "marks": [
+      "Model Name (JP)",
+      "Model Name (EN)",
+      "Comment (JP)",
+      "Comment (EN)"
+    ],
+    "crop": [
+      "Model Information"
+    ]
+  },
+  {
+    "name": "editing-material",
+    "window": "editor",
+    "page": "MaterialTab",
+    "marks": [
+      "Texture Path",
+      "Browse...",
+      "Apply"
+    ],
+    "crop": [
+      "Material List",
+      "Basic Properties",
+      "Apply",
+      "Reset"
+    ]
+  },
+  {
+    "name": "editing-bone",
+    "window": "editor",
+    "page": "BoneTab",
+    "marks": [
+      "Deform Layer",
+      "Transform Control",
+      "Enable IK",
+      "Rotation Grant",
+      "Apply"
+    ],
+    "crop": [
+      "Bone List",
+      "Basic Information",
+      "Apply",
+      "Reset"
+    ]
+  },
+  {
+    "name": "editing-morph",
+    "window": "editor",
+    "page": "MorphTab",
+    "marks": [
+      "Japanese Name",
+      "Panel",
+      "Type",
+      "Preview"
+    ],
+    "crop": [
+      "Morph List",
+      "Preview",
+      "Apply"
+    ]
+  },
+  {
+    "name": "editing-display-pane",
+    "window": "editor",
+    "page": "DisplayPaneTab",
+    "marks": [
+      "Frame Properties",
+      "Contained Bones / Morphs",
+      "Apply"
+    ],
+    "crop": [
+      "Display Frames",
+      "Frame Properties",
+      "Apply"
+    ]
+  },
+  {
+    "name": "rendering-material-properties",
+    "window": "editor",
+    "page": "MaterialTab",
+    "marks": [
+      "Basic Properties",
+      "Texture Path",
+      "Sphere Mode",
+      "Toon Sharing",
+      "Apply"
+    ],
+    "crop": [
+      "Basic Properties",
+      "Custom Toon Texture Index",
+      "Apply",
+      "Reset"
+    ]
+  },
+  {
+    "name": "physics-import-option",
+    "window": "editor",
+    "page": "ImportExportTab/model",
+    "marks": [
+      "Import Physics"
+    ],
+    "crop": [
+      "Create MMD Control Rig",
+      "Separate Meshes by Material",
+      "Import Physics"
+    ]
+  },
+  {
+    "name": "physics-enable",
+    "window": "editor",
+    "page": "PhysicsTab",
+    "marks": [
+      "Enable Physics"
+    ],
+    "crop": [
+      "Show Colliders",
+      "Enable Physics"
+    ]
+  },
+  {
+    "name": "physics-show-colliders",
+    "window": "editor",
+    "page": "PhysicsTab",
+    "marks": [
+      "Show Colliders"
+    ],
+    "crop": [
+      "Show Colliders",
+      "Enable Physics"
+    ]
+  },
+  {
+    "name": "physics-rigid-body-values",
+    "window": "editor",
+    "page": "PhysicsTab",
+    "marks": [
+      "Shape",
+      "Physics Mode",
+      "Related Bone",
+      "Collision Group",
+      "Non-collision Groups",
+      "Mass"
+    ],
+    "crop": [
+      "Physics Objects",
+      "Rigid Body Values"
+    ]
+  },
+  {
+    "name": "physics-bake",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "marks": [
+      "Bake Motion",
+      "Bake Physics",
+      "Import Animation"
+    ],
+    "crop": [
+      "Frame Rate",
+      "Clear Existing Motion",
+      "Animation Import (VMD)"
+    ]
+  },
+  {
+    "name": "control-rig-import-option",
+    "window": "editor",
+    "page": "ImportExportTab/model",
+    "marks": [
+      "Create MMD Control Rig"
+    ],
+    "crop": [
+      "Create MMD Control Rig",
+      "Separate Meshes by Material",
+      "Import Physics"
+    ]
+  },
+  {
+    "name": "control-rig-setup",
+    "window": "control_rig_manager",
+    "marks": [
+      "Setup"
+    ],
+    "crop": [
+      "Refresh",
+      "Setup",
+      "Delete rig"
+    ]
+  },
+  {
+    "name": "control-rig-restore-delete",
+    "window": "control_rig_manager",
+    "marks": [
+      "Restore MMD rig",
+      "Delete rig"
+    ],
+    "crop": [
+      "Refresh",
+      "Setup",
+      "Delete rig"
+    ]
+  },
+  {
+    "name": "control-rig-physics",
+    "window": "control_rig_manager",
+    "marks": [
+      "Create",
+      "Enable Physics",
+      "Delete"
+    ],
+    "crop": [
+      "Physics Controls",
+      "Enable Physics",
+      "Create",
+      "Delete"
+    ]
+  },
+  {
+    "name": "humanik-setup",
+    "window": "humanik",
+    "marks": [
+      "Set Up Selected Model"
+    ]
+  },
+  {
+    "name": "humanik-preview",
+    "window": "humanik",
+    "marks": [
+      "SOURCE"
+    ]
+  },
+  {
+    "name": "humanik-bake",
+    "window": "humanik",
+    "marks": [
+      "Start",
+      "Bake to Control Rig",
+      "Bake to MMD Rig",
+      "Execute Bake"
+    ]
+  },
+  {
+    "name": "humanik-restore",
+    "window": "humanik",
+    "marks": [
+      "Restore MMD Rig"
+    ]
+  },
+  {
+    "name": "export-model",
+    "window": "editor",
+    "page": "ExportTab",
+    "marks": [
+      "Browse...",
+      "Export Model"
+    ],
+    "crop": [
+      "File Path",
+      "Browse...",
+      "Export Model"
+    ]
+  },
+  {
+    "name": "export-validation",
+    "window": "editor",
+    "page": "ExportTab",
+    "marks": [
+      "Editing"
+    ],
+    "crop": [
+      "Export Model",
+      "Browse...",
+      "Copy"
+    ]
+  },
+  {
+    "name": "animation-bake-options",
+    "window": "editor",
+    "page": "ImportExportTab/animation",
+    "steps": [
+      "Bake Motion",
+      "Reduce Bake Keys"
+    ],
+    "crop": [
+      "Frame Rate",
+      "Reduce Quality",
+      "Clear Existing Motion"
+    ]
+  }
+]
