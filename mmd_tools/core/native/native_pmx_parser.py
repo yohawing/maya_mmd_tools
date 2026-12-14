@@ -597,6 +597,11 @@ def _build_materials(
 
 def _read_material_memos(pmx_bytes: bytes) -> List[str]:
     """Read PMX material memos omitted by the native JSON ABI."""
+    return [material.memo for material, _ in _material_layout(pmx_bytes)[1]]
+
+
+def _material_layout(pmx_bytes: bytes):
+    """Locate the index count and each material's index-count field."""
     stream = io.BytesIO(pmx_bytes)
     header = PmxHeader()
     header.parse(stream)
@@ -635,12 +640,13 @@ def _read_material_memos(pmx_bytes: bytes) -> List[str]:
 
     if header.vertex_index_size not in (1, 2, 4) or header.texture_index_size not in (1, 2, 4):
         raise ValueError("unsupported PMX index size")
+    face_offset = stream.tell()
     read_exact(read_u32("face count") * header.vertex_index_size, "face indices")
     for _ in range(read_u32("texture count")):
         skip_string("texture path")
 
     material_count = read_u32("material count")
-    memos = []
+    materials = []
     for material_index in range(material_count):
         material = PmxMaterial(
             header.texture_index_size,
@@ -648,8 +654,48 @@ def _read_material_memos(pmx_bytes: bytes) -> List[str]:
             material_index=material_index,
         )
         material.parse(stream)
-        memos.append(material.memo)
-    return memos
+        materials.append((material, stream.tell() - 4))
+    return face_offset, materials
+
+
+def strip_repeated_vertex_faces(pmx: PmxData, source: Path) -> Optional[bytes]:
+    """Drop triangles Maya cannot represent, preserving vertex IDs and all other PMX sections."""
+    invalid = [i for i, face in enumerate(pmx.faces) if len(set(face.indices)) < 3]
+    if not invalid:
+        return None
+    raw = bytearray(source.read_bytes())
+    offset, materials = _material_layout(raw)
+    stride = 3 * pmx.header.vertex_index_size
+    count = len(pmx.faces)
+    if (len(materials) != len(pmx.materials)
+            or struct.unpack_from("<I", raw, offset)[0] != count * 3
+            or sum(m.face_count for m, _ in materials) != count * 3
+            or any(m.face_count % 3 for m, _ in materials)):
+        raise ValueError("PMX material ranges do not match the face buffer")
+    # Update counts before shortening the buffer. Copy contiguous runs of
+    # original indices so the remaining corner order and UV seams stay intact.
+    start = 0
+    removed = 0
+    for (material, field), parsed in zip(materials, pmx.materials):
+        end = start + material.face_count // 3
+        first = removed
+        while removed < len(invalid) and invalid[removed] < end:
+            removed += 1
+        parsed.face_count = material.face_count - 3 * (removed - first)
+        struct.pack_into("<I", raw, field, parsed.face_count)
+        start = end
+    indices = offset + 4
+    kept = []
+    chunks = []
+    start = 0
+    for stop in invalid + [count]:
+        kept.extend(pmx.faces[start:stop])
+        chunks.append(raw[indices + start * stride:indices + stop * stride])
+        start = stop + 1
+    pmx.faces = kept
+    struct.pack_into("<I", raw, offset, len(kept) * 3)
+    raw[indices:indices + count * stride] = b"".join(chunks)
+    return bytes(raw)
 
 
 def _build_bone_flag(flags: dict) -> int:

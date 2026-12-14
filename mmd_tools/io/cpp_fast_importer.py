@@ -15,6 +15,7 @@ Candidate plugin paths follow the same layout as
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -40,7 +41,7 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core import cpp_plugin_locator, maya_name_utils
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.native.native_pmx_parser import parse_pmx_native
+from mmd_tools.core.native.native_pmx_parser import parse_pmx_native, strip_repeated_vertex_faces
 from mmd_tools.converters.material_shader_parameters import (
     ATTR_MMD_DIFFUSE_ALPHA,
     ATTR_MMD_EDGE_ALPHA,
@@ -196,7 +197,17 @@ def _fast_import_full_model(
     # but have no geometry for MFnMesh to create.
     if pmx.vertices or pmx.faces:
         try:
-            native_mesh = cmds.mmdFastLoad(**command_args)
+            original_count = len(pmx.faces)
+            repaired = strip_repeated_vertex_faces(pmx, Path(filepath))
+            if repaired is None:
+                native_mesh = cmds.mmdFastLoad(**command_args)
+            else:
+                logger.warning("Skipping %d PMX triangles with repeated vertex indices", original_count - len(pmx.faces))
+                with tempfile.TemporaryDirectory(prefix="mmd_geometry_") as directory:
+                    geometry = Path(directory) / "mesh.pmx"
+                    geometry.write_bytes(repaired)
+                    command_args["f"] = str(geometry)
+                    native_mesh = cmds.mmdFastLoad(**command_args)
         except RuntimeError as exc:
             if vp2_ownership:
                 raise
