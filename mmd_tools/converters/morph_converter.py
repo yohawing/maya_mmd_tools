@@ -730,7 +730,9 @@ class MorphConverter:
         """Return aliases and attribute names reserved by the blendShape node."""
         flat = cmds.aliasAttr(blend_shape_node, query=True) or []
         # aliasAttr -q はフラットな [alias, attr, alias, attr, ...] を返す
-        reserved = set(flat[0::2])
+        # Maya can omit the empty weight array from listAttr until its first
+        # element is created. An alias named w would then shadow weight[i].
+        reserved = {"weight", "w", *flat[0::2]}
         reserved.update(cmds.listAttr(blend_shape_node) or [])
         reserved.update(cmds.listAttr(blend_shape_node, shortNames=True) or [])
         return reserved
