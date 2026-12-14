@@ -822,6 +822,36 @@ def maya_pmx_import_performance(session: nox.Session) -> None:
 
 
 @nox.session(venv_backend="none")
+def maya_time_editor(session: nox.Session) -> None:
+    """Verify one model clip, time shift and original-input restoration in Maya."""
+    session.run(sys.executable, "tools/maya_gui/time_editor_e2e.py", *session.posargs)
+
+
+@nox.session(venv_backend="none")
+def maya_scene_reload(session: nox.Session) -> None:
+    """Compare morph state after ASCII/Binary reload in fresh Maya GUI hosts."""
+    session.run(sys.executable, "tools/smoke/maya_scene_reload.py", *session.posargs)
+
+
+@nox.session(venv_backend="none")
+def maya_pose_layers(session: nox.Session) -> None:
+    """Verify Animator Copy/Paste and animation layers in fresh Maya GUI hosts."""
+    session.run(sys.executable, "tools/maya_gui/pose_layers_e2e.py", *session.posargs)
+
+
+@nox.session(venv_backend="none")
+def maya_ik_layers(session: nox.Session) -> None:
+    """Verify native IK, animation layers, and VMD replacement in Maya GUI."""
+    session.run(sys.executable, "tools/maya_gui/ik_layers_e2e.py", *session.posargs)
+
+
+@nox.session(venv_backend="none")
+def maya_arm_ik(session: nox.Session) -> None:
+    """Verify body-picker arm IK switching and scene reload in fresh Maya GUI hosts."""
+    session.run(sys.executable, "tools/maya_gui/arm_ik_e2e.py", *session.posargs)
+
+
+@nox.session(venv_backend="none")
 def tests(session: nox.Session) -> None:
     """Run existing mayapy-backed unit/integration tests.
 
@@ -1096,6 +1126,25 @@ def native_export_smoke(session: nox.Session) -> None:
         without_option=_without_option,
         resolve_existing_or_repo_path=_resolve_existing_or_repo_path,
     )
+
+
+@nox.session(venv_backend="none")
+def build_macos(session: nox.Session) -> None:
+    """Build universal Maya binaries over SSH and retrieve them."""
+    from tools.nox.release_build import build
+
+    build(session, ROOT, windows=False)
+
+
+@nox.session(venv_backend="none")
+def prepare_release(session: nox.Session) -> None:
+    """Build both platforms, run the quick gate and package without publishing."""
+    from tools.nox.release_build import build
+
+    if platform.system() != "Windows":
+        session.error("Run prepare_release on the Windows build host")
+    build(session, ROOT, windows=True)
+    session.notify("release_gate", posargs=["--quick"])
 
 
 @nox.session(venv_backend="none")
@@ -1385,12 +1434,6 @@ def ccdik_ancestor_residual_smoke(session: nox.Session) -> None:
         scripts=("tests/cpp/focused_ccdik_ancestor_residual.py",),
         require_plugin=True,
     )
-
-
-@nox.session(venv_backend="none")
-def skirt_penetration(session: nox.Session) -> None:
-    """Reproduce the existing real-model leg/skirt case in an isolated Maya 2024 GUI."""
-    session.run(sys.executable, "tools/maya_gui/skirt_penetration.py", *session.posargs)
 
 
 @nox.session(venv_backend="none")

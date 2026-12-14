@@ -85,6 +85,9 @@ class _Label:
     def setText(self, t):
         self._t = t
 
+    def setToolTip(self, text):
+        self._tooltip = text
+
 
 class _TreeItem:
     def __init__(self, texts=None):

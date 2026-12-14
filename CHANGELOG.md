@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - Unreleased
+
+### Added
+- Import VMD motion into Maya's Time Editor. Facial and lip clips can play alongside body motion.
+- Bake arm and leg poses between IK and FK with editable frame ranges. The unified bake dialog also covers rig transfer and physics.
+
+### Changed
+- Updated the bundled mmd-anim runtime to v0.5.8 for faster IK evaluation and VMD scanning.
+- Control Rig operations that would discard Time Editor motion now stop with a warning.
+- The Control Rig picker places the combined eye control on the face and hides arm IK controls while FK is active.
+
+### Fixed
+- Use the saved bind translation for VMD keys and preserve leg IK link rotations as quaternion tracks.
+- Resolve VMD proxy channels during Control Rig editing and direct VMD export, including IK enable keys on animation layers.
+- Keep model morph metadata in sync when editing morphs. Adding a morph could previously prevent physics initialization (#209). Adding or reordering morphs also restores missing trailing entries from registered nodes.
+
+### Compatibility
+- Restored universal macOS plug-ins and the mmd-anim runtime alongside Windows builds for Maya 2024 through 2027. Testing in Maya on macOS is pending.
+
 ## [0.8.5] - 2026-11-06
 
 ### Fixed

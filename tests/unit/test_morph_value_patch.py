@@ -1,6 +1,7 @@
 """Focused contracts for selected-morph value patch routing."""
 
 from dataclasses import replace
+import json
 
 import pytest
 
@@ -85,6 +86,21 @@ def test_selected_adapter_writes_only_changed_morph_attrs() -> None:
     }
     assert written == {"mmd_morph_name", "mmd_morph_panel"}
     assert adapter.aliases["controller.inputWeight[0]"] == "Edited"
+
+
+def test_selected_patch_updates_imported_morph_metadata():
+    adapter = FakeAdapter()
+    adapter.types["morph"] = "network"
+    adapter.attrs[("morph", "mmd_morph_index")] = 0
+    adapter.attrs[("morph", "mmd_morph_type")] = "bone"
+    key = ("|Model", "mmdMorphData")
+    adapter.attrs[key] = '[{"index":0}]'
+    old = _morph()
+    new = replace(old, name="Edited", name_english="EN", panel=2)
+    apply_morph_value_patch("|Model", old, new, adapter, registry_api=FakeRegistry(["morph"]))
+    assert json.loads(adapter.attrs[key]) == [
+        {"index": 0, "name_jp": "Edited", "name_en": "EN", "panel": 2, "type": 2}
+    ]
 
 
 def test_selected_adapter_updates_only_matching_runtime_target_slots() -> None:

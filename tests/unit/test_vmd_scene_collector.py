@@ -243,8 +243,70 @@ class FakeCmds:
         return self.aliases.get(plug) if query else None
 
 
+class TestSingleKeySelectionReason(unittest.TestCase):
+    def test_reason_for_each_track_kind_and_default_state(self):
+        cases = [
+            (True, True, True, "keyless_static_default", "keyless_static_non_default"),
+            (False, True, False, "direct_single_key_default", "direct_single_key_non_default"),
+            (False, True, True, "layered_direct_single_key_default", "layered_direct_single_key_non_default"),
+            (False, False, True, "routed_direct_single_key_default", "routed_direct_single_key_non_default"),
+        ]
+        for static_keyless, layered, routed, default, non_default in cases:
+            for is_default, expected in ((True, default), (False, non_default)):
+                with self.subTest(reason=expected):
+                    self.assertEqual(
+                        collector_module._single_key_selection_reason(is_default, static_keyless, layered, routed),
+                        expected,
+                    )
+
+
 class TestVmdSceneCollector(unittest.TestCase):
     """VmdSceneCollector の最小収集契約を検証する。"""
+
+    def test_dense_track_decision(self):
+        cases = (
+            (("constraint", 2, True), ("dependency_baked", "constraint", 0)),
+            ((None, 2, True), ("dependency_baked", "routed_dependency", 2)),
+            ((None, 2, False), ("authored_sampled", "multiple_source_keys", 2)),
+            ((None, 1, False), ("authored_sampled", "conservative_dense_path", 1)),
+            ((None, 0, True), (None, "", 0)),
+        )
+        for inputs, expected in cases:
+            with self.subTest(inputs=inputs):
+                self.assertEqual(collector_module._dense_track_decision(*inputs), expected)
+
+    def test_time_editor_model_export_rejected_before_collection(self):
+        with mock.patch("mmd_tools.core.model_registry._is_model_root", return_value=True),                 mock.patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True):
+            collector = VmdSceneCollector()
+            with mock.patch.object(collector, "_collect_impl") as collect:
+                with self.assertRaisesRegex(ValueError, "Time Editor clips"):
+                    collector.collect({"target_model": "model"})
+                collect.assert_not_called()
+            sink = mock.Mock()
+            with self.assertRaisesRegex(ValueError, "Time Editor clips"):
+                collector.collect_to_sink({"target_model": "model", "export_strategy": "bake_timeline"}, sink)
+            self.assertEqual(sink.mock_calls, [])
+        with mock.patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", side_effect=bool):
+            collector_module._reject_time_editor_model_export({"target_model": "model", "export_target": "camera"})
+
+    def test_time_editor_camera_export_rejected(self):
+        with mock.patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven",
+                        side_effect=lambda node: node is None):
+            with self.assertRaisesRegex(ValueError, "MMD camera is driven by Time Editor clips"):
+                collector_module._reject_time_editor_model_export({"export_target": "camera+light"})
+
+    def test_time_editor_guard_covers_targetless_and_explicit_joint_owners(self):
+        fake = FakeCmds()
+        fake.node_types = {"model": "transform", "bone": "joint", "other": "transform", "otherBone": "joint"}
+        fake.children = {"model": ["bone"], "other": ["otherBone"]}
+        with mock.patch.object(collector_module, "cmds", fake),                 mock.patch("mmd_tools.core.model_registry._is_model_root",
+                           side_effect=lambda node: node in ("model", "other")),                 mock.patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven",
+                           side_effect=lambda node: node == "model"):
+            for options in ({}, {"joints": ["bone"]}, {"target_model": "other", "joints": ["bone"]}):
+                with self.subTest(options=options), self.assertRaisesRegex(ValueError, "Time Editor clips"):
+                    collector_module._reject_time_editor_model_export(options)
+            collector_module._reject_time_editor_model_export({"joints": ["otherBone"]})
+            collector_module._reject_time_editor_model_export({"export_target": "camera"})
 
     def test_zero_weight_unencodable_morph_is_omittable(self):
         self.assertFalse(

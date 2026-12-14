@@ -2036,6 +2036,21 @@ class TestCppFastImporterDebugLogging(unittest.TestCase):
 class TestCppPluginLocatorIntegration(unittest.TestCase):
     """Version-specific native overrides use the shared locator contract."""
 
+    @patch("sys.platform", "darwin")
+    @patch.dict("os.environ", clear=True)
+    def test_macos_selects_bundle_from_combined_package(self):
+        locator = cpp_fast_importer.cpp_plugin_locator
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory) / "plug-ins" / "2026" / "Release"
+            release.mkdir(parents=True)
+            (release / "mmd_tools_cpp.mll").touch()
+            candidates = locator.plugin_candidate_paths([directory], "2026")
+            self.assertIsNone(locator.find_plugin_path(candidates))
+            bundle = release / "mmd_tools_cpp.bundle"
+            bundle.touch()
+            self.assertEqual(locator.find_plugin_path(candidates), bundle)
+
+    @patch("sys.platform", "win32")
     def test_version_specific_config_precedes_generic_config(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

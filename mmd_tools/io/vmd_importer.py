@@ -75,6 +75,62 @@ def _try_recover_physics_drivers(target_model, logger, profile):
         logger.debug("Physics driver recovery failed: %s", exc, exc_info=True)
 
 
+def _refresh_collider_authoring_poses(target_model):
+    """Refresh the authoring pose of each collider on the model."""
+    from ..core.collider_authoring import refresh_collider_authoring_pose
+
+    try:
+        collider_shapes = (
+            cmds.listRelatives(
+                target_model,
+                allDescendents=True,
+                fullPath=True,
+                type="mmdRigidBodyShape",
+            )
+            if cmds.objExists(target_model)
+            else []
+        ) or []
+    except RuntimeError:
+        # mayapy can import/animate a rig without loading the
+        # optional Python collider-shape registration.
+        collider_shapes = []
+    for shape in collider_shapes:
+        transforms = cmds.listRelatives(shape, parent=True, fullPath=True) or []
+        if transforms:
+            display_scale = float(cmds.getAttr(f"{transforms[0]}.scaleX"))
+            refresh_collider_authoring_pose(
+                transforms[0], shape, display_scale
+            )
+
+
+def _connect_live_runtime_node(target_model, pmx_path, filepath, logger):
+    """Create the live runtime node and connect its outputs to the model."""
+    if not pmx_path or not os.path.exists(pmx_path):
+        logger.warning(
+            "Skipping live runtime node creation: PMX file path could not be resolved"
+        )
+    else:
+        try:
+            from mmd_tools.core.native.mmd_anim_runtime import (
+                connect_runtime_node_outputs_to_model,
+                create_runtime_node_for_model,
+            )
+            node = create_runtime_node_for_model(target_model, pmx_path, filepath)
+            logger.debug(f"Created live runtime node: {node}")
+            dg_result = connect_runtime_node_outputs_to_model(node, target_model, pmx_path=pmx_path)
+            logger.info(
+                "Live runtime DG connection: bones=%d morphs=%d skipped=%d warnings=%d",
+                len(dg_result.get("connected_bones", [])),
+                len(dg_result.get("connected_morphs", [])),
+                len(dg_result.get("skipped", [])),
+                len(dg_result.get("warnings", [])),
+            )
+            for warning in dg_result.get("warnings", []):
+                logger.warning(f"Live runtime DG connection warning: {warning}")
+        except Exception as e:
+            logger.warning(f"Failed to create live node: {e}")
+
+
 def import_vmd_file(
     parser: Any,
     filepath: str,
@@ -102,6 +158,7 @@ def import_vmd_file(
             - reduce_bake_keys: True かつ bake_mode のとき runtime pose reduction を試行する（default False）
             - reduce_translate_tolerance / reduce_rotate_tolerance / reduce_morph_tolerance: reduction tolerances
             - vmd_fps: VMDインポート時のMayaシーンFPS (24, 30, or 60, default 30)。VMDフレーム番号はリスケールせず、シーンのタイムユニットのみ変更。
+            - use_animation_layers: 通常読込でアニメーションレイヤーを使用する（既定True）。Falseでも既存レイヤーは削除しない。
         progress_callback (Callable[[int], None]): フェーズ進捗通知コールバック。
 
     Returns:
@@ -133,7 +190,26 @@ def import_vmd_file(
         if scene_animation_only:
             if "target_model" in options:
                 raise MMDImportException("Camera Motion must not specify target_model")
+            # Same reason as the model check below: keys would be hidden by the clip.
+            from ..core.mmd_time_editor import is_time_editor_driven
+            if (getattr(parser, "camera_frames", None) and options.get("import_camera_animation", True)
+                    and is_time_editor_driven(None)):
+                raise MMDImportException(
+                    "The MMD camera is driven by Time Editor clips. Use MMD > Tools > Time Editor > Import VMD as Clip to add more motion, "
+                    "or remove the camera's clips before importing camera motion",
+                    reason_code="time_editor_clip_owns_camera",
+                )
         elif target_model:
+            # Keys written under a Time Editor clip would be hidden by it (and
+            # clear_existing_motion could break it). The clip import path
+            # detaches the clips before calling this importer, so it passes.
+            from ..core.mmd_time_editor import is_time_editor_driven
+            if is_time_editor_driven(target_model):
+                raise MMDImportException(
+                    "This model is driven by Time Editor clips. Use MMD > Tools > Time Editor > Import VMD as Clip to add more motion, "
+                    "or remove the model's clips before importing VMD motion",
+                    reason_code="time_editor_clip_owns_model",
+                )
             target_namespace = NamespaceUtils.get_namespace_from_node(target_model)
             if target_namespace:
                 logger.debug(f"Target namespace: {target_namespace}")
@@ -172,6 +248,7 @@ def import_vmd_file(
 
         # VMDコンバーターを使用してアニメーションを変換
         converter = VmdConverter()
+        converter.use_animation_layers = bool(options.get("use_animation_layers", True))
         # Apply VMD import FPS setting (sets Maya scene time unit; VMD frame numbers are not rescaled)
         vmd_fps = _normalize_vmd_fps(options.get("vmd_fps", 30), logger)
         converter.fps = float(vmd_fps)
@@ -239,30 +316,7 @@ def import_vmd_file(
             logger.info("VMD file import completed")
             if not scene_animation_only:
                 _try_recover_physics_drivers(target_model, logger, profile)
-                from ..core.collider_authoring import refresh_collider_authoring_pose
-
-                try:
-                    collider_shapes = (
-                        cmds.listRelatives(
-                            target_model,
-                            allDescendents=True,
-                            fullPath=True,
-                            type="mmdRigidBodyShape",
-                        )
-                        if cmds.objExists(target_model)
-                        else []
-                    ) or []
-                except RuntimeError:
-                    # mayapy can import/animate a rig without loading the
-                    # optional Python collider-shape registration.
-                    collider_shapes = []
-                for shape in collider_shapes:
-                    transforms = cmds.listRelatives(shape, parent=True, fullPath=True) or []
-                    if transforms:
-                        display_scale = float(cmds.getAttr(f"{transforms[0]}.scaleX"))
-                        refresh_collider_authoring_pose(
-                            transforms[0], shape, display_scale
-                        )
+                _refresh_collider_authoring_poses(target_model)
             native_physics_used = bool(
                 (profile.get("vmd_converter") or {})
                 .get("native_physics_bake", {})
@@ -273,30 +327,7 @@ def import_vmd_file(
             if not scene_animation_only and is_mmd_runtime_available():
                 # Phase 2: ライブノードの自動作成オプション
                 if options.get("use_live_runtime", False) and target_model:
-                    if not pmx_path or not os.path.exists(pmx_path):
-                        logger.warning(
-                            "Skipping live runtime node creation: PMX file path could not be resolved"
-                        )
-                    else:
-                        try:
-                            from mmd_tools.core.native.mmd_anim_runtime import (
-                                connect_runtime_node_outputs_to_model,
-                                create_runtime_node_for_model,
-                            )
-                            node = create_runtime_node_for_model(target_model, pmx_path, filepath)
-                            logger.debug(f"Created live runtime node: {node}")
-                            dg_result = connect_runtime_node_outputs_to_model(node, target_model, pmx_path=pmx_path)
-                            logger.info(
-                                "Live runtime DG connection: bones=%d morphs=%d skipped=%d warnings=%d",
-                                len(dg_result.get("connected_bones", [])),
-                                len(dg_result.get("connected_morphs", [])),
-                                len(dg_result.get("skipped", [])),
-                                len(dg_result.get("warnings", [])),
-                            )
-                            for warning in dg_result.get("warnings", []):
-                                logger.warning(f"Live runtime DG connection warning: {warning}")
-                        except Exception as e:
-                            logger.warning(f"Failed to create live node: {e}")
+                    _connect_live_runtime_node(target_model, pmx_path, filepath, logger)
 
             cmds.inViewMessage(
                 amg=f"VMD animation imported successfully from: {filepath}",

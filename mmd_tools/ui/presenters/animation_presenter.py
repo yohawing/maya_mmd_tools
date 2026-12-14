@@ -47,6 +47,7 @@ from ..translations import UITranslator
 
 if TYPE_CHECKING:
     from ..application_state import ApplicationState
+    from ..widgets.morph_editor_widgets import MorphRowWidget
 
 logger = get_logger(__name__)
 
@@ -80,6 +81,40 @@ _TOE_FK_REGIONS = {
     "left": {"left_toe"},
     "right": {"right_toe"},
 }
+# Control Rig arm IK drives the elbow and wrist FK controls; the upper-arm
+# region stays visible and selects the upper-arm IK input instead.
+# Bones the Control Rig has no control for: the eyes move only through the
+# both-eyes control, and shoulder P is not rigged. Their buttons would select
+# nothing, so they are hidden while the rig owns the pose.
+_RIGLESS_REGIONS = ("left_eye", "right_eye", "left_shoulder_p", "right_shoulder_p")
+_ARM_FK_REGIONS = {
+    "left": {"left_lower_arm", "left_wrist"},
+    "right": {"right_lower_arm", "right_wrist"},
+}
+
+
+def _arm_ik_states_from_metadata(metadata) -> dict[str, dict]:
+    """Return per-side arm IK state for a Control Rig in EDIT, else nothing."""
+
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("state") != "EDIT"
+        or metadata.get("owner") != "CONTROL_OWNED"
+    ):
+        return {}
+    controls = metadata.get("controls") or {}
+    arms = metadata.get("armIk") or {}
+    states = {}
+    for side in ("left", "right"):
+        if not all(f"{side}_{part}" in controls for part in ("arm", "elbow", "wrist")):
+            continue
+        row = arms.get(side) or {}
+        states[side] = {
+            "active": bool(row.get("active")),
+            "target": row.get("targetUuid"),
+            "pole": row.get("poleUuid"),
+        }
+    return states
 
 
 class AnimationPresenter:
@@ -132,6 +167,7 @@ class AnimationPresenter:
         self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
         self._ik_authority_model_root: str | None = None
         self._last_ik_states: dict[str, bool] = {}
+        self._arm_ik_by_side: dict[str, dict] = {}
         self._visibility_history_jobs: list[int] = []
         self._selection_sync_jobs: list[int] = []
         self._disposed = False
@@ -181,6 +217,10 @@ class AnimationPresenter:
             self.view.body_picker.ik_enable_toggle_clicked.connect(
                 self.on_ik_enable_toggle_clicked
             )
+        if hasattr(self.view.body_picker, "arm_ik_toggle_clicked"):
+            self.view.body_picker.arm_ik_toggle_clicked.connect(
+                self.on_arm_ik_toggle_clicked
+            )
         self.view.finger_picker.region_clicked.connect(self.on_finger_region_clicked)
         if hasattr(self.view.finger_picker, "regions_selected"):
             self.view.finger_picker.regions_selected.connect(self.on_finger_regions_selected)
@@ -206,6 +246,8 @@ class AnimationPresenter:
             cb.stateChanged.connect(
                 lambda state, k=key: self._on_visibility_changed(k, state != 0)
             )
+        if hasattr(self.view, "bake_btn"):
+            self.view.bake_btn.clicked.connect(self.on_bake_clicked)
         for key, btn in self.view.tool_buttons.items():
             btn.clicked.connect(
                 lambda _checked=False, k=key: self._on_tool_clicked(k)
@@ -393,6 +435,7 @@ class AnimationPresenter:
         self._control_ik_nodes_by_side = {}
         self._control_toe_ik_nodes_by_side = {}
         self._last_ik_states = {}
+        self._arm_ik_by_side = {}
         try:
             self.app_state.clear_cache()
         except Exception:
@@ -431,10 +474,10 @@ class AnimationPresenter:
             self._select_nodes([])
         except Exception:
             pass
-        self.view.status_label.setText("")
+        self._set_status_text("")
 
     def on_ik_toggled(self, side: str, enabled: bool) -> None:
-        """Set one leg IK solver state without authoring animation keys."""
+        """Set one leg IK solver state and key only already animated switches."""
 
         side_label = {"left": "L", "right": "R"}.get(side, side.upper())
         node = self._active_ik_nodes_by_side().get(side)
@@ -446,14 +489,14 @@ class AnimationPresenter:
                 f"{node}.{self._active_ik_attribute()}", bool(enabled)
             )
         except Exception as exc:
-            logger.debug("IK toggle failed for %s: %s", node, exc)
+            logger.warning("IK toggle failed for %s: %s", node, exc)
             self._set_status("ik_toggle_failed", error=exc)
             return
         self._sync_ik_picker_state(force=True)
         self._set_status("ik_enabled" if enabled else "ik_disabled", side=side_label)
 
     def on_ik_enable_toggle_clicked(self, side: str) -> None:
-        """Toggle one side's foot and toe IK without authoring animation keys."""
+        """Toggle one side's foot and toe IK and key only already animated switches."""
 
         side_label = "L" if side == "left" else "R"
         nodes = tuple(
@@ -482,11 +525,28 @@ class AnimationPresenter:
         enabled = not all(current_states.values())
         updated_nodes = []
         try:
-            for node in nodes:
-                self.maya_adapter.set_attr(
-                    f"{node}.{self._active_ik_attribute()}", enabled
-                )
-                updated_nodes.append(node)
+            cmds = getattr(self.maya_adapter, "_cmds", None)
+            plugs = [f"{node}.{self._active_ik_attribute()}" for node in nodes]
+            keyed = set()
+            if self._ik_authority_owner == "CONTROL_OWNED" and hasattr(cmds, "connectionInfo"):
+                for plug in plugs:
+                    src = cmds.connectionInfo(plug, sourceFromDestination=True)
+                    if src and cmds.nodeType(src.split(".")[0]) == "animCurveTU":
+                        keyed.add(plug)
+            if keyed:
+                from ...core.mmd_control_rig_ik_common import _transaction
+
+                with _transaction(cmds, "Toggle Leg IK"):
+                    for plug in plugs:
+                        if plug in keyed:
+                            if not cmds.setKeyframe(plug, value=enabled, outTangentType="step"):
+                                raise RuntimeError(plug)
+                        else:
+                            cmds.setAttr(plug, enabled)
+            else:
+                for node, plug in zip(nodes, plugs):
+                    self.maya_adapter.set_attr(plug, enabled)
+                    updated_nodes.append(node)
         except Exception as exc:
             for node in reversed(updated_nodes):
                 try:
@@ -495,18 +555,135 @@ class AnimationPresenter:
                     )
                 except Exception:
                     logger.debug("Failed to restore IK Enable for %s", node)
-            logger.debug("IK Enable toggle failed: %s", exc)
+            logger.warning("Leg IK toggle failed (%s): %s", side, exc)
             self._sync_ik_picker_state(force=True)
             self._set_status("ik_toggle_failed", error=exc)
             return
         self._sync_ik_picker_state(force=True)
         self._set_status("ik_enabled" if enabled else "ik_disabled", side=side_label)
 
+    def on_arm_ik_toggle_clicked(self, side: str) -> None:
+        """Switch one Control Rig arm between IK and FK (FK keys the current pose)."""
+
+        side_label = "L" if side == "left" else "R"
+        root = self.app_state.current_model_root
+        state = self._arm_ik_by_side.get(side)
+        if not root or state is None:
+            self._set_status("ik_not_found", side=side_label)
+            return
+        enable = not state["active"]
+        try:
+            from ..control_rig_manager import perform_arm_ik_action
+
+            cmds = getattr(self.maya_adapter, "_cmds", None)
+            if cmds is None:
+                from maya import cmds
+            perform_arm_ik_action(cmds, root, side, "ik" if enable else "fk")
+        except Exception as exc:
+            logger.warning("Arm IK toggle failed (%s, %s): %s", root, side, exc)
+            self._sync_ik_picker_state(force=True)
+            self._set_status("ik_toggle_failed", error=exc)
+            return
+        self._sync_ik_picker_state(force=True)
+        self._set_status("ik_enabled" if enable else "ik_disabled", side=side_label)
+
+    def _bake_state(self, root):
+        from ...core import secondary_bone_controls
+        from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+
+        cmds = self.maya_adapter._cmds
+        try:
+            metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
+        except Exception:
+            logger.warning("Cannot inspect Control Rig for %s", root, exc_info=True)
+            return None, {}, False
+        try:
+            physics = secondary_bone_controls.inspect(root, cmds_module=cmds)
+        except Exception:
+            logger.warning("Cannot inspect physics for %s", root, exc_info=True)
+            physics = {}
+        from ...core.mmd_control_rig_leg_bake import leg_bake_sides
+
+        arms = _arm_ik_states_from_metadata(metadata)
+        available = {}
+        for direction in ("to_ik", "to_fk"):
+            to_ik = direction == "to_ik"
+            targets = {side + "_arm" for side, state in arms.items() if state["active"] != to_ik}
+            if metadata.get("state") == "EDIT":
+                targets.update(side + "_leg" for side in leg_bake_sides(metadata, cmds, to_ik=to_ik))
+            available[direction] = targets
+        return metadata.get("state"), available, bool(physics.get("exists") and physics.get("physics_enabled"))
+
+    def on_bake_clicked(self):
+        from ..rig_bake_dialog import ask_bake_options
+        from ..control_rig_manager import ControlRigManagerWindow
+        from ...core import secondary_bone_controls
+        from ...core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+        from ...core.mmd_control_rig_range import bake_limbs, bake_rig_range
+
+        cmds = self.maya_adapter._cmds
+        root = self.app_state.current_model_root
+        mode = None
+        try:
+            request = ask_bake_options(self.view, root, cmds, self._bake_state)
+            if request is None:
+                return
+            root, mode, targets, span, jump = request
+            self.view.bake_btn.setEnabled(False)
+            self._set_status("bake_busy")
+            self.view.status_label.repaint()
+            if mode in ("to_ik", "to_fk"):
+                bake_limbs(root, targets, to_ik=mode == "to_ik", frame_range=span, cmds_module=cmds)
+            elif mode == "physics":
+                secondary_bone_controls.bake(root, *span, cmds_module=cmds)
+            elif mode in ("bake_control", "bake_mmd"):
+                bake_rig_range(root, to_control=mode == "bake_control", frame_range=span, cmds_module=cmds)
+            else:
+                raise ValueError(mode)
+        except ArmBakeKeyConflict as exc:
+            logger.warning("Bake failed (%s, %s): %s", root, mode, exc)
+            self._set_status("arm_bake_conflict", side=self.view.tr("bake_" + exc.target, "animation_toolset"))
+        except Exception as exc:
+            logger.warning("Bake failed (%s, %s): %s", root, mode, exc)
+            self._set_status("bake_failed", error=exc)
+        else:
+            if jump:
+                cmds.currentTime(span[0], update=True)
+            if self.app_state.current_model_root != root:
+                self.app_state.current_model_root = root
+            elif mode in ("bake_control", "bake_mmd"):
+                self.refresh_for_scene_change()
+            manager = ControlRigManagerWindow._instance
+            if manager is not None and manager.isVisible():
+                manager.refresh()
+            self._set_status("bake_complete", start=span[0], end=span[1])
+        finally:
+            self.view.bake_btn.setEnabled(True)
+            self._sync_ik_picker_state(force=True)
+
+    def _arm_ik_region_nodes(self) -> dict[str, str]:
+        """Map picker regions to active arm IK inputs (wrist target, upper-arm input)."""
+
+        nodes = {}
+        for side, state in self._arm_ik_by_side.items():
+            if not state["active"]:
+                continue
+            for region_id, key in ((f"{side}_arm_ik", "target"), (f"{side}_upper_arm", "pole")):
+                path = self._resolve_selection_path(state[key]) if state[key] else None
+                if path:
+                    nodes[region_id] = path
+        return nodes
+
+    def _set_status_text(self, text: str) -> None:
+        """Keep the complete message available when the narrow footer clips it."""
+        self.view.status_label.setText(text)
+        self.view.status_label.setToolTip(text)
+
     def _set_status(self, key: str, **values) -> None:
         """Show a localized Animator status message."""
 
         message = self.view.tr(key, "animation_toolset")
-        self.view.status_label.setText(message.format(**values))
+        self._set_status_text(message.format(**values))
 
     def _sync_common_action_state(self) -> None:
         """Keep the shared one-shot Reset Pose action localized."""
@@ -553,7 +730,7 @@ class AnimationPresenter:
         try:
             accepted = self._select_nodes([self._preferred_rig_control(node_name)])
             if accepted:
-                self.view.status_label.setText(item.text(0))
+                self._set_status_text(item.text(0))
             else:
                 self._set_status("no_selectable_bones")
         except Exception:
@@ -607,9 +784,21 @@ class AnimationPresenter:
             from ..widgets.finger_picker_widget import _FINGER_REGIONS as regions
 
         by_id = {region["id"]: region["bone_name"] for region in regions}
-        labels = [by_id[region_id] for region_id in region_ids if region_id in by_id]
+        arm_ik_nodes = self._arm_ik_region_nodes() if picker == "body" else {}
+        labels = []
         joints = []
-        for label in labels:
+        for region_id in region_ids:
+            arm_ik_node = arm_ik_nodes.get(region_id)
+            if arm_ik_node:
+                # Active arm IK replaces the FK target with its owned input.
+                labels.append(arm_ik_node.rsplit("|", 1)[-1])
+                if arm_ik_node not in joints:
+                    joints.append(arm_ik_node)
+                continue
+            if region_id not in by_id:
+                continue
+            label = by_id[region_id]
+            labels.append(label)
             normalized = normalize_mmd_bone_name(label) or label
             joint = self._bone_name_to_joint.get(normalized)
             if joint and joint not in joints:
@@ -617,7 +806,7 @@ class AnimationPresenter:
                 if preferred:
                     joints.append(preferred)
 
-        self.view.status_label.setText("、".join(labels))
+        self._set_status_text("、".join(labels))
         if not joints:
             if labels:
                 self._set_status("unassigned_bones", names="、".join(labels))
@@ -677,8 +866,16 @@ class AnimationPresenter:
                 in selected_bones
             ]
 
+        body_ids = selected_ids(_BODY_REGIONS)
+        if self._arm_ik_by_side:
+            selected_keys = {node_key(node) for node in active_plugs}
+            body_ids.extend(
+                region_id
+                for region_id, node in self._arm_ik_region_nodes().items()
+                if node_key(node) in selected_keys
+            )
         if hasattr(self.view.body_picker, "set_selected_regions"):
-            self.view.body_picker.set_selected_regions(selected_ids(_BODY_REGIONS))
+            self.view.body_picker.set_selected_regions(body_ids)
         if hasattr(self.view.finger_picker, "set_selected_regions"):
             self.view.finger_picker.set_selected_regions(selected_ids(_FINGER_REGIONS))
 
@@ -875,44 +1072,28 @@ class AnimationPresenter:
                 if resolved:
                     known_joints.add(resolved)
 
-        cmds_module = getattr(self.maya_adapter, "_cmds", None)
-        control_inspection = None
-        control_error = False
-        if root and cmds_module is not None:
-            try:
-                control_inspection = inspect_mmd_control_rig(
-                    root, cmds_module=cmds_module
-                )
-            except Exception:
-                control_error = True
+        boundary = self._control_rig_selection_boundary(root)
+        if boundary:
+            boundaries.append(boundary)
+        return tuple(boundaries), known_joints
 
-        if control_inspection is not None:
-            control_group = getattr(control_inspection, "control_group", None)
-            if isinstance(control_group, str) and control_group:
-                controls = set()
-                for node in getattr(control_inspection, "controls", {}).values():
-                    resolved = self._resolve_selection_path(node)
-                    if resolved:
-                        controls.add(resolved)
-                boundaries.append(
-                    {
-                        "group": control_group,
-                        "state": self._read_selection_group_state(control_group),
-                        "owned": controls,
-                    }
-                )
-        elif control_error and cmds_module is not None:
-            # A failed topology inspection must not turn validated UUIDs into
-            # selectable nodes.  Readable metadata is only used to resolve
-            # exact control identities; its topology/group is not trusted.
+    def _control_rig_selection_boundary(self, root: str) -> dict | None:
+        """Resolve the Control Rig selection boundary for the current model."""
+        cmds_module = getattr(self.maya_adapter, "_cmds", None)
+        if not root or cmds_module is None:
+            return None
+
+        try:
+            inspection = inspect_mmd_control_rig(root, cmds_module=cmds_module)
+        except Exception:
+            # Readable metadata can identify controls, but cannot establish
+            # their group or its visibility after a failed topology inspection.
             try:
                 from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
 
-                metadata = read_mmd_control_rig_metadata(
-                    root, cmds_module=cmds_module
-                )
+                metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds_module)
             except Exception:
-                metadata = None
+                return None
             if isinstance(metadata, dict):
                 owned = set()
                 for uuid in (metadata.get("controls") or {}).values():
@@ -920,14 +1101,22 @@ class AnimationPresenter:
                     if resolved:
                         owned.add(resolved)
                 if owned:
-                    boundaries.append(
-                        {
-                            "group": None,
-                            "state": _SELECTION_UNKNOWN,
-                            "owned": owned,
-                        }
-                    )
-        return tuple(boundaries), known_joints
+                    return {"group": None, "state": _SELECTION_UNKNOWN, "owned": owned}
+            return None
+
+        control_group = getattr(inspection, "control_group", None)
+        if not isinstance(control_group, str) or not control_group:
+            return None
+        controls = set()
+        for node in getattr(inspection, "controls", {}).values():
+            resolved = self._resolve_selection_path(node)
+            if resolved:
+                controls.add(resolved)
+        return {
+            "group": control_group,
+            "state": self._read_selection_group_state(control_group),
+            "owned": controls,
+        }
 
     def _read_selection_group_state(self, group: str) -> str:
         """Read raw visibility/override plugs with fail-closed error handling."""
@@ -1109,6 +1298,8 @@ class AnimationPresenter:
 
         import maya.api.OpenMaya as om
 
+        from ..mirror_actions import bind_world_contexts
+
         cmds = self.maya_adapter._cmds
         canonical = {}
         pending = list(joints)
@@ -1165,42 +1356,43 @@ class AnimationPresenter:
             transform.setRotation(orient)
             local_records[index] = (transform.asMatrix(), orient, translation)
 
-        bind_worlds = {}
-        resolved_spaces = {}
+        return bind_world_contexts(canonical, parent_by_index, bind_space_by_index, local_records)
 
-        def resolve(index):
-            if index in bind_worlds:
-                return bind_worlds[index]
-            local, _orient, _translation = local_records[index]
-            parent_index = parent_by_index[index]
-            world = local * resolve(parent_index) if parent_index is not None else local
-            bind_worlds[index] = world
-            return world
+    @staticmethod
+    def _mirror_control_bases(cmds, metadata) -> dict:
+        """Map each Control Rig control's long path to its validated authoring basis."""
+        from ...core.mmd_control_rig_basis import validate_basis_record
 
-        def resolve_space(index):
-            if index in resolved_spaces:
-                return resolved_spaces[index]
-            parent_index = parent_by_index[index]
-            space = (
-                bind_space_by_index[index]
-                if parent_index is None
-                else resolve_space(parent_index)
-            )
-            resolved_spaces[index] = space
-            return space
+        control_bases = {}
+        basis_records = metadata.get("authoringBases") or {}
+        for role, control_uuid in (metadata.get("controls") or {}).items():
+            control_paths = cmds.ls(control_uuid, long=True) or []
+            record = basis_records.get(role)
+            if len(control_paths) != 1 or record is None:
+                raise RuntimeError(f"Control Rig mirror basis is unavailable: {role}")
+            path = str(control_paths[0])
+            basis = validate_basis_record(record).quaternion
+            previous = control_bases.get(path)
+            if previous is not None and previous != basis:
+                raise RuntimeError(f"ambiguous Control Rig mirror basis: {path}")
+            control_bases[path] = basis
+        return control_bases
 
-        result = {}
-        for index, joint in canonical.items():
-            world = resolve(index)
-            _local, orient, _translation = local_records[index]
-            result[joint] = {
-                "joint_orient": tuple(
-                    float(getattr(orient, component)) for component in ("x", "y", "z", "w")
-                ),
-                "bind_world_matrix": tuple(float(value) for value in world),
-                "bind_space_node": resolve_space(index),
-            }
-        return result
+    def _mirror_entry_names(self, candidate) -> list[str]:
+        """Return a joint's Japanese/English bone names, falling back to the name map."""
+        names = []
+        for attr in (ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN):
+            try:
+                value = self.maya_adapter.get_attr(f"{candidate}.{attr}")
+            except Exception:
+                value = None
+            if value:
+                names.append(str(value))
+        if not names:
+            for bone_name, mapped in self._bone_name_to_joint.items():
+                if mapped == candidate:
+                    names.append(str(bone_name))
+        return names
 
     def _mirror_entries(self):
         """Build UUID-authoritative joint/control entries for this model."""
@@ -1231,20 +1423,7 @@ class AnimationPresenter:
 
         control_bases = {}
         if owner == "CONTROL_OWNED" and cmds is not None:
-            from ...core.mmd_control_rig_basis import validate_basis_record
-
-            basis_records = metadata.get("authoringBases") or {}
-            for role, control_uuid in (metadata.get("controls") or {}).items():
-                control_paths = cmds.ls(control_uuid, long=True) or []
-                record = basis_records.get(role)
-                if len(control_paths) != 1 or record is None:
-                    raise RuntimeError(f"Control Rig mirror basis is unavailable: {role}")
-                path = str(control_paths[0])
-                basis = validate_basis_record(record).quaternion
-                previous = control_bases.get(path)
-                if previous is not None and previous != basis:
-                    raise RuntimeError(f"ambiguous Control Rig mirror basis: {path}")
-                control_bases[path] = basis
+            control_bases = self._mirror_control_bases(cmds, metadata)
 
         entries = []
         seen = set()
@@ -1269,18 +1448,7 @@ class AnimationPresenter:
                 # once through the name map; it is still one authoritative
                 # node, not an ambiguous pair.
                 continue
-            names = []
-            for attr in (ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN):
-                try:
-                    value = self.maya_adapter.get_attr(f"{candidate}.{attr}")
-                except Exception:
-                    value = None
-                if value:
-                    names.append(str(value))
-            if not names:
-                for bone_name, mapped in self._bone_name_to_joint.items():
-                    if mapped == candidate:
-                        names.append(str(bone_name))
+            names = self._mirror_entry_names(candidate)
             if not names:
                 continue
             joint_orient = (0.0, 0.0, 0.0, 1.0)
@@ -1459,8 +1627,10 @@ class AnimationPresenter:
         bone_map = self._build_bone_index_map(model_root)
         self._all_model_joints = [bone_map[index] for index in sorted(bone_map)]
         self._bone_name_to_joint = self._build_bone_name_map(model_root)
-        self._ik_nodes_by_side = self._collect_leg_ik_nodes(model_root)
-        self._toe_ik_nodes_by_side = self._collect_toe_ik_nodes(model_root)
+        self._ik_nodes_by_side = self._collect_ik_nodes_by_side(model_root, _IK_BONE_NAMES, "IK")
+        self._toe_ik_nodes_by_side = self._collect_ik_nodes_by_side(
+            model_root, _TOE_IK_BONE_NAMES, "toe IK"
+        )
         (
             control_ik_nodes,
             control_toe_ik_nodes,
@@ -1509,7 +1679,7 @@ class AnimationPresenter:
         self._populate_display_frame_tree(self._picker_groups)
         self._reload_morph_tab(model_root, morph_metadata)
         self._sync_visibility_controls(model_root)
-        self.view.status_label.setText("")
+        self._set_status_text("")
         self._sync_common_action_state()
         self._sync_picker_to_actual_selection()
 
@@ -1543,6 +1713,8 @@ class AnimationPresenter:
                 or side in self._control_toe_ik_nodes_by_side
             ):
                 body_ids.add(f"ik_enable_{side}")
+        for side in self._arm_ik_by_side:
+            body_ids.update({f"arm_ik_enable_{side}", f"{side}_arm_ik"})
         if hasattr(self.view.body_picker, "set_enabled_regions"):
             self.view.body_picker.set_enabled_regions(body_ids)
 
@@ -1556,41 +1728,24 @@ class AnimationPresenter:
         if hasattr(self.view.finger_picker, "set_enabled_regions"):
             self.view.finger_picker.set_enabled_regions(finger_ids)
 
-    def _collect_leg_ik_nodes(self, model_root: str) -> dict[str, str]:
-        """Resolve the current model's owned left/right foot IK solvers."""
+    def _collect_ik_nodes_by_side(
+        self, model_root: str, bone_names: dict[str, str], label: str
+    ) -> dict[str, str]:
+        """Resolve the current model's owned left/right IK solvers."""
 
         try:
             from ...converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
 
             nodes = collect_ik_nodes_by_bone_name(target_model=model_root)
         except Exception as exc:
-            logger.debug("Failed to collect IK nodes for %s: %s", model_root, exc)
+            logger.debug("Failed to collect %s nodes for %s: %s", label, model_root, exc)
             return {}
         normalized = {
             normalize_mmd_bone_name(name) or name: node for name, node in nodes.items()
         }
         return {
             side: normalized[name]
-            for side, raw_name in _IK_BONE_NAMES.items()
-            if (name := normalize_mmd_bone_name(raw_name) or raw_name) in normalized
-        }
-
-    def _collect_toe_ik_nodes(self, model_root: str) -> dict[str, str]:
-        """Resolve the current model's owned left/right toe IK solvers."""
-
-        try:
-            from ...converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
-
-            nodes = collect_ik_nodes_by_bone_name(target_model=model_root)
-        except Exception as exc:
-            logger.debug("Failed to collect toe IK nodes for %s: %s", model_root, exc)
-            return {}
-        normalized = {
-            normalize_mmd_bone_name(name) or name: node for name, node in nodes.items()
-        }
-        return {
-            side: normalized[name]
-            for side, raw_name in _TOE_IK_BONE_NAMES.items()
+            for side, raw_name in bone_names.items()
             if (name := normalize_mmd_bone_name(raw_name) or raw_name) in normalized
         }
 
@@ -1716,9 +1871,13 @@ class AnimationPresenter:
                 self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
                 self._control_ik_nodes_by_side = {}
                 self._control_toe_ik_nodes_by_side = {}
+                self._arm_ik_by_side = {}
                 self._last_ik_states = {}
                 self._sync_picker_regions()
             return
+        arm_states = _arm_ik_states_from_metadata(metadata)
+        arm_sides_changed = set(arm_states) != set(self._arm_ik_by_side)
+        self._arm_ik_by_side = arm_states
         if owner != self._ik_authority_owner or (
             owner == "CONTROL_OWNED"
             and not (
@@ -1733,6 +1892,18 @@ class AnimationPresenter:
             self._ik_authority_model_root = model_root
             self._last_ik_states = {}
             self._sync_picker_regions()
+        elif arm_sides_changed:
+            self._sync_picker_regions()
+
+    def _read_ik_enabled_states(self, nodes: dict[str, str], attribute: str) -> dict[str, bool]:
+        """Read each side's IK enabled flag, treating unreadable plugs as disabled."""
+        states = {}
+        for side, node in nodes.items():
+            try:
+                states[side] = bool(self.maya_adapter.get_attr(f"{node}.{attribute}"))
+            except Exception:
+                states[side] = False
+        return states
 
     def _sync_ik_picker_state(self, *, force: bool = False) -> None:
         """Hide a side's FK controls while its evaluated leg IK is enabled."""
@@ -1741,21 +1912,12 @@ class AnimationPresenter:
         active_foot_nodes = self._active_ik_nodes_by_side()
         active_toe_nodes = self._active_toe_ik_nodes_by_side()
         attribute = self._active_ik_attribute()
-        states = {}
-        for side, node in active_foot_nodes.items():
-            try:
-                states[side] = bool(self.maya_adapter.get_attr(f"{node}.{attribute}"))
-            except Exception:
-                states[side] = False
-        toe_states = {}
-        for side, node in active_toe_nodes.items():
-            try:
-                toe_states[side] = bool(self.maya_adapter.get_attr(f"{node}.{attribute}"))
-            except Exception:
-                toe_states[side] = False
+        states = self._read_ik_enabled_states(active_foot_nodes, attribute)
+        toe_states = self._read_ik_enabled_states(active_toe_nodes, attribute)
         combined_states = {
             **{f"foot:{side}": enabled for side, enabled in states.items()},
             **{f"toe:{side}": enabled for side, enabled in toe_states.items()},
+            **{f"arm:{side}": state["active"] for side, state in self._arm_ik_by_side.items()},
         }
         if not force and combined_states == self._last_ik_states:
             return
@@ -1772,6 +1934,12 @@ class AnimationPresenter:
                 hidden.update(_TOE_FK_REGIONS[side])
             else:
                 hidden.add(f"{side}_toe_ik")
+            if combined_states.get(f"arm:{side}"):
+                hidden.update(_ARM_FK_REGIONS[side])
+            else:
+                hidden.add(f"{side}_arm_ik")
+        if self._ik_authority_owner == "CONTROL_OWNED":
+            hidden.update(_RIGLESS_REGIONS)
         # The common action bar owns Reset Pose. Hide the legacy Body SVG hit
         # region in the real widget so the same action is not presented twice.
         if hasattr(self.view.body_picker, "_region_paths"):
@@ -1793,6 +1961,8 @@ class AnimationPresenter:
                     dim_levels[f"ik_enable_{side}"] = 0.65
                 elif not all(values):
                     dim_levels[f"ik_enable_{side}"] = 0.3
+                if combined_states.get(f"arm:{side}") is False:
+                    dim_levels[f"arm_ik_enable_{side}"] = 0.65
             self.view.body_picker.set_region_dim_levels(dim_levels)
 
     def _build_picker_english_tooltips(self) -> None:
@@ -1857,6 +2027,7 @@ class AnimationPresenter:
         self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
         self._ik_authority_model_root = None
         self._last_ik_states = {}
+        self._arm_ik_by_side = {}
         self._bone_name_to_joint.clear()
         self._sync_picker_regions()
         if hasattr(self.view.body_picker, "set_hidden_regions"):
@@ -1869,7 +2040,7 @@ class AnimationPresenter:
         self.view.display_frame_tree.clear()
         self._clear_morph_tab()
         self._sync_visibility_controls(None)
-        self.view.status_label.setText("")
+        self._set_status_text("")
         self._sync_common_action_state()
         self._set_picker_selection_from_nodes([])
 
@@ -2346,16 +2517,8 @@ class AnimationPresenter:
         from ..qt_compat import (
             QGridLayout,
             QPushButton,
-            QSlider,
             QVBoxLayout,
             QWidget,
-            Qt,
-        )
-        from ..widgets.morph_editor_widgets import (
-            ElidedMorphLabel,
-            MorphRowWidget,
-            MorphWeightSpinBox,
-            create_morph_type_icon,
         )
 
         layout = self.view.morph_groups_layout
@@ -2391,57 +2554,9 @@ class AnimationPresenter:
             self._morph_groups[category_key] = (group, content_layout, header, cat_name)
 
             for row_index, morph in enumerate(morphs):
-                language = UITranslator.instance().get_language()
-                display_name = preferred_pmx_display_name(
-                    morph.name,
-                    morph.name_english,
-                    fallback=lambda: morph_name_fallback(morph.name, morph.index, include_index=True),
-                    language=language,
-                )
-                tooltip_parts = [display_name]
-                tooltip_parts.append(f"Type: {morph.morph_type}")
-                tooltip = "\n".join(tooltip_parts)
-                icon = create_morph_type_icon(morph.morph_type)
-                label = ElidedMorphLabel(display_name, tooltip)
-
-                slider = QSlider(Qt.Horizontal)
-                slider.setRange(0, 100)
-                slider.setStyleSheet(
-                    "QSlider::groove:horizontal { height: 3px; background: #252525; } "
-                    "QSlider::sub-page:horizontal { background: #5d8faa; } "
-                    "QSlider::handle:horizontal { width: 10px; margin: -4px 0; "
-                    "border-radius: 5px; background: #aeb4b8; } "
-                    "QSlider::handle:horizontal:hover { background: #79cfff; }"
-                )
-                editor = MorphWeightSpinBox()
-                plugs = self._morph_plugs(morph.name)
-                enabled = bool(plugs)
-                slider.setEnabled(enabled)
-                editor.setEnabled(enabled)
-
+                row_widgets = self._create_morph_row(morph)
                 morph_name = morph.name
-                slider.valueChanged.connect(
-                    lambda value, name=morph_name: self._on_morph_weight_changed(
-                        name, value / 100.0
-                    )
-                )
-                editor.edit_started.connect(self._begin_morph_edit)
-                editor.edit_finished.connect(self._end_morph_edit)
-                editor.valueChanged.connect(
-                    lambda value, name=morph_name: self._on_morph_weight_changed(
-                        name, value
-                    )
-                )
-                row_widgets = MorphRowWidget(icon, label, slider, editor, plugs)
-                row_widgets.slider_edit_started.connect(self._begin_morph_edit)
-                row_widgets.slider_edit_finished.connect(self._end_morph_edit)
-                row_widgets.set_value(self._morph_value(morph_name))
-                row_widgets.set_animation_state(self._morph_animation_state(plugs))
-                row_widgets.activated.connect(
-                    lambda modifiers, name=morph_name, row=row_widgets: self._on_morph_row_activated(name, modifiers, row)
-                )
-                row_widgets.multi_key_requested.connect(self._key_selected_morphs)
-                self._morph_sliders[morph_name] = slider
+                self._morph_sliders[morph_name] = row_widgets.slider
                 self._morph_rows.setdefault(morph_name, row_widgets)
                 self._morph_instances.append((morph_name, row_widgets))
                 content_layout.addWidget(row_widgets, row_index, 0, 1, 4)
@@ -2464,6 +2579,68 @@ class AnimationPresenter:
             layout.insertWidget(insert_pos, group)
 
         self._filter_morph_rows()
+
+    def _create_morph_row(self, morph: MorphInfo) -> MorphRowWidget:
+        """Build and connect the editor widgets for one morph."""
+        from ..qt_compat import QSlider, Qt
+        from ..widgets.morph_editor_widgets import (
+            ElidedMorphLabel,
+            MorphRowWidget,
+            MorphWeightSpinBox,
+            create_morph_type_icon,
+        )
+
+        language = UITranslator.instance().get_language()
+        display_name = preferred_pmx_display_name(
+            morph.name,
+            morph.name_english,
+            fallback=lambda: morph_name_fallback(morph.name, morph.index, include_index=True),
+            language=language,
+        )
+        tooltip_parts = [display_name]
+        tooltip_parts.append(f"Type: {morph.morph_type}")
+        tooltip = "\n".join(tooltip_parts)
+        icon = create_morph_type_icon(morph.morph_type)
+        label = ElidedMorphLabel(display_name, tooltip)
+
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(0, 100)
+        slider.setStyleSheet(
+            "QSlider::groove:horizontal { height: 3px; background: #252525; } "
+            "QSlider::sub-page:horizontal { background: #5d8faa; } "
+            "QSlider::handle:horizontal { width: 10px; margin: -4px 0; "
+            "border-radius: 5px; background: #aeb4b8; } "
+            "QSlider::handle:horizontal:hover { background: #79cfff; }"
+        )
+        editor = MorphWeightSpinBox()
+        plugs = self._morph_plugs(morph.name)
+        enabled = bool(plugs)
+        slider.setEnabled(enabled)
+        editor.setEnabled(enabled)
+
+        morph_name = morph.name
+        slider.valueChanged.connect(
+            lambda value, name=morph_name: self._on_morph_weight_changed(
+                name, value / 100.0
+            )
+        )
+        editor.edit_started.connect(self._begin_morph_edit)
+        editor.edit_finished.connect(self._end_morph_edit)
+        editor.valueChanged.connect(
+            lambda value, name=morph_name: self._on_morph_weight_changed(
+                name, value
+            )
+        )
+        row_widgets = MorphRowWidget(icon, label, slider, editor, plugs)
+        row_widgets.slider_edit_started.connect(self._begin_morph_edit)
+        row_widgets.slider_edit_finished.connect(self._end_morph_edit)
+        row_widgets.set_value(self._morph_value(morph_name))
+        row_widgets.set_animation_state(self._morph_animation_state(plugs))
+        row_widgets.activated.connect(
+            lambda modifiers, name=morph_name, row=row_widgets: self._on_morph_row_activated(name, modifiers, row)
+        )
+        row_widgets.multi_key_requested.connect(self._key_selected_morphs)
+        return row_widgets
 
     def _filter_morph_rows(self, *_args) -> None:
         """Hide unmatched rows and drop only selection that became hidden."""
@@ -2726,7 +2903,6 @@ class AnimationPresenter:
         "mirror": "_on_mirror_pose",
         "reset": "_on_reset_pose",
         "clean": "_on_clean_curves",
-        "bake": "_on_bake_animation",
     }
 
     def _on_tool_clicked(self, tool_key: str):
@@ -2743,12 +2919,18 @@ class AnimationPresenter:
     def _on_copy_pose(self):
         from ...actions.pose_actions import CopyPoseAction, CopyPoseRequest
 
-        joints = self._selected_joints()
+        root = self.app_state.current_model_root
+        if root and getattr(self.maya_adapter, "_cmds", None) is not None:
+            # Reuse Reset Pose's UUID-scoped joint/controller selection, but
+            # Copy never expands an empty selection to the whole model.
+            joints = self._rest_pose_targets()[0] if self.maya_adapter.ls(selection=True) else []
+        else:
+            joints = self._selected_joints()
         if not joints:
             self._set_status("no_joints_selected")
             return
         result = CopyPoseAction(self.maya_adapter).execute(
-            CopyPoseRequest(joints=joints)
+            CopyPoseRequest(joints=joints, model_root=root)
         )
         if result.succeeded:
             self._pose_clipboard = result.pose
@@ -2763,7 +2945,7 @@ class AnimationPresenter:
             self._set_status("no_pose_copied")
             return
         result = PastePoseAction(self.maya_adapter).execute(
-            PastePoseRequest(pose=self._pose_clipboard)
+            PastePoseRequest(pose=self._pose_clipboard, model_root=self.app_state.current_model_root)
         )
         if result.succeeded:
             self._set_status("pasted_pose", count=result.applied_count)
@@ -2892,145 +3074,16 @@ class AnimationPresenter:
             return [], {}
 
     @staticmethod
-    def _rest_pose_authored_plugs(
-        root: str,
-        targets: list[str],
-        cmds,
-    ) -> dict[str, tuple[str, ...]] | None:
-        """Resolve MMD-owned semantic joints to their safe authoring inputs."""
+    def _rest_pose_authored_plugs(root, targets, cmds):
+        from ...core.pose_authoring import resolve_model_pose_plugs
 
-        from ...core.mmd_control_rig_analyzer import (
-            INPUT_SOLVER_OUTPUT,
-            analyze_mmd_control_rig,
-        )
-        from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-
-        metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
-        owner = str(metadata.get("owner") or "MMD_OWNED")
-        if owner == "CONTROL_OWNED":
-            return None
-        if owner != "MMD_OWNED":
-            raise RuntimeError(f"unsupported Reset Pose owner: {owner}")
-        spec = analyze_mmd_control_rig(root, cmds_module=cmds)
-        bindings = {str(binding.joint): binding for binding in spec.bones}
-        role_bindings = {}
-        for role in spec.roles:
-            binding = role.binding
-            if binding is None or binding.blocked or not binding.authored_plugs:
-                continue
-            role_bindings.setdefault(str(binding.joint), []).append(binding)
-        result = {}
-        for target in targets:
-            paths = cmds.ls(target, long=True) or []
-            if len(paths) != 1:
-                raise RuntimeError(f"ambiguous Reset Pose target: {target}")
-            resolved = str(paths[0])
-            binding = bindings.get(resolved)
-            candidates = []
-            if binding is not None and not binding.blocked and binding.authored_plugs:
-                candidates.append(tuple(str(plug) for plug in binding.authored_plugs))
-            candidates.extend(
-                tuple(str(plug) for plug in role_binding.authored_plugs)
-                for role_binding in role_bindings.get(resolved, ())
-            )
-            if (
-                not candidates
-                and binding is not None
-                and binding.input_kind == INPUT_SOLVER_OUTPUT
-            ):
-                candidates.append(
-                    AnimationPresenter._rest_pose_solver_input_route(
-                        binding,
-                        resolved,
-                        cmds,
-                    )
-                )
-            routes = tuple(dict.fromkeys(candidates))
-            if len(routes) != 1:
-                raise RuntimeError(
-                    f"Reset Pose authoring route is unavailable: {resolved}"
-                )
-            result[resolved] = routes[0]
-        return result
+        return resolve_model_pose_plugs(root, targets, cmds)
 
     @staticmethod
-    def _rest_pose_solver_input_route(
-        binding,
-        target: str,
-        cmds,
-    ) -> tuple[str, ...]:
-        """Map one CCD output index through chain metadata to its bone-slot input."""
+    def _rest_pose_solver_input_route(binding, target, cmds):
+        from ...core.pose_authoring import resolve_solver_pose_plugs
 
-        rows = [
-            row
-            for row in binding.incoming
-            if str(row.source_node_type) == "mmdCcdIk"
-        ]
-        if len(rows) != 1:
-            raise RuntimeError(
-                f"Reset Pose solver output route is ambiguous: {target}"
-            )
-        row = rows[0]
-        if str(row.destination_plug) != f"{target}.rotate":
-            raise RuntimeError(
-                f"Reset Pose solver output destination is unsupported: {target}"
-            )
-        source = str(row.source_plug)
-        node, separator, attribute = source.rpartition(".")
-        prefix = "outputRotate["
-        if (
-            not separator
-            or not node
-            or not attribute.startswith(prefix)
-            or not attribute.endswith("]")
-        ):
-            raise RuntimeError(
-                f"Reset Pose solver output index is unavailable: {target}"
-            )
-        index = attribute[len(prefix) : -1]
-        if not index.isdigit():
-            raise RuntimeError(
-                f"Reset Pose solver output index is unavailable: {target}"
-            )
-        try:
-            chain = json.loads(cmds.getAttr(f"{node}.chainJson"))
-            links = chain["links"]
-            if not isinstance(links, list):
-                raise TypeError("links must be a list")
-            slots = []
-            for link in links:
-                if not isinstance(link, dict):
-                    raise TypeError("link must be an object")
-                slot = link["bone_slot"]
-                if isinstance(slot, bool) or not isinstance(slot, int) or slot < 0:
-                    raise ValueError("bone_slot must be a non-negative integer")
-                slots.append(slot)
-            if len(set(slots)) != len(slots):
-                raise ValueError("bone_slot values must be unique")
-            slot = slots[int(index)]
-        except (
-            KeyError,
-            IndexError,
-            RuntimeError,
-            TypeError,
-            ValueError,
-            json.JSONDecodeError,
-        ) as exc:
-            raise RuntimeError(
-                f"Reset Pose solver chain metadata is unavailable: {target}"
-            ) from exc
-        compound = f"{node}.inputRotate[{slot}]"
-        children = tuple(
-            f"{compound}.inputRotateElement{axis}" for axis in "XYZ"
-        )
-        exists = getattr(cmds, "objExists", None)
-        if not callable(exists) or not exists(compound) or not all(
-            exists(child) for child in children
-        ):
-            raise RuntimeError(
-                f"Reset Pose solver input is unavailable: {target}"
-            )
-        return children
+        return resolve_solver_pose_plugs(binding, target, cmds)
 
     def _selected_or_all_reset_targets(self, targets: list[str], cmds) -> list[str]:
         """Use a valid model-owned selection, otherwise the complete model."""
@@ -3155,21 +3208,6 @@ class AnimationPresenter:
             if getattr(self.maya_adapter, "_cmds", None) is None:
                 error = NotImplementedError("Mirror Pose not yet implemented")
             self._set_status("mirror_failed", error=error)
-
-    def _on_bake_animation(self):
-        from ...actions.pose_actions import BakeAnimationAction, BakeAnimationRequest
-
-        joints = self._selected_joints()
-        if not joints:
-            self._set_status("no_joints_selected")
-            return
-        result = BakeAnimationAction(self.maya_adapter).execute(
-            BakeAnimationRequest(joints=joints)
-        )
-        if result.succeeded:
-            self._set_status("baked_animation")
-        else:
-            self._set_status("bake_failed", error=result.error)
 
     def _on_clean_curves(self):
         from ...actions.pose_actions import CleanCurvesAction, CleanCurvesRequest

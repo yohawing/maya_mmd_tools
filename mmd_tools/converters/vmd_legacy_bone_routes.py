@@ -7,11 +7,13 @@ from typing import Dict, List, Optional
 
 import maya.cmds as cmds
 
+from ..core.maya_identity import unique_long_name
 from ..core.mmd_control_rig_motion import (
     control_rig_edit_authoring_bases_for_joints,
     control_rig_edit_routes_for_joints,
     control_rig_fixed_axis_twist_joints,
 )
+from ..core.native_layer_routes import source_joint_destinations
 from ..core.model_registry import get_model_registry
 from ..core.secondary_bone_controls import secondary_control_input_route
 from .bone_morph_runtime import resolve_owned_bone_morph_base_routes
@@ -28,16 +30,6 @@ _PHYSICS_PRE_INPUT_ATTRS = {
 }
 
 
-def _canonical_dag_path(node: str) -> Optional[str]:
-    """Return one unambiguous long DAG path, or ``None``."""
-
-    try:
-        matches = cmds.ls(node, long=True) or []
-    except Exception:
-        return None
-    return str(matches[0]) if len(matches) == 1 else None
-
-
 def _physics_pre_input_routes(
     joints,
 ) -> tuple[Dict[str, Dict[str, tuple[str, str]]], Dict[str, str]]:
@@ -51,7 +43,7 @@ def _physics_pre_input_routes(
 
     mapped = {}
     for joint in joints:
-        canonical = _canonical_dag_path(str(joint))
+        canonical = unique_long_name(cmds, str(joint))
         if canonical:
             mapped[canonical] = str(joint)
     if not mapped:
@@ -78,7 +70,7 @@ def _physics_pre_input_routes(
         canonical_roots = {
             value
             for root in roots
-            if (value := _canonical_dag_path(str(root))) is not None
+            if (value := unique_long_name(cmds, str(root))) is not None
         }
         direct_root = (
             next(iter(canonical_roots))
@@ -99,7 +91,7 @@ def _physics_pre_input_routes(
             canonical_registry_roots = {
                 value
                 for root in registry_roots
-                if (value := _canonical_dag_path(str(root))) is not None
+                if (value := unique_long_name(cmds, str(root))) is not None
             }
             if len(registry_roots) == 1 and len(canonical_registry_roots) == 1:
                 candidate_root = next(iter(canonical_registry_roots))
@@ -146,7 +138,7 @@ def _physics_pre_input_routes(
         canonical_targets = [
             value
             for target in targets
-            if (value := _canonical_dag_path(str(target))) is not None
+            if (value := unique_long_name(cmds, str(target))) is not None
         ]
         mapped_targets = [target for target in canonical_targets if target in mapped]
         if not mapped_targets:
@@ -219,17 +211,14 @@ def collect_ik_link_joints() -> dict:
 
         links = cfg.get("links", [])
         for link_index, link in enumerate(links):
-            dests = cmds.listConnections(
-                f"{node}.outputRotate[{link_index}]",
-                s=False,
-                d=True,
-                p=True,
-            ) or []
+            joints = source_joint_destinations(
+                f"{node}.outputRotate[{link_index}]", "rotate", cmds_module=cmds
+            )
             bone_slot = link.get("bone_slot", link_index)
-            for dest in dests:
-                jnt = dest.split(".", 1)[0]
+            for jnt in joints:
                 info = {"solver": node, "slot": bone_slot}
                 ik_link_joints[jnt] = info
+                ik_link_joints[jnt.rsplit("|", 1)[-1]] = info
                 try:
                     for long_name in cmds.ls(jnt, long=True) or []:
                         ik_link_joints[long_name] = info
@@ -312,6 +301,22 @@ def build_legacy_bone_key_routes(converter) -> Dict[str, dict]:
             channel in accumulator_route and channel not in control_route
             for channel in rotation_channels
         )
+
+        # An IK link's FK input lives on the solver's inputRotate[slot], a
+        # non-Transform XYZ compound. Author it as an ordinary redirected
+        # route so it gets the same Transform proxy and quaternion track as
+        # other bones instead of sparse Euler keys.
+        if (
+            ik_info
+            and ik_info.get("solver")
+            and ik_info.get("slot") is not None
+            and not any(channel in route["attr_targets"] for channel in rotation_channels)
+        ):
+            for axis in "XYZ":
+                route["attr_targets"][f"rotate{axis}"] = (
+                    ik_info["solver"],
+                    f"inputRotate[{ik_info['slot']}].inputRotateElement{axis}",
+                )
 
         # A CONTROL_OWNED MMD Control Rig is a single-writer path: when all
         # rotation channels are routed to an owned controller, author those

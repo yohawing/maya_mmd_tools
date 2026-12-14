@@ -53,7 +53,7 @@ Legend: ✅ Supported · ℹ️ Partial / with caveats · 🧪 Experimental
 ### Required
 
 - **Maya**: 2024-2027
-- **OS**: Windows 11
+- **OS**: Windows 11 or macOS (Apple Silicon and Intel builds included, awaiting validation in Maya on macOS)
 - **Python**: 3.10 or later (bundled with Maya 2024+)
 
 ## Installation

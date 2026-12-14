@@ -108,6 +108,9 @@ class _FakeLabel:
     def __init__(self, text=""):
         self._text = text
 
+    def setToolTip(self, text):
+        self.tooltip = text
+
     def text(self):
         return self._text
 
@@ -223,6 +226,7 @@ class _FakeBodyPicker:
         self.background_clicked = _FakeSignal()
         self.ik_toggled = _FakeSignal()
         self.ik_enable_toggle_clicked = _FakeSignal()
+        self.arm_ik_toggle_clicked = _FakeSignal()
         self.selected_regions = []
         self.tooltip = ""
         self.additive_selection = False
@@ -406,6 +410,9 @@ class _FakeView:
             "mirrored_pose": "Mirrored pose",
             "mirror_failed": "Mirror failed: {error}",
             "baked_animation": "Baked animation",
+            "bake_left_arm": "Left",
+            "arm_bake_conflict": "{side} has existing IK keys",
+            "bake_complete": "Frames baked {start:g}-{end:g}",
             "bake_failed": "Bake failed: {error}",
             "cleaned_curves": "Cleaned curves",
             "clean_failed": "Clean failed: {error}",
@@ -1306,6 +1313,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertEqual(
             view.body_picker.hidden_regions,
             {
+                "left_arm_ik",
+                "right_arm_ik",
                 "left_lower_leg",
                 "left_foot",
                 "left_toe_ik",
@@ -1334,6 +1343,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertEqual(
             view.body_picker.hidden_regions,
             {
+                "left_arm_ik",
+                "right_arm_ik",
                 "left_lower_leg",
                 "left_foot",
                 "left_toe_ik",
@@ -1351,7 +1362,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
         self.assertEqual(
             view.body_picker.hidden_regions,
-            {"left_ik", "left_toe_ik", "right_ik", "right_toe_ik"},
+            {"left_arm_ik", "right_arm_ik", "left_ik", "left_toe_ik", "right_ik", "right_toe_ik"},
         )
         self.assertEqual(adapter._set_attrs, {})
 
@@ -1391,11 +1402,17 @@ class TestBodyPickerPresenter(unittest.TestCase):
             self.assertEqual(
                 view.body_picker.hidden_regions,
                 {
+                    "left_arm_ik",
+                    "right_arm_ik",
                     "left_lower_leg",
                     "left_foot",
                     "left_toe",
                     "right_ik",
                     "right_toe_ik",
+                    "left_eye",
+                    "right_eye",
+                    "left_shoulder_p",
+                    "right_shoulder_p",
                 },
             )
             self.assertEqual(adapter._set_attrs, {})
@@ -1406,6 +1423,21 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertFalse(adapter._attrs["left_toe_ctrl", "ikEnabled"])
         self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
         self.assertFalse(adapter._attrs["legacy_left_toe_solver", "enabled"])
+
+    def test_keyed_leg_switch_updates_only_animated_channels(self):
+        presenter, _, _, adapter = self._make_with_bones()
+        presenter._ik_authority_owner = "CONTROL_OWNED"
+        cmds = adapter._cmds = MagicMock()
+        cmds.connectionInfo.side_effect = ["curve.output", ""]
+        cmds.nodeType.return_value = "animCurveTU"
+        adapter._attrs["foot", "ikEnabled"] = True
+        adapter._attrs["toe", "ikEnabled"] = True
+        with patch.object(presenter, "_active_ik_nodes_by_side", return_value={"left": "foot"}), \
+                patch.object(presenter, "_active_toe_ik_nodes_by_side", return_value={"left": "toe"}), \
+                patch.object(presenter, "_sync_ik_picker_state"):
+            presenter.on_ik_enable_toggle_clicked("left")
+        cmds.setKeyframe.assert_called_once_with("foot.ikEnabled", value=False, outTangentType="step")
+        cmds.setAttr.assert_called_once_with("toe.ikEnabled", False)
 
     def test_metadata_read_failure_disables_legacy_ik_writer(self):
         presenter, _view, _, adapter = self._make_with_bones()
@@ -1485,6 +1517,8 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertEqual(
             view.body_picker.hidden_regions,
             {
+                "left_arm_ik",
+                "right_arm_ik",
                 "left_lower_leg",
                 "left_foot",
                 "left_toe",
@@ -1503,7 +1537,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertFalse(adapter._attrs["right_toe_ik_solver", "enabled"])
         self.assertEqual(
             view.body_picker.hidden_regions,
-            {"left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
+            {"left_arm_ik", "right_arm_ik", "left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
         )
         self.assertEqual(
             view.body_picker.region_dim_levels,
@@ -1535,9 +1569,180 @@ class TestBodyPickerPresenter(unittest.TestCase):
         self.assertFalse(adapter._attrs["left_toe_ik_solver", "enabled"])
         self.assertEqual(
             view.body_picker.hidden_regions,
-            {"left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
+            {"left_arm_ik", "right_arm_ik", "left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
         )
         self.assertIn("IK toggle failed", view.status_label.text())
+
+    @staticmethod
+    def _arm_edit_metadata(arm_ik=None):
+        """Control Rig EDIT metadata with left arm FK controls only."""
+        return {
+            "state": "EDIT",
+            "owner": "CONTROL_OWNED",
+            "controls": {
+                "left_arm": "left-arm-ctrl",
+                "left_elbow": "left-elbow-ctrl",
+                "left_wrist": "left-wrist-ctrl",
+            },
+            "bindings": {},
+            "armIk": arm_ik or {},
+        }
+
+    def _patched_arm_metadata(self, metadata):
+        return patch(
+            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            return_value=metadata,
+        ), patch(
+            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
+            return_value=SimpleNamespace(controls={}),
+        )
+
+    def test_bake_range_prefers_selection_and_falls_back_to_fresh_playback(self):
+        from mmd_tools.ui.rig_bake_dialog import timeline_range
+
+        cmds = MagicMock()
+        cmds.playbackOptions.side_effect = [-5, 40.5, 1, 15]
+        cmds.timeControl.side_effect = [True, [3, 8], False, True, [4, 5], False]
+        self.assertEqual(timeline_range(cmds, "slider"), (3, 7))
+        self.assertEqual(timeline_range(cmds, "slider"), (-5, 40.5))
+        self.assertEqual(timeline_range(cmds, "slider"), (4, 4))
+        self.assertEqual(timeline_range(cmds, "slider"), (1, 15))
+
+    def test_unified_bake_routes_requests_and_preserves_ik_keys(self):
+        from mmd_tools.ui.rig_bake_dialog import BakeRequest
+        from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+
+        presenter, view, _, adapter = self._make_with_bones()
+        cmds = adapter._cmds = MagicMock()
+        view.bake_btn = MagicMock()
+        view.status_label.repaint = MagicMock()
+        with patch("mmd_tools.core.mmd_control_rig_range.bake_limbs") as bake, patch(
+            "mmd_tools.ui.rig_bake_dialog.ask_bake_options"
+        ) as options, patch.object(presenter, "_sync_ik_picker_state"), patch.object(
+            presenter, "refresh_for_scene_change"
+        ) as refresh:
+            options.return_value = None
+            presenter.on_bake_clicked()
+            bake.assert_not_called()
+            options.return_value = BakeRequest("test_model", "to_ik", ("left_arm", "right_arm"), (0, 685), False)
+            bake.side_effect = ArmBakeKeyConflict("existing IK keys")
+            bake.side_effect.target = "left_arm"
+            with self.assertLogs(level="WARNING") as logs:
+                presenter.on_bake_clicked()
+            self.assertIn("Left has existing IK keys", view.status_label.text())
+            self.assertIn("existing IK keys", " ".join(logs.output))
+            bake.side_effect = None
+            presenter.on_bake_clicked()
+            bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
+            self.assertIn("Frames baked 0-685", view.status_label.text())
+            with patch("mmd_tools.core.secondary_bone_controls.bake") as physics:
+                options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
+                presenter.on_bake_clicked()
+                physics.assert_called_once_with("test_model", 12, 48, cmds_module=cmds)
+                cmds.currentTime.assert_called_once_with(12, update=True)
+            for mode in ("bake_mmd", "bake_control"):
+                with patch("mmd_tools.core.mmd_control_rig_range.bake_rig_range") as convert:
+                    options.return_value = BakeRequest("test_model", mode, (), (15, 25), False)
+                    presenter.on_bake_clicked()
+                    convert.assert_called_once_with("test_model", to_control=mode == "bake_control",
+                                                    frame_range=(15, 25), cmds_module=cmds)
+            self.assertEqual(refresh.call_count, 2)
+            view.bake_btn.setEnabled.assert_called_with(True)
+
+    def test_arm_ik_toggle_switches_ik_then_fk_and_swaps_picker_regions(self):
+        presenter, view, _, adapter = self._make_with_bones()
+        adapter._cmds = object()
+        metadata = self._arm_edit_metadata()
+        calls = []
+
+        def perform(cmds, root, side, action):
+            calls.append((cmds, root, side, action))
+            metadata["armIk"][side] = {
+                "active": action == "ik",
+                "targetUuid": "wrist-ik-uuid",
+                "poleUuid": "upper-ik-uuid",
+            }
+
+        read_patch, inspect_patch = self._patched_arm_metadata(metadata)
+        with read_patch, inspect_patch, patch(
+            "mmd_tools.ui.control_rig_manager.perform_arm_ik_action", side_effect=perform
+        ):
+            presenter._sync_ik_picker_state(force=True)
+            self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
+            self.assertNotIn("left_wrist", view.body_picker.hidden_regions)
+            self.assertEqual(view.body_picker.region_dim_levels.get("arm_ik_enable_left"), 0.65)
+            self.assertNotIn("arm_ik_enable_right", view.body_picker.region_dim_levels)
+
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+            self.assertEqual(calls[-1], (adapter._cmds, "test_model", "left", "ik"))
+            hidden = view.body_picker.hidden_regions
+            self.assertTrue({"left_lower_arm", "left_wrist"} <= hidden)
+            self.assertNotIn("left_arm_ik", hidden)
+            self.assertNotIn("left_upper_arm", hidden)
+            self.assertIn("right_arm_ik", hidden)
+            self.assertNotIn("arm_ik_enable_left", view.body_picker.region_dim_levels)
+            self.assertIn("L IK enabled", view.status_label.text())
+
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+            self.assertEqual(calls[-1][3], "fk")
+            self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
+            self.assertNotIn("left_wrist", view.body_picker.hidden_regions)
+            self.assertIn("L IK disabled", view.status_label.text())
+
+    def test_arm_ik_toggle_is_unavailable_outside_control_rig_edit(self):
+        presenter, view, _, _adapter = self._make_with_bones()
+        with patch(
+            "mmd_tools.ui.control_rig_manager.perform_arm_ik_action"
+        ) as perform, self._mmd_owned_metadata():
+            presenter._sync_ik_picker_state(force=True)
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+
+        perform.assert_not_called()
+        self.assertIn("L IK was not found", view.status_label.text())
+        self.assertNotIn("arm_ik_enable_left", view.body_picker.region_dim_levels)
+
+    def test_arm_ik_toggle_failure_reports_status(self):
+        presenter, view, _, adapter = self._make_with_bones()
+        adapter._cmds = object()
+        read_patch, inspect_patch = self._patched_arm_metadata(self._arm_edit_metadata())
+        log_patch = patch("mmd_tools.ui.presenters.animation_presenter.logger.warning")
+        with log_patch as warning, read_patch, inspect_patch, patch(
+            "mmd_tools.ui.control_rig_manager.perform_arm_ik_action",
+            side_effect=RuntimeError("arm IK requires static unit scale"),
+        ):
+            presenter._sync_ik_picker_state(force=True)
+            view.body_picker.arm_ik_toggle_clicked.emit("left")
+
+        warning.assert_called_once()
+        fmt, *args = warning.call_args.args
+        self.assertIn("arm IK requires static unit scale", fmt % tuple(args))
+        self.assertIn("IK toggle failed", view.status_label.text())
+        self.assertEqual(view.status_label.tooltip, view.status_label.text())
+        presenter.on_clear_clicked()
+        self.assertEqual(view.status_label.tooltip, "")
+        self.assertIn("left_arm_ik", view.body_picker.hidden_regions)
+
+    def test_active_arm_ik_regions_select_wrist_target_and_upper_arm_input(self):
+        presenter, view, _, adapter = self._make_with_bones(
+            bone_names={"left_arm_jnt": "左腕"},
+        )
+        target = "|rig|left_arm_IK|left_wrist_IK"
+        pole = "|rig|left_arm_IK|left_shoulder_IK_space|left_upper_arm_IK"
+        adapter._long_paths.update({"wrist-ik-uuid": target, "upper-ik-uuid": pole})
+        metadata = self._arm_edit_metadata(
+            {"left": {"active": True, "targetUuid": "wrist-ik-uuid", "poleUuid": "upper-ik-uuid"}}
+        )
+        read_patch, inspect_patch = self._patched_arm_metadata(metadata)
+        with read_patch, inspect_patch:
+            presenter._sync_ik_picker_state(force=True)
+
+        presenter.on_body_region_clicked("left_arm_ik")
+        self.assertEqual(adapter.selected, [target])
+        self.assertIn("left_arm_ik", view.body_picker.selected_regions)
+
+        presenter.on_body_region_clicked("left_upper_arm")
+        self.assertEqual(adapter.selected, [pole])
+        self.assertIn("left_upper_arm", view.body_picker.selected_regions)
 
     def test_body_picker_targets_owned_control_in_every_rig_state(self):
         presenter, _view, _app_state, adapter = self._make_with_bones(
@@ -2533,9 +2738,16 @@ class TestToolsSection(unittest.TestCase):
         return presenter, view, app_state, adapter
 
     def test_copy_pose_stores_clipboard(self):
+        from mmd_tools.actions.pose_actions import CopyPoseResult, PoseTransform
+
         presenter, view, _, adapter = self._make()
         adapter.selected = ["j1"]
-        presenter._on_tool_clicked("copy")
+        pose = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
+        with patch("mmd_tools.actions.pose_actions.CopyPoseAction.execute", return_value=CopyPoseResult(succeeded=True, pose=pose)) as execute:
+            presenter._on_tool_clicked("copy")
+        request = execute.call_args.args[0]
+        self.assertEqual(request.joints, ["j1"])
+        self.assertEqual(request.model_root, "test_model")
         self.assertIsNotNone(presenter._pose_clipboard)
         self.assertIn("j1", presenter._pose_clipboard)
         self.assertIn("Copied", view.status_label.text())
@@ -2546,15 +2758,38 @@ class TestToolsSection(unittest.TestCase):
         self.assertIn("No joints", view.status_label.text())
 
     def test_paste_pose_applies_clipboard(self):
-        presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("copy")
-        adapter._transforms["j1"] = ([0, 0, 0], [0, 0, 0])
-        presenter._on_tool_clicked("paste")
-        t, r = adapter._transforms["j1"]
-        self.assertEqual(t, [1, 2, 3])
-        self.assertEqual(r, [10, 20, 30])
+        from mmd_tools.actions.pose_actions import PastePoseResult, PoseTransform
+
+        presenter, view, _, _ = self._make()
+        presenter._pose_clipboard = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
+        with patch("mmd_tools.actions.pose_actions.PastePoseAction.execute", return_value=PastePoseResult(succeeded=True, applied_count=1)) as execute:
+            presenter._on_tool_clicked("paste")
+        request = execute.call_args.args[0]
+        self.assertIs(request.pose, presenter._pose_clipboard)
+        self.assertEqual(request.model_root, "test_model")
         self.assertIn("Pasted", view.status_label.text())
+
+    def test_copy_uses_owned_controller_selection(self):
+        from mmd_tools.actions.pose_actions import CopyPoseResult, PoseTransform
+
+        presenter, _, _, adapter = self._make()
+        adapter._cmds = object()
+        adapter.selected = ["control1"]
+        pose = {"control1": PoseTransform((0, 0, 0), (10, 0, 0))}
+        with patch.object(presenter, "_rest_pose_targets", return_value=(["control1"], {})):
+            with patch("mmd_tools.actions.pose_actions.CopyPoseAction.execute", return_value=CopyPoseResult(succeeded=True, pose=pose)) as execute:
+                presenter._on_tool_clicked("copy")
+        self.assertEqual(execute.call_args.args[0].joints, ["control1"])
+
+    def test_failed_paste_does_not_display_success(self):
+        from mmd_tools.actions.pose_actions import PastePoseResult, PoseTransform
+
+        presenter, view, _, _ = self._make()
+        presenter._pose_clipboard = {"j1": PoseTransform((0, 0, 0), (0, 0, 0))}
+        with patch("mmd_tools.actions.pose_actions.PastePoseAction.execute", return_value=PastePoseResult(error=RuntimeError("layer is locked"))):
+            presenter._on_tool_clicked("paste")
+        self.assertNotIn("Pasted", view.status_label.text())
+        self.assertIn("layer is locked", view.status_label.text())
 
     def test_paste_pose_no_clipboard(self):
         presenter, view, _, _ = self._make()
@@ -2936,12 +3171,6 @@ class TestToolsSection(unittest.TestCase):
         presenter._on_tool_clicked("mirror")
         self.assertIn("Mirror", view.status_label.text())
         self.assertIn("not yet implemented", view.status_label.text().lower())
-
-    def test_bake_stub_shows_error(self):
-        presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("bake")
-        self.assertIn("Bake", view.status_label.text())
 
     def test_clean_stub_shows_error(self):
         presenter, view, _, adapter = self._make()
