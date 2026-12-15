@@ -356,6 +356,16 @@ class TestRewind(unittest.TestCase):
 
 
 class TestEvaluationFailures(unittest.TestCase):
+    def test_disabled_after_playback_does_not_publish_previous_matrices(self):
+        for disable_world in (True, False):
+            with self.subTest(disable_world=disable_world):
+                node, data = _prepare_node(world=_World(), instance=_Instance(), last_time=1.0, time=2.0)
+                if disable_world:
+                    node._read_world_settings = lambda: (False, 1)
+                else:
+                    data.inputs[solver.MmdPhysicsSolverNode.aEnable] = False
+                self.assertEqual(_compute(node, data), (False, "disabled", []))
+
     def test_world_off_short_circuits_initialization_and_preserves_versions(self):
         node = solver.MmdPhysicsSolverNode()
         node._read_world_settings = Mock(return_value=(False, 7))

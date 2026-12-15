@@ -1063,6 +1063,7 @@ class TestSolverDisableEnable(MayaTestBase):
         cmds.currentTime(6)
         self.assertFalse(cmds.getAttr(f"{solver}.outSolved"))
         self.assertEqual(cmds.getAttr(f"{solver}.outStatus"), "disabled")
+        self.assertFalse(cmds.getAttr(f"{solver}.outBoneMatrices"))
 
     def test_re_enable_after_disable(self):
         """Re-enabling solver after disable produces solved output."""

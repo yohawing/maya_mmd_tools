@@ -935,7 +935,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
         data.outputValue(self.aOutBoneCount).setInt(self._bone_count)
 
         mat_handle = data.outputValue(self.aOutBoneMatrices)
-        if self._cached_flat:
+        if solved and self._cached_flat:
             fn = om.MFnDoubleArrayData()
             arr = om.MDoubleArray(self._cached_flat)
             mat_handle.setMObject(fn.create(arr))
