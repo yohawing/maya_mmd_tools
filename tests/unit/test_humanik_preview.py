@@ -179,6 +179,10 @@ class TestHumanIkPreview(unittest.TestCase):
             }],
         }
 
+        index = "legD.sourceMmdLinkIndex"
+        cmds.values[index] = 1
+        cmds.connections["legD.sourceMmdLinkQuaternions"] = [f"{node}.outputMmdLinkQuaternions"]
+        report["rows"].append({"node": "legD", "nodeType": "mmdAppend", "classification": "keep_post"})
         with patch(
             "mmd_tools.core.humanik_preview.classify_humanik_constraints",
             return_value={"rows": [], "counts": {}},
@@ -198,12 +202,14 @@ class TestHumanIkPreview(unittest.TestCase):
             )
 
         self.assertTrue(preview.active)
+        self.assertEqual(cmds.values[index], -1)
         self.assertEqual(cmds.connections[left_leg], [])
         self.assertEqual(cmds.connections[left_knee], [])
         self.assertEqual([row["node"] for row in preview.isolated_feedback_rows], [node])
         stop_humanik_target_preview(preview, cmds, mel)
         self.assertEqual(cmds.connections[left_leg], [f"{node}.outputRotate[0]"])
         self.assertEqual(cmds.connections[left_knee], [f"{node}.outputRotate[1]"])
+        self.assertEqual(cmds.values[index], 1)
 
     def test_supported_foot_feedback_without_assignments_remains_blocked(self):
         cmds, mel = FakeCmds(), FakeMel()
