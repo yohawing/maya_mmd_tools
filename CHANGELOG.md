@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.0] - Unreleased
+## [0.9.1] - Unreleased
+
+### Fixed
+- Keep separate VMD motions on their own animation layers when importing with MMD Control Rig and clearing existing motion is disabled. Earlier layers no longer offset the new motion. (#197)
+- Restore shoulder P controls in FK and hide them on the active arm IK side. Thigh and upper-arm controls now follow IK poses.
+- Clear unkeyed master-control offsets on playback so the skeleton stays aligned with the controls. (#207)
+- Let Animator Toolset paste IK poses onto an empty override layer without freezing the joint. Protect existing rotation keys. (#194)
+- Keep weighted leg bones in sync with HumanIK when a model uses native IK-driven rotation grants. (#199)
+- Reset physics on rewind, avoid stale poses when physics is disabled, and prevent evaluation cycles on affected IK chains. (#110, #202)
+- Handle PMX files with non-finite collider rotations, repeated vertex indices in triangles, zero-length fixed axes, or zero bone morph quaternions. Exclude zero-iteration IK chains from physics evaluation. (#203, #204, #205)
+
+## [0.9.0] - 2026-12-14
 
 ### Added
 - Import VMD motion into Maya's Time Editor. Facial and lip clips can play alongside body motion.
