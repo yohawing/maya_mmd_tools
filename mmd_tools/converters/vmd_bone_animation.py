@@ -10,7 +10,7 @@ import maya.cmds as cmds
 from . import vmd_profile
 from .vmd_context import VmdBoneAnimationContext
 from .vmd_registered_sparse import RegisteredSparseFrames
-from .vmd_scene_keying import VmdKeyingError, _ensure_fallback_allowed
+from .vmd_scene_keying import VmdKeyingError, _base_ui_value_at_frame, _ensure_fallback_allowed
 
 
 def _euler_degrees_to_quaternion(values, rotate_order=0):
@@ -517,11 +517,16 @@ def _set_bone_keyframes_impl(
     animation_layer = context.anim_layer if use_layer else None
     routed_success = False
     for target_node, target_samples in routed_samples.items():
-        keyed_samples = (
-            context.samples_as_anim_layer_deltas(target_node, target_samples)
-            if animation_layer
-            else target_samples
-        )
+        keyed_samples = target_samples
+        if animation_layer and key_route.get("secondary_control_channels"):
+            # Secondary controls author absolute pre-physics inputs over the existing pose.
+            keyed_samples = {
+                attr: [(frame, value - _base_ui_value_at_frame(target_node, attr, frame))
+                       for frame, value in samples]
+                for attr, samples in target_samples.items()
+            }
+        elif animation_layer:
+            keyed_samples = context.samples_as_anim_layer_deltas(target_node, target_samples)
         if context.batch_key_scalar_channels(target_node, keyed_samples, animation_layer=animation_layer):
             routed_success = True
             continue

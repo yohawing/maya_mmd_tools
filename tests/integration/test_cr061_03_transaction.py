@@ -190,9 +190,12 @@ class TestCr06103SceneTransaction(MayaTestBase):
             ("センター", 5, (0.25, 0.0, 0.0)),
             ("センター", 9, (0.75, 0.0, 0.0)),
         )
+        # Exercise replacement of direct controller curves, including their input connections.
+        base_converter = VmdConverter()
+        base_converter.use_animation_layers = False
         self.assertTrue(
             _registered_convert(
-                VmdConverter(),
+                base_converter,
                 motion_a,
                 target_model=target_root,
                 create_mmd_control_rig=True,
@@ -292,9 +295,12 @@ class TestCr06103SceneTransaction(MayaTestBase):
             ("センター", 6, (0.2, 0.0, 0.0)),
             ("センター", 12, (0.9, 0.0, 0.0)),
         )
+        # Exercise replacement of direct controller curves, including their input connections.
+        base_converter = VmdConverter()
+        base_converter.use_animation_layers = False
         self.assertTrue(
             _registered_convert(
-                VmdConverter(),
+                base_converter,
                 motion_a,
                 target_model=target_root,
                 create_mmd_control_rig=True,
