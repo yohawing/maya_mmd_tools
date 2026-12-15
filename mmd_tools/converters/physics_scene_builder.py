@@ -393,6 +393,34 @@ def _cycle_check_plugs() -> list[str]:
     return sorted({str(plug) for plug in raw_plugs})
 
 
+def _route_cyclic_ik_translations(solver: str, cycle_plugs: list[str], log) -> bool:
+    """Keep CCD upstream of physics when a simulated link feeds its own root."""
+    changed = False
+    for plug in cycle_plugs:
+        node, _, attr = plug.partition(".")
+        if not re.fullmatch(r"inputTranslate\[\d+\]", attr):
+            continue
+        try:
+            if cmds.nodeType(node) != "mmdCcdIk":
+                continue
+            source = cmds.connectionInfo(plug, sourceFromDestination=True)
+            if not source.endswith(".translate"):
+                continue
+            output = cmds.connectionInfo(source, sourceFromDestination=True)
+            if not output.endswith(".outTranslate"):
+                continue
+            driver = output.rsplit(".", 1)[0]
+            if cmds.nodeType(driver) != "mmdPhysicsBoneDriver" or not cmds.isConnected(
+                f"{solver}.outSolved", f"{driver}.inSolved"
+            ):
+                continue
+            cmds.connectAttr(f"{driver}.inPreTranslate", plug, force=True)
+            changed = True
+        except RuntimeError as exc:
+            log.warning("Could not route pre-physics translation to %s: %s", plug, exc)
+    return changed
+
+
 def _prune_solver_kinematic_cycles(
     solver: str,
     candidate_plugs: list[str],
@@ -437,7 +465,10 @@ def _prune_solver_kinematic_cycles(
 
     pruned: set[int] = set()
     for _ in range(len(candidates_by_index) + 1):
-        cycle_indices = candidate_indices(_cycle_check_plugs()) - pruned
+        plugs = _cycle_check_plugs()
+        cycle_indices = candidate_indices(plugs) - pruned
+        if cycle_indices and _route_cyclic_ik_translations(solver, plugs, log):
+            cycle_indices = candidate_indices(_cycle_check_plugs()) - pruned
         if not cycle_indices:
             break
         disconnected = False
