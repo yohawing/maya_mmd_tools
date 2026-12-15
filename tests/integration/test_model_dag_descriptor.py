@@ -129,6 +129,35 @@ class TestModelDagDescriptor(MayaTestBase):
         self.assertEqual(len(descriptors.append_transforms), 1)
         self.assertEqual(cmds.getAttr(f"bone_0.{ATTR_MMD_IK_LOOP}"), 0)
 
+    def test_zero_fixed_axis_drops_only_runtime_constraint(self):
+        root = self._scene()
+        flags = cmds.getAttr(f"bone_0.{ATTR_MMD_BONE_FLAGS}")
+        cmds.setAttr(f"bone_0.{ATTR_MMD_FIXED_AXIS}", 0.0, 0.0, 0.0, type="double3")
+        descriptors = build_model_descriptors_from_dag(root)
+        self.assertEqual(descriptors.bones[0].flags, MMD_RUNTIME_MODEL_BONE_LOCAL_AXIS)
+        self.assertEqual(cmds.getAttr(f"bone_0.{ATTR_MMD_BONE_FLAGS}"), flags)
+        self.assertEqual(len(descriptors.ik_solvers), 1)
+        self._create_native_model(descriptors).free()
+
+    def test_zero_morph_rotation_preserves_translation_and_source(self):
+        root = self._scene()
+        plug = "bone_morph.mmd_bone_morph_offsets_json"
+        offsets = json.loads(cmds.getAttr(plug)) * 8
+        offsets = [dict(entry) for entry in offsets]
+        for i in (0, 7):
+            offsets[i]["rotation"] = [0.0] * 4
+        offsets[1]["rotation"] = [0.0, 1.0, 0.0, 0.0]
+        source = json.dumps(offsets)
+        cmds.setAttr(plug, source, type="string")
+        descriptors = build_model_descriptors_from_dag(root)
+        self.assertEqual(cmds.getAttr(plug), source)
+        for i in (0, 7):
+            offset = descriptors.bone_morph_offsets[i]
+            self.assertEqual(list(offset.rotation_offset_xyzw), [0.0, 0.0, 0.0, 1.0])
+            self.assertEqual(list(offset.position_offset_xyz), [0.5, 0.0, 0.0])
+        self.assertEqual(list(descriptors.bone_morph_offsets[1].rotation_offset_xyzw), offsets[1]["rotation"])
+        self._create_native_model(descriptors).free()
+
     def test_compiles_complete_scene_metadata(self):
         descriptors = build_model_descriptors_from_dag(self._scene())
         self.assertEqual(len(descriptors.bones), 2)
@@ -147,8 +176,7 @@ class TestModelDagDescriptor(MayaTestBase):
         self.assertEqual(len(descriptors.bone_morph_offsets), 1)
         self.assertEqual(len(descriptors.group_morph_offsets), 1)
 
-    def test_native_model_uses_absolute_rest_contract(self):
-        descriptors = build_model_descriptors_from_dag(self._scene())
+    def _create_native_model(self, descriptors):
         lib = MmdRuntimeModel._get_library()
         if lib is None or not hasattr(lib, "mmd_runtime_model_create_from_descriptor"):
             self.skipTest("payload-free model descriptor ABI unavailable")
@@ -158,6 +186,11 @@ class TestModelDagDescriptor(MayaTestBase):
             self.skipTest("payload-free model descriptor feature unavailable")
         model = MmdRuntimeModel.from_descriptors(descriptors)
         self.assertIsNotNone(model)
+        return model
+
+    def test_native_model_uses_absolute_rest_contract(self):
+        descriptors = build_model_descriptors_from_dag(self._scene())
+        model = self._create_native_model(descriptors)
         instance = MmdRuntimeInstance.for_model(model)
         self.assertIsNotNone(instance)
         self.assertTrue(instance.evaluate_rest_pose())

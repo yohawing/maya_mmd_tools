@@ -26,6 +26,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_MORPH_DATA,
     ATTR_MMD_PMX_REST_POSITION,
 )
+from mmd_tools.core.logger import get_logger
 from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_MODEL_APPEND_LOCAL,
     MMD_RUNTIME_MODEL_APPEND_ROTATION,
@@ -42,6 +43,9 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MmdRuntimeModelIkSolverDescriptor,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
+
+
+logger = get_logger(__name__)
 
 
 class ModelDagDescriptorError(ValueError):
@@ -187,7 +191,13 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
         fixed_axis = (0.0, 0.0, 0.0)
         if pmx_flags & int(PmxBoneFlag.AXIS_FIXED):
             fixed_axis = _vector3(joint, ATTR_MMD_FIXED_AXIS)
-            model_flags |= MMD_RUNTIME_MODEL_BONE_FIXED_AXIS
+            if any(fixed_axis):
+                model_flags |= MMD_RUNTIME_MODEL_BONE_FIXED_AXIS
+            else:
+                logger.warning(
+                    "Bone[%d] %s has a zero-length fixed axis. Ignoring its runtime axis constraint.",
+                    bone_index, joint,
+                )
         local_x = (0.0, 0.0, 0.0)
         local_z = (0.0, 0.0, 0.0)
         if pmx_flags & int(PmxBoneFlag.LOCAL_AXIS):
@@ -294,6 +304,13 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
                     raise ModelDagDescriptorError(f"{metadata.node}: invalid bone morph offset")
                 if not all(math.isfinite(v) for v in position + rotation):
                     raise ModelDagDescriptorError(f"{metadata.node}: non-finite bone morph offset")
+                if not any(rotation):
+                    logger.warning(
+                        "Bone morph %s offset[%d] for bone[%d] has a zero-length quaternion. "
+                        "Using identity rotation and preserving translation.",
+                        metadata.node, len(bone_morph_offsets), target,
+                    )
+                    rotation = (0.0, 0.0, 0.0, 1.0)
                 bone_morph_offsets.append(
                     MmdRuntimeModelBoneMorphOffsetDescriptor(
                         morph_index=metadata.index,
