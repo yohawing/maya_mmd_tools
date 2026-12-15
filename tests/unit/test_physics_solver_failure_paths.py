@@ -313,6 +313,48 @@ def _compute(node, data):
     )
 
 
+class TestRewind(unittest.TestCase):
+    def test_recursive_joint_pull_does_not_reenter_physics(self):
+        node, data = _prepare_node(world=_World(), instance=_Instance(), last_time=2.0)
+        node._reset_world = Mock()
+        node._collect_kinematic_pose_inputs = lambda data: _compute(node, data)
+        self.assertEqual(node._read_kinematic_pose_inputs(data)[:2], (False, "pre-physics"))
+        self.assertEqual(node._read_kinematic_pose_inputs(data, stepping=True),
+                         (True, "cached", [42.0]))
+        node._reset_world.assert_not_called()
+        self.assertEqual(node._last_time, 2.0)
+        node._collect_kinematic_pose_inputs = Mock(side_effect=RuntimeError)
+        with self.assertRaises(RuntimeError):
+            node._read_kinematic_pose_inputs(data)
+        self.assertIsNone(node._pose_read_stepping)
+
+    def test_backward_only_rebuilds_world_and_reapplies_settings(self):
+        old, fresh = Mock(), Mock()
+        node, data = _prepare_node(world=old, instance=_Instance(), time=0.5, last_time=2.0)
+        node._world_descriptors = SimpleNamespace(rigid_bodies=["body"], joints=["joint"])
+        node._last_gravity = node._read_world_gravity()
+        factory = Mock()
+        factory.from_descriptors.return_value = fresh
+        with patch.dict(sys.modules, _runtime_modules(factory, None, None, None)):
+            self.assertEqual(_compute(node, data)[:2], (True, "reset"))
+            self.assertEqual(_compute(node, data)[:2], (True, "cached"))
+        factory.from_descriptors.assert_called_once_with(["body"], ["joint"])
+        old.free.assert_called_once_with()
+        fresh.set_gravity.assert_called_once_with(node._read_world_gravity())
+        fresh.reset.assert_called_once_with(node._instance)
+
+    def test_failed_rewind_drops_stale_world(self):
+        old = Mock()
+        node, data = _prepare_node(world=old, instance=_Instance(), last_time=2.0)
+        node._world_descriptors = SimpleNamespace(rigid_bodies=[], joints=[])
+        factory = Mock()
+        factory.from_descriptors.return_value = None
+        with patch.dict(sys.modules, _runtime_modules(factory, None, None, None)):
+            self.assertEqual(_compute(node, data), (False, "physics rewind failed", []))
+        old.free.assert_called_once_with()
+        self.assertFalse(node._initialized)
+
+
 class TestEvaluationFailures(unittest.TestCase):
     def test_world_off_short_circuits_initialization_and_preserves_versions(self):
         node = solver.MmdPhysicsSolverNode()
