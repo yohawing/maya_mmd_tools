@@ -103,7 +103,8 @@ class TestControlRigImportPreflight(unittest.TestCase):
         prepare.assert_not_called()
         self.assertEqual(profile["vmd_converter"]["warnings"][0]["code"], "control_rig_bake_mode_conflict")
 
-    def test_control_rig_import_does_not_create_vmd_anim_layer(self):
+    def test_control_rig_import_without_layers_keys_base(self):
+        self.converter.use_animation_layers = False
         with ExitStack() as stack:
             stack.enter_context(patch.object(self.converter, "_enforce_humanik_import_gate"))
             stack.enter_context(patch.object(self.converter, "_prepare_mmd_control_rig_import"))
