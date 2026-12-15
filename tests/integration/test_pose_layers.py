@@ -25,9 +25,8 @@ def select_layer(layer):
 def create_pose_case(kind, mode):
     """Key frame 1's source and frame 10's neutral pose on safe authoring plugs.
 
-    IK layer membership is solver inputRotate, never the solver-driven joint.
-    This fixture intentionally does not claim to fix issue 194's separate
-    new-layer-on-joint IK problem.
+    IK source keys belong to solver inputRotate. Tests can then add the
+    solver-driven joint to a separate destination layer.
     """
     cmds.file(new=True, force=True)
     cmds.currentTime(1)
@@ -122,6 +121,58 @@ class TestPoseLayers(MayaTestBase):
         return PastePoseAction(MayaCmdsAdapter(cmds)).execute(
             PastePoseRequest(pose=pose, model_root=case["root"]),
         )
+
+    def test_paste_after_adding_ik_joint_to_new_layer(self):
+        self.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
+        for override in (False, True):
+            with self.subTest(override=override):
+                case = create_pose_case("ik", "additive")
+                solver = case["plugs"][0].split(".")[0]
+                self.assertTrue(cmds.getAttr(solver + ".enabled"))
+                source, pose = pose_snapshot(case), self._copy(case)
+                cmds.currentTime(10)
+                before = pose_snapshot(case)
+                original = curve_snapshot()
+                layer = cmds.animLayer("JointLayer", override=override)
+                cmds.select(case["joint"], replace=True)
+                cmds.animLayer(layer, edit=True, addSelectedObjects=True)
+                select_layer(layer)
+                cmds.currentTime(10, update=True)
+                self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
+                self.assertTrue(cmds.getAttr(solver + ".enabled"))
+
+                result = self._paste(case, pose)
+                self.assertTrue(result.succeeded, result.error)
+                cmds.currentTime(11)
+                cmds.currentTime(10)
+                self.assertLess(pose_delta(source, pose_snapshot(case)), 1e-5)
+                self.assertTrue(cmds.getAttr(solver + ".enabled"))
+                after = curve_snapshot()
+                for curve, keys in original.items():
+                    self.assertEqual(after[curve], keys)
+                added = set(after) - set(original)
+                self.assertTrue(added)
+                self.assertTrue(added.issubset(cmds.animLayer(layer, query=True, animCurves=True)))
+                result = self._paste(case, pose)
+                self.assertTrue(result.succeeded, result.error)
+                cmds.setAttr(layer + ".mute", True)
+                self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
+
+    def test_paste_preserves_keyed_ik_output_override(self):
+        self.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
+        case = create_pose_case("ik", "additive")
+        pose = self._copy(case)
+        cmds.currentTime(10)
+        layer = cmds.animLayer("JointLayer", override=True)
+        cmds.select(case["joint"], replace=True)
+        cmds.animLayer(layer, edit=True, addSelectedObjects=True)
+        select_layer(layer)
+        cmds.setKeyframe(case["joint"] + ".rotateZ", time=10, value=25, animLayer=layer)
+        original = curve_snapshot()
+        result = self._paste(case, pose)
+        self.assertFalse(result.succeeded)
+        self.assertIn("animated IK output", str(result.error))
+        self.assertEqual(curve_snapshot(), original)
 
     def test_direct_base_additive_override_preserve_pose_and_layer_controls(self):
         for mode in ("base", "additive", "override"):

@@ -89,6 +89,30 @@ class PastePoseResult:
     error: Exception | None = None
 
 
+def _release_ik_override_outputs(cmds, layer, routes):
+    """Keep an empty joint override from masking the newly keyed IK input."""
+    for joint, route in routes.items():
+        if route.owner != "MMD_OWNED" or not any(".inputRotate[" in p for p in route.plugs):
+            continue
+        outputs = [f"{joint}.rotate{axis}" for axis in "XYZ"]
+        members = []
+        for plug in outputs:
+            target = cmds.animLayer(layer, query=True, layeredPlug=plug)
+            if not target:
+                continue
+            if cmds.connectionInfo(target, isDestination=True):
+                raise RuntimeError(f"Paste Pose cannot replace an animated IK output: {plug}")
+            members.append(plug)
+        if not members:
+            continue
+        before = cmds.getAttr(joint + ".rotate")[0]
+        for plug in members:
+            cmds.animLayer(layer, edit=True, removeAttribute=plug)
+        after = cmds.getAttr(joint + ".rotate")[0]
+        if any(abs(a - b) > 1e-5 for a, b in zip(before, after)):
+            raise RuntimeError(f"Paste Pose cannot replace a manual IK override: {joint}")
+
+
 class PastePoseAction:
     """Key owned authoring inputs on one layer as one undoable operation."""
 
@@ -135,6 +159,8 @@ class PastePoseAction:
             cmds.undoInfo(openChunk=True, chunkName=chunk)
             opened = True
             if layer and layer != base:
+                if cmds.animLayer(layer, query=True, override=True):
+                    _release_ik_override_outputs(cmds, layer, routes)
                 for plug in writes:
                     cmds.animLayer(layer, edit=True, attribute=plug)
             for plug, value in writes.items():
