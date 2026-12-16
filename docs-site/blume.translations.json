@@ -1,0 +1,135 @@
+{
+  "files": {
+    "../docs/getting-started/first-animation.md": {
+      "en": "4d827776e69d9170",
+      "zh-CN": "4d827776e69d9170",
+      "zh-TW": "4d827776e69d9170"
+    },
+    "../docs/getting-started/first-model.md": {
+      "en": "cf6bb70ec0d5d4b4",
+      "zh-CN": "cf6bb70ec0d5d4b4",
+      "zh-TW": "cf6bb70ec0d5d4b4"
+    },
+    "../docs/getting-started/index.md": {
+      "en": "03ce892a559d9986",
+      "zh-CN": "03ce892a559d9986",
+      "zh-TW": "03ce892a559d9986"
+    },
+    "../docs/getting-started/installation.md": {
+      "en": "e8d67bd2654a490d",
+      "zh-CN": "e8d67bd2654a490d",
+      "zh-TW": "e8d67bd2654a490d"
+    },
+    "../docs/getting-started/meta.ts": {
+      "en": "cab6230e57326f0e",
+      "zh-CN": "cab6230e57326f0e",
+      "zh-TW": "cab6230e57326f0e"
+    },
+    "../docs/guides/animation.md": {
+      "en": "0e599589e153e2c4",
+      "zh-CN": "0e599589e153e2c4",
+      "zh-TW": "0e599589e153e2c4"
+    },
+    "../docs/guides/control-rig.md": {
+      "en": "c03d060ab50d9a09",
+      "zh-CN": "c03d060ab50d9a09",
+      "zh-TW": "c03d060ab50d9a09"
+    },
+    "../docs/guides/editing.md": {
+      "en": "488ebb4d7e98f025",
+      "zh-CN": "488ebb4d7e98f025",
+      "zh-TW": "488ebb4d7e98f025"
+    },
+    "../docs/guides/export.md": {
+      "en": "a28889a08a7260e8",
+      "zh-CN": "a28889a08a7260e8",
+      "zh-TW": "a28889a08a7260e8"
+    },
+    "../docs/guides/humanik.md": {
+      "en": "5616a8bd7e1e8a5b",
+      "zh-CN": "5616a8bd7e1e8a5b",
+      "zh-TW": "5616a8bd7e1e8a5b"
+    },
+    "../docs/guides/import-model.md": {
+      "en": "1fbb1aab3853ae8f",
+      "zh-CN": "1fbb1aab3853ae8f",
+      "zh-TW": "1fbb1aab3853ae8f"
+    },
+    "../docs/guides/index.md": {
+      "en": "7801920d32dbce9c",
+      "zh-CN": "7801920d32dbce9c",
+      "zh-TW": "7801920d32dbce9c"
+    },
+    "../docs/guides/meta.ts": {
+      "en": "11268a99d423ec76",
+      "zh-CN": "11268a99d423ec76",
+      "zh-TW": "11268a99d423ec76"
+    },
+    "../docs/guides/physics.md": {
+      "en": "705fbb281248d265",
+      "zh-CN": "705fbb281248d265",
+      "zh-TW": "705fbb281248d265"
+    },
+    "../docs/guides/rendering.md": {
+      "en": "b2fc83f6f330b558",
+      "zh-CN": "b2fc83f6f330b558",
+      "zh-TW": "b2fc83f6f330b558"
+    },
+    "../docs/index.md": {
+      "en": "3fdce1506217e940",
+      "zh-CN": "3fdce1506217e940",
+      "zh-TW": "3fdce1506217e940"
+    },
+    "../docs/project/contributing.md": {
+      "en": "16fe09193edd5700",
+      "zh-CN": "16fe09193edd5700",
+      "zh-TW": "16fe09193edd5700"
+    },
+    "../docs/project/development.md": {
+      "en": "95f90954207e1bce",
+      "zh-CN": "95f90954207e1bce",
+      "zh-TW": "95f90954207e1bce"
+    },
+    "../docs/project/index.md": {
+      "en": "0a508c8c1ab02ec6",
+      "zh-CN": "0a508c8c1ab02ec6",
+      "zh-TW": "0a508c8c1ab02ec6"
+    },
+    "../docs/project/meta.ts": {
+      "en": "ac8cb4b16944fa47",
+      "zh-CN": "ac8cb4b16944fa47",
+      "zh-TW": "ac8cb4b16944fa47"
+    },
+    "../docs/reference/compatibility.md": {
+      "en": "892a54d70176ee9a",
+      "zh-CN": "892a54d70176ee9a",
+      "zh-TW": "892a54d70176ee9a"
+    },
+    "../docs/reference/features.md": {
+      "en": "dfb3648ff0e90f92",
+      "zh-CN": "dfb3648ff0e90f92",
+      "zh-TW": "dfb3648ff0e90f92"
+    },
+    "../docs/reference/glossary.md": {
+      "en": "fbc823df6b147500",
+      "zh-CN": "fbc823df6b147500",
+      "zh-TW": "fbc823df6b147500"
+    },
+    "../docs/reference/index.md": {
+      "en": "ce40e45d6df75b8b",
+      "zh-CN": "ce40e45d6df75b8b",
+      "zh-TW": "ce40e45d6df75b8b"
+    },
+    "../docs/reference/meta.ts": {
+      "en": "b8b07d6473180ff4",
+      "zh-CN": "b8b07d6473180ff4",
+      "zh-TW": "b8b07d6473180ff4"
+    },
+    "../docs/reference/troubleshooting.md": {
+      "en": "5146c7c041420e67",
+      "zh-CN": "5146c7c041420e67",
+      "zh-TW": "5146c7c041420e67"
+    }
+  },
+  "version": 1
+}
