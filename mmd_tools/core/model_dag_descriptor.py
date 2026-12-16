@@ -149,15 +149,35 @@ def _authoritative_morph_count(root_group: str) -> int | None:
     return len(value)
 
 
+def _arm_ik_helper_uuids(root_group: str) -> set[str]:
+    """Arm IK keeps its helper joints when the user switches back to FK."""
+    from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+
+    metadata = read_mmd_control_rig_metadata(root_group, cmds_module=cmds)
+    if not metadata or cmds.ls(root_group, uuid=True) != [metadata["modelRootUuid"]]:
+        return set()
+    owned = {node["uuid"] for node in metadata["nodes"]}
+    helpers = set()
+    for side in ("left", "right"):
+        row = metadata.get("armIk", {}).get(side, {})
+        helpers.update(owned.intersection(row.get("nodes", ()), row.get("helperUuids", ())))
+    return helpers
+
+
 def _indexed_joints(root_group: str) -> list[str]:
     joints = cmds.listRelatives(root_group, allDescendents=True, type="joint", fullPath=True) or []
     if cmds.nodeType(root_group) == "joint":
         joints.append(root_group)
     indexed: dict[int, str] = {}
+    arm_helpers = None
     for joint in joints:
         if _has_attr(joint, "mmdSecondaryControl") and cmds.getAttr(f"{joint}.mmdSecondaryControl"):
             continue
         if not _has_attr(joint, ATTR_MMD_BONE_INDEX):
+            if arm_helpers is None:
+                arm_helpers = _arm_ik_helper_uuids(root_group)
+            if arm_helpers and arm_helpers.intersection(cmds.ls(joint, uuid=True) or []):
+                continue
             raise ModelDagDescriptorError(f"{joint}: missing required attribute {ATTR_MMD_BONE_INDEX}")
         index = int(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_INDEX}"))
         if index < 0 or index in indexed:
