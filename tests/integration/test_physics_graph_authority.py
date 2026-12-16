@@ -228,6 +228,32 @@ class TestPhysicsGraphAuthority(MayaTestBase):
         self.assertEqual(len(graph["drivers"]), 1)
         logger.warning.assert_not_called()
 
+    def test_cyclic_ccd_link_uses_pre_physics_translation_and_keeps_root_connected(self):
+        _, joints, graph = self._build_graph()
+        solver, driver = graph["solver"], graph["drivers"][0]
+        root = cmds.createNode("joint", name="hairRoot")
+        ik = cmds.createNode("mmdCcdIk")
+        link = f"{ik}.inputTranslate[1]"
+        root_input = f"{solver}.inKinematicWorldMatrix[3]"
+        cmds.connectAttr(f"{joints[0]}.translate", link)
+        for axis in "XYZ":
+            cmds.connectAttr(f"{ik}.outputRotate[0].outputRotateElement{axis}", f"{root}.rotate{axis}")
+        cmds.connectAttr(f"{root}.worldMatrix[0]", root_input)
+        # Standalone Maya does not always report the transient GUI cycle.
+        # Supply the observed plugs, then use the real DG for all checks.
+        with patch(
+            "mmd_tools.converters.physics_scene_builder._cycle_check_plugs",
+            side_effect=[[root_input, link, f"{driver}.outTranslate"], [], []],
+        ):
+            summary = _prune_solver_kinematic_cycles(solver, [root_input])
+        self.assertEqual(summary["pruned_count"], 0)
+        self.assertTrue(cmds.isConnected(f"{root}.worldMatrix[0]", root_input))
+        self.assertTrue(cmds.isConnected(f"{driver}.inPreTranslate", link))
+        self.assertTrue(cmds.isConnected(f"{driver}.outTranslate", f"{joints[0]}.translate"))
+        cmds.setAttr(f"{driver}.inPreTranslateX", 2.5)
+        self.assertAlmostEqual(cmds.getAttr(link)[0][0], 2.5)
+        self.assertFalse(cmds.cycleCheck(all=True, list=True))
+
     def test_kinematic_cycle_filter_disconnects_only_reported_inputs(self):
         cycle_plug = "cycleModel_solver.inKinematicWorldMatrix[7]"
         cycle_check = Mock(

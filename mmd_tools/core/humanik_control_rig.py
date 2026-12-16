@@ -27,6 +27,7 @@ from mmd_tools.core.humanik_preview import (
     HumanIkTargetPreview,
     disconnect_residual_muted_writers,
     disconnect_reviewed_writers,
+    native_append_link_indices,
     re_isolate_reviewed_edges,
     row_hik_writes,
 )
@@ -367,6 +368,8 @@ def begin_humanik_control_rig(
     muted_nodes = sorted({row["node"] for row in mute_rows})
     feedback_nodes = sorted({row["node"] for row in supported_feedback})
 
+    append_indices = native_append_link_indices(cmds, ownership_report, isolated_rows)
+    destinations.extend(append_indices)
     restore_state = capture_humanik_restore_state(
         ownership_id,
         character,
@@ -380,6 +383,9 @@ def begin_humanik_control_rig(
     pre_cycle_baseline: List[str] = []
     try:
         disconnect_reviewed_writers(cmds, isolated_rows, disconnected)
+        # Use the HIK-driven joint rotation until the transaction restores the link index.
+        for index in append_indices:
+            cmds.setAttr(index, -1)
 
         pre_cycle_baseline = detect_dg_cycles(cmds)
 

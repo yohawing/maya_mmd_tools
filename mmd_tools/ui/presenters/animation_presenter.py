@@ -83,13 +83,9 @@ _TOE_FK_REGIONS = {
 }
 # Control Rig arm IK drives the elbow and wrist FK controls; the upper-arm
 # region stays visible and selects the upper-arm IK input instead.
-# Bones the Control Rig has no control for: the eyes move only through the
-# both-eyes control, and shoulder P is not rigged. Their buttons would select
-# nothing, so they are hidden while the rig owns the pose.
-_RIGLESS_REGIONS = ("left_eye", "right_eye", "left_shoulder_p", "right_shoulder_p")
 _ARM_FK_REGIONS = {
-    "left": {"left_lower_arm", "left_wrist"},
-    "right": {"right_lower_arm", "right_wrist"},
+    "left": {"left_shoulder_p", "left_lower_arm", "left_wrist"},
+    "right": {"right_shoulder_p", "right_lower_arm", "right_wrist"},
 }
 
 
@@ -1850,12 +1846,12 @@ class AnimationPresenter:
             return "enabled"
         return None
 
-    def _refresh_ik_authority(self) -> None:
-        """Re-read ownership metadata when a Control Rig transaction changes it."""
+    def _refresh_ik_authority(self) -> set[str]:
+        """Re-read ownership metadata and return available control roles."""
 
         model_root = self.app_state.current_model_root
         if not model_root:
-            return
+            return set()
         try:
             from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
 
@@ -1874,7 +1870,7 @@ class AnimationPresenter:
                 self._arm_ik_by_side = {}
                 self._last_ik_states = {}
                 self._sync_picker_regions()
-            return
+            return set()
         arm_states = _arm_ik_states_from_metadata(metadata)
         arm_sides_changed = set(arm_states) != set(self._arm_ik_by_side)
         self._arm_ik_by_side = arm_states
@@ -1895,6 +1891,8 @@ class AnimationPresenter:
         elif arm_sides_changed:
             self._sync_picker_regions()
 
+        return set((metadata or {}).get("controls") or {})
+
     def _read_ik_enabled_states(self, nodes: dict[str, str], attribute: str) -> dict[str, bool]:
         """Read each side's IK enabled flag, treating unreadable plugs as disabled."""
         states = {}
@@ -1908,13 +1906,14 @@ class AnimationPresenter:
     def _sync_ik_picker_state(self, *, force: bool = False) -> None:
         """Hide a side's FK controls while its evaluated leg IK is enabled."""
 
-        self._refresh_ik_authority()
+        roles = self._refresh_ik_authority()
         active_foot_nodes = self._active_ik_nodes_by_side()
         active_toe_nodes = self._active_toe_ik_nodes_by_side()
         attribute = self._active_ik_attribute()
         states = self._read_ik_enabled_states(active_foot_nodes, attribute)
         toe_states = self._read_ik_enabled_states(active_toe_nodes, attribute)
         combined_states = {
+            **{f"{side}_shoulder_p": f"{side}_shoulder_p" in roles for side in _IK_BONE_NAMES},
             **{f"foot:{side}": enabled for side, enabled in states.items()},
             **{f"toe:{side}": enabled for side, enabled in toe_states.items()},
             **{f"arm:{side}": state["active"] for side, state in self._arm_ik_by_side.items()},
@@ -1939,7 +1938,10 @@ class AnimationPresenter:
             else:
                 hidden.add(f"{side}_arm_ik")
         if self._ik_authority_owner == "CONTROL_OWNED":
-            hidden.update(_RIGLESS_REGIONS)
+            hidden.update(("left_eye", "right_eye"))
+            for side in _IK_BONE_NAMES:
+                if not combined_states[f"{side}_shoulder_p"]:
+                    hidden.add(f"{side}_shoulder_p")
         # The common action bar owns Reset Pose. Hide the legacy Body SVG hit
         # region in the real widget so the same action is not presented twice.
         if hasattr(self.view.body_picker, "_region_paths"):

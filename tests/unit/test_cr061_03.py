@@ -103,7 +103,8 @@ class TestControlRigImportPreflight(unittest.TestCase):
         prepare.assert_not_called()
         self.assertEqual(profile["vmd_converter"]["warnings"][0]["code"], "control_rig_bake_mode_conflict")
 
-    def test_control_rig_import_does_not_create_vmd_anim_layer(self):
+    def test_control_rig_import_without_layers_keys_base(self):
+        self.converter.use_animation_layers = False
         with ExitStack() as stack:
             stack.enter_context(patch.object(self.converter, "_enforce_humanik_import_gate"))
             stack.enter_context(patch.object(self.converter, "_prepare_mmd_control_rig_import"))
@@ -1329,6 +1330,7 @@ class TestControlRigMotionClear(MayaTestBase):
     def test_failed_reimport_restores_existing_curve_uuid_and_payload(self):
         cmds.select(clear=True)
         control = cmds.createNode("transform", name="cr061_rollback_curve_ctrl")
+        cmds.setAttr(f"{control}.translateX", lock=True)
         cmds.setKeyframe(control, attribute="rotateX", time=1, value=10.0)
         cmds.setKeyframe(control, attribute="rotateX", time=5, value=30.0)
         curve = (cmds.listConnections(f"{control}.rotateX", source=True, destination=False) or [None])[0]

@@ -32,6 +32,28 @@ class TestVmdBoneAnimation(MayaTestBase):
         super().setUp()
         self.converter = VmdConverter()
 
+    def test_secondary_layer_samples_only_connected_channels_at_each_key(self):
+        from mmd_tools.converters import vmd_bone_animation as animation
+
+        control = cmds.createNode("transform")
+        cmds.setAttr(control + ".translateY", 3.0)
+        for frame in (1, 5):
+            cmds.setKeyframe(control, attribute="translateX", time=frame, value=frame)
+        self.converter.anim_layer = cmds.animLayer("secondary", override=False)
+        self.converter._bone_bind_poses["bone"] = (0.0, 0.0, 0.0)
+        channels = ("translateX", "translateY", "translateZ")
+        frames = [_bone_frame("bone", frame, (4.0, 7.0, 0.0)) for frame in (1, 5)]
+        with patch.object(animation, "_base_ui_value_at_frame", wraps=animation._base_ui_value_at_frame) as read:
+            animation.set_bone_keyframes(self.converter._bone_animation_context(), control, frames, "bone", {
+                "attr_targets": {channel: (control, channel) for channel in channels},
+                "secondary_control_channels": channels,
+                "skip_rotate": True,
+            })
+        self.assertEqual([call.args[1] for call in read.call_args_list], ["translateX", "translateX"])
+        for frame in (1, 5):
+            self.assertAlmostEqual(cmds.getAttr(control + ".translateX", time=frame), 4.0)
+            self.assertAlmostEqual(cmds.getAttr(control + ".translateY", time=frame), 7.0)
+
     def test_secondary_unlock_preparation_failure_restores_prior_locks(self):
         from mmd_tools.converters.vmd_bone_animation import set_bone_keyframes
 

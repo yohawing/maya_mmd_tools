@@ -42,6 +42,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 class MmdFastLoad : public MPxCommand {
 public:
@@ -74,6 +75,9 @@ private:
     double scale_ = 1.0;
     bool enableMorphs_ = false;
     bool enableSplit_ = false;
+    bool checkRepeatedFaces_ = false;
+    bool needsRepair_ = false;
+    bool needsFaceRepair(const std::vector<uint32_t>& indices);
     // Explicit opt-in: custom DAG shape plus MPxGeometryOverride ownership.
     bool enableVp2Ownership_ = false;
 

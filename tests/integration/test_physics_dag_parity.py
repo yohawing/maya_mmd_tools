@@ -102,6 +102,23 @@ class TestPhysicsDagParity(MayaTestBase):
         )
         return root, maya_joints, rb_transforms, jt_transforms
 
+    def test_nonfinite_import_rotation_repairs_only_invalid_axes(self):
+        from copy import copy
+        from mmd_tools.core.physics_dag_descriptor import _get_angle_vector_radians
+
+        body = copy(self.pmx.rigid_bodies[0])
+        body.rotation = ("NaN", 0.25, float("inf"))
+        root = cmds.group(empty=True, name="invalid_rotation_root")
+        transforms, _ = build_physics_scene(
+            rigid_bodies=[body], joints=[], bones=self.pmx.bones,
+            maya_joints=[], root_group=root,
+        )
+        shape = cmds.listRelatives(transforms[0], shapes=True, fullPath=True)[0]
+        rotation = _get_angle_vector_radians(shape, "rotation")
+        for actual, expected in zip(rotation, (0.0, 0.25, 0.0)):
+            self.assertAlmostEqual(actual, expected)
+        self.assertEqual(body.rotation, ("NaN", 0.25, float("inf")))
+
     def test_dag_descriptor_count_matches_pmx(self):
         root, maya_joints, _, _ = self._build_dag_scene()
         dag_desc_set = build_descriptors_from_dag(

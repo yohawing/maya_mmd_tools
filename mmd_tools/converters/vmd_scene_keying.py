@@ -44,9 +44,24 @@ def _base_ui_value_at_frame(node_name: str, attr: str, frame: float) -> float:
 
 
 def _layer_base_ui_value(node_name: str, attr: str) -> float:
-    """Return the current base value in Maya UI units for additive layer deltas."""
+    """Read the additive stack's base without sampling earlier VMD layers."""
+    plug = f"{node_name}.{attr}"
+    visited = set()
+    while plug not in visited:
+        visited.add(plug)
+        source = cmds.connectionInfo(plug, sourceFromDestination=True)
+        if not source:
+            break
+        blend, _, output = source.partition(".")
+        kind = cmds.nodeType(blend)
+        if kind == "animBlendNodeAdditiveRotation" and output in ("outputX", "outputY", "outputZ"):
+            plug = f"{blend}.inputA{output[-1]}"
+        elif kind in ("animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF"):
+            plug = f"{blend}.inputA"
+        else:
+            break
     try:
-        value = cmds.getAttr(f"{node_name}.{attr}")
+        value = cmds.getAttr(plug)
         if isinstance(value, (list, tuple)):
             value = value[0]
         if isinstance(value, (list, tuple)):

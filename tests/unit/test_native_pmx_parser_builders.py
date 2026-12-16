@@ -17,6 +17,7 @@ from mmd_tools.core.native.native_pmx_parser import (
     _build_rigid_bodies,
     _build_vertices,
     _read_material_memos,
+    strip_repeated_vertex_faces,
     _load_soft_bodies_from_legacy,
     parse_pmx_native,
 )
@@ -70,6 +71,42 @@ def _make_test_soft_body():
 
 
 class TestNativePmxParserBuilders(unittest.TestCase):
+    def test_repeated_indices_are_removed_within_each_material_only(self):
+        from mmd_tools.core.pmx_data.face import PmxFace
+
+        for width in (1, 2, 4):
+            with self.subTest(width=width), TemporaryDirectory() as directory:
+                model = _make_minimal_pmx21_data()
+                model.header.version = 2.0
+                model.header.vertex_index_size = width
+                for _ in range(4):
+                    vertex = PmxVertex(1)
+                    vertex.bone_indices = [0]
+                    model.vertices.append(vertex)
+                for indices in [(0, 1, 1), (0, 1, 2), (1, 2, 3), (2, 2, 2), (2, 1, 3)]:
+                    face = PmxFace(width)
+                    face.indices = indices
+                    model.faces.append(face)
+                for i, count in enumerate((6, 9)):
+                    material = PmxMaterial(1, PmxEncoding.UTF16LE, material_index=i)
+                    material.face_count = count
+                    material.memo = f"material-{i}"
+                    model.materials.append(material)
+                original = Path(directory) / "source.pmx"
+                model.write_file(str(original))
+                before = original.read_bytes()
+                clean = Path(directory) / "clean.pmx"
+                clean.write_bytes(strip_repeated_vertex_faces(model, original))
+                parsed = PmxData().parse_file(str(clean))
+                self.assertEqual(original.read_bytes(), before)
+                self.assertEqual(len(parsed.vertices), 4)
+                self.assertEqual([face.indices for face in parsed.faces],
+                                 [(0, 1, 2), (1, 2, 3), (2, 1, 3)])
+                for result in (parsed, model):
+                    self.assertEqual([m.face_count for m in result.materials], [3, 6])
+                    self.assertEqual(result.materials[1].memo, "material-1")
+                self.assertIsNone(strip_repeated_vertex_faces(parsed, clean))
+
     def test_read_material_memos_skips_mixed_geometry_and_rejects_corruption(self):
         """Material memos survive every PMX vertex weight layout and index width."""
         for bone_index_size in (1, 2, 4):

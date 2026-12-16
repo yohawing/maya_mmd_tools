@@ -736,14 +736,12 @@ class VmdConverter:
             # Runtime final-pose bake writes absolute joint channels.  Additive
             # animation layers can turn held rotation samples back into base
             # values after the last VMD key, so bake mode keys the base attrs.
-            # Control Rig motion is authored on controller base attributes.  A
-            # VMD_Motion animLayer would introduce animBlendNode ownership and
-            # break the two-representation single-writer contract (layer
-            # support is deferred until the bidirectional bake slice).
+            # Stacked Control Rig imports key the resolved controller plugs
+            # on a new layer. Explicit replacement retains the base-key path.
             use_animation_layers_for_import = (
                 self.use_animation_layers
                 and not import_context.bake_mode
-                and not import_context.create_mmd_control_rig
+                and not (import_context.create_mmd_control_rig and import_context.clear_existing_motion)
             )
 
             # アニメーションレイヤーの作成
@@ -761,6 +759,8 @@ class VmdConverter:
                             override=False,
                             weight=1.0,
                         )
+                        if control_rig_transaction is not None:
+                            control_rig_transaction["created_anim_layer"] = self.anim_layer
                         self._restore_cleared_anim_layer_position(self.anim_layer)
             else:
                 self.anim_layer = None
@@ -1949,6 +1949,10 @@ class VmdConverter:
                     if not cmds.objExists(plug):
                         continue
                     channel = capture_animation_channel_snapshot(cmds, plug)
+                    # Static locked channels and compound-driven children cannot
+                    # be written by the importer or restored with setAttr.
+                    if not channel.get("incoming") and not cmds.getAttr(plug, settable=True):
+                        continue
                 except Exception:
                     continue
                 snapshot.append(
@@ -2380,6 +2384,13 @@ class VmdConverter:
 
         root = transaction["root"]
         errors = []
+        layer = transaction.get("created_anim_layer")
+        if layer:
+            try:
+                if cmds.objExists(layer):
+                    cmds.delete(layer)
+            except Exception as exc:
+                errors.append(f"remove imported animation layer failed: {exc}")
         if transaction.get("entered_here"):
             try:
                 restore_mmd_control_rig_attached(root)

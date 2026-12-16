@@ -10,7 +10,7 @@ import maya.cmds as cmds
 from . import vmd_profile
 from .vmd_context import VmdBoneAnimationContext
 from .vmd_registered_sparse import RegisteredSparseFrames
-from .vmd_scene_keying import VmdKeyingError, _ensure_fallback_allowed
+from .vmd_scene_keying import VmdKeyingError, _base_ui_value_at_frame, _ensure_fallback_allowed
 
 
 def _euler_degrees_to_quaternion(values, rotate_order=0):
@@ -411,9 +411,16 @@ def _set_bone_keyframes_impl(
         keyed_attrs_by_node.setdefault(target_node, []).append(target_attr)
 
     use_layer = context.use_animation_layers and context.anim_layer is not None
+    static_inputs = {}
     if use_layer:
         cmds.animLayer(context.anim_layer, edit=True, selected=True)
         for target_node, target_attrs in keyed_attrs_by_node.items():
+            # Check before layer membership inserts blend nodes on otherwise static plugs.
+            if key_route.get("secondary_control_channels"):
+                for attr in target_attrs:
+                    plug = f"{target_node}.{attr}"
+                    if not cmds.connectionInfo(plug, isDestination=True):
+                        static_inputs[target_node, attr] = cmds.getAttr(plug)
             context.add_attrs_to_anim_layer(target_node, target_attrs)
 
     bind_pos = context.bone_bind_poses.get(
@@ -517,11 +524,18 @@ def _set_bone_keyframes_impl(
     animation_layer = context.anim_layer if use_layer else None
     routed_success = False
     for target_node, target_samples in routed_samples.items():
-        keyed_samples = (
-            context.samples_as_anim_layer_deltas(target_node, target_samples)
-            if animation_layer
-            else target_samples
-        )
+        keyed_samples = target_samples
+        if animation_layer and key_route.get("secondary_control_channels"):
+            # Secondary controls author absolute pre-physics inputs over the existing pose.
+            keyed_samples = {}
+            for attr, samples in target_samples.items():
+                base = static_inputs.get((target_node, attr))
+                keyed_samples[attr] = [
+                    (frame, value - (base if base is not None else _base_ui_value_at_frame(target_node, attr, frame)))
+                    for frame, value in samples
+                ]
+        elif animation_layer:
+            keyed_samples = context.samples_as_anim_layer_deltas(target_node, target_samples)
         if context.batch_key_scalar_channels(target_node, keyed_samples, animation_layer=animation_layer):
             routed_success = True
             continue

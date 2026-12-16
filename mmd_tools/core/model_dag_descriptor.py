@@ -26,6 +26,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_MORPH_DATA,
     ATTR_MMD_PMX_REST_POSITION,
 )
+from mmd_tools.core.logger import get_logger
 from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_MODEL_APPEND_LOCAL,
     MMD_RUNTIME_MODEL_APPEND_ROTATION,
@@ -42,6 +43,9 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MmdRuntimeModelIkSolverDescriptor,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
+
+
+logger = get_logger(__name__)
 
 
 class ModelDagDescriptorError(ValueError):
@@ -145,15 +149,35 @@ def _authoritative_morph_count(root_group: str) -> int | None:
     return len(value)
 
 
+def _arm_ik_helper_uuids(root_group: str) -> set[str]:
+    """Arm IK keeps its helper joints when the user switches back to FK."""
+    from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+
+    metadata = read_mmd_control_rig_metadata(root_group, cmds_module=cmds)
+    if not metadata or cmds.ls(root_group, uuid=True) != [metadata["modelRootUuid"]]:
+        return set()
+    owned = {node["uuid"] for node in metadata["nodes"]}
+    helpers = set()
+    for side in ("left", "right"):
+        row = metadata.get("armIk", {}).get(side, {})
+        helpers.update(owned.intersection(row.get("nodes", ()), row.get("helperUuids", ())))
+    return helpers
+
+
 def _indexed_joints(root_group: str) -> list[str]:
     joints = cmds.listRelatives(root_group, allDescendents=True, type="joint", fullPath=True) or []
     if cmds.nodeType(root_group) == "joint":
         joints.append(root_group)
     indexed: dict[int, str] = {}
+    arm_helpers = None
     for joint in joints:
         if _has_attr(joint, "mmdSecondaryControl") and cmds.getAttr(f"{joint}.mmdSecondaryControl"):
             continue
         if not _has_attr(joint, ATTR_MMD_BONE_INDEX):
+            if arm_helpers is None:
+                arm_helpers = _arm_ik_helper_uuids(root_group)
+            if arm_helpers and arm_helpers.intersection(cmds.ls(joint, uuid=True) or []):
+                continue
             raise ModelDagDescriptorError(f"{joint}: missing required attribute {ATTR_MMD_BONE_INDEX}")
         index = int(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_INDEX}"))
         if index < 0 or index in indexed:
@@ -187,7 +211,13 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
         fixed_axis = (0.0, 0.0, 0.0)
         if pmx_flags & int(PmxBoneFlag.AXIS_FIXED):
             fixed_axis = _vector3(joint, ATTR_MMD_FIXED_AXIS)
-            model_flags |= MMD_RUNTIME_MODEL_BONE_FIXED_AXIS
+            if any(fixed_axis):
+                model_flags |= MMD_RUNTIME_MODEL_BONE_FIXED_AXIS
+            else:
+                logger.warning(
+                    "Bone[%d] %s has a zero-length fixed axis. Ignoring its runtime axis constraint.",
+                    bone_index, joint,
+                )
         local_x = (0.0, 0.0, 0.0)
         local_z = (0.0, 0.0, 0.0)
         if pmx_flags & int(PmxBoneFlag.LOCAL_AXIS):
@@ -206,7 +236,10 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
             )
         )
 
-        if pmx_flags & int(PmxBoneFlag.IK):
+        # A zero-loop IK performs no solve. Keep the bone and its append
+        # transform, but omit the inactive chain from the native runtime.
+        iterations = int(_required(joint, ATTR_MMD_IK_LOOP)) if pmx_flags & int(PmxBoneFlag.IK) else 0
+        if iterations:
             entries = _json_list(joint, ATTR_MMD_IK_LINKS)
             link_offset = len(ik_links)
             for entry in entries:
@@ -237,7 +270,7 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
                     target_bone_index=target,
                     link_offset=link_offset,
                     link_count=len(entries),
-                    iteration_count=int(_required(joint, ATTR_MMD_IK_LOOP)),
+                    iteration_count=iterations,
                     limit_angle=_finite_float(joint, ATTR_MMD_IK_LIMIT_ANGLE),
                 )
             )
@@ -291,6 +324,13 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
                     raise ModelDagDescriptorError(f"{metadata.node}: invalid bone morph offset")
                 if not all(math.isfinite(v) for v in position + rotation):
                     raise ModelDagDescriptorError(f"{metadata.node}: non-finite bone morph offset")
+                if not any(rotation):
+                    logger.warning(
+                        "Bone morph %s offset[%d] for bone[%d] has a zero-length quaternion. "
+                        "Using identity rotation and preserving translation.",
+                        metadata.node, len(bone_morph_offsets), target,
+                    )
+                    rotation = (0.0, 0.0, 0.0, 1.0)
                 bone_morph_offsets.append(
                     MmdRuntimeModelBoneMorphOffsetDescriptor(
                         morph_index=metadata.index,
