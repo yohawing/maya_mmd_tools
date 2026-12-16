@@ -660,7 +660,11 @@ def _material_layout(pmx_bytes: bytes):
 
 def strip_repeated_vertex_faces(pmx: PmxData, source: Path) -> Optional[bytes]:
     """Drop triangles Maya cannot represent, preserving vertex IDs and all other PMX sections."""
-    invalid = [i for i, face in enumerate(pmx.faces) if len(set(face.indices)) < 3]
+    invalid = []
+    for i, face in enumerate(pmx.faces):
+        a, b, c = face.indices
+        if a == b or b == c or c == a:
+            invalid.append(i)
     if not invalid:
         return None
     raw = bytearray(source.read_bytes())

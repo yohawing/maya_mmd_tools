@@ -557,6 +557,23 @@ class TestFastImportMetadata(unittest.TestCase):
         return cmds
 
 
+    def test_native_face_check_only_rescans_invalid_or_legacy_meshes(self):
+        for supported, invalid in ((True, False), (True, True), (False, True), (False, False)):
+            with self.subTest(supported=supported, invalid=invalid):
+                cmds = MagicMock()
+                cmds.help.return_value = "-checkRepeatedFaces" if supported else "-file"
+                expected = ["root", "mesh"]
+                cmds.mmdFastLoad.side_effect = (
+                    ["repeatedVertexFaces", expected] if supported and invalid else [expected]
+                )
+                pmx = SimpleNamespace(faces=[object()])
+                with patch.object(cpp_fast_importer, "strip_repeated_vertex_faces",
+                                  return_value=b"fixed" if invalid else None) as repair:
+                    result = cpp_fast_importer._load_checked_geometry(cmds, pmx, {"f": "model.pmx"})
+                self.assertEqual(result, expected)
+                self.assertEqual(repair.call_count, int(invalid or not supported))
+                self.assertEqual(cmds.mmdFastLoad.call_args.kwargs["f"] != "model.pmx", invalid)
+
     def test_full_fast_import_shares_options_and_scale_with_pmx_pipeline(self):
         """Native geometry retains ordinary physics, morph and scale options."""
         plugin_path = Path("fake_plugin_dir") / "mmd_tools_cpp.mll"
