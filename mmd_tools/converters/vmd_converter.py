@@ -1949,6 +1949,10 @@ class VmdConverter:
                     if not cmds.objExists(plug):
                         continue
                     channel = capture_animation_channel_snapshot(cmds, plug)
+                    # Static locked channels and compound-driven children cannot
+                    # be written by the importer or restored with setAttr.
+                    if not channel.get("incoming") and not cmds.getAttr(plug, settable=True):
+                        continue
                 except Exception:
                     continue
                 snapshot.append(

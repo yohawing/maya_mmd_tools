@@ -14,7 +14,7 @@ from maya import cmds
 
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.native_layer_routes import resolve_joint_input_source
+from mmd_tools.core.native_layer_routes import resolve_joint_input_source, source_joint_destinations
 from mmd_tools.core.maya_identity import unique_long_name
 from mmd_tools.converters.morph_runtime_common import (
     connect_if_needed as _connect_if_needed,
@@ -336,19 +336,10 @@ def resolve_owned_bone_morph_base_routes(
         target_matches = _canonical_dag_paths(target)
         requested_targets = [match for match in target_matches if match in requested]
         claimed_targets = set(requested_targets)
-        # A malformed/stale target marker can still be associated safely with
-        # the mapped joint whose live input it partially owns. This slow scan
-        # runs only on malformed candidates, never on the normal import path.
-        if len(target_matches) != 1 or len(requested_targets) != 1:
-            for canonical_joint in requested:
-                if any(
-                    _is_connected(
-                        f"{node}.output{attr_kind.capitalize()}",
-                        _destination_upstream_of_append(canonical_joint, attr_kind),
-                    )
-                    for attr_kind in ("translate", "rotate")
-                ):
-                    claimed_targets.add(canonical_joint)
+        # Foreign markers are normal in multi-model scenes. Follow only this
+        # accumulator's live outputs to detect stale or cross-model claims.
+        if len(target_matches) != 1 or not requested_targets:
+            claimed_targets.update(_live_accumulator_targets(node, requested))
         if not claimed_targets:
             continue
         if (
@@ -411,6 +402,31 @@ def resolve_owned_bone_morph_base_routes(
                 route[f"{attr_kind}{axis}"] = (node, f"{base_name}{axis}")
         routes[requested[canonical_joint]] = route
     return BoneMorphBaseRouteResolution(routes=routes, blocked=blocked)
+
+
+def _live_accumulator_targets(node, requested):
+    for family in ("translate", "rotate"):
+        source = f"{node}.output{family.capitalize()}"
+        for plug in cmds.listConnections(source, s=False, d=True, p=True) or []:
+            owner, attr = plug.split(".", 1)
+            kind = cmds.nodeType(owner)
+            if kind == "joint" and attr.startswith(family):
+                yield from requested.keys() & set(_canonical_dag_paths(owner))
+                continue
+            if kind == APPEND_NODE_TYPE and attr.startswith("base" + family.capitalize()):
+                outputs = [f"{owner}.output{family.capitalize()}"]
+            elif kind == CCD_IK_NODE_TYPE and family == "rotate" and attr.startswith("inputRotate["):
+                outputs = [
+                    f"{owner}.outputRotate[{i}]"
+                    for i in cmds.getAttr(f"{owner}.outputRotate", multiIndices=True) or []
+                    if _ccd_ik_input_rotate_destination(owner, f"outputRotate[{i}]") == plug
+                ]
+            else:
+                continue
+            for output in outputs:
+                for joint in source_joint_destinations(output, family, cmds_module=cmds):
+                    if joint in requested:
+                        yield joint
 
 
 def _canonical_dag_paths(node: str) -> Tuple[str, ...]:

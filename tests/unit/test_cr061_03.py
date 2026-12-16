@@ -1330,6 +1330,7 @@ class TestControlRigMotionClear(MayaTestBase):
     def test_failed_reimport_restores_existing_curve_uuid_and_payload(self):
         cmds.select(clear=True)
         control = cmds.createNode("transform", name="cr061_rollback_curve_ctrl")
+        cmds.setAttr(f"{control}.translateX", lock=True)
         cmds.setKeyframe(control, attribute="rotateX", time=1, value=10.0)
         cmds.setKeyframe(control, attribute="rotateX", time=5, value=30.0)
         curve = (cmds.listConnections(f"{control}.rotateX", source=True, destination=False) or [None])[0]

@@ -396,6 +396,34 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertTrue(te.is_time_editor_driven(root))
         self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
 
+    def test_two_control_rigs_with_foreign_bone_morphs(self):
+        from mmd_tools.converters.vmd_converter import VmdConverter
+
+        paths = [MODEL.with_name(name) for name in
+                 ("yw_test_model_control_rig_bone_morph.pmx", "yw_test_model.pmx")]
+        motion = VMD.with_name("yw_test_model_control_rig_vmd.vmd")
+        roots = [import_mmd_file(str(path), options=dict(OPTIONS, create_mmd_control_rig=True))
+                 for path in paths]
+        self.assertTrue(cmds.ls(type="mmdBoneMorphAccum"))
+
+        def load(index):
+            options = dict(VMD_OPTIONS, pmx_path=str(paths[index]), create_mmd_control_rig=True)
+            te.import_vmd_clip(roots[index], VmdData().parse_file(str(motion)), str(motion), options)
+
+        load(0)
+        first = writers()
+        self.assertTrue(first)
+        with patch.object(VmdConverter, "_convert_bone_animation", side_effect=RuntimeError("forced failure")):
+            with self.assertRaisesRegex(MMDImportException, "forced failure") as error:
+                load(1)
+        self.assertNotIn("restore controller", str(error.exception))
+        self.assertEqual(writers(), first)
+        self.assertEqual(len(cmds.ls(type="timeEditorClip")), 1)
+        load(1)
+        self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
+        self.assertTrue(all(te.is_time_editor_driven(root) for root in roots))
+        self.assertTrue(set(first).issubset(writers()))
+
     def test_failure_after_import_leaves_scene_unchanged(self):
         root, joints = import_model()
         add_clip(root)
