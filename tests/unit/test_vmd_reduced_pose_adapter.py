@@ -169,6 +169,13 @@ def _bounded_refine_fit(times, values, seed_indices, tolerance, key_builder, max
 
 
 class ReducedPoseAdapterTest(unittest.TestCase):
+    def test_unwrap_keeps_source_rotations_and_exact_half_turns(self):
+        samples = [0.0, math.pi, 0.0, -math.pi, math.pi]
+        values, states = _dense_joint({"rotateZ": samples}, len(samples))
+        channels = _materialize_joint_values({0: "root"}, values, states, len(samples))
+        self.assertEqual(channels[0]["rotateZ"], [0.0, math.pi, 0.0, -math.pi, -math.pi])
+        self.assertEqual(values["root"]["rotateZ"], samples)
+
     def test_seed_lookup_uses_kind_and_target_independent_of_curve_order(self):
         pose = _pose(3, (0, 2), (0, 2))
         bone, morph = pose.curves

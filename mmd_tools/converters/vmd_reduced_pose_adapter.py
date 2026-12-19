@@ -130,20 +130,16 @@ def _finite_sequence(values: Any, expected_count: int) -> Optional[List[float]]:
     return result
 
 
-def _unwrap_radians(values: Sequence[float]) -> List[float]:
-    """Unwrap dense Maya radians without consulting runtime Euler diagnostics."""
-    if not values:
-        return []
-    result = [float(values[0])]
-    for value in values[1:]:
-        candidate = float(value)
-        previous = result[-1]
+def _unwrap_radians_in_place(values: List[float]) -> None:
+    """Unwrap the private float list returned by _finite_sequence."""
+    for index in range(1, len(values)):
+        candidate = values[index]
+        previous = values[index - 1]
         while candidate - previous > math.pi:
             candidate -= _TAU
         while candidate - previous < -math.pi:
             candidate += _TAU
-        result.append(candidate)
-    return result
+        values[index] = candidate
 
 
 def _hermite_value(left: ScalarKeyPlan, right: ScalarKeyPlan, time: float) -> float:
@@ -354,7 +350,9 @@ def _materialize_joint_values(
                 if values is None:
                     return None
                 if not is_static:
-                    materialized[channel] = _unwrap_radians(values) if channel in _ROTATE_CHANNELS else values
+                    if channel in _ROTATE_CHANNELS:
+                        _unwrap_radians_in_place(values)
+                    materialized[channel] = values
             else:
                 if not is_static or _finite_float(state.get("first")) is None:
                     return None
