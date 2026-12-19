@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Dict, Optional, Tuple
 
 # VMD stores 7-bit control points in bytes. Saturate out-of-range bytes at 1.
-_NORMALIZED = tuple(min(value, 127) / 127.0 for value in range(256))
+VMD_CONTROL_VALUES = tuple(min(value, 127) / 127.0 for value in range(256))
 
 
 def parse_vmd_interpolation(interpolation_bytes) -> Dict[str, Tuple[float, float, float, float]]:
@@ -19,10 +19,10 @@ def parse_vmd_interpolation(interpolation_bytes) -> Dict[str, Tuple[float, float
     parsed = {}
     for index, channel in enumerate(channels):
         parsed[channel] = (
-            _NORMALIZED[data[index]],
-            _NORMALIZED[data[4 + index]],
-            _NORMALIZED[data[8 + index]],
-            _NORMALIZED[data[12 + index]],
+            VMD_CONTROL_VALUES[data[index]],
+            VMD_CONTROL_VALUES[data[4 + index]],
+            VMD_CONTROL_VALUES[data[8 + index]],
+            VMD_CONTROL_VALUES[data[12 + index]],
         )
     return parsed
 

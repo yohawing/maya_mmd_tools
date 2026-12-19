@@ -9,6 +9,7 @@ import maya.cmds as cmds
 
 from ..core.constants import ATTR_MMD_CAMERA, DEFAULT_CAMERA_NAME
 from ..core.coordinate_transform import mmd_point_to_maya
+from .vmd_bone_interpolation import VMD_CONTROL_VALUES
 from .vmd_context import VmdCameraAnimationContext, vmd_frame_value
 
 ATTR_MMD_CAMERA_RIG_TYPE = "mmd_camera_rig_type"
@@ -53,9 +54,6 @@ def parse_vmd_camera_interpolation(interpolation_bytes) -> Dict[str, Tuple[float
 
     data = bytes(interpolation_bytes[:24])
 
-    def _norm(value):
-        return max(0.0, min(127.0, float(value))) / 127.0
-
     channels = (
         "translate_x",
         "translate_y",
@@ -68,10 +66,10 @@ def parse_vmd_camera_interpolation(interpolation_bytes) -> Dict[str, Tuple[float
     for index, channel in enumerate(channels):
         offset = index * 4
         parsed[channel] = (
-            _norm(data[offset]),
-            _norm(data[offset + 1]),
-            _norm(data[offset + 2]),
-            _norm(data[offset + 3]),
+            VMD_CONTROL_VALUES[data[offset]],
+            VMD_CONTROL_VALUES[data[offset + 1]],
+            VMD_CONTROL_VALUES[data[offset + 2]],
+            VMD_CONTROL_VALUES[data[offset + 3]],
         )
     return parsed
 
