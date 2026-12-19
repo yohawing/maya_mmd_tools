@@ -391,8 +391,11 @@ def _convert_clip(root, name, start, load_motion=None, morph_only=False):
         edges = []
         source_node = None
         try:
-            for node in cmds.ls(type="timeEditorInterpolator") or []:
-                pairs = cmds.listConnections(node, source=False, destination=True, connections=True, plugs=True) or []
+            interpolators = cmds.ls(type="timeEditorInterpolator")
+            if interpolators:
+                pairs = cmds.listConnections(
+                    interpolators, source=False, destination=True, connections=True, plugs=True
+                ) or []
                 for source, plug in zip(pairs[::2], pairs[1::2]):
                     if source.endswith(".message"):
                         continue

@@ -497,8 +497,11 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertTrue(set(first).issubset(writers()))
 
     def test_failure_after_import_leaves_scene_unchanged(self):
+        self.baseline()
         root, joints = import_model()
+        other, other_joints = import_model()
         add_clip(root)
+        add_clip(other)
         curves = set(cmds.ls(type="animCurve"))
         wired = writers()
         clips = cmds.ls(type="timeEditorClip")
@@ -515,6 +518,7 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertEqual(writers(), wired)
         self.assertEqual(cmds.ls(type="timeEditorClip"), clips)
         self.assert_matches(joints)
+        self.assert_matches(other_joints)
 
     def test_locked_channels_convert_and_clip_can_be_removed(self):
         """Control Rig twist axes are locked yet keyed; they must convert and leave a removable clip."""
