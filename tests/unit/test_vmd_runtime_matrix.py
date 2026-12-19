@@ -46,6 +46,15 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         self.converter._sync_runtime_local_decompose_context(context)
         self.assertEqual(self.converter._native_local_decompose_inputs, {"ordered_bone_indices": (1,)})
 
+    def test_matrix_reflection_preserves_homogeneous_column_and_signed_zero(self):
+        convert = self.converter._convert_mmd_world_matrix_to_maya
+        source = (1, 2, -0.0, 0, 5, 6, 7, 0, 9, 10, -0.0, 0, 13, 14, 15, 1)
+        reflected = convert(source)
+        self.assertEqual(reflected, [1, 2, 0, 0, 5, 6, -7, 0, -9, -10, 0, 0, 13, 14, -15, 1])
+        self.assertEqual(math.copysign(1, reflected[2]), 1)
+        self.assertEqual(math.copysign(1, reflected[10]), -1)
+        self.assertEqual([v.hex() for v in convert(reflected)], [float(v).hex() for v in source])
+
     def test_runtime_matrix_coordinate_conversion_identity_and_translation(self):
         """runtime world matrix の座標変換で identity を壊さず Z translation だけ反転する"""
         identity = [
