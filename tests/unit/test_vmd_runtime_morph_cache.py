@@ -83,6 +83,24 @@ class TestVmdRuntimeMorphCache(MayaTestBase):
         self.assertEqual(captured_deltas, [("direct_context_runtime_morph", {"weight": [(3.0, 0.75)]})])
         self.assertEqual(captured_keys, [("direct_context_runtime_morph", {"weight": [(3.0, 0.5)]}, "runtime_morph_layer")])
 
+    def test_ragged_cache_keeps_shared_channel_order_and_omits_missing_targets(self):
+        self.converter.use_animation_layers = False
+        self.converter.morph_name_mapping = {
+            "a": [("left", "weight", "a"), ("right", "weight", "a")],
+            "b": ("left", "weight", "b"),
+            "c": ("unused", "weight", "c"),
+        }
+        rows = [(0, []), (1, [0.25]), (2, [0.5, 0.75]), (3, [1.0])]
+        with patch.object(self.converter, "_batch_key_scalar_channels", return_value=True) as key:
+            self.converter._bake_morph_weight_cache_from_runtime(rows, ["a", "b", "c"])
+        self.assertEqual(key.call_count, 2)
+        self.assertEqual(key.call_args_list[0][0], (
+            "left", {"weight": [(1.0, 0.25), (2.0, 0.5), (2.0, 0.75), (3.0, 1.0)]}, None
+        ))
+        self.assertEqual(key.call_args_list[1][0], (
+            "right", {"weight": [(1.0, 0.25), (2.0, 0.5), (3.0, 1.0)]}, None
+        ))
+
     def test_runtime_morph_cache_keys_blendshape_weight_on_anim_layer(self):
         """Runtime morph cache can key blendShape weight aliases on animLayers."""
         base = cmds.polyCube(name="runtime_morph_layer_base")[0]
