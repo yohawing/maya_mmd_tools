@@ -61,11 +61,18 @@ class TestVmdRotationTimeCurve(MayaTestBase):
             cmds.keyTangent(reference, edit=True, time=(end, end), lock=False, weightLock=False,
                             inTangentType="fixed", inAngle=math.degrees(math.atan2(1-y2, 1-x2)),
                             inWeight=math.hypot(dt * (1-x2), dt * (1-y2)))
+        converted = []
+
+        def convert(frame):
+            converted.append(frame)
+            return frame * 1.25 + 2.
+
         cmds.undoInfo(openChunk=True)
         try:
-            record = apply_vmd_rotation_time_curve(frames, plugs, "bone", time_converter=lambda f: f * 1.25 + 2.)
+            record = apply_vmd_rotation_time_curve(frames, plugs, "bone", time_converter=convert)
         finally:
             cmds.undoInfo(closeChunk=True)
+        self.assertEqual(converted, [frame for frame, _ in rows])
         curve = cmds.ls(record["rotationTimeCurveUuid"], long=True)[0]
         for flag in ("inTangentType", "outTangentType", "lock", "weightLock"):
             self.assertEqual(cmds.keyTangent(curve, query=True, **{flag: True}),

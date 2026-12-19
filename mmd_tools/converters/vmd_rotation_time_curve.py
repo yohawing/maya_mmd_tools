@@ -146,11 +146,7 @@ def _author_vmd_rotation_time_curve(
     time_converter: Callable[[float], float],
 ) -> dict[str, Any]:
     """Populate and connect a validated TT node."""
-    times = []
-    for frame in ordered:
-        vmd_frame = float(get_frame_number(frame))
-        time = float(time_converter(vmd_frame))
-        times.append(time)
+    times = [float(time_converter(get_frame_number(frame))) for frame in ordered]
     tangent_runs = []
     pending = None
 
@@ -162,14 +158,13 @@ def _author_vmd_rotation_time_curve(
             tangent_runs.append((first_start, last_start, first_end, last_end, *handles))
             pending = None
 
-    for previous, arriving in zip(ordered, ordered[1:]):
-        start = float(time_converter(float(get_frame_number(previous))))
-        end = float(time_converter(float(get_frame_number(arriving))))
+    for index in range(1, len(times)):
+        start, end = times[index - 1], times[index]
         dt = end - start
         if dt <= 0.0:
             flush_tangents()
             continue
-        interpolation_source = get_frame_interpolation(arriving)
+        interpolation_source = get_frame_interpolation(ordered[index])
         interpolation = (
             interpolation_source
             if isinstance(interpolation_source, Mapping)
