@@ -5489,8 +5489,10 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.cmds.keys[("mmd_camera", "mmd_camera_viewing_angle")] = {12.0: 42.0}
         self.cmds.keys[("mmd_camera", "mmd_camera_perspective")] = {12.0: 0.0}
 
-        result = VmdSceneCollector().collect()
+        with mock.patch.object(self.cmds, "getAttr", wraps=self.cmds.getAttr) as get_attr:
+            result = VmdSceneCollector().collect()
 
+        self.assertEqual(get_attr.call_args_list.count(mock.call("mmd_camera.mmd_camera_rig_type")), 1)
         self.assertEqual(result["camera_frames"][0]["position"], (1.0, 2.0, 3.0))
 
     def test_collects_aim_roll_camera_from_target_and_world_orientation(self):

@@ -1497,7 +1497,9 @@ class VmdSceneCollector:
                     "Reason: an explicit Light target must resolve exactly one "
                     "scene-owned light"
                 )
-            if preserve_keys and any(not _uses_aim_roll_camera(camera) for camera in cameras):
+            if preserve_keys and any(
+                _camera_rig_type(camera) != _MMD_CAMERA_AIM_ROLL_RIG_TYPE for camera in cameras
+            ):
                 raise RuntimeError(
                     "Preserve Keys requires an MMD CameraRig; use Bake Timeline for a regular Maya Camera"
                 )
@@ -4631,9 +4633,10 @@ class VmdSceneCollector:
                         )
                     )
                     for frame_number in keyed_frames:
-                        uses_raw_mmd_attrs = _uses_raw_mmd_camera_attrs(camera)
+                        rig_type = _camera_rig_type(camera)
+                        uses_raw_mmd_attrs = rig_type == "mmd"
                         uses_aim_roll_rig = bool(
-                            _uses_aim_roll_camera(camera) and camera_target
+                            rig_type == _MMD_CAMERA_AIM_ROLL_RIG_TYPE and camera_target
                         )
                         uses_rigless_camera = bool(
                             camera_shape
@@ -5901,13 +5904,13 @@ def _has_attr(node: str, attr: str) -> bool:
         return False
 
 
-def _uses_raw_mmd_camera_attrs(camera: str) -> bool:
+def _camera_rig_type(camera: str) -> Optional[str]:
     if not _has_attr(camera, _ATTR_MMD_CAMERA_RIG_TYPE):
-        return False
+        return None
     try:
-        return cmds.getAttr(f"{camera}.{_ATTR_MMD_CAMERA_RIG_TYPE}") == "mmd"
+        return cmds.getAttr(f"{camera}.{_ATTR_MMD_CAMERA_RIG_TYPE}")
     except Exception:
-        return False
+        return None
 
 
 def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
@@ -5933,15 +5936,6 @@ def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
         if all(_has_attr(shape, attr) for attr in _LIGHT_SHAPE_COLOR_ATTRS):
             return str(shape), _LIGHT_SHAPE_COLOR_ATTRS
     raise RuntimeError(f"MMD light {light} has no supported color channels")
-
-
-def _uses_aim_roll_camera(camera: str) -> bool:
-    if not _has_attr(camera, _ATTR_MMD_CAMERA_RIG_TYPE):
-        return False
-    try:
-        return cmds.getAttr(f"{camera}.{_ATTR_MMD_CAMERA_RIG_TYPE}") == _MMD_CAMERA_AIM_ROLL_RIG_TYPE
-    except Exception:
-        return False
 
 
 def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
