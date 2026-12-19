@@ -204,26 +204,22 @@ def _find_layer_anim_curve(node_name: str, attr: str, animation_layer: str) -> O
     return _anim_layer_curve_for_plug(f"{node_name}.{attr}", animation_layer)
 
 
-def _ensure_layer_anim_curve(
+def _seed_layer_anim_curve(
     context: VmdKeyingContext,
     node_name: str,
     attr: str,
     samples: List[Tuple[float, float]],
     animation_layer: str,
-) -> Optional[oma.MFnAnimCurve]:
-    """Ensure Maya has built the animLayer blend network, then return its curve."""
+) -> None:
+    """Register the plug and seed a key only if Maya has not created its curve."""
     plug = f"{node_name}.{attr}"
     try:
         cmds.animLayer(animation_layer, edit=True, attribute=plug)
     except Exception as exc:
         context.logger.debug(f"animLayer attribute registration failed for {plug}: {exc}")
 
-    curve = _find_layer_anim_curve(node_name, attr, animation_layer)
-    if curve is not None:
-        return curve
-
-    if not samples:
-        return None
+    if not samples or _find_layer_anim_curve(node_name, attr, animation_layer) is not None:
+        return
 
     try:
         seed_frame = float(samples[0][0])
@@ -236,12 +232,6 @@ def _ensure_layer_anim_curve(
             )
     except Exception as exc:
         context.logger.debug(f"animLayer seed key failed for {plug}: {exc}")
-        return None
-
-    curve = _find_layer_anim_curve(node_name, attr, animation_layer)
-    if curve is None:
-        context.logger.debug(f"Could not locate animLayer curve for {plug} on {animation_layer}")
-    return curve
 
 
 def _create_scalar_channel_curves(
@@ -275,15 +265,12 @@ def _create_scalar_channel_curves(
     curves: Dict[str, oma.MFnAnimCurve] = {}
     with vmd_profile.scope("animLayer_curve_setup", count=len(attrs)):
         for attr in attrs:
-            curve = _ensure_layer_anim_curve(context, node_name, attr, channel_samples[attr], animation_layer)
-            if curve is not None:
-                curves[attr] = curve
-        refreshed_curves: Dict[str, oma.MFnAnimCurve] = {}
+            _seed_layer_anim_curve(context, node_name, attr, channel_samples[attr], animation_layer)
+        # Resolve after all registrations because sibling axes can change the blend network.
         for attr in attrs:
             curve = _find_layer_anim_curve(node_name, attr, animation_layer)
             if curve is not None:
-                refreshed_curves[attr] = curve
-        curves = refreshed_curves
+                curves[attr] = curve
         cleared = set()
         for attr, curve in curves.items():
             curve_name = curve.name()
