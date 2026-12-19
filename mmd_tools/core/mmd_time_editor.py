@@ -187,16 +187,10 @@ def _bake_curves(plugs, start, end):
             stop = bisect_right(frames, curve.input(curve.numKeys - 1)) + 1
         return first, list(map(curve.evaluate, frames[first:stop]))
 
-    warped = {}
-    originals = set()
-    replacements = []
-    for plug, name, warp in channels:
-        if warp and warp not in warped:
-            warped[warp] = sample_warp(_anim_curve(warp))
-        first, inputs = warped.get(warp, (0, frames))
-        curve = _anim_curve(name)
-        values = ([curve.evaluate(inputs[0])] * len(frames) if curve.numKeys == 1
-                  else list(map(curve.evaluate, inputs)))
+    def sample_values(curve, first, inputs):
+        if curve.numKeys == 1:
+            return om.MDoubleArray(len(frames), curve.evaluate(inputs[0]))
+        values = list(map(curve.evaluate, inputs))
         if len(values) < len(frames):
             values = [values[0]] * first + values + [values[-1]] * (len(frames) - first - len(values))
         if curve.animCurveType == oma.MFnAnimCurve.kAnimCurveTA:
@@ -206,9 +200,20 @@ def _bake_curves(plugs, start, end):
             for i in range(1, len(values)):
                 delta = values[i - 1] - values[i]
                 values[i] += 0.0 if -pi <= delta <= pi else tau * round(delta / tau)
+        return om.MDoubleArray(values)
+
+    warped = {}
+    originals = set()
+    replacements = []
+    for plug, name, warp in channels:
+        if warp and warp not in warped:
+            warped[warp] = sample_warp(_anim_curve(warp))
+        first, inputs = warped.get(warp, (0, frames))
+        curve = _anim_curve(name)
+        values = sample_values(curve, first, inputs)
         baked = oma.MFnAnimCurve()
         baked.create(curve.animCurveType)
-        baked.addKeys(times, om.MDoubleArray(values), baked.kTangentLinear, baked.kTangentLinear)
+        baked.addKeys(times, values, baked.kTangentLinear, baked.kTangentLinear)
         replacements.append((baked.name(), plug))
         originals.add(name)
     # Quaternion rotation curves depend on their siblings while being sampled.

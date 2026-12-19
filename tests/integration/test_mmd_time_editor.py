@@ -248,6 +248,22 @@ class TestMmdTimeEditor(MayaTestBase):
         for frame, value in enumerate(expected):
             self.assertAlmostEqual(cmds.getAttr(plug, time=frame), value)
 
+    def test_bake_fills_single_key_rotation_across_warp_and_padding(self):
+        plug = cmds.createNode("transform") + ".rotateZ"
+        cmds.setKeyframe(plug, time=3, value=-725.125)
+        curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+        warp = cmds.createNode("animCurveTT")
+        for t in (3, 6):
+            cmds.setKeyframe(warp, time=t, value=t)
+        cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+        expected = cmds.getAttr(plug, time=3)
+        te._bake_curves([plug], -2, 10)
+        self.assertFalse(cmds.objExists(warp))
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), list(range(-2, 11)))
+        self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["linear"] * 13)
+        for value in cmds.keyframe(plug, query=True, valueChange=True):
+            self.assertAlmostEqual(value, expected)
+
     def test_bake_validates_shared_rotation_warp_once(self):
         target = cmds.createNode("transform")
         warp = cmds.createNode("animCurveTT")
