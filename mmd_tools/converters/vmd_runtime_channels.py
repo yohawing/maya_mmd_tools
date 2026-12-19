@@ -48,6 +48,8 @@ def append_bone_locals_to_channel_arrays(
     static_state: Dict[str, Dict[str, dict]],
 ) -> None:
     """Append one frame of local bone channels into runtime bake arrays."""
+    attrs = runtime_joint_attrs()
+    thresholds = (converter._static_eps_translate,) * 3 + (converter._static_eps_rotate,) * 3
     for bidx, (tx, ty, tz, rx, ry, rz) in bone_locals.items():
         joint = converter.bone_index_to_joint.get(bidx)
         chans = channel_values.get(joint)
@@ -56,15 +58,11 @@ def append_bone_locals_to_channel_arrays(
             continue
 
         tx, ty, tz = converter._scale_motion_translate_from_bind(joint, tx, ty, tz)
-        values = {
-            "translateX": float(tx),
-            "translateY": float(ty),
-            "translateZ": float(tz),
-            "rotateX": math.radians(float(rx)),
-            "rotateY": math.radians(float(ry)),
-            "rotateZ": math.radians(float(rz)),
-        }
-        for attr, value in values.items():
+        values = (
+            float(tx), float(ty), float(tz),
+            math.radians(float(rx)), math.radians(float(ry)), math.radians(float(rz)),
+        )
+        for attr, value, eps in zip(attrs, values, thresholds):
             state = states[attr]
             first = state["first"]
             if first is None:
@@ -72,26 +70,15 @@ def append_bone_locals_to_channel_arrays(
                 state["count"] = 1
                 continue
 
-            eps = (
-                converter._static_eps_rotate
-                if attr.startswith("rotate")
-                else converter._static_eps_translate
-            )
             if state["is_static"]:
-                if abs(float(value) - float(first)) <= eps:
+                if abs(value - first) <= eps:
                     state["count"] += 1
                     continue
 
-                array = om.MDoubleArray()
-                for _ in range(int(state["count"])):
-                    array.append(float(first))
-                array.append(float(value))
-                chans[attr] = array
+                chans[attr] = om.MDoubleArray(state["count"], first)
                 state["is_static"] = False
-                state["count"] += 1
-                continue
 
             array = chans[attr]
             if array is not None:
-                array.append(float(value))
+                array.append(value)
             state["count"] += 1
