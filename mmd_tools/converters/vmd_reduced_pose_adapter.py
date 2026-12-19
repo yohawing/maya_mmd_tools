@@ -434,22 +434,22 @@ def build_reduced_pose_channel_plan(
         return _failure("dense joint channel arrays/static state are malformed")
     try:
         morph_times = [float(item[0]) for item in dense_morph_cache]
-        morph_values = [list(item[1]) for item in dense_morph_cache]
+        morph_dense = [list(item[1]) for item in dense_morph_cache]
     except (TypeError, ValueError, IndexError):
         return _failure("dense morph cache is malformed")
     if (
-        len(morph_values) != frame_count
+        len(morph_dense) != frame_count
         or len(morph_times) != frame_count
         or not all(math.isfinite(value) for value in morph_times)
         or any(abs(morph_time - time) > 1.0e-9 for morph_time, time in zip(morph_times, times))
     ):
         return _failure("dense morph cache times do not match baked_frames")
-    morph_dense: List[List[float]] = []
-    for weights in morph_values:
+    # Replace our row copies as we validate them to avoid retaining two matrices.
+    for index, weights in enumerate(morph_dense):
         converted = _finite_sequence(weights, morph_count)
         if converted is None:
             return _failure("dense morph weights are malformed")
-        morph_dense.append(converted)
+        morph_dense[index] = converted
 
     iteration_bound = max_iterations if max_iterations is not None else max(8, frame_count * 2)
     try:
