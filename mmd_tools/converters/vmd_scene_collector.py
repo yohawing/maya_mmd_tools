@@ -2916,24 +2916,14 @@ class VmdSceneCollector:
                 ).items()
             }
         )
-        all_keyed_frames = sorted(
-            {
-                frame
-                for node, attribute in routes_by_name.values()
-                for frame in _key_times(node, (attribute,))
-            }
-        )
-        keyed_frames = (
-            sorted(set(dense_frame_samples))
-            if dense_sample
-            and dense_frame_samples is not None
-            and routes_by_name
-            else _filter_frame_range(
-                all_keyed_frames,
-                start_frame,
-                end_frame,
-            )
-        )
+        all_keyed_frames = {
+            frame
+            for node, attribute in routes_by_name.values()
+            for frame in _key_times(node, (attribute,))
+        }
+        keyed_frames = _filter_frame_range(all_keyed_frames, start_frame, end_frame)
+        if dense_sample and dense_frame_samples is not None and routes_by_name:
+            keyed_frames = sorted(set(dense_frame_samples).union(keyed_frames))
         if dense_sample and dense_frame_samples and routes_by_name and not all_keyed_frames:
             first_sample = float(dense_frame_samples[0])
             if timeline_evaluation:
@@ -2967,11 +2957,13 @@ class VmdSceneCollector:
             frame_sink(payload)
         timeline_reader = _MayaTimelineReader() if timeline_evaluation else None
 
-        def read_enabled(node: str, attribute: str, frame: float) -> bool:
+        routes = sorted(routes_by_name.items())
+        read_value = _current_plug_float_at_frame if timeline_reader is not None else _plug_float
+
+        def read_states(frame):
             if timeline_reader is not None:
                 timeline_reader.set_frame(frame)
-                return bool(_current_plug_float(node, attribute))
-            return bool(_plug_float(node, attribute, frame))
+            return [(name, bool(read_value(node, attr, frame))) for name, (node, attr) in routes]
 
         baseline_time = _ik_baseline_time(start_frame, end_frame)
         context = timeline_reader or nullcontext()
@@ -2984,10 +2976,7 @@ class VmdSceneCollector:
             ):
                 baseline_frame = _vmd_frame_number(baseline_time, time_converter)
                 if baseline_frame >= 0:
-                    baseline_states = [
-                        (name, read_enabled(node, attribute, baseline_time))
-                        for name, (node, attribute) in sorted(routes_by_name.items())
-                    ]
+                    baseline_states = read_states(baseline_time)
                     # A keyless production rig has enabled=True as its default.
                     # Omitting that redundant ON section keeps the exported VMD
                     # faithful to a source with no IK show/hide property frames.
@@ -3003,12 +2992,11 @@ class VmdSceneCollector:
                         )
             offset = float(time_converter(0.))
             rate = float(time_converter(1.)) - offset
+
             def sample_states(vmd_frame):
-                maya_frame = (vmd_frame-offset)/rate
-                return [(name, read_enabled(node, attribute, maya_frame))
-                        for name, (node, attribute) in sorted(routes_by_name.items())]
-            source_events = _filter_frame_range(all_keyed_frames, start_frame, end_frame)
-            for payload in fit_step_track([float(time_converter(t)) for t in sorted(set(keyed_frames) | set(source_events))], sample_states):
+                return read_states((vmd_frame - offset) / rate)
+
+            for payload in fit_step_track([float(time_converter(t)) for t in keyed_frames], sample_states):
                 emit(payload)
         if frame_sink is not None:
             return []

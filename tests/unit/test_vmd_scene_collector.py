@@ -4515,6 +4515,20 @@ class TestVmdSceneCollector(unittest.TestCase):
         ]
         self.assertTrue(all(time is None for _plug, time, _current in light_reads))
 
+    def test_ik_samples_share_time_and_keep_fractional_events_in_name_order(self):
+        self.cmds.current_time = 9.0
+        self.cmds.keys[("right", "enabled")] = {0.5: True}
+        self.cmds.keys[("left", "enabled")] = {1.5: False}
+        frames = VmdSceneCollector().collect_ik_show_hide_frames(
+            "model_root", time_converter=lambda t: t * 2, timeline_evaluation=True,
+            dense_sample=True, dense_frame_samples=[2, 0, 1, 1],
+            ik_routes_by_name={"R": ("right", "enabled"), "L": ("left", "enabled")},
+        )
+        self.assertEqual(self.cmds.current_time_calls, [0, 0.5, 1, 1.5, 2, 9])
+        self.assertEqual([row["frame_number"] for row in frames], list(range(5)))
+        for row in frames:
+            self.assertEqual([name for name, _ in row["ik_states"]], ["L", "R"])
+
     def test_bake_timeline_ik_uses_ascending_current_time_and_restores(self):
         self.cmds.attrs[("ik_solver", "enabled")] = False
         self.cmds.keys[("ik_solver", "enabled")] = {2.0: True}
