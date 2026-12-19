@@ -194,15 +194,30 @@ def _bake_curves(plugs, start, end):
         if curve.numKeys == 1:
             return om.MDoubleArray(len(frames), curve.evaluate(inputs[0]))
         values = list(map(curve.evaluate, inputs))
-        if len(values) < len(frames):
-            values = [values[0]] * first + values + [values[-1]] * (len(frames) - first - len(values))
+        tail = len(frames) - first - len(values)
+        initial = values[0] if first else None
         if curve.animCurveType == oma.MFnAnimCurve.kAnimCurveTA:
             # Shift each angle by whole turns toward the previous key so linear tangents
             # never sweep the long way round; unlike an Euler filter this keeps every pose.
             pi, tau = math.pi, math.tau
+            if first:
+                values[0] += 0.0  # Only the first output key keeps a negative zero.
+            raw_last = values[-1]
             for i in range(1, len(values)):
                 delta = values[i - 1] - values[i]
                 values[i] += 0.0 if -pi <= delta <= pi else tau * round(delta / tau)
+            # Once the same raw angle produces the same adjusted angle, copy the rest.
+            while tail:
+                delta = values[-1] - raw_last
+                angle = raw_last + (0.0 if -pi <= delta <= pi else tau * round(delta / tau))
+                tail -= 1
+                values.append(angle)
+                if angle == values[-2]:
+                    break
+        if first:
+            values = [initial] + [values[0]] * (first - 1) + values
+        if tail:
+            values.extend([values[-1]] * tail)
         return om.MDoubleArray(values)
 
     # Preserve channel order, but release each time map after its last consumer.
