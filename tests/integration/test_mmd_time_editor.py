@@ -237,6 +237,24 @@ class TestMmdTimeEditor(MayaTestBase):
         for frame, value in enumerate(expected):
             self.assertAlmostEqual(cmds.getAttr(plug, time=frame), value)
 
+    def test_bake_validates_shared_rotation_warp_once(self):
+        target = cmds.createNode("transform")
+        warp = cmds.createNode("animCurveTT")
+        for frame in (0, 10):
+            cmds.setKeyframe(warp, time=frame, value=frame / 2)
+        plugs = [target + ".rotate" + axis for axis in "XYZ"]
+        for index, plug in enumerate(plugs):
+            for frame in (0, 10):
+                cmds.setKeyframe(plug, time=frame, value=frame * (index + 1))
+            curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+            cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+        expected = [cmds.getAttr(plug, time=10) for plug in plugs]
+        with patch.object(cmds, "nodeType", wraps=cmds.nodeType) as node_type:
+            te._bake_curves(plugs, 0, 10)
+        self.assertEqual(sum(args == (warp,) for args, _ in node_type.call_args_list), 1)
+        for plug, value in zip(plugs, expected):
+            self.assertAlmostEqual(cmds.getAttr(plug, time=10), value)
+
     def test_bake_falls_back_for_mixed_drivers(self):
         target = cmds.createNode("transform")
         x, y = target + ".translateX", target + ".translateY"

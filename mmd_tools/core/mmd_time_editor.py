@@ -119,22 +119,25 @@ def _restore_inputs(edges):
 def _bake_curves(plugs, start, end):
     """Sample imported curves in Maya's internal units, sharing rotation time maps."""
     channels = []
+    # Revalidate after unlocking the plugs, once per distinct source plug.
+    drivers = {}
     for plug in plugs:
         source = cmds.connectionInfo(plug, sourceFromDestination=True)
         curve, _, attr = source.partition(".")
         if attr != "output" or cmds.nodeType(curve) not in _CURVE_TYPES:
             break
         driver = cmds.connectionInfo(curve + ".input", sourceFromDestination=True)
-        warp = None
-        if driver:
+        if driver and driver not in drivers:
             node, _, attr = driver.partition(".")
             kind = cmds.nodeType(node)
             if kind == "animCurveTT" and attr == "output" and not cmds.connectionInfo(
                     node + ".input", isDestination=True):
-                warp = node
-            elif kind != "time" or attr != "outTime":
+                drivers[driver] = node
+            elif kind == "time" and attr == "outTime":
+                drivers[driver] = None
+            else:
                 break
-        channels.append((plug, curve, warp))
+        channels.append((plug, curve, drivers.get(driver)))
 
     if len(channels) != len(plugs):
         cmds.bakeResults(plugs, time=(start, end), sampleBy=1, simulation=False,
@@ -207,7 +210,9 @@ def _scene_source(root, name):
             continue
         driver = cmds.connectionInfo(curve + ".input", sourceFromDestination=True).partition(".")[0]
         warp = None
-        if driver:
+        if driver in warps:
+            warp = driver
+        elif driver:
             kind = cmds.nodeType(driver)
             if kind == "animCurveTT" and not cmds.connectionInfo(driver + ".input", isDestination=True):
                 warp = driver
