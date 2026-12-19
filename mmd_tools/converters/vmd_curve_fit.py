@@ -7,11 +7,13 @@ This is a numerical check, not a continuous mathematical bound.
 import math
 import struct
 from bisect import bisect_left, bisect_right
+from functools import lru_cache
 
 POSITION_TOLERANCE = 0.001
 ROTATION_TOLERANCE = math.radians(0.1)
 MORPH_TOLERANCE = 0.001
 LINEAR = (20, 20, 107, 107)
+_FIT_XS = tuple(i / 16. for i in range(1, 16))
 
 
 def validation_times(times, time_converter):
@@ -100,7 +102,17 @@ def bezier_value(controls, x):
     return 3*(1-t)**2*t*y1 + 3*(1-t)*t*t*y2 + t**3
 
 
-def _fit_progress(xs, ys, *, exhaustive=False):
+@lru_cache(maxsize=1024)
+def _fit_basis(x1, x2):
+    """Reuse the fixed grid across channels without retaining any scene samples."""
+    rows = []
+    for x in _FIT_XS:
+        t = _parameter(x, x1 / 127., x2 / 127.)
+        rows.append((3*(1-t)**2*t, 3*(1-t)*t*t, t**3))
+    return tuple(rows)
+
+
+def _fit_progress(ys, *, exhaustive=False):
     # Different X seeds can converge to different quantized minima. Refine
     # several seeds, and compare neighbouring Y integers after the LS solve.
     cache = {}
@@ -108,10 +120,7 @@ def _fit_progress(xs, ys, *, exhaustive=False):
     def candidate(x1, x2):
         if (x1, x2) in cache:
             return cache[x1, x2]
-        basis = []
-        for x, y in zip(xs, ys):
-            t = _parameter(x, x1 / 127., x2 / 127.)
-            basis.append((3*(1-t)**2*t, 3*(1-t)*t*t, y - t**3))
+        basis = [(a, b, y - c) for (a, b, c), y in zip(_fit_basis(x1, x2), ys)]
         aa = sum(a*a for a, b, y in basis)
         ab = sum(a*b for a, b, y in basis)
         bb = sum(b*b for a, b, y in basis)
@@ -132,7 +141,7 @@ def _fit_progress(xs, ys, *, exhaustive=False):
 
     seeds = sorted(candidate(x1, x2) for x1 in (0, 32, 64, 96, 127)
                    for x2 in (0, 32, 64, 96, 127))
-    best = (max(abs(x-y) for x, y in zip(xs, ys)), LINEAR)
+    best = (max(abs(x-y) for x, y in zip(_FIT_XS, ys)), LINEAR)
     for seed in seeds:
         current = seed
         for step in (16, 8, 4, 2, 1):
@@ -216,9 +225,6 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         witnesses = sorted(witnesses)
         xs = [(t-start)/(end-start) for t in witnesses]
         values = [sample(t) for t in witnesses]
-        sample_values = dict(zip(witnesses, values))
-        fit_xs = [i/16. for i in range(1, 16)]
-        fit_values = [sample_values[start+(end-start)*x] for x in fit_xs]
         controls = [LINEAR] * 4
 
         def errors():
@@ -235,13 +241,15 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
 
         error = errors()
         if not morph and error > 1:
+            sample_values = dict(zip(witnesses, values))
+            fit_values = [sample_values[start+(end-start)*x] for x in _FIT_XS]
             for axis in range(3):
                 delta = right[0][axis] - left[0][axis]
                 if abs(delta) > 1e-12:
-                    controls[axis] = _fit_progress(fit_xs, [(v[0][axis]-left[0][axis])/delta for v in fit_values])
+                    controls[axis] = _fit_progress([(v[0][axis]-left[0][axis])/delta for v in fit_values])
             angle = _angle(left[1], right[1])
             if angle > 1e-12:
-                controls[3] = _fit_progress(fit_xs, [_angle(left[1], v[1])/angle for v in fit_values])
+                controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
             error = errors()
         if error > 1 and not morph and end-start <= 1:
             # Before rejecting an indivisible interval, search every seven-bit
@@ -251,10 +259,10 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
                 axis_error = max(abs(v[0][axis] - (left[0][axis] + delta * bezier_value(controls[axis], x)))
                                  for x, v in zip(xs, values))
                 if abs(delta) > 1e-12 and axis_error > POSITION_TOLERANCE / math.sqrt(3):
-                    controls[axis] = _fit_progress(fit_xs, [(v[0][axis]-left[0][axis])/delta for v in fit_values], exhaustive=True)
+                    controls[axis] = _fit_progress([(v[0][axis]-left[0][axis])/delta for v in fit_values], exhaustive=True)
             angle = _angle(left[1], right[1])
             if angle > 1e-12:
-                controls[3] = _fit_progress(fit_xs, [_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
+                controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
             error = errors()
         if not math.isfinite(error) or error > 1:
             if end-start <= 1:

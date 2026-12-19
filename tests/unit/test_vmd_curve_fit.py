@@ -70,3 +70,4 @@ class TestVmdCurveFit(unittest.TestCase):
             return (10 * bezier_value((34, 16, 106, 65), t), 0., 0.), (0., 0., 0., 1.)
         frames = fit_scene_track("representable", [0, 1], sample)
         self.assertEqual([frame["frame_number"] for frame in frames], [0, 1])
+        self.assertEqual(frames[1]["interpolation"][:16:4], bytes((34, 16, 106, 65)))
