@@ -61,6 +61,18 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         for actual, expected in zip(morphs, [0.3, 0.4, 0.5], strict=True):
             self.assertAlmostEqual(actual, expected, places=6)
 
+    def test_native_channels_preserve_bone_order_and_reject_short_buffers(self):
+        batch = {"ordered_bone_indices": (7, 2), "bone_count": 2}
+        for data in (list(range(24)), (ctypes.c_float * 24)(*range(24))):
+            batch["local_channels"] = data
+            result = self.converter._native_local_channel_batch_for_frame(batch, 1)
+            self.assertEqual(list(result), [7, 2])
+            self.assertEqual(result[7], tuple(range(12, 18)))
+            self.assertEqual(result[2], tuple(range(18, 24)))
+            self.assertTrue(all(isinstance(v, float) for v in result[7]))
+            with self.assertRaises(IndexError):
+                self.converter._native_local_channel_batch_for_frame(batch, 2)
+
     def test_collect_runtime_bake_cache_uses_batch_eval_and_restores_state(self):
         """The extracted collector stores batch results and restores state."""
         appended = []
