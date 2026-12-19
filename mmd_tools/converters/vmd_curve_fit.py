@@ -105,11 +105,11 @@ def _parameter(x, x1, x2):
 
 def bezier_value(controls, x):
     """Evaluate the stored seven-bit controls, including the X inversion."""
-    x1, y1, x2, y2 = (v / 127. for v in controls)
+    x1, y1, x2, y2 = controls
     if x1 == y1 and x2 == y2:
         return x
-    t = _parameter(x, x1, x2)
-    return 3*(1-t)**2*t*y1 + 3*(1-t)*t*t*y2 + t**3
+    t = _parameter(x, x1 / 127., x2 / 127.)
+    return 3*(1-t)**2*t*(y1 / 127.) + 3*(1-t)*t*t*(y2 / 127.) + t**3
 
 
 def _fit_basis(x1, x2):
