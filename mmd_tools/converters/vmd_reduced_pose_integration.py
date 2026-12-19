@@ -38,23 +38,6 @@ def _failure(reason: str, plan=None, authoring=None) -> ReducedPoseIntegrationOu
     return ReducedPoseIntegrationOutcome(False, reason, plan, authoring)
 
 
-def _copy_channels(channels: Mapping[str, Mapping[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    result: Dict[str, Dict[str, Any]] = {}
-    for joint, values in channels.items():
-        result[str(joint)] = {
-            str(attr): None if array is None else [float(value) for value in array]
-            for attr, array in values.items()
-        }
-    return result
-
-
-def _copy_static(static_state: Mapping[str, Mapping[str, Mapping[str, Any]]]) -> Dict[str, Dict[str, dict]]:
-    return {
-        str(joint): {str(attr): dict(state) for attr, state in states.items()}
-        for joint, states in static_state.items()
-    }
-
-
 def _static_target_is_settable(target: str) -> bool:
     """Return true only when Maya explicitly reports a static plug settable.
 
@@ -92,15 +75,13 @@ def prepare_reduced_pose_inputs(
         return None, {}, {}, 0, "dense runtime batch is unavailable for reduction"
     if getattr(converter, "anim_layer", None):
         return None, {}, {}, 0, "active animation layer is unsupported by sparse authoring"
-    dense_values = _copy_channels(runtime_cache.joint_channel_values)
-    dense_static = _copy_static(runtime_cache.joint_channel_static)
-
+    # The adapter validates and detaches channel samples before fitting.
     plan = build_reduced_pose_channel_plan(
         reduced_pose,
         runtime_cache.baked_frames,
         converter.bone_index_to_joint,
-        dense_values,
-        dense_static,
+        runtime_cache.joint_channel_values,
+        runtime_cache.joint_channel_static,
         runtime_cache.morph_cache,
         translate_tolerance=translate_tolerance,
         rotate_tolerance_radians=rotate_tolerance_radians,
@@ -160,17 +141,19 @@ def author_reduced_pose_from_runtime_cache(
             rotate_tolerance_radians=rotate_tolerance_radians,
             morph_tolerance=morph_tolerance,
         )
+        if plan is None:
+            return _failure(reason or "reduced input preparation failed")
+        static_values: Dict[str, float] = {}
+        for target_joint, states in runtime_cache.joint_channel_static.items():
+            for channel, state in states.items():
+                if not isinstance(state, Mapping):
+                    return _failure("malformed static channel state", plan)
+                if state.get("is_static") is True and state.get("first") is not None:
+                    target = f"{target_joint}.{channel}"
+                    if _static_target_is_settable(target):
+                        static_values[target] = float(state["first"])
     except Exception as exc:
         return _failure(f"reduced input preparation failed: {exc}")
-    if plan is None:
-        return _failure(reason or "reduced input preparation failed")
-    static_values: Dict[str, float] = {}
-    for target_joint, states in _copy_static(runtime_cache.joint_channel_static).items():
-        for channel, state in states.items():
-            if isinstance(state, Mapping) and state.get("is_static") is True and state.get("first") is not None:
-                target = f"{target_joint}.{channel}"
-                if _static_target_is_settable(target):
-                    static_values[target] = float(state["first"])
     authoring = author_reduced_pose_channel_plan(
         plan,
         bone_targets,

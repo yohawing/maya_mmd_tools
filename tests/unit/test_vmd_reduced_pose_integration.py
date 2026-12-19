@@ -67,6 +67,25 @@ class _Converter:
 
 
 class ReducedPoseIntegrationTest(unittest.TestCase):
+    def test_prepared_keys_are_detached_from_runtime_arrays(self):
+        cache = _Cache()
+        samples = [0.0, 1.0, 2.0]
+        cache.joint_channel_values = {"root": dict(cache.joint_channel_values["root"], translateX=samples)}
+        plan, _, _, _, reason = prepare_reduced_pose_inputs(_Converter(), cache, _pose(3, (0, 2), (0, 2)), ["smile"])
+        self.assertIsNone(reason)
+        self.assertEqual(samples, [0.0, 1.0, 2.0])
+        samples[0] = 100.0
+        curve = next(curve for curve in plan.curves if curve.channel == "translateX")
+        self.assertEqual(curve.keys[0].value, 0.0)
+
+    def test_invalid_static_entry_fails_before_authoring(self):
+        cache = _Cache()
+        cache.joint_channel_static = dict(cache.joint_channel_static, extra={"rotateY": None})
+        with mock.patch("mmd_tools.converters.vmd_reduced_pose_integration.author_reduced_pose_channel_plan") as author:
+            result = author_reduced_pose_from_runtime_cache(_Converter(), cache, _pose(3, (0, 2), (0, 2)), ["smile"])
+        self.assertFalse(result.success)
+        author.assert_not_called()
+
     @staticmethod
     def _two_morph_pose():
         base = _pose(3, (0, 2), (0, 2))
