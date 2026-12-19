@@ -92,6 +92,22 @@ class TestVmdParser(TestBase):
                     self.assertEqual([f.morph_name for f in data.morph_frames], expected)
                 self.assertEqual(sum(len(args[0]) == 15 for args, _ in decode.call_args_list), 6)
 
+    def test_fixed_record_sizes_are_resolved_once_per_section(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "tracks.vmd")
+            with open(self.sample_vmd_path, "rb") as original, open(path, "wb") as output:
+                output.write(original.read(50))
+                for frame_type in (VmdBoneFrame, VmdMorphFrame):
+                    output.write(struct.pack("<I", 4))
+                    output.write(frame_type().write() * 4)
+            with patch.object(VmdBoneFrame, "size", wraps=VmdBoneFrame.size) as bone_size, \
+                    patch.object(VmdMorphFrame, "size", wraps=VmdMorphFrame.size) as morph_size:
+                data = mmd_parser.parse_mmd_file(path)
+            self.assertEqual((len(data.bone_frames), len(data.morph_frames)), (4, 4))
+            self.assertEqual(data.camera_frames, [])
+            bone_size.assert_called_once_with()
+            morph_size.assert_called_once_with()
+
     def test_parse_vmd_morph_frames(self):
         """VMDモーフフレームが正しく解析されることをテストする。"""
         mock_vmd_data = VmdMock.create_custom_vmd(

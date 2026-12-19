@@ -73,43 +73,29 @@ class VmdData:
                 # Bone and morph names share the same 15-byte CP932 field.
                 decode_name = lru_cache(maxsize=1024)(utils.decodePMDString)
 
-                # Bone Frames
-                num_bone_frames = struct.unpack("<I", f.read(4))[0]
-                for _ in range(num_bone_frames):
-                    frame = VmdBoneFrame()
-                    frame.parse(f.read(VmdBoneFrame.size()), decode_name)
-                    self.bone_frames.append(frame)
+                for frame_type, frames in (
+                    (VmdBoneFrame, self.bone_frames),
+                    (VmdMorphFrame, self.morph_frames),
+                ):
+                    count = struct.unpack("<I", f.read(4))[0]
+                    size = frame_type.size()
+                    for _ in range(count):
+                        frame = frame_type()
+                        frame.parse(f.read(size), decode_name)
+                        frames.append(frame)
 
-                # Morph Frames
-                num_morph_frames = struct.unpack("<I", f.read(4))[0]
-                for _ in range(num_morph_frames):
-                    frame = VmdMorphFrame()
-                    frame.parse(f.read(VmdMorphFrame.size()), decode_name)
-                    self.morph_frames.append(frame)
-
-                # Camera Frames (optional — lip/morph-only VMDs omit this section)
-                num_camera_frames = _read_optional_section_count(f, VmdCameraFrame.size())
-                if num_camera_frames is not None:
-                    for _ in range(num_camera_frames):
-                        frame = VmdCameraFrame()
-                        frame.parse(f.read(VmdCameraFrame.size()))
-                        self.camera_frames.append(frame)
-
-                # Light Frames (optional)
-                num_light_frames = _read_optional_section_count(f, VmdLightFrame.size())
-                if num_light_frames is not None:
-                    for _ in range(num_light_frames):
-                        frame = VmdLightFrame()
-                        frame.parse(f.read(VmdLightFrame.size()))
-                        self.light_frames.append(frame)
-
-                # Shadow Frames (optional)
-                num_shadow_frames = _read_optional_section_count(f, VmdShadowFrame.size())
-                if num_shadow_frames is not None:
-                    for _ in range(num_shadow_frames):
-                        frame = VmdShadowFrame()
-                        frame.parse(f.read(VmdShadowFrame.size()))
-                        self.shadow_frames.append(frame)
+                # Lip/morph-only files can omit these fixed-size sections.
+                for frame_type, frames in (
+                    (VmdCameraFrame, self.camera_frames),
+                    (VmdLightFrame, self.light_frames),
+                    (VmdShadowFrame, self.shadow_frames),
+                ):
+                    size = frame_type.size()
+                    count = _read_optional_section_count(f, size)
+                    for _ in range(count or 0):
+                        frame = frame_type()
+                        frame.parse(f.read(size))
+                        frames.append(frame)
 
                 # IK Show/Hide Frames (optional, variable-length)
                 num_ik_show_hide_frames = _read_optional_section_count(f, VmdIKShowHideFrame.size())
