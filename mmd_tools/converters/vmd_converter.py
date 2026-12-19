@@ -1280,6 +1280,18 @@ class VmdConverter:
         return channels
 
     @classmethod
+    def _active_vmd_bone_names(cls, frames, allowed_names=None) -> set:
+        """One non-identity sample activates the entire named track."""
+        active = set()
+        for frame in frames:
+            name = str(frame.bone_name if hasattr(frame, "bone_name") else frame.get("bone_name", ""))
+            if not name or name in active or (allowed_names is not None and name not in allowed_names):
+                continue
+            if not cls._vmd_bone_frame_is_identity(frame):
+                active.add(name)
+        return active
+
+    @classmethod
     def _control_rig_bone_frames_for_import(cls, frames, mapped_names=None) -> list:
         """Filter Control Rig frames to active roles present on the target.
 
@@ -1288,19 +1300,10 @@ class VmdConverter:
         mapping are also removed before key conversion so the legacy converter
         cannot report them as failed bones.
         """
-        frames = frames if isinstance(frames, RegisteredSparseFrames) else list(frames or [])
+        if not isinstance(frames, (list, tuple)):
+            frames = list(frames or ())
         allowed_names = None if mapped_names is None else {str(name) for name in mapped_names}
-        active_names = set()
-        for frame in frames:
-            name = str(
-                frame.bone_name if hasattr(frame, "bone_name") else frame.get("bone_name", "")
-            )
-            if (
-                name
-                and not cls._vmd_bone_frame_is_identity(frame)
-                and (allowed_names is None or name in allowed_names)
-            ):
-                active_names.add(name)
+        active_names = cls._active_vmd_bone_names(frames, allowed_names)
         if isinstance(frames, RegisteredSparseFrames):
             return frames.for_names(active_names)
         return [
@@ -1714,12 +1717,7 @@ class VmdConverter:
 
         requested_vmd_names = set()
         if vmd_data is not None and getattr(vmd_data, "bone_frames", None):
-            requested_vmd_names = {
-                str(frame.bone_name if hasattr(frame, "bone_name") else frame.get("bone_name", ""))
-                for frame in vmd_data.bone_frames
-                if not self._vmd_bone_frame_is_identity(frame)
-            }
-            requested_vmd_names.discard("")
+            requested_vmd_names = self._active_vmd_bone_names(vmd_data.bone_frames)
             # This read-only mapping preflight must happen before creating or
             # entering a control rig, so optional VMD roles can be classified
             # before any transient scene mutation.
