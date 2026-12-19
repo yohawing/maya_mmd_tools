@@ -2458,6 +2458,7 @@ class VmdSceneCollector:
                 values.append(value)
             return values
 
+        dense_set = dense_times = dense_indices = None
         try:
             for joint in joints:
                 bone_name = self._mmd_bone_name(joint)
@@ -2601,14 +2602,29 @@ class VmdSceneCollector:
                 constant_varied = False
 
                 def fit_track():
+                    nonlocal dense_set, dense_times, dense_indices
                     if not keyed_frames:
                         return []
                     offset = float(time_converter(0.))
                     rate = float(time_converter(1.)) - offset
-                    keyed_indices = (
-                        {frame: index for index, frame in enumerate(keyed_frames)}
-                        if bulk_components is not None else {}
-                    )
+                    authored_times = [float(time_converter(t)) for t in sparse_frames]
+                    key_times = authored_times
+                    keyed_indices = {}
+                    if keyed_frames is dense_frames:
+                        # Fit sorted witnesses, but index native components in sampler order.
+                        if dense_set is None:
+                            dense_set = set(dense_frames)
+                            dense_indices = ({t: i for i, t in enumerate(dense_frames)}
+                                             if bulk_components is not None else {})
+                        keyed_indices = dense_indices
+                        if dense_set.issuperset(sparse_frames):
+                            if dense_times is None:
+                                dense_times = [float(time_converter(t)) for t in sorted(dense_set)]
+                            key_times = dense_times
+                        else:
+                            key_times = [float(time_converter(t)) for t in sorted(dense_set.union(sparse_frames))]
+                    elif bulk_components is not None:
+                        keyed_indices = {t: i for i, t in enumerate(keyed_frames)}
                     context = rotation_context.get(long_name)
                     if context is None:
                         # Unindexed joints use the current pose's JO throughout this fit.
@@ -2626,12 +2642,7 @@ class VmdSceneCollector:
                             _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
                         )
 
-                    return fit_scene_track(
-                        bone_name,
-                        [float(time_converter(t)) for t in sorted(set(keyed_frames) | set(sparse_frames))],
-                        sample_scene,
-                        authored_times=[float(time_converter(t)) for t in sparse_frames],
-                    )
+                    return fit_scene_track(bone_name, key_times, sample_scene, authored_times=authored_times)
 
                 fitted = fit_track()
                 for payload in fitted:

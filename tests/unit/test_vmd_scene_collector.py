@@ -3072,6 +3072,22 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(sampler.samples.closed, 1)
         self.assertTrue(collector.diagnostics["native_sampler"]["fatal"])
 
+    def test_bone_grid_shares_dense_times_and_isolates_fractional_keys(self):
+        joints = ["first", "fractional", "last"]
+        for joint in joints:
+            self.cmds.node_types[joint] = "joint"
+            self.cmds.attrs[joint, ATTR_MMD_BONE_NAME] = joint
+            self.cmds.keys[joint, "translateX"] = {-1: 0, 0: 1, 2: 2, 3: 3}
+        self.cmds.keys["fractional", "translateX"][0.75] = 1.5
+        VmdSceneCollector().collect_bone_frames(
+            joints, 0, 2, dense_sample=True, dense_frame_samples=[2, 0, 1, 1],
+            time_converter=lambda t: t * 4,
+        )
+        calls = collector_module.fit_scene_track.call_args_list
+        self.assertEqual([args[1] for args, _ in calls], [[0, 4, 8], [0, 3, 4, 8], [0, 4, 8]])
+        self.assertEqual([kw["authored_times"] for _, kw in calls], [[0, 8], [0, 3, 8], [0, 8]])
+        self.assertIs(calls[0][0][1], calls[2][0][1])
+
     def test_bake_timeline_keyless_incoming_bone_is_dense_dependency(self):
         self._configure_static_bone()
         self.cmds.node_types["constraint"] = "parentConstraint"
