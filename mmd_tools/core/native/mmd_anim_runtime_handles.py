@@ -6,7 +6,7 @@ import ctypes
 import math
 import threading
 from ctypes import CDLL, c_float, c_size_t, c_uint8, c_uint32, c_void_p
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.native import mmd_anim_runtime_loader as _runtime_loader
@@ -865,8 +865,18 @@ class MmdRuntimeClip:
         native,
         *,
         first_key: bool,
+        cache: Optional[Dict[bytes, MmdRuntimeBoneTrackCurve]] = None,
     ) -> Optional[MmdRuntimeBoneTrackCurve]:
         """Validate and detach one semantic incoming-segment curve."""
+        # First keys have different validation rules. Stop caching on diverse clips.
+        # The pointer-free native bytes distinguish signed zeros, unlike float tuples.
+        if first_key or (cache is not None and len(cache) >= 1024):
+            cache = None
+        if cache is not None:
+            raw = bytes(native)
+            known = cache.get(raw)
+            if known is not None:
+                return known
         kind = native.kind
         x1, y1, x2, y2 = native.x1, native.y1, native.x2, native.y2
         # Positive equality/range checks reject both NaN and infinities.
@@ -877,7 +887,10 @@ class MmdRuntimeClip:
             0.0 <= x1 <= 1.0 and 0.0 <= y1 <= 1.0 and 0.0 <= x2 <= 1.0 and 0.0 <= y2 <= 1.0
         ):
             return None
-        return MmdRuntimeBoneTrackCurve(kind, x1, y1, x2, y2)
+        curve = MmdRuntimeBoneTrackCurve(kind, x1, y1, x2, y2)
+        if cache is not None:
+            cache[raw] = curve
+        return curve
 
     @classmethod
     def _bone_track_key_dto(
@@ -886,6 +899,7 @@ class MmdRuntimeClip:
         *,
         descriptor: MmdRuntimeBoneTrackDescriptor,
         key_index: int,
+        curve_cache: Optional[Dict[bytes, MmdRuntimeBoneTrackCurve]] = None,
     ) -> Optional[MmdRuntimeBoneTrackKey]:
         """Validate one copied key and detach it from caller-owned storage."""
         bone_index = native.bone_index
@@ -901,10 +915,10 @@ class MmdRuntimeClip:
         first = key_index == 0
         curve = cls._bone_track_curve_dto
         curves = (
-            curve(native.translation_x, first_key=first),
-            curve(native.translation_y, first_key=first),
-            curve(native.translation_z, first_key=first),
-            curve(native.rotation, first_key=first),
+            curve(native.translation_x, first_key=first, cache=curve_cache),
+            curve(native.translation_y, first_key=first, cache=curve_cache),
+            curve(native.translation_z, first_key=first, cache=curve_cache),
+            curve(native.rotation, first_key=first, cache=curve_cache),
         )
         if None in curves:
             return None
@@ -933,6 +947,7 @@ class MmdRuntimeClip:
                 return None
             track_count = int(self._lib.mmd_runtime_clip_bone_track_count(self._handle))
             tracks = []
+            curve_cache = {}
             for track_index in range(track_count):
                 native_descriptor = MmdRuntimeFfiBoneTrackDescriptor()
                 status = int(
@@ -971,6 +986,7 @@ class MmdRuntimeClip:
                         native_key,
                         descriptor=descriptor,
                         key_index=key_index,
+                        curve_cache=curve_cache,
                     )
                     for key_index, native_key in enumerate(native_keys)
                 )
