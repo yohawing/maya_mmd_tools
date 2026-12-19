@@ -568,6 +568,25 @@ class TestMmdTimeEditor(MayaTestBase):
         cmds.timeEditorClip(edit=True, removeClip=True, clipId=first["clipId"])
         self.assertFalse(cmds.ls(type="timeEditorClip"))
 
+    def test_failed_second_clip_restores_locked_interpolator_connection(self):
+        root, _ = import_model()
+        import_scene_vmd(root)
+        te.convert_scene_animation_to_clip(root)
+        plugs = cmds.listConnections(cmds.ls(type="timeEditorInterpolator"),
+                                     source=False, destination=True, plugs=True)
+        plug = next(p for p in plugs if p.endswith(".rotateX"))
+        source = cmds.connectionInfo(plug, sourceFromDestination=True)
+        cmds.setAttr(plug, lock=True)
+
+        def fail_load():
+            self.assertFalse(cmds.connectionInfo(plug, isDestination=True))
+            raise ValueError("motion load failed")
+
+        with self.assertRaisesRegex(ValueError, "motion load failed"):
+            te._convert_clip(root, "second", None, fail_load)
+        self.assertTrue(cmds.isConnected(source, plug))
+        self.assertFalse(cmds.getAttr(plug, lock=True))
+
     def test_layered_model_is_refused_up_front(self):
         root, _joints = import_model()
         with patch.object(cmds, "listHistory", wraps=cmds.listHistory) as history:

@@ -247,6 +247,13 @@ def _bake_curves(plugs, start, end):
     cmds.delete(list(originals.union(last_use)))
 
 
+def _target_plug(name):
+    """Resolve a clip target against the current graph before changing its connections."""
+    selection = om.MSelectionList()
+    selection.add(name)
+    return selection.getPlug(0)
+
+
 def _scene_source(root, name):
     """Keep ordinary scene curves and sample only VMD time-warped channels.
 
@@ -293,9 +300,7 @@ def _scene_source(root, name):
         raise ValueError("Nothing was selected, so the MMD camera was used, but it has no scene animation. "
                          "Select a model to convert its animation")
     for plug in plugs:
-        selection = om.MSelectionList()
-        selection.add(plug)
-        target = selection.getPlug(0)
+        target = _target_plug(plug)
         # bakeResults and Time Editor sources skip non-keyable attributes (e.g. camera orthographicWidth).
         if not target.isKeyable:
             cmds.setAttr(plug, keyable=True)
@@ -427,7 +432,7 @@ def _convert_clip(root, name, start, load_motion=None, morph_only=False):
                 for source, plug in zip(pairs[::2], pairs[1::2]):
                     if source.endswith(".message"):
                         continue
-                    if cmds.getAttr(plug, lock=True):
+                    if _target_plug(plug).isLocked:
                         cmds.setAttr(plug, lock=False)
                     cmds.disconnectAttr(source, plug)
                     edges.append((source, plug))
