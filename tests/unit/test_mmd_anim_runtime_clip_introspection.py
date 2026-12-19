@@ -14,6 +14,7 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_FEATURE_CLIP_BONE_TRACK_INTROSPECTION,
     MMD_RUNTIME_STATUS_BUFFER_TOO_SMALL,
     MMD_RUNTIME_STATUS_OK,
+    MmdRuntimeBoneTrackDescriptor,
     MmdRuntimeFfiBoneTrackCurve,
     MmdRuntimeFfiBoneTrackDescriptor,
     MmdRuntimeFfiBoneTrackKey,
@@ -155,6 +156,19 @@ class TestClipIntrospectionAbiLayout(TestCase):
 
 
 class TestClipIntrospectionWrapper(TestCase):
+    def test_bone_key_snapshot_is_independent_of_native_arrays(self):
+        key = _key(10)
+        descriptor = MmdRuntimeBoneTrackDescriptor(7, 2)
+        result = MmdRuntimeClip._bone_track_key_dto(key, descriptor=descriptor, key_index=1)
+        self.assertIsNotNone(result)
+        key.position_xyz[0] = 20.0
+        key.rotation_xyzw[3] = 0.5
+        key.rotation.x1 = 0.0
+        self.assertEqual(result.position_xyz, (1.0, 2.0, 3.0))
+        self.assertEqual(result.rotation_xyzw, (0.0, 0.0, 0.0, 1.0))
+        self.assertEqual(result.rotation.x1, 0.25)
+        self.assertIsNone(MmdRuntimeClip._bone_track_key_dto(key, descriptor=descriptor, key_index=1))
+
     def test_each_control_must_be_finite_and_in_the_segment_range(self):
         for first in (False, True):
             kind = MMD_RUNTIME_BONE_TRACK_CURVE_NONE if first else MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER

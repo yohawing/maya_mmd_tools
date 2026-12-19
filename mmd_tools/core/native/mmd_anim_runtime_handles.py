@@ -888,36 +888,27 @@ class MmdRuntimeClip:
         key_index: int,
     ) -> Optional[MmdRuntimeBoneTrackKey]:
         """Validate one copied key and detach it from caller-owned storage."""
-        if int(native.bone_index) != descriptor.bone_index:
+        bone_index = native.bone_index
+        if bone_index != descriptor.bone_index:
             return None
-        position = tuple(float(value) for value in native.position_xyz)
-        rotation = tuple(float(value) for value in native.rotation_xyzw)
-        if not all(math.isfinite(value) for value in position + rotation):
+        position = tuple(native.position_xyz)
+        rotation = tuple(native.rotation_xyzw)
+        if not all(map(math.isfinite, position + rotation)):
             return None
         norm_squared = sum(value * value for value in rotation)
         if not 0.9999 <= norm_squared <= 1.0001:
             return None
-        curves = tuple(
-            cls._bone_track_curve_dto(curve, first_key=key_index == 0)
-            for curve in (
-                native.translation_x,
-                native.translation_y,
-                native.translation_z,
-                native.rotation,
-            )
+        first = key_index == 0
+        curve = cls._bone_track_curve_dto
+        curves = (
+            curve(native.translation_x, first_key=first),
+            curve(native.translation_y, first_key=first),
+            curve(native.translation_z, first_key=first),
+            curve(native.rotation, first_key=first),
         )
-        if any(curve is None for curve in curves):
+        if None in curves:
             return None
-        return MmdRuntimeBoneTrackKey(
-            int(native.bone_index),
-            int(native.frame),
-            position,
-            rotation,
-            curves[0],
-            curves[1],
-            curves[2],
-            curves[3],
-        )
+        return MmdRuntimeBoneTrackKey(bone_index, native.frame, position, rotation, *curves)
 
     def bone_tracks(self) -> Optional[Tuple[MmdRuntimeBoneTrack, ...]]:
         """Return validated compiled authored keys, or ``None`` on any ABI mismatch.
