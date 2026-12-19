@@ -9,6 +9,7 @@ import struct
 from bisect import bisect_left, bisect_right
 from functools import lru_cache
 from heapq import merge
+from itertools import chain
 
 POSITION_TOLERANCE = 0.001
 ROTATION_TOLERANCE = math.radians(0.1)
@@ -30,18 +31,32 @@ def validation_times(times, time_converter):
     return sorted(witnesses)
 
 
+def _validated_times(times, error):
+    """Reject invalid event times before planning the grid or bisecting it."""
+    values = [float(t) for t in times]
+    if not all(0 <= t <= 4294967295 for t in values):
+        raise ValueError(error)
+    return values
+
+
+def _off_grid_events(times):
+    """Keep only source events that the 1/16-frame grid will not visit."""
+    return sorted({t for t in times if not (t * 16).is_integer()})
+
+
+def _witness_times(ticks, events):
+    """Merge ascending grid ticks and sorted, unique off-grid VMD times."""
+    grid = (i / 16.0 for i in ticks)
+    return merge(grid, events) if events else grid
+
+
 def fit_step_track(key_times, sample):
     """Validate an IK step track on the integer VMD grid and at source events."""
-    times = sorted(set(float(t) for t in key_times))
+    times = _validated_times(key_times, "VMD IK frame range is invalid")
     if not times:
         return []
-    start, end = math.floor(times[0]), math.ceil(times[-1])
-    if start < 0 or end > 4294967295:
-        raise ValueError("VMD IK frame range is invalid")
-    # Stream the ordered grid and insert only events between its samples.
-    grid = (i / 16.0 for i in range(start * 16, end * 16 + 1))
-    events = [t for t in times if not (t * 16).is_integer()]
-    witnesses = merge(grid, events) if events else grid
+    start, end = math.floor(min(times)), math.ceil(max(times))
+    witnesses = _witness_times(range(start * 16, end * 16 + 1), _off_grid_events(times))
     current = None
     result = []
     for t in witnesses:
@@ -224,17 +239,20 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             return tuple(value[0]), _normalize(value[1])
         raise ValueError(f"VMD export encountered a non-finite value: {name}, frame {t}")
 
-    source_times = sorted(set(float(t) for t in key_times))
+    range_error = f"VMD frame range is invalid: {name}"
+    source_times = _validated_times(key_times, range_error)
     if not source_times:
         return []
-    if not all(math.isfinite(t) and 0 <= t <= 4294967295 for t in source_times):
-        raise ValueError(f"VMD frame range is invalid: {name}")
     # Dense sampling times are witnesses, not mandatory output keys. Keeping
     # every dense key would re-quantize one Bezier into many less accurate ones.
-    authored = source_times if authored_times is None else [float(t) for t in authored_times]
-    selected = [source_times[0], source_times[-1], *authored]
-    times = sorted({int(math.floor(t)) for t in selected} | {int(math.ceil(t)) for t in selected})
-    all_witnesses = sorted(set(source_times) | set(authored))
+    if authored_times is None:
+        selected = source_times
+        events = _off_grid_events(source_times)
+    else:
+        authored = _validated_times(authored_times, range_error)
+        selected = [min(source_times), max(source_times), *authored]
+        events = _off_grid_events(chain(source_times, authored))
+    times = sorted({math.floor(t) for t in selected} | {math.ceil(t) for t in selected})
 
     def endpoint(t):
         value = sample(t)
@@ -302,9 +320,8 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         return error, controls
 
     def interval(start, end, left, right):
-        witnesses = {i/16. for i in range(start*16+1, end*16)}
-        witnesses.update(all_witnesses[bisect_right(all_witnesses, start):bisect_left(all_witnesses, end)])
-        witnesses = sorted(witnesses)
+        interior = events[bisect_right(events, start):bisect_left(events, end)] if events else ()
+        witnesses = _witness_times(range(start * 16 + 1, end * 16), interior)
         if morph:
             # Linear morph interpolation needs only one pass over the samples.
             delta = right - left
@@ -317,7 +334,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             error = worst / MORPH_TOLERANCE
             controls = None
         else:
-            error, controls = fit_bone_interval(start, end, left, right, witnesses)
+            error, controls = fit_bone_interval(start, end, left, right, list(witnesses))
         if not math.isfinite(error) or error > 1:
             if end-start <= 1:
                 raise ValueError(f"VMD curve tolerance exceeded: {name}, frames {start}..{end}, "

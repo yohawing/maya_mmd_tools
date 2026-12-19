@@ -80,6 +80,28 @@ class TestVmdCurveFit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bone.*frames 0..1"):
             fit_scene_track("bone", [0, 1], excursion)
 
+    def test_invalid_events_are_rejected_before_sampling(self):
+        for t in (math.nan, math.inf, -0.1, 4294967296):
+            with self.subTest(t=t):
+                with self.assertRaisesRegex(ValueError, "frame range"):
+                    fit_step_track([0, t, 1], self.fail)
+                with self.assertRaisesRegex(ValueError, "frame range"):
+                    fit_scene_track("m", [0, 1], self.fail, morph=True, authored_times=[t])
+
+    def test_interval_grid_includes_authored_and_source_events_once(self):
+        for morph in (True, False):
+            seen = []
+
+            def sample(t):
+                seen.append(t)
+                return t if morph else ((t, 0., 0.), (0., 0., 0., 1.))
+
+            fit_scene_track("track", [0, 0.125, 0.123, 2], sample, morph=morph,
+                            authored_times=[0, 0.123, 1.789, 2])
+            first = sorted([i / 16 for i in range(1, 16)] + [0.123])
+            second = sorted([i / 16 for i in range(17, 32)] + [1.789])
+            self.assertEqual(seen, [0, 1, *first, 2, *second])
+
     def test_fractional_source_keys_are_witnesses_not_rounded_away(self):
         with self.assertRaisesRegex(ValueError, "tolerance exceeded"):
             fit_scene_track("morph", [0, .123, 1], lambda t:1. if t == .123 else 0., morph=True)
