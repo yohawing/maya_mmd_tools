@@ -17,6 +17,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL,
     MMD_RUNTIME_GENERIC_CURVE_MORPH_WEIGHT,
+    MmdRuntimeGenericCurve,
     MmdRuntimeReducedPoseResult,
 )
 
@@ -287,20 +288,26 @@ def _validate_times(baked_frames: Sequence[Any]) -> Optional[List[float]]:
     return times
 
 
-def _curve_seed_indices(curves: Sequence[Any], expected_kind: int, expected_index: int) -> Optional[List[int]]:
-    matches = []
+def _curves_by_target(
+    curves: Sequence[MmdRuntimeGenericCurve], expected_kind: int
+) -> Dict[int, Optional[MmdRuntimeGenericCurve]]:
+    """Index one curve kind, marking duplicate targets as ambiguous."""
+    targets = {}
     try:
         for curve in curves:
             descriptor = getattr(curve, "descriptor", None)
             if descriptor is None:
-                return None
-            if int(getattr(descriptor, "kind", -1)) == expected_kind and int(getattr(descriptor, "target_index", -1)) == expected_index:
-                matches.append(curve)
+                return {}
+            if int(getattr(descriptor, "kind", -1)) == expected_kind:
+                index = int(getattr(descriptor, "target_index", -1))
+                targets[index] = None if index in targets else curve
     except (TypeError, ValueError, AttributeError, OverflowError):
-        return None
-    if len(matches) != 1:
-        return None
-    keys = getattr(matches[0], "keys", None)
+        return {}
+    return targets
+
+
+def _curve_seed_indices(curve: Optional[MmdRuntimeGenericCurve]) -> Optional[List[int]]:
+    keys = getattr(curve, "keys", None)
     if not keys:
         return None
     indices = []
@@ -457,8 +464,9 @@ def build_reduced_pose_channel_plan(
     max_translate_error = 0.0
     max_rotate_error = 0.0
     max_morph_error = 0.0
+    bone_curves = _curves_by_target(curves, MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL)
     for bone_index in range(bone_count):
-        seed_indices = _curve_seed_indices(curves, MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL, bone_index)
+        seed_indices = _curve_seed_indices(bone_curves.get(bone_index))
         if seed_indices is None:
             return _failure(f"generic bone curve {bone_index} is missing or malformed")
         joint = str(bone_index_to_joint[bone_index])
@@ -484,8 +492,9 @@ def build_reduced_pose_channel_plan(
             else:
                 max_translate_error = max(max_translate_error, max_error)
 
+    morph_curves = _curves_by_target(curves, MMD_RUNTIME_GENERIC_CURVE_MORPH_WEIGHT) if morph_count else {}
     for morph_index in range(morph_count):
-        seed_indices = _curve_seed_indices(curves, MMD_RUNTIME_GENERIC_CURVE_MORPH_WEIGHT, morph_index)
+        seed_indices = _curve_seed_indices(morph_curves.get(morph_index))
         if seed_indices is None:
             return _failure(f"generic morph curve {morph_index} is missing or malformed")
         values = [frame[morph_index] for frame in morph_dense]

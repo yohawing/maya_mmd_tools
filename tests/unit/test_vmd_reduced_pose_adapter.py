@@ -169,6 +169,22 @@ def _bounded_refine_fit(times, values, seed_indices, tolerance, key_builder, max
 
 
 class ReducedPoseAdapterTest(unittest.TestCase):
+    def test_seed_lookup_uses_kind_and_target_independent_of_curve_order(self):
+        pose = _pose(3, (0, 2), (0, 2))
+        bone, morph = pose.curves
+        args = ([0.0, 1.0, 2.0], {}, [0.0, 1.0, 0.0])
+        expected = _build(*args, pose=pose)
+        self.assertTrue(expected.success)
+        self.assertEqual(_build(*args, pose=pose._replace(curves=(morph, bone))), expected)
+        for curves, reason in (
+            ((bone, bone), "generic bone curve 0"),
+            ((bone, morph._replace(descriptor=morph.descriptor._replace(target_index=None))), "generic morph curve 0"),
+        ):
+            result = _build(*args, pose=pose._replace(curves=curves))
+            self.assertFalse(result.success)
+            self.assertEqual(result.curves, ())
+            self.assertIn(reason, result.failure_reason)
+
     def test_static_rotations_are_validated_without_dense_expansion(self):
         values, states = _dense_joint({"rotateX": None}, 3)
         state = states["root"]["rotateX"]
