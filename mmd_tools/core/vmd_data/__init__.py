@@ -1,6 +1,8 @@
 import os
 import struct
+from functools import lru_cache
 
+from mmd_tools.core import utils
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame
 from mmd_tools.core.vmd_data.header import VmdHeader
@@ -68,18 +70,21 @@ class VmdData:
                 # Header
                 self.header.parse(f)
 
+                # Bone and morph names share the same 15-byte CP932 field.
+                decode_name = lru_cache(maxsize=1024)(utils.decodePMDString)
+
                 # Bone Frames
                 num_bone_frames = struct.unpack("<I", f.read(4))[0]
                 for _ in range(num_bone_frames):
                     frame = VmdBoneFrame()
-                    frame.parse(f.read(VmdBoneFrame.size()))
+                    frame.parse(f.read(VmdBoneFrame.size()), decode_name)
                     self.bone_frames.append(frame)
 
                 # Morph Frames
                 num_morph_frames = struct.unpack("<I", f.read(4))[0]
                 for _ in range(num_morph_frames):
                     frame = VmdMorphFrame()
-                    frame.parse(f.read(VmdMorphFrame.size()))
+                    frame.parse(f.read(VmdMorphFrame.size()), decode_name)
                     self.morph_frames.append(frame)
 
                 # Camera Frames (optional — lip/morph-only VMDs omit this section)

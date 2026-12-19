@@ -1,8 +1,11 @@
 import os
+import struct
 import tempfile
+from unittest.mock import patch
 
-from mmd_tools.core import mmd_parser
+from mmd_tools.core import mmd_parser, utils
 from mmd_tools.core.exceptions import MMDParseException
+from mmd_tools.core.vmd_data import VmdBoneFrame, VmdMorphFrame
 from tests.common.test_base import TestBase
 from tests.common.vmd_mock import VmdMock
 
@@ -59,6 +62,35 @@ class TestVmdParser(TestBase):
         self.assertEqual(len(bone_frame.rotation), 4)
         # ボーンフレームの補間データが正しく設定されていることを確認
         self.assertEqual(len(bone_frame.interpolation), 64)  # 補間データは64バイト
+
+    def test_standalone_frames_decode_mutable_data_without_a_file_cache(self):
+        for frame, attr in ((VmdBoneFrame(), "bone_name"), (VmdMorphFrame(), "morph_name")):
+            data = bytearray(frame.size())
+            with patch.object(utils, "decodePMDString", wraps=utils.decodePMDString) as decode:
+                for name in (b"one", b"two"):
+                    data[:3] = name
+                    frame.parse(data)
+                    self.assertEqual(getattr(frame, attr), name.decode())
+                self.assertEqual(decode.call_count, 2)
+
+    def test_decode_repeated_track_names_once_per_file(self):
+        names = [b"\x82\xa0\x00ignored", b"\x82\x00", b"123456789012345"] * 2
+        expected = ["\u3042", "\ufffd", "123456789012345"] * 2
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "names.vmd")
+            with open(self.sample_vmd_path, "rb") as original, open(path, "wb") as output:
+                output.write(original.read(50))
+                for size in (111, 23):
+                    output.write(struct.pack("<I", len(names)))
+                    for name in names:
+                        output.write(name.ljust(size, b"\0"))
+
+            with patch.object(utils, "decodePMDString", wraps=utils.decodePMDString) as decode:
+                for _ in range(2):
+                    data = mmd_parser.parse_mmd_file(path)
+                    self.assertEqual([f.bone_name for f in data.bone_frames], expected)
+                    self.assertEqual([f.morph_name for f in data.morph_frames], expected)
+                self.assertEqual(sum(len(args[0]) == 15 for args, _ in decode.call_args_list), 6)
 
     def test_parse_vmd_morph_frames(self):
         """VMDモーフフレームが正しく解析されることをテストする。"""

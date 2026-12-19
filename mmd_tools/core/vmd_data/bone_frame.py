@@ -41,14 +41,14 @@ class VmdBoneFrame:
         # ボーン名(15) + フレーム番号(4) + 位置(12) + 回転(16) + 補間データ(64)　合計 111
         return 15 + 4 + 12 + 16 + 64
 
-    def parse(self, data):
+    def parse(self, data, decode_name=None):
         """
         バイトデータからVMDボーンフレームデータを解析し、自身の属性に格納する。
 
         Args:
             data (bytes): ボーンフレームデータ。
         """
-        self.bone_name = utils.decodePMDString(data[:15])
+        self.bone_name = (decode_name or utils.decodePMDString)(data[:15])
         self.frame_number = struct.unpack_from("<I", data, 15)[0]
         self.position = struct.unpack_from("<fff", data, 19)
         self.rotation = struct.unpack_from("<ffff", data, 31)
