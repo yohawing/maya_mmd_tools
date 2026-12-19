@@ -316,6 +316,24 @@ class TestVmdBoneAnimation(MayaTestBase):
 
         cmds.delete(joint)
 
+    def test_split_translation_route_only_removes_the_control_owned_baseline(self):
+        joint = cmds.joint(name="split_joint")
+        control = cmds.createNode("transform", name="split_control")
+        self.converter.use_animation_layers = False
+        self.converter._bone_bind_poses["bone"] = (10.0, 20.0, 30.0)
+        route = {
+            "attr_targets": {"translateY": (control, "translateX")},
+            "control_owned_channels": ("translateY",),
+            "skip_rotate": True,
+        }
+        frames = [_bone_frame("bone", t, (t, t + 1, t + 2)) for t in (0, 10)]
+        self.converter._set_bone_keyframes(joint, frames, "bone", route)
+        for plug, expected in ((joint + ".translateX", [10, 20]), (control + ".translateX", [1, 11]),
+                               (joint + ".translateZ", [28, 18])):
+            self.assertEqual(cmds.keyframe(plug, query=True, valueChange=True), expected)
+        self.assertFalse(cmds.keyframe(joint + ".rotateX", query=True, keyframeCount=True))
+        cmds.delete(joint, control)
+
     def test_control_owned_translate_keys_motion_delta_without_bind_duplication(self):
         """Control Rig translate baseline と VMD keyer で bind 値を二重加算しない。"""
         joint = cmds.joint(name="control_owned_translate_joint")

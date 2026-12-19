@@ -444,20 +444,13 @@ def _set_bone_keyframes_impl(
     )
     if batch_simple_bone:
         channel_samples = {attr: [] for attr in attrs}
+        channels = [channel_samples[attr] for attr in attrs]
         with vmd_profile.scope("channel_sample_build", count=len(frames)):
             for frame in frames:
                 maya_time, tx, ty, tz = _frame_translate_sample(context, frame, bind_pos)
                 rx, ry, rz = rotation_by_time[maya_time]
-                values = {
-                    "translateX": tx,
-                    "translateY": ty,
-                    "translateZ": tz,
-                    "rotateX": rx,
-                    "rotateY": ry,
-                    "rotateZ": rz,
-                }
-                for attr, value in values.items():
-                    channel_samples[attr].append((maya_time, float(value)))
+                for samples, value in zip(channels, (tx, ty, tz, rx, ry, rz)):
+                    samples.append((maya_time, float(value)))
 
         animation_layer = context.anim_layer if use_layer else None
         if animation_layer:
@@ -486,40 +479,26 @@ def _set_bone_keyframes_impl(
         context.logger.debug(f"legacy bone batch keying produced no keys for {joint}; using setKeyframe fallback")
 
     routed_samples: Dict[str, Dict[str, List[tuple]]] = {}
+    # Resolve each source channel once. Aliased destinations share their sample list.
+    destinations = []
+    offsets = []
+    if frames:
+        for attr in (attrs[:3] if skip_rotate else attrs):
+            node, target = attr_targets.get(attr, (joint, attr))
+            destinations.append(routed_samples.setdefault(node, {}).setdefault(target, []))
+        # Control Rig EDIT adds the bind pose back. Other routes need absolute translations.
+        offsets = [(i, float(bind_pos[i])) for i, attr in enumerate(attrs[:3]) if attr in control_owned_channels]
     with vmd_profile.scope("channel_sample_build", count=len(frames)):
         for frame in frames:
             maya_time, tx, ty, tz = _frame_translate_sample(context, frame, bind_pos)
-
-            values = {
-                "translateX": tx,
-                "translateY": ty,
-                "translateZ": tz,
-            }
-            # Control Rig EDIT owns an additive translate baseline between
-            # each controller and the joint.  Controller keys are therefore
-            # motion deltas; writing the ordinary joint-space ``bind + VMD``
-            # value here would apply the bind translation twice.  Append and
-            # other legacy routes are intentionally left absolute.
-            for index, attr in enumerate(("translateX", "translateY", "translateZ")):
-                if attr in control_owned_channels:
-                    values[attr] -= float(bind_pos[index])
+            values = [tx, ty, tz]
+            for index, offset in offsets:
+                values[index] -= offset
             if not skip_rotate:
                 rx, ry, rz = rotation_by_time[maya_time]
-                rotation_values = {
-                    "rotateX": rx,
-                    "rotateY": ry,
-                    "rotateZ": rz,
-                }
-                values.update(
-                    {
-                        attr: rotation_values[attr]
-                        for attr in rotation_attrs
-                    }
-                )
-
-            for attr, value in values.items():
-                target_node, target_attr = attr_targets.get(attr, (joint, attr))
-                routed_samples.setdefault(target_node, {}).setdefault(target_attr, []).append((maya_time, float(value)))
+                values.extend((rx, ry, rz))
+            for samples, value in zip(destinations, values):
+                samples.append((maya_time, float(value)))
 
     animation_layer = context.anim_layer if use_layer else None
     routed_success = False
