@@ -32,6 +32,18 @@ class TestVmdBoneAnimation(MayaTestBase):
         super().setUp()
         self.converter = VmdConverter()
 
+    def test_layer_adds_existing_channels_together_and_skips_empty_requests(self):
+        from mmd_tools.converters.vmd_anim_layer import add_existing_attrs_to_anim_layer
+
+        joint = cmds.createNode("joint")
+        layer = cmds.animLayer("motion")
+        with patch.object(cmds, "animLayer", wraps=cmds.animLayer) as edit:
+            add_existing_attrs_to_anim_layer(layer, joint, ["missing"])
+            add_existing_attrs_to_anim_layer(layer, joint, iter(["translateX", "missing", "rotateZ"]))
+            edit.assert_called_once()
+        self.assertEqual(cmds.animLayer(layer, query=True, attribute=True),
+                         [joint + ".translateX", joint + ".rotateZ"])
+
     def test_secondary_layer_samples_only_connected_channels_at_each_key(self):
         from mmd_tools.converters import vmd_bone_animation as animation
 
