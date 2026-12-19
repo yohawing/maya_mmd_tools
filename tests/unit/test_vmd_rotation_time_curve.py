@@ -34,6 +34,19 @@ def _interpolation_bytes(rotation=(13, 102, 38, 127)) -> bytes:
 
 
 class TestVmdRotationTimeCurve(MayaTestBase):
+    def test_split_marked_time_curves_are_rejected_before_editing(self):
+        _, plugs = self._quaternion_control()
+        frames = [{"frame_number": t, "interpolation": _interpolation_bytes()} for t in (0, 30)]
+        record = apply_vmd_rotation_time_curve(frames, plugs, "bone")
+        original = cmds.ls(record["rotationTimeCurveUuid"])[0]
+        other = cmds.duplicate(original)[0]
+        curve = cmds.ls(record["rotationCurveUuids"][1])[0]
+        cmds.connectAttr(other + ".output", curve + ".input", force=True)
+        with self.assertRaisesRegex(RuntimeError, "split time curves"):
+            apply_vmd_rotation_time_curve(frames, plugs, "bone")
+        self.assertTrue(cmds.isConnected(other + ".output", curve + ".input"))
+        self.assertTrue(cmds.objExists(original))
+
     def test_batched_tangent_runs_match_individual_edits_and_undo(self):
         """Repeated handles, gaps and duplicate keys keep exact curve authoring."""
         control, plugs = self._quaternion_control()

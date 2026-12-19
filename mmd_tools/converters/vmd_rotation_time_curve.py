@@ -45,45 +45,7 @@ def apply_vmd_rotation_time_curve(
         animation_layer=animation_layer,
         require_quaternion=True,
     )
-    existing_time_curves = set()
-    for curve in curves:
-        sources = cmds.listConnections(
-            f"{curve}.input", source=True, destination=False, plugs=True
-        ) or []
-        for source in sources:
-            node = str(source).split(".", 1)[0]
-            if (
-                cmds.objExists(node)
-                and cmds.nodeType(node) == "animCurveTT"
-                and cmds.attributeQuery(_MARKER_ATTR, node=node, exists=True)
-                and cmds.getAttr(f"{node}.{_MARKER_ATTR}")
-            ):
-                existing_time_curves.add(node)
-
-    if len(existing_time_curves) > 1:
-        raise RuntimeError(f"VMD rotation track has split time curves: {control}")
-    created_time_curve = not existing_time_curves
-    time_curve = (
-        next(iter(existing_time_curves))
-        if not created_time_curve
-        else cmds.createNode(
-            "animCurveTT",
-            name=f"{control.rsplit('|', 1)[-1]}_vmdRotationTime",
-        )
-    )
-    try:
-        return _author_vmd_rotation_time_curve(
-            ordered,
-            curves,
-            control,
-            time_curve,
-            vmd_bone_name,
-            time_converter,
-        )
-    except Exception:
-        if created_time_curve and cmds.objExists(time_curve):
-            detach_and_delete_vmd_rotation_time_curve(cmds, time_curve)
-        raise
+    return _apply_rotation_time_curve(ordered, curves, control, vmd_bone_name, time_converter)
 
 
 def apply_vmd_scalar_rotation_time_curve(
@@ -107,18 +69,24 @@ def apply_vmd_scalar_rotation_time_curve(
         require_quaternion=False,
         required_count=1,
     )
-    existing_time_curves = set()
-    for source in cmds.listConnections(
-        f"{curves[0]}.input", source=True, destination=False, plugs=True
-    ) or []:
-        node = str(source).split(".", 1)[0]
-        if (
-            cmds.objExists(node)
-            and cmds.nodeType(node) == "animCurveTT"
-            and cmds.attributeQuery(_MARKER_ATTR, node=node, exists=True)
-            and cmds.getAttr(f"{node}.{_MARKER_ATTR}")
-        ):
-            existing_time_curves.add(node)
+    return _apply_rotation_time_curve(ordered, curves, control, vmd_bone_name, time_converter)
+
+
+def _apply_rotation_time_curve(
+    ordered: list[Any],
+    curves: list[str],
+    control: str,
+    vmd_bone_name: str,
+    time_converter: Callable[[float], float],
+) -> dict[str, Any]:
+    """Reuse one marked time curve, rolling back only a newly created node."""
+    inputs = [f"{curve}.input" for curve in curves]
+    sources = cmds.listConnections(inputs, source=True, destination=False, type="animCurveTT", exactType=True) or []
+    existing_time_curves = {
+        node for node in set(sources)
+        if cmds.attributeQuery(_MARKER_ATTR, node=node, exists=True)
+        and cmds.getAttr(f"{node}.{_MARKER_ATTR}")
+    }
     if len(existing_time_curves) > 1:
         raise RuntimeError(f"VMD rotation track has split time curves: {control}")
     created = not existing_time_curves
