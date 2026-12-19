@@ -278,6 +278,22 @@ class TestMmdTimeEditor(MayaTestBase):
         for value in cmds.keyframe(plug, query=True, valueChange=True):
             self.assertAlmostEqual(value, expected)
 
+    def test_curve_drivers_resolve_aliased_inputs_in_distinct_namespaces(self):
+        curves = []
+        expected = {}
+        for ns in ("first", "second"):
+            cmds.namespace(add=ns)
+            warp = cmds.createNode("animCurveTT", name=ns + ":warp")
+            for axis in "XYZ":
+                curve = cmds.createNode("animCurveTA", name=ns + ":curve" + axis)
+                curves.append(curve)
+                cmds.aliasAttr("clockInput", curve + ".input")
+                if axis != "Z":
+                    cmds.connectAttr(warp + ".output", curve + ".input")
+                    expected[curve] = warp
+        self.assertEqual(te._curve_drivers(curves), expected)
+        self.assertEqual(te._curve_drivers([]), {})
+
     def test_bake_validates_shared_rotation_warp_once(self):
         targets = [cmds.createNode("transform") for _ in range(2)]
         warps = [cmds.createNode("animCurveTT") for _ in targets]

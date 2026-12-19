@@ -254,6 +254,16 @@ def _target_plug(name):
     return selection.getPlug(0)
 
 
+def _curve_drivers(curves):
+    """Read only the time inputs. Maya can return an alias instead of '.input'."""
+    if not curves:
+        return {}
+    pairs = cmds.listConnections([curve + ".input" for curve in curves], source=True, destination=False,
+                                 connections=True, plugs=True) or []
+    return {plug.partition(".")[0]: source.partition(".")[0]
+            for plug, source in zip(pairs[::2], pairs[1::2])}
+
+
 def _scene_source(root, name):
     """Keep ordinary scene curves and sample only VMD time-warped channels.
 
@@ -262,14 +272,15 @@ def _scene_source(root, name):
     drives a locked attribute is removed.
     """
     curves = _upstream(root, "animCurve")
+    if curves:
+        curves = cmds.ls(list(curves), exactType=_CURVE_TYPES) or []
+    drivers = _curve_drivers(curves)
     plugs = []
     warped = []
     warps = set()
     target_types = {}
     for curve in sorted(curves):
-        if cmds.nodeType(curve) not in _CURVE_TYPES:
-            continue
-        driver = cmds.connectionInfo(curve + ".input", sourceFromDestination=True).partition(".")[0]
+        driver = drivers.get(curve)
         warp = None
         if driver in warps:
             warp = driver
