@@ -1,4 +1,5 @@
 """Import VMD motion normally and move its scene animation into the Time Editor."""
+from bisect import bisect_left, bisect_right
 import math
 from pathlib import Path
 import re
@@ -149,16 +150,28 @@ def _bake_curves(plugs, start, end):
     unit = om.MTime.uiUnit()
     frames = [om.MTime(i, unit) for i in range(start, end + 1)]
     times = om.MTimeArray(frames)
+
+    def sample_warp(curve):
+        # Keep one sample beyond each constant edge, including fractional key times.
+        first, stop = 0, len(frames)
+        if curve.numKeys and curve.preInfinityType == curve.kConstant:
+            first = max(0, bisect_left(frames, curve.input(0)) - 1)
+        if curve.numKeys and curve.postInfinityType == curve.kConstant:
+            stop = bisect_right(frames, curve.input(curve.numKeys - 1)) + 1
+        return first, list(map(curve.evaluate, frames[first:stop]))
+
     warped = {}
     originals = set()
     replacements = []
     for plug, name, warp in channels:
         if warp and warp not in warped:
-            warped[warp] = list(map(anim_curve(warp).evaluate, frames))
-        inputs = warped.get(warp, frames)
+            warped[warp] = sample_warp(anim_curve(warp))
+        first, inputs = warped.get(warp, (0, frames))
         curve = anim_curve(name)
         values = ([curve.evaluate(inputs[0])] * len(frames) if curve.numKeys == 1
                   else list(map(curve.evaluate, inputs)))
+        if len(values) < len(frames):
+            values = [values[0]] * first + values + [values[-1]] * (len(frames) - first - len(values))
         if curve.animCurveType == oma.MFnAnimCurve.kAnimCurveTA:
             # Shift each angle by whole turns toward the previous key so linear tangents
             # never sweep the long way round; unlike an Euler filter this keeps every pose.
