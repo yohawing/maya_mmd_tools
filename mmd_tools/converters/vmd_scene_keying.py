@@ -298,6 +298,18 @@ def _create_scalar_channel_curves(
     return curves
 
 
+def _sample_times(samples, previous):
+    """Reuse the previous channel's Maya times only for the same ordered frames."""
+    frames = [frame for frame, _ in samples]
+    if previous is not None and frames == previous[0]:
+        return previous
+    unit = om.MTime.uiUnit()
+    times = om.MTimeArray()
+    for frame in frames:
+        times.append(om.MTime(float(frame), unit))
+    return frames, times
+
+
 def batch_create_and_key_curves(
     context: VmdKeyingContext,
     joint_name: str,
@@ -324,37 +336,19 @@ def batch_create_and_key_curves(
 
     tangent = oma.MFnAnimCurve.kTangentLinear
     shared_times = None
-    if channel_samples:
-        first_samples = next((samples for samples in channel_samples.values() if samples), None)
-        if first_samples:
-            try:
-                shared_times = om.MTimeArray()
-                for frame, _ in first_samples:
-                    shared_times.append(om.MTime(float(frame), om.MTime.uiUnit()))
-            except Exception:
-                shared_times = None
-
     success_any = False
     for attr, samples in channel_samples.items():
         if not samples:
             continue
-        used_api = False
         if attr in curves:
             curve = curves[attr]
             try:
-                times = shared_times
-                vals = om.MDoubleArray()
+                shared_times = _sample_times(samples, shared_times)
                 # The plug cannot change while assembling one addKeys payload.
                 base = _layer_base_value(joint_name, attr) if animation_layer else 0.0
-                for _, val in samples:
-                    vals.append(float(val) - base)
-                if times is None or len(times) != len(vals):
-                    times = om.MTimeArray()
-                    for frame, _ in samples:
-                        times.append(om.MTime(float(frame), om.MTime.uiUnit()))
+                vals = om.MDoubleArray([float(val) - base for _, val in samples])
                 with vmd_profile.scope("addKeys", count=len(samples)):
-                    curve.addKeys(times, vals, tangent, tangent, False)
-                used_api = True
+                    curve.addKeys(shared_times[1], vals, tangent, tangent, False)
                 success_any = True
                 continue
             except Exception as e:
@@ -377,8 +371,7 @@ def batch_create_and_key_curves(
                 success_any = True
             except Exception:
                 pass
-        if not used_api:
-            context.logger.debug(f"Used opt-in cmds.setKeyframe fallback for {joint_name}.{attr}")
+        context.logger.debug(f"Used opt-in cmds.setKeyframe fallback for {joint_name}.{attr}")
     return success_any
 
 
@@ -517,20 +510,20 @@ def batch_key_scalar_channels(
         create_error = exc
 
     tangent = oma.MFnAnimCurve.kTangentLinear
+    shared_times = None
     success_any = False
     for attr in attrs:
         samples = channel_samples[attr]
         curve = curves.get(attr)
         if curve:
             try:
-                times = om.MTimeArray()
+                shared_times = _sample_times(samples, shared_times)
                 values = om.MDoubleArray()
-                for frame, value in samples:
-                    times.append(om.MTime(float(frame), om.MTime.uiUnit()))
-                    api_value = math.radians(float(value)) if "rotate" in attr.lower() else float(value)
-                    values.append(api_value)
+                rotate = "rotate" in attr.lower()
+                for _, value in samples:
+                    values.append(math.radians(float(value)) if rotate else float(value))
                 with vmd_profile.scope("addKeys", count=len(samples)):
-                    curve.addKeys(times, values, tangent, tangent, False)
+                    curve.addKeys(shared_times[1], values, tangent, tangent, False)
                 success_any = True
                 continue
             except Exception as exc:

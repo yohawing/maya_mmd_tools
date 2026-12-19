@@ -358,6 +358,20 @@ class TestVmdAnimLayerKeying(MayaTestBase):
 
         cmds.delete(joint)
 
+    def test_equal_key_counts_do_not_share_different_channel_times(self):
+        samples = {
+            "translateX": [(0.0, 1.0), (3.0, 2.0), (10.0, 3.0)],
+            "translateY": [(0.0, 4.0), (7.5, 5.0), (10.0, 6.0)],
+            "translateZ": [(0.0, 7.0), (7.5, 8.0), (10.0, 9.0)],
+        }
+        for key in (self.converter._batch_create_and_key_curves, self.converter._batch_key_scalar_channels):
+            node = cmds.createNode("transform")
+            self.assertTrue(key(node, samples))
+            for attr, pairs in samples.items():
+                plug = f"{node}.{attr}"
+                self.assertEqual(cmds.keyframe(plug, q=True, tc=True), [t for t, _ in pairs])
+                self.assertEqual(cmds.keyframe(plug, q=True, vc=True), [v for _, v in pairs])
+
     def test_runtime_array_keying_uses_anim_layer_deltas(self):
         """runtime bake の joint array keying は既存値を壊さず animLayer に差分値を入れる。"""
         joint = cmds.joint(name="test_runtime_layer_delta_joint")
