@@ -231,6 +231,27 @@ class TestVmdRuntimeMatrix(MayaTestBase):
 
         cmds.delete(parent, child)
 
+    def test_missing_local_solver_skips_matrix_packing(self):
+        joint = cmds.joint(name="test_missing_local_solver")
+        self.converter.bone_index_to_joint = {0: joint}
+        self.converter._runtime_bind_world_matrices = {0: om.MMatrix()}
+        self.converter._runtime_no_orient_bind_world_matrices = {0: om.MMatrix()}
+        matrix = list(om.MMatrix())
+        matrix[14] = 2.0
+        batch = SimpleNamespace(bone_count=1, frame_count=1, world_matrices=matrix)
+        with patch(
+            "mmd_tools.core.native.mmd_anim_runtime_local_channels._resolve_library", return_value=object()
+        ), patch("mmd_tools.converters.vmd_runtime_local_decompose.get_native_local_decompose_static_inputs") as pack:
+            self.assertIsNone(self.converter._compute_all_bone_locals_native([matrix]))
+            self.assertIsNone(self.converter._compute_native_local_channel_batch(batch))
+            self.assertEqual(self.converter._compute_all_bone_locals([matrix])[0][2], -2.0)
+        pack.assert_not_called()
+        cmds.delete(joint)
+
+    @patch(
+        "mmd_tools.core.native.mmd_anim_runtime_local_channels._resolve_library",
+        new=lambda: SimpleNamespace(mmd_runtime_compute_maya_local_channels=True),
+    )
     def test_compute_bone_locals_uses_native_local_channel_abi_when_available(self):
         """native local decomposition ABI がある場合は Maya API 分解をスキップする。"""
         parent = cmds.joint(name="test_native_local_parent")
@@ -247,7 +268,7 @@ class TestVmdRuntimeMatrix(MayaTestBase):
                        0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]] * 2
 
         with patch(
-            "mmd_tools.converters.vmd_converter.compute_maya_local_channels",
+            "mmd_tools.core.native.mmd_anim_runtime_local_channels.compute_maya_local_channels",
             return_value=[
                 (1.0, 2.0, 3.0, 10.0, 20.0, 30.0),
                 (4.0, 5.0, 6.0, 40.0, 50.0, 60.0),
@@ -261,6 +282,10 @@ class TestVmdRuntimeMatrix(MayaTestBase):
 
         cmds.delete(parent)
 
+    @patch(
+        "mmd_tools.core.native.mmd_anim_runtime_local_channels._resolve_library",
+        new=lambda: SimpleNamespace(mmd_runtime_compute_maya_local_channels_batch=True),
+    )
     def test_compute_native_local_channel_batch_uses_runtime_bone_order(self):
         """batch local decomposition は dict 挿入順ではなく runtime bone index 順で入力を作る。"""
         parent = cmds.joint(name="test_native_batch_parent")
@@ -288,7 +313,7 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         )
 
         with patch(
-            "mmd_tools.converters.vmd_converter.compute_maya_local_channels_batch",
+            "mmd_tools.core.native.mmd_anim_runtime_local_channels.compute_maya_local_channels_batch",
             return_value=native_result,
         ) as compute_mock:
             result = self.converter._compute_native_local_channel_batch(batch_result)

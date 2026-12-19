@@ -162,10 +162,7 @@ try:
         MmdRuntimePhysicsWorld,
         get_runtime_feature_flags,
     )
-    from ..core.native.mmd_anim_runtime_local_channels import (
-        compute_maya_local_channels,
-        compute_maya_local_channels_batch,
-    )
+    from ..core.native.mmd_anim_runtime_local_channels import get_local_channel_solver
     HAS_MMD_RUNTIME = True
 except Exception:
     HAS_MMD_RUNTIME = False
@@ -182,8 +179,9 @@ except Exception:
         return 0
 
     MmdRuntimeModel = MmdRuntimeClip = MmdRuntimeInstance = MmdRuntimePhysicsWorld = None  # type: ignore
-    compute_maya_local_channels = None  # type: ignore
-    compute_maya_local_channels_batch = None  # type: ignore
+
+    def get_local_channel_solver(*, batch=False):
+        return None
 
 
 # ``HumanIkImportLock.blocked`` value -> ``MMDImportException.reason_code`` for
@@ -3289,7 +3287,7 @@ class VmdConverter:
         """
         context = self._runtime_local_decompose_context()
         try:
-            return compute_all_bone_locals(context, world_matrices, compute_maya_local_channels)
+            return compute_all_bone_locals(context, world_matrices, get_local_channel_solver())
         finally:
             self._sync_runtime_local_decompose_context(context)
 
@@ -3300,7 +3298,7 @@ class VmdConverter:
         """Use mmd-anim FFI to decompose runtime world matrices when available."""
         context = self._runtime_local_decompose_context()
         try:
-            return compute_all_bone_locals_native(context, world_matrices, compute_maya_local_channels)
+            return compute_all_bone_locals_native(context, world_matrices, get_local_channel_solver())
         finally:
             self._sync_runtime_local_decompose_context(context)
 
@@ -3308,7 +3306,7 @@ class VmdConverter:
         """Compute native local channels for an entire runtime batch when possible."""
         context = self._runtime_local_decompose_context()
         try:
-            return compute_native_local_channel_batch(context, batch_result, compute_maya_local_channels_batch)
+            return compute_native_local_channel_batch(context, batch_result, get_local_channel_solver(batch=True))
         finally:
             self._sync_runtime_local_decompose_context(context)
 
