@@ -4123,6 +4123,7 @@ class VmdSceneCollector:
             for index, name in enumerate(sorted(stream_candidate_rows))
             if len(stream_candidate_rows[name]) == 1
         }
+        candidate_record = struct.Struct("<Iqd")
         candidate_spool = None
         candidate_first: dict[int, tuple[int, float]] = {}
         candidate_varies: set[int] = set()
@@ -4234,9 +4235,21 @@ class VmdSceneCollector:
                 stream_last_vmd_frame[stream_name] = vmd_frame
             candidate_id = stream_candidate_ids.get(str(morph_name))
             if candidate_spool is not None and candidate_id is not None:
-                candidate_spool.write(
-                    struct.pack("<Iqd", candidate_id, vmd_frame, float(weight))
+                # Classify only first-win rows, using the same double written to disk.
+                weight = float(weight)
+                candidate_spool.write(candidate_record.pack(candidate_id, vmd_frame, weight))
+                candidate_frame_counts[candidate_id] = (
+                    candidate_frame_counts.get(candidate_id, 0) + 1
                 )
+                if weight != 0.0:
+                    candidate_nonzero_frame_counts[candidate_id] = (
+                        candidate_nonzero_frame_counts.get(candidate_id, 0) + 1
+                    )
+                first = candidate_first.get(candidate_id)
+                if first is None:
+                    candidate_first[candidate_id] = (vmd_frame, weight)
+                elif first[1] != weight:
+                    candidate_varies.add(candidate_id)
                 return
             payload = {
                 "morph_name": morph_name,
@@ -4312,24 +4325,6 @@ class VmdSceneCollector:
         if candidate_spool is not None:
             try:
                 candidate_spool.flush()
-                candidate_spool.seek(0)
-                while True:
-                    record = candidate_spool.read(20)
-                    if not record:
-                        break
-                    candidate_id, frame_number, weight = struct.unpack("<Iqd", record)
-                    candidate_frame_counts[candidate_id] = (
-                        candidate_frame_counts.get(candidate_id, 0) + 1
-                    )
-                    if weight != 0.0:
-                        candidate_nonzero_frame_counts[candidate_id] = (
-                            candidate_nonzero_frame_counts.get(candidate_id, 0) + 1
-                        )
-                    first = candidate_first.get(candidate_id)
-                    if first is None:
-                        candidate_first[candidate_id] = (frame_number, weight)
-                    elif first[1] != weight:
-                        candidate_varies.add(candidate_id)
                 names_by_id = {value: key for key, value in stream_candidate_ids.items()}
                 replay_candidate_ids = set()
                 for candidate_id, first in sorted(candidate_first.items()):
@@ -4413,21 +4408,19 @@ class VmdSceneCollector:
                     # so no per-track dense frame set is needed here.
                     candidate_spool.seek(0)
                     while True:
-                        record = candidate_spool.read(20)
-                        if not record:
+                        chunk = candidate_spool.read(1024 * candidate_record.size)
+                        if not chunk:
                             break
-                        candidate_id, frame_number, weight = struct.unpack(
-                            "<Iqd", record
-                        )
-                        if candidate_id not in replay_candidate_ids:
-                            continue
-                        emit_reduced(
-                            {
-                                "morph_name": names_by_id[candidate_id],
-                                "frame_number": frame_number,
-                                "weight": weight,
-                            }
-                        )
+                        for candidate_id, frame_number, weight in candidate_record.iter_unpack(chunk):
+                            if candidate_id not in replay_candidate_ids:
+                                continue
+                            emit_reduced(
+                                {
+                                    "morph_name": names_by_id[candidate_id],
+                                    "frame_number": frame_number,
+                                    "weight": weight,
+                                }
+                            )
             finally:
                 candidate_spool.close()
                 candidate_spool = None

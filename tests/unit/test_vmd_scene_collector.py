@@ -1075,7 +1075,7 @@ class TestVmdSceneCollector(unittest.TestCase):
         class CountingSpool:
             def __init__(self):
                 self.buffer = BytesIO()
-                self.read_attempts = 0
+                self.bytes_read = 0
 
             @property
             def closed(self):
@@ -1091,9 +1091,9 @@ class TestVmdSceneCollector(unittest.TestCase):
                 return self.buffer.seek(*args)
 
             def read(self, size=-1):
-                if size == 20:
-                    self.read_attempts += 1
-                return self.buffer.read(size)
+                data = self.buffer.read(size)
+                self.bytes_read += len(data)
+                return data
 
             def close(self):
                 return self.buffer.close()
@@ -1146,7 +1146,7 @@ class TestVmdSceneCollector(unittest.TestCase):
         streamed_selection = streamed["diagnostics"]["track_selection"]
         self.assertEqual(streamed_selection["counts"]["authored_sampled"], 2)
         self.assertTrue(spool.closed)
-        self.assertLessEqual(spool.read_attempts, 2 * (record_count + 1))
+        self.assertEqual(spool.bytes_read, record_count * 20)
 
     def _reduce_exact_run(self, values, protected=(), track="morph", report=None):
         frames = []
