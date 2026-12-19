@@ -91,6 +91,13 @@ class TestVmdConverterPolicy(unittest.TestCase):
         self.assertAlmostEqual(parsed["translate_z"][2], 120 / 127)
         self.assertAlmostEqual(parsed["rotation"][3], 90 / 127)
 
+    def test_bone_interpolation_clamps_control_bytes_after_validation(self):
+        data = _bone_interp_bytes_by_channel(rotation=(0, 127, 128, 255))
+        self.assertEqual(parse_vmd_interpolation(data)["rotation"], (0.0, 1.0, 1.0, 1.0))
+        self.assertEqual(parse_vmd_interpolation(data[:15]), {})
+        with self.assertRaises(ValueError):
+            parse_vmd_interpolation([-1] + list(data[1:]))
+
 
 if __name__ == "__main__":
     unittest.main()

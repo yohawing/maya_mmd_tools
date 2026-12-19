@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Dict, Optional, Tuple
 
+# VMD stores 7-bit control points in bytes. Saturate out-of-range bytes at 1.
+_NORMALIZED = tuple(min(value, 127) / 127.0 for value in range(256))
+
 
 def parse_vmd_interpolation(interpolation_bytes) -> Dict[str, Tuple[float, float, float, float]]:
     """Parse VMD bone interpolation bytes into normalized Bezier control points."""
@@ -12,17 +15,14 @@ def parse_vmd_interpolation(interpolation_bytes) -> Dict[str, Tuple[float, float
 
     data = bytes(interpolation_bytes[:16])
 
-    def _norm(value):
-        return max(0.0, min(127.0, float(value))) / 127.0
-
     channels = ("translate_x", "translate_y", "translate_z", "rotation")
     parsed = {}
     for index, channel in enumerate(channels):
         parsed[channel] = (
-            _norm(data[index]),
-            _norm(data[4 + index]),
-            _norm(data[8 + index]),
-            _norm(data[12 + index]),
+            _NORMALIZED[data[index]],
+            _NORMALIZED[data[4 + index]],
+            _NORMALIZED[data[8 + index]],
+            _NORMALIZED[data[12 + index]],
         )
     return parsed
 
