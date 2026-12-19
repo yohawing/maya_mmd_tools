@@ -157,7 +157,11 @@ class TestVmdCameraScene(MayaTestBase):
             camera_frames.append(frame)
 
         # 変換実行
-        result = self.converter._convert_camera_animation(camera_frames)
+        with patch.object(
+            vmd_camera_animation_module, "_camera_aspect_ratio", wraps=vmd_camera_animation_module._camera_aspect_ratio
+        ) as aspect_ratio:
+            result = self.converter._convert_camera_animation(camera_frames)
+        aspect_ratio.assert_called_once()
         self.assertTrue(result)
 
         # カメラが作成されたことを確認

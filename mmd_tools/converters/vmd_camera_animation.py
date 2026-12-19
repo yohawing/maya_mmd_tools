@@ -76,22 +76,31 @@ def parse_vmd_camera_interpolation(interpolation_bytes) -> Dict[str, Tuple[float
 
 def viewing_angle_to_focal_length(camera_shape: str, viewing_angle: float) -> float:
     """Convert VMD vertical viewing_angle(deg) to Maya camera focalLength(mm)."""
-    clamped_angle = max(1.0, min(179.0, float(viewing_angle)))
     aperture_inch = cmds.getAttr(f"{camera_shape}.verticalFilmAperture")
-    aperture_mm = float(aperture_inch) * 25.4
-    return aperture_mm / (2.0 * math.tan(math.radians(clamped_angle) / 2.0))
+    return float(aperture_inch) * 25.4 / (2.0 * _tan_half_fov(viewing_angle))
 
 
 def viewing_angle_to_orthographic_width(camera_shape: str, viewing_angle: float, distance: float) -> float:
     """Convert MMD orthographic camera distance/FOV to Maya orthographicWidth."""
+    return _orthographic_width(_camera_aspect_ratio(camera_shape), _tan_half_fov(viewing_angle), distance)
+
+
+def _tan_half_fov(viewing_angle: float) -> float:
     clamped_angle = max(1.0, min(179.0, float(viewing_angle)))
-    height = 2.0 * abs(float(distance)) * math.tan(math.radians(clamped_angle) / 2.0)
+    return math.tan(math.radians(clamped_angle) / 2.0)
+
+
+def _camera_aspect_ratio(camera_shape: str) -> float:
     try:
-        aspect = float(cmds.camera(camera_shape, query=True, aspectRatio=True))
+        return float(cmds.camera(camera_shape, query=True, aspectRatio=True))
     except Exception:
         vertical = float(cmds.getAttr(f"{camera_shape}.verticalFilmAperture") or 1.0)
         horizontal = float(cmds.getAttr(f"{camera_shape}.horizontalFilmAperture") or vertical)
-        aspect = horizontal / vertical if abs(vertical) > 1e-9 else 1.0
+        return horizontal / vertical if abs(vertical) > 1e-9 else 1.0
+
+
+def _orthographic_width(aspect: float, tan_half_fov: float, distance: float) -> float:
+    height = 2.0 * abs(float(distance)) * tan_half_fov
     return max(1e-6, height * max(1e-6, aspect))
 
 
@@ -775,6 +784,11 @@ def _convert_camera_animation(
     }
     camera_shape_samples = {"focalLength": [], "orthographicWidth": []}
     orthographic_samples = []
+    if camera_shape:
+        # Sample collection never advances Maya time or modifies the film back.
+        aperture_mm = float(cmds.getAttr(f"{camera_shape}.verticalFilmAperture")) * 25.4
+        aspect = _camera_aspect_ratio(camera_shape)
+        has_orthographic = cmds.attributeQuery("orthographic", node=camera_shape, exists=True)
 
     for sample in samples:
         maya_time = sample["maya_time"]
@@ -784,6 +798,9 @@ def _convert_camera_animation(
         viewing_angle = sample["viewing_angle"]
         perspective = sample["perspective"]
         target_x, target_y, target_z = mmd_point_to_maya(position, context.motion_scale)
+        target_samples["translateX"].append((maya_time, target_x))
+        target_samples["translateY"].append((maya_time, target_y))
+        target_samples["translateZ"].append((maya_time, target_z))
         if runtime_sampled:
             rotate_x, rotate_y, rotate_z = maya_camera_rotation_from_vmd_state(rotation)
             eye_x, eye_y, eye_z = maya_camera_eye_from_vmd_state(
@@ -798,28 +815,19 @@ def _convert_camera_animation(
             camera_samples["rotateX"].append((maya_time, math.degrees(rotate_x)))
             camera_samples["rotateY"].append((maya_time, math.degrees(rotate_y)))
             camera_samples["rotateZ"].append((maya_time, math.degrees(rotate_z)))
-            target_samples["translateX"].append((maya_time, target_x))
-            target_samples["translateY"].append((maya_time, target_y))
-            target_samples["translateZ"].append((maya_time, target_z))
         else:
             camera_samples["translateZ"].append((maya_time, -float(distance) * context.motion_scale))
-            target_samples["translateX"].append((maya_time, target_x))
-            target_samples["translateY"].append((maya_time, target_y))
-            target_samples["translateZ"].append((maya_time, target_z))
             target_samples["rotateX"].append((maya_time, math.degrees(float(rotation[0]))))
             target_samples["rotateY"].append((maya_time, math.degrees(float(rotation[1]))))
             camera_samples["rotateZ"].append((maya_time, -math.degrees(float(rotation[2]))))
 
         if camera_shape:
-            focal_length = viewing_angle_to_focal_length(camera_shape, float(viewing_angle))
+            tan_half_fov = _tan_half_fov(viewing_angle)
+            focal_length = aperture_mm / (2.0 * tan_half_fov)
             camera_shape_samples["focalLength"].append((maya_time, focal_length))
-            orthographic_width = viewing_angle_to_orthographic_width(
-                camera_shape,
-                float(viewing_angle),
-                float(distance) * context.motion_scale,
-            )
+            orthographic_width = _orthographic_width(aspect, tan_half_fov, float(distance) * context.motion_scale)
             camera_shape_samples["orthographicWidth"].append((maya_time, orthographic_width))
-            if cmds.attributeQuery("orthographic", node=camera_shape, exists=True):
+            if has_orthographic:
                 orthographic_samples.append((maya_time, bool(perspective)))
 
     animation_layer = context.anim_layer if context.use_animation_layers and context.anim_layer else None
@@ -867,10 +875,7 @@ def _convert_camera_animation(
                 key_args["animLayer"] = key_animation_layer
             cmds.setKeyframe(camera_shape, **key_args)
 
-    if runtime_sampled:
-        camera_tangent_targets = {}
-        camera_channel_map = {}
-    else:
+    if not runtime_sampled:
         camera_tangent_targets = {
             "targetX": (camera_target, "translateX"),
             "targetY": (camera_target, "translateY"),
@@ -893,7 +898,6 @@ def _convert_camera_animation(
             "orthographicWidth": "viewing_angle",
             "rollZ": "rotation",
         }
-    if not runtime_sampled:
         context.apply_vmd_bezier_tangents(
             camera_transform,
             sorted(camera_frames, key=context.get_frame_number),
@@ -901,8 +905,5 @@ def _convert_camera_animation(
             camera_channel_map,
             interpolation_parser=parse_vmd_camera_interpolation,
         )
-        _delete_mmd_camera_expression(camera_transform)
-    else:
-        _delete_mmd_camera_expression(camera_transform)
-
+    _delete_mmd_camera_expression(camera_transform)
     return True
