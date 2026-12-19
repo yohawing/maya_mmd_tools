@@ -110,10 +110,7 @@ class MmdMorphControllerNode(om.MPxNode):
             for group_index, rate in self._topology_cache.get(output_index, ())
         )
 
-        outputs = data.outputArrayValue(N.aOutputWeight)
-        builder = outputs.builder()
-        builder.addElement(output_index).setDouble(value)
-        outputs.set(builder)
+        data.outputValue(plug).setDouble(value)
         data.setClean(plug)
 
     @classmethod
