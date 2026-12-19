@@ -4,11 +4,18 @@ import math
 import unittest
 
 from mmd_tools.converters.vmd_curve_fit import (
-    fit_scene_track, bezier_value, _slerp, _angle, _fit_progress, ROTATION_TOLERANCE,
+    fit_scene_track, validation_times, bezier_value, _slerp, _angle, _fit_progress, ROTATION_TOLERANCE,
 )
 
 
 class TestVmdCurveFit(unittest.TestCase):
+    def test_validation_times_keep_fractional_keys_without_mutating_source(self):
+        times = {0.0, 0.123, 0.5}
+        # VMD time runs twice as fast and starts between integer frames.
+        grid = [(i / 16.0 - 0.25) / 2 for i in range(33)]
+        self.assertEqual(validation_times(times, lambda t: 2 * t + 0.25), sorted(grid + [0.123]))
+        self.assertEqual(times, {0.0, 0.123, 0.5})
+
     def test_shortest_arc_with_negated_and_nearly_identical_endpoints(self):
         for angle in (.001, .8):
             with self.subTest(angle=angle):

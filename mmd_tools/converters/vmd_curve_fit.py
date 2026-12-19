@@ -24,7 +24,9 @@ def validation_times(times, time_converter):
     rate = float(time_converter(1.)) - offset
     start = math.floor(float(time_converter(min(times))))
     end = math.ceil(float(time_converter(max(times))))
-    return sorted(set(times) | {(i/16. - offset)/rate for i in range(start*16, end*16+1)})
+    witnesses = set(times)
+    witnesses.update((i/16. - offset)/rate for i in range(start*16, end*16+1))
+    return sorted(witnesses)
 
 
 def fit_step_track(key_times, sample):
