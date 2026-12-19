@@ -27,13 +27,14 @@ class MmdMorphControllerNode(om.MPxNode):
     def setDependentsDirty(self, plug, affected_plugs):
         """Dirty only cached topology dependents, falling back when state is uncertain."""
         N = type(self)
-        if plug.attribute() not in (N.aInputWeight, N.aTopologyVersion, N.aGroupTopology):
+        attribute = plug.attribute()
+        if attribute not in (N.aInputWeight, N.aTopologyVersion, N.aGroupTopology):
             return
 
         node_fn = om.MFnDependencyNode(self.thisMObject())
         output_array = node_fn.findPlug(N.aOutputWeight, False)
 
-        if plug.attribute() in (N.aTopologyVersion, N.aGroupTopology):
+        if attribute in (N.aTopologyVersion, N.aGroupTopology):
             self._invalidate_topology_cache()
             self._dirty_all_existing_outputs(output_array, affected_plugs)
             return
@@ -44,16 +45,19 @@ class MmdMorphControllerNode(om.MPxNode):
 
         try:
             source_index = plug.logicalIndex()
-            target_indices = {source_index}
-            target_indices.update(self._topology_dependents.get(source_index, ()))
-            existing_indices = set(output_array.getExistingArrayAttributeIndices())
+            target_indices = self._topology_dependents.get(source_index, (source_index,))
+            # Output connections can change independently of the Group topology.
+            existing_indices = output_array.getExistingArrayAttributeIndices()
+            if len(target_indices) > 1:
+                existing_indices = set(existing_indices)
         except (AttributeError, TypeError, ValueError):
             self._invalidate_topology_cache()
             self._dirty_all_existing_outputs(output_array, affected_plugs)
             return
 
-        for logical_index in sorted(target_indices.intersection(existing_indices)):
-            affected_plugs.append(output_array.elementByLogicalIndex(logical_index))
+        for logical_index in target_indices:
+            if logical_index in existing_indices:
+                affected_plugs.append(output_array.elementByLogicalIndex(logical_index))
 
     @staticmethod
     def _dirty_all_existing_outputs(output_array, affected_plugs):
@@ -85,7 +89,7 @@ class MmdMorphControllerNode(om.MPxNode):
                     dependents.setdefault(source_index, set()).add(target_index)
             self._topology_cache = topology
             self._topology_dependents = {
-                source_index: tuple(sorted(target_indices))
+                source_index: tuple(sorted(target_indices | {source_index}))
                 for source_index, target_indices in dependents.items()
             }
             self._topology_cache_key = cache_key
