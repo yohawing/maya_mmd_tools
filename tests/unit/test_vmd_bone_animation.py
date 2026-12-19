@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
-from mmd_tools.converters.vmd_bone_animation import convert_bone_animation, _sparse_rotation_samples
+from mmd_tools.converters.vmd_bone_animation import convert_bone_animation, _sparse_rotation_by_time
 from mmd_tools.converters import vmd_joint_rotation
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_context import VmdBoneAnimationContext
@@ -145,9 +145,22 @@ class TestVmdBoneAnimation(MayaTestBase):
         # Prime the existing JO cache so this count concerns only the basis conversion.
         self.converter._get_joint_orient_cache(joint)
         with patch.object(cmds, "getAttr", wraps=cmds.getAttr) as get_attr:
-            samples = _sparse_rotation_samples(context, joint, frames, route)
-        self.assertEqual(samples, [(float(i), (0., 0., 0.)) for i in range(5)])
+            samples = _sparse_rotation_by_time(context, joint, frames, route)
+        self.assertEqual(samples, {float(i): (0., 0., 0.) for i in range(5)})
         self.assertEqual(get_attr.call_count, 2)
+
+    def test_solver_rotation_orders_maya_times_and_keeps_last_duplicate(self):
+        from mmd_tools.converters.vmd_bone_animation import _set_bone_keyframes_impl
+
+        context = MagicMock(use_animation_layers=False, motion_scale=1.0, bone_bind_poses={})
+        context.vmd_frame_to_maya_time.side_effect = lambda t: t * 0.5
+        context.convert_vmd_quat_to_joint_rotate.side_effect = lambda joint, x, y, z, w: (x, y, z)
+        frames = [_bone_frame("bone", t, (0, 0, 0), (x, 0, 0, 1)) for t, x in [(4, 1), (2, 2), (4, 3)]]
+        route = {"skip_rotate": True, "ik_solver_rotate": {"solver": "ik", "slot": 0}}
+        _set_bone_keyframes_impl(context, "joint", frames, "bone", route)
+        node, samples = context.batch_key_scalar_channels.call_args.args
+        self.assertEqual(node, "ik")
+        self.assertEqual(samples["inputRotate[0].inputRotateElementX"], [(1., 2.), (2., 3.)])
 
     def test_legacy_vmd_layer_weight_zero_restores_preimport_joint_value(self):
         """An authored VMD layer must yield to the joint baseline at weight zero."""

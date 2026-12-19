@@ -30,25 +30,24 @@ def _quaternion_to_euler_degrees(quaternion, rotate_order=0):
     return tuple(math.degrees(value) for value in (euler.x, euler.y, euler.z))
 
 
-def _sparse_rotation_samples(
+def _sparse_rotation_by_time(
     context: VmdBoneAnimationContext,
     joint: str,
     frames: List,
     key_route: Optional[dict] = None,
-) -> List[tuple]:
-    """Convert only authored VMD rotation keys for editable rig curves."""
+) -> Dict[float, tuple]:
+    """Index authored rotations by Maya time, keeping the last key at each time."""
+    samples_by_time = {}
     batch = getattr(context, "convert_vmd_quats_to_joint_rotates", None)
     if batch is not None and len(frames) >= 32:
         quaternions = [frame.rotation if hasattr(frame, "rotation") else frame.get("rotation", [0,0,0,1])
                        for frame in frames]
         rotations = batch(joint, quaternions, key_route)
         if rotations is not None:
-            samples = {}
             for frame, rotation in zip(frames, rotations):
                 time = frame.frame_number if hasattr(frame, "frame_number") else frame.get("frame_number", 0)
-                samples[float(context.vmd_frame_to_maya_time(time))] = rotation
-            return sorted(samples.items())
-    samples_by_time = {}
+                samples_by_time[float(context.vmd_frame_to_maya_time(time))] = rotation
+            return samples_by_time
     basis = (key_route or {}).get("authoring_basis")
     if basis and frames:
         from ..core.mmd_control_rig_basis import bone_to_control
@@ -73,7 +72,7 @@ def _sparse_rotation_samples(
                 control_quaternion, control_order
             )
         samples_by_time[float(maya_time)] = tuple(float(value) for value in rotation)
-    return sorted(samples_by_time.items())
+    return samples_by_time
 
 
 def _apply_quaternion_interpolation(
@@ -430,12 +429,11 @@ def _set_bone_keyframes_impl(
     control_owned_channels = set(key_route.get("control_owned_channels", ()))
     needs_rotation_samples = not skip_rotate or bool(key_route.get("ik_solver_rotate"))
     with vmd_profile.scope("rotation_sample_build", count=len(frames) if needs_rotation_samples else 0):
-        rotation_samples = (
-            _sparse_rotation_samples(context, joint, frames, key_route)
+        rotation_by_time = (
+            _sparse_rotation_by_time(context, joint, frames, key_route)
             if needs_rotation_samples
-            else []
+            else {}
         )
-    rotation_by_time = dict(rotation_samples)
 
     batch_simple_bone = (
         not attr_targets
@@ -561,7 +559,8 @@ def _set_bone_keyframes_impl(
                     attribute=f"{solver_node}.{attr}",
                 )
         solver_samples = {attr: [] for attr in ir_attrs}
-        for maya_time, rotation in rotation_samples:
+        for maya_time in sorted(rotation_by_time):
+            rotation = rotation_by_time[maya_time]
             for attr, value in zip(ir_attrs, rotation):
                 solver_samples[attr].append((maya_time, float(value)))
         keyed_solver_samples = (
