@@ -67,6 +67,15 @@ class TestVmdCurveFit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "frame range"):
             fit_scene_track("morph", [-1, 1], lambda t:t, morph=True)
 
+    def test_morph_checks_later_nonfinite_samples_after_large_error(self):
+        def sample(t):
+            if t == 0.75:
+                return math.inf
+            return 1.0 if t == 0.25 else 0.0
+
+        with self.assertRaisesRegex(ValueError, "non-finite value: blink, frame 0.75"):
+            fit_scene_track("blink", [0, 1], sample, morph=True)
+
     def test_float32_endpoint_precision_is_checked_even_for_one_key(self):
         with self.assertRaisesRegex(ValueError, "key precision"):
             fit_scene_track("bone", [0], lambda t:((100000.004, 0., 0.), (0.,0.,0.,1.)))

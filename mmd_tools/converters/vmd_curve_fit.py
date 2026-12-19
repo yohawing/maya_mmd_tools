@@ -198,12 +198,13 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
 
     def sample(t):
         value = evaluate(t)
-        numbers = (value,) if morph else (*value[0], *value[1])
-        if not all(math.isfinite(float(v)) for v in numbers):
-            raise ValueError(f"VMD export encountered a non-finite value: {name}, frame {t}")
-        if not morph:
+        if morph:
+            weight = float(value)
+            if math.isfinite(weight):
+                return weight
+        elif all(math.isfinite(float(v)) for v in (*value[0], *value[1])):
             return tuple(value[0]), _normalize(value[1])
-        return float(value)
+        raise ValueError(f"VMD export encountered a non-finite value: {name}, frame {t}")
 
     source_times = sorted(set(float(t) for t in key_times))
     if not source_times:
@@ -240,19 +241,13 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
     first = endpoint(times[0])
     result = [payload(times[0], first)]
 
-    def interval(start, end, left, right):
-        witnesses = {i/16. for i in range(start*16+1, end*16)}
-        witnesses.update(all_witnesses[bisect_right(all_witnesses, start):bisect_left(all_witnesses, end)])
-        witnesses = sorted(witnesses)
+    def fit_bone_interval(start, end, left, right, witnesses):
         xs = [(t-start)/(end-start) for t in witnesses]
         values = [sample(t) for t in witnesses]
         controls = [LINEAR] * 4
-        interpolate = None if morph else _prepare_slerp(left[1], right[1])
+        interpolate = _prepare_slerp(left[1], right[1])
 
         def errors():
-            if morph:
-                return max(abs(float(v) - (left+(right-left)*x)) / MORPH_TOLERANCE
-                           for x, v in zip(xs, values))
             worst = 0.
             for x, (p, q) in zip(xs, values):
                 predicted = [left[0][i] + (right[0][i]-left[0][i])*bezier_value(controls[i], x) for i in range(3)]
@@ -262,7 +257,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             return worst
 
         error = errors()
-        if not morph and error > 1:
+        if error > 1:
             sample_values = dict(zip(witnesses, values))
             fit_values = [sample_values[start+(end-start)*x] for x in _FIT_XS]
             for axis in range(3):
@@ -273,7 +268,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             if angle > 1e-12:
                 controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
             error = errors()
-        if error > 1 and not morph and end-start <= 1:
+        if error > 1 and end-start <= 1:
             # Before rejecting an indivisible interval, search every seven-bit
             # X pair. Local minima must not reject a representable source curve.
             for axis in range(3):
@@ -286,6 +281,25 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             if angle > 1e-12:
                 controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
             error = errors()
+        return error, controls
+
+    def interval(start, end, left, right):
+        witnesses = {i/16. for i in range(start*16+1, end*16)}
+        witnesses.update(all_witnesses[bisect_right(all_witnesses, start):bisect_left(all_witnesses, end)])
+        witnesses = sorted(witnesses)
+        if morph:
+            # Linear morph interpolation needs only one pass over the samples.
+            delta = right - left
+            span = end - start
+            worst = 0.0
+            for t in witnesses:
+                difference = abs(sample(t) - (left + delta * ((t - start) / span)))
+                if difference > worst:
+                    worst = difference
+            error = worst / MORPH_TOLERANCE
+            controls = None
+        else:
+            error, controls = fit_bone_interval(start, end, left, right, witnesses)
         if not math.isfinite(error) or error > 1:
             if end-start <= 1:
                 raise ValueError(f"VMD curve tolerance exceeded: {name}, frames {start}..{end}, "
