@@ -116,6 +116,28 @@ def _restore_inputs(edges):
             cmds.connectAttr(source, plug, force=True)
 
 
+def _anim_curve(name):
+    selection = om.MSelectionList()
+    selection.add(name)
+    return oma.MFnAnimCurve(selection.getDependNode(0))
+
+
+def _warp_range(warps):
+    """Read only the outer keys of each sorted time curve in Maya's UI units."""
+    unit = om.MTime.uiUnit()
+    times = []
+    for name in warps:
+        curve = _anim_curve(name)
+        count = curve.numKeys
+        if count:
+            times.append(curve.input(0).asUnits(unit))
+            times.append(curve.input(count - 1).asUnits(unit))
+    if not times:
+        raise ValueError("The rotation time curves have no keys to bake")
+    start = math.floor(min(times))
+    return start, max(math.ceil(max(times)), start + 1)
+
+
 def _bake_curves(plugs, start, end):
     """Sample imported curves in Maya's internal units, sharing rotation time maps."""
     channels = []
@@ -145,11 +167,6 @@ def _bake_curves(plugs, start, end):
                          disableImplicitControl=False)
         return
 
-    def anim_curve(name):
-        selection = om.MSelectionList()
-        selection.add(name)
-        return oma.MFnAnimCurve(selection.getDependNode(0))
-
     unit = om.MTime.uiUnit()
     frames = [om.MTime(i, unit) for i in range(start, end + 1)]
     times = om.MTimeArray(frames)
@@ -168,9 +185,9 @@ def _bake_curves(plugs, start, end):
     replacements = []
     for plug, name, warp in channels:
         if warp and warp not in warped:
-            warped[warp] = sample_warp(anim_curve(warp))
+            warped[warp] = sample_warp(_anim_curve(warp))
         first, inputs = warped.get(warp, (0, frames))
-        curve = anim_curve(name)
+        curve = _anim_curve(name)
         values = ([curve.evaluate(inputs[0])] * len(frames) if curve.numKeys == 1
                   else list(map(curve.evaluate, inputs)))
         if len(values) < len(frames):
@@ -245,9 +262,7 @@ def _scene_source(root, name):
         if cmds.getAttr(plug, lock=True):
             cmds.setAttr(plug, lock=False)
     if warped:
-        times = cmds.keyframe(list(warps), query=True, timeChange=True)
-        start, end = math.floor(min(times)), math.ceil(max(times))
-        _bake_curves(warped, start, max(end, start + 1))
+        _bake_curves(warped, *_warp_range(warps))
     source = cmds.timeEditorAnimSource(name + "_Source", attribute=plugs, removeSceneAnimation=True)
     return source, plugs
 

@@ -219,6 +219,17 @@ class TestMmdTimeEditor(MayaTestBase):
         for frame, expected in enumerate((0, 180, 190, 170)):
             self.assertAlmostEqual(cmds.getAttr(plug, time=frame), expected)
 
+    def test_warp_range_spans_fractional_keys_in_scene_units(self):
+        left, right, empty = [cmds.createNode("animCurveTT") for _ in range(3)]
+        for frame in (-2.25, 1, 3):
+            cmds.setKeyframe(left, time=frame, value=frame)
+        cmds.setKeyframe(right, time=12, value=0)
+        self.assertEqual(te._warp_range([right, empty, left]), (-3, 12))
+        self.assertEqual(te._warp_range([left]), (-3, 3))
+        self.assertEqual(te._warp_range([right]), (12, 13))
+        with self.assertRaisesRegex(ValueError, "no keys"):
+            te._warp_range([empty])
+
     def test_bake_preserves_constant_and_cycling_time_warp_edges(self):
         plug = cmds.createNode("transform") + ".rotateY"
         for t in (0, 20):
