@@ -35,18 +35,23 @@ class RuntimeBakeCache:
     dense_batch_result: Any = None
 
 
-def _is_uniform_step(values: List[float], *, eps: float = 1e-9) -> bool:
-    """Return True when successive samples share a single positive step."""
-    if len(values) < 2:
-        return True
-    step = float(values[1]) - float(values[0])
+def _uniform_step(samples, column: int, *, eps: float = 1e-9) -> Optional[float]:
+    """Read one time column without copying it. A single sample uses a unit step."""
+    rows = iter(samples)
+    first = float(next(rows)[column])
+    if len(samples) == 1:
+        return 1.0
+    previous = float(next(rows)[column])
+    step = previous - first
     if not math.isfinite(step) or step <= 0.0:
-        return False
-    for index in range(2, len(values)):
-        current = float(values[index]) - float(values[index - 1])
-        if not math.isfinite(current) or abs(current - step) > eps:
-            return False
-    return True
+        return None
+    for row in rows:
+        current = float(row[column])
+        delta = current - previous
+        if not math.isfinite(delta) or abs(delta - step) > eps:
+            return None
+        previous = current
+    return step
 
 
 def _physics_dt_and_frame_step(
@@ -62,20 +67,14 @@ def _physics_dt_and_frame_step(
     """
     if not bake_samples:
         return None
-    maya_times = [float(sample[0]) for sample in bake_samples]
-    vmd_frames = [float(sample[1]) for sample in bake_samples]
-    if not _is_uniform_step(maya_times) or not _is_uniform_step(vmd_frames):
-        return None
     fps_value = float(fps)
     if not math.isfinite(fps_value) or fps_value <= 0.0:
         return None
-    if len(bake_samples) == 1:
-        return float(vmd_frames[0]), 1.0, 1.0 / fps_value
-    maya_step = float(maya_times[1]) - float(maya_times[0])
-    vmd_step = float(vmd_frames[1]) - float(vmd_frames[0])
-    if maya_step <= 0.0 or vmd_step <= 0.0:
+    maya_step = _uniform_step(bake_samples, 0)
+    vmd_step = _uniform_step(bake_samples, 1)
+    if maya_step is None or vmd_step is None:
         return None
-    return float(vmd_frames[0]), vmd_step, maya_step / fps_value
+    return float(bake_samples[0][1]), vmd_step, maya_step / fps_value
 
 
 def _try_native_physics_batch(
@@ -286,15 +285,11 @@ def _collect_runtime_bake_cache(
                     fps,
                 )
             if batch_result is None:
-                batch_vmd_frames = [sample[1] for sample in bake_samples]
-                frame_step = (
-                    float(batch_vmd_frames[1]) - float(batch_vmd_frames[0])
-                    if len(batch_vmd_frames) > 1
-                    else 1.0
-                )
+                start_frame = float(bake_samples[0][1])
+                frame_step = float(bake_samples[1][1]) - start_frame if len(bake_samples) > 1 else 1.0
                 batch_result = instance.evaluate_clip_frame_batch(
                     clip,
-                    float(batch_vmd_frames[0]),
+                    start_frame,
                     frame_step,
                     len(bake_samples),
                     worker_count=0,

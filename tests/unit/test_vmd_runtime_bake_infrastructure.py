@@ -286,6 +286,16 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         self.assertNotIn(fallback_msg, _msgs(logger.debug))
         self.assertNotIn(fallback_msg, _msgs(logger.info))
 
+    def test_physics_sampling_checks_both_time_columns(self):
+        from mmd_tools.converters.vmd_runtime_cache_collect import _physics_dt_and_frame_step
+
+        self.assertEqual(_physics_dt_and_frame_step([(8, 4)], 60), (4.0, 1.0, 1 / 60))
+        for last in ((11, 5), (10, 5.25), (float("inf"), 5), (10, float("nan"))):
+            with self.subTest(last=last):
+                self.assertIsNone(_physics_dt_and_frame_step([(8, 4), (9, 4.5), last], 60))
+        samples = [(8, 4), (9, 4.5), (10, 5 + 1e-10)]
+        self.assertEqual(_physics_dt_and_frame_step(samples, 60), (4.0, 0.5, 1 / 60))
+
     def test_collect_runtime_bake_cache_physics_opt_in_uses_explicit_dt_60fps(self):
         """60fps samples: VMD step 0.5 must pair with dt 1/60, not 1/120."""
         from mmd_tools.converters.vmd_runtime_cache_collect import _physics_dt_and_frame_step
