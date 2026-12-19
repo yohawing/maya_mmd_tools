@@ -670,10 +670,21 @@ class TestMmdTimeEditor(MayaTestBase):
         repeat = cmds.timeEditorClip("repeat", animSource=source, track=track, startTime=duration + 10)
         plugs = cmds.timeEditorAnimSource(source, query=True, targets=True)
         with patch.object(cmds, "timeEditorAnimSource", wraps=cmds.timeEditorAnimSource) as query:
-            follow, end = te._follow_track(track.rsplit(":", 1)[0], plugs)
+            with patch.object(cmds, "ls", wraps=cmds.ls) as resolve:
+                follow, end = te._follow_track(track.rsplit(":", 1)[0], plugs)
+                resolve.assert_not_called()
         self.assertEqual(query.call_count, 1)
         self.assertEqual(follow, track)
         self.assertEqual(end, duration + 10 + cmds.timeEditorClip(repeat, query=True, duration=True))
+
+    def test_follow_track_matches_short_and_long_names_by_uuid(self):
+        root, _joints = import_model()
+        clip = add_clip(root)
+        tracks = clip["track"].rsplit(":", 1)[0]
+        targets = cmds.timeEditorAnimSource(clip["source"], query=True, targets=True)
+        plug = next(plug for plug in cmds.ls(targets, long=True) if plug not in targets)
+        follow, _end = te._follow_track(tracks, [plug])
+        self.assertEqual(follow, clip["track"])
 
     def test_clip_skips_muted_track(self):
         root, _joints = import_morph_model()

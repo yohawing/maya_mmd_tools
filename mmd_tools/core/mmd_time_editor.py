@@ -95,6 +95,7 @@ def _follow_track(tracks, plugs):
             node_ids[node] = (cmds.ls(node, uuid=True) or [node])[0]
         return node_ids[node], attr
 
+    names = set(plugs)
     keys = None
     overlaps = {}
     best = (None, None)
@@ -108,9 +109,12 @@ def _follow_track(tracks, plugs):
                 continue
             if source not in overlaps:
                 targets = cmds.timeEditorAnimSource(source, query=True, targets=True) or []
-                if targets and keys is None:
-                    keys = {plug_key(plug) for plug in plugs}
-                overlaps[source] = bool(targets) and not keys.isdisjoint(plug_key(target) for target in targets)
+                # Exact names prove overlap. Different DAG paths may still refer to the same node.
+                overlaps[source] = not names.isdisjoint(targets)
+                if targets and not overlaps[source]:
+                    if keys is None:
+                        keys = {plug_key(plug) for plug in names}
+                    overlaps[source] = not keys.isdisjoint(plug_key(target) for target in targets)
             if not overlaps[source]:
                 continue
             end = (cmds.timeEditorClip(clip, query=True, startTime=True)
