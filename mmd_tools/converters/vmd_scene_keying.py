@@ -344,9 +344,10 @@ def batch_create_and_key_curves(
             try:
                 times = shared_times
                 vals = om.MDoubleArray()
-                for frame, val in samples:
-                    value = _as_layer_delta(joint_name, attr, val) if animation_layer else float(val)
-                    vals.append(value)
+                # The plug cannot change while assembling one addKeys payload.
+                base = _layer_base_value(joint_name, attr) if animation_layer else 0.0
+                for _, val in samples:
+                    vals.append(float(val) - base)
                 if times is None or len(times) != len(vals):
                     times = om.MTimeArray()
                     for frame, _ in samples:
@@ -444,10 +445,10 @@ def batch_create_and_key_curve_arrays(
         if curve:
             try:
                 if animation_layer and attr not in layer_static_values:
-                    layer_values = om.MDoubleArray()
-                    for index in range(len(values)):
-                        layer_values.append(_as_layer_delta(joint_name, attr, values[index]))
-                    values_to_key = layer_values
+                    base = _layer_base_value(joint_name, attr)
+                    values_to_key = om.MDoubleArray()
+                    for value in values:
+                        values_to_key.append(value - base)
                 else:
                     values_to_key = values
                 with vmd_profile.scope("addKeys", count=len(values_to_key)):

@@ -388,10 +388,8 @@ class TestVmdAnimLayerKeying(MayaTestBase):
             "rotateX": om.MDoubleArray([math.radians(40.0), math.radians(50.0)]),
         }
 
-        with patch(
-            "mmd_tools.converters.vmd_scene_keying.maya_animation_utils.create_animation_curves",
-            side_effect=fake_create,
-        ):
+        with patch.object(vmd_scene_keying.maya_animation_utils, "create_animation_curves", fake_create), \
+                patch.object(vmd_scene_keying, "_layer_base_value", wraps=vmd_scene_keying._layer_base_value) as base:
             keyed, skipped = self.converter._batch_create_and_key_curve_arrays(
                 joint,
                 channel_values,
@@ -399,6 +397,14 @@ class TestVmdAnimLayerKeying(MayaTestBase):
                 times,
                 [1.0, 2.0],
             )
+            self.assertEqual(base.call_count, 2)
+            expected = captured.copy()
+            captured.clear()
+            base.reset_mock()
+            samples = {attr: list(zip([1.0, 2.0], values)) for attr, values in channel_values.items()}
+            self.assertTrue(self.converter._batch_create_and_key_curves(joint, samples))
+            self.assertEqual(base.call_count, 2)
+            self.assertEqual(captured, expected)
 
         self.assertEqual((keyed, skipped), (2, 0))
         self.assertEqual(create_calls[0][1], "runtime_delta_layer")
