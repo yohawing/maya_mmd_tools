@@ -64,6 +64,20 @@ class TestVmdCurveFit(unittest.TestCase):
                 self.assertLessEqual(math.dist(p, actual), .001)
                 self.assertLessEqual(_angle(q, _slerp(left["rotation"],right["rotation"],bezier_value(controls[3],x))), ROTATION_TOLERANCE)
 
+    def test_bone_fit_samples_ignore_neighboring_events_at_large_frame_numbers(self):
+        start = 2**32 - 10
+        end = start + 9
+
+        def sample(t):
+            progress = bezier_value((64, 0, 64, 127), (t - start) / 9)
+            return (0., 3. * progress, -progress), (0., 0., 0., 1.)
+
+        expected = fit_scene_track("bone", [start, end], sample)
+        self.assertEqual(len(expected), 2)
+        events = [start + 9 * i / 16 + shift for i in range(1, 16) for shift in (-0.001, 0.001)]
+        actual = fit_scene_track("bone", [start, *events, end], sample, authored_times=[start, end])
+        self.assertEqual(actual, expected)
+
     def test_morph_adds_integer_keys_to_preserve_edited_tangents(self):
         frames = fit_scene_track("morph", [0, 30], lambda t:(t/30.)**2, morph=True)
         self.assertGreater(len(frames), 2)

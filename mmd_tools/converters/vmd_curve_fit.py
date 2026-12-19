@@ -278,42 +278,46 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
     result = [payload(times[0], first)]
 
     def fit_bone_interval(start, end, left, right, witnesses):
-        xs = [(t-start)/(end-start) for t in witnesses]
+        span = end - start
+        xs = [(t - start) / span for t in witnesses]
         values = [sample(t) for t in witnesses]
+        origin = left[0]
+        deltas = tuple(right[0][i] - origin[i] for i in range(3))
         controls = [LINEAR] * 4
         interpolate = _prepare_slerp(left[1], right[1])
 
         def errors():
             worst = 0.
             for x, (p, q) in zip(xs, values):
-                predicted = [left[0][i] + (right[0][i]-left[0][i])*bezier_value(controls[i], x) for i in range(3)]
-                distance = math.sqrt(sum((a-b)**2 for a, b in zip(p, predicted)))
+                ex = p[0] - (origin[0] + deltas[0] * bezier_value(controls[0], x))
+                ey = p[1] - (origin[1] + deltas[1] * bezier_value(controls[1], x))
+                ez = p[2] - (origin[2] + deltas[2] * bezier_value(controls[2], x))
+                distance = math.sqrt(sum((ex**2, ey**2, ez**2)))
                 rotation = interpolate(bezier_value(controls[3], x))
                 worst = max(worst, distance / POSITION_TOLERANCE, _angle(q, rotation) / ROTATION_TOLERANCE)
             return worst
 
         error = errors()
-        if error > 1:
-            sample_values = dict(zip(witnesses, values))
-            fit_values = [sample_values[start+(end-start)*x] for x in _FIT_XS]
-            for axis in range(3):
-                delta = right[0][axis] - left[0][axis]
-                if abs(delta) > 1e-12:
-                    controls[axis] = _fit_progress([(v[0][axis]-left[0][axis])/delta for v in fit_values])
-            angle = _angle(left[1], right[1])
-            if angle > 1e-12:
-                controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
-            error = errors()
-        if error > 1 and end-start <= 1:
+        if error <= 1:
+            return error, controls
+
+        # The 15 fit times are exact sixteenths of an integer span, already sampled.
+        fit_values = [values[bisect_left(witnesses, start + span * x)] for x in _FIT_XS]
+        for axis, delta in enumerate(deltas):
+            if abs(delta) > 1e-12:
+                controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values])
+        angle = _angle(left[1], right[1])
+        if angle > 1e-12:
+            controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
+        error = errors()
+        if error > 1 and span <= 1:
             # Before rejecting an indivisible interval, search every seven-bit
             # X pair. Local minima must not reject a representable source curve.
-            for axis in range(3):
-                delta = right[0][axis] - left[0][axis]
-                axis_error = max(abs(v[0][axis] - (left[0][axis] + delta * bezier_value(controls[axis], x)))
+            for axis, delta in enumerate(deltas):
+                axis_error = max(abs(v[0][axis] - (origin[axis] + delta * bezier_value(controls[axis], x)))
                                  for x, v in zip(xs, values))
                 if abs(delta) > 1e-12 and axis_error > POSITION_TOLERANCE / math.sqrt(3):
-                    controls[axis] = _fit_progress([(v[0][axis]-left[0][axis])/delta for v in fit_values], exhaustive=True)
-            angle = _angle(left[1], right[1])
+                    controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values], exhaustive=True)
             if angle > 1e-12:
                 controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
             error = errors()
