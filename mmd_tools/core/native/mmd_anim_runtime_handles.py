@@ -867,20 +867,17 @@ class MmdRuntimeClip:
         first_key: bool,
     ) -> Optional[MmdRuntimeBoneTrackCurve]:
         """Validate and detach one semantic incoming-segment curve."""
-        kind = int(native.kind)
-        controls = tuple(float(value) for value in (native.x1, native.y1, native.x2, native.y2))
-        if not all(math.isfinite(value) for value in controls):
-            return None
+        kind = native.kind
+        x1, y1, x2, y2 = native.x1, native.y1, native.x2, native.y2
+        # Positive equality/range checks reject both NaN and infinities.
         if first_key:
-            if kind != MMD_RUNTIME_BONE_TRACK_CURVE_NONE or any(value != 0.0 for value in controls):
+            if kind != MMD_RUNTIME_BONE_TRACK_CURVE_NONE or not (x1 == y1 == x2 == y2 == 0.0):
                 return None
-        elif kind != MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER:
-            return None
-        if kind == MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER and not all(
-            0.0 <= value <= 1.0 for value in controls
+        elif kind != MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER or not (
+            0.0 <= x1 <= 1.0 and 0.0 <= y1 <= 1.0 and 0.0 <= x2 <= 1.0 and 0.0 <= y2 <= 1.0
         ):
             return None
-        return MmdRuntimeBoneTrackCurve(kind, *controls)
+        return MmdRuntimeBoneTrackCurve(kind, x1, y1, x2, y2)
 
     @classmethod
     def _bone_track_key_dto(

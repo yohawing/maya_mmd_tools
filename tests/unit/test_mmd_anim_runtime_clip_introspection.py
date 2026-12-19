@@ -155,6 +155,23 @@ class TestClipIntrospectionAbiLayout(TestCase):
 
 
 class TestClipIntrospectionWrapper(TestCase):
+    def test_each_control_must_be_finite_and_in_the_segment_range(self):
+        for first in (False, True):
+            kind = MMD_RUNTIME_BONE_TRACK_CURVE_NONE if first else MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER
+            for field in ("x1", "y1", "x2", "y2"):
+                for value in (math.nan, math.inf, -math.inf, -0.01, 1.01):
+                    curve = _curve(kind)
+                    setattr(curve, field, value)
+                    self.assertIsNone(MmdRuntimeClip._bone_track_curve_dto(curve, first_key=first))
+        curve = MmdRuntimeFfiBoneTrackCurve(MMD_RUNTIME_BONE_TRACK_CURVE_NONE, -0.0, 0.0, 0.0, 0.0)
+        result = MmdRuntimeClip._bone_track_curve_dto(curve, first_key=True)
+        self.assertIsNotNone(result)
+        self.assertEqual(math.copysign(1.0, result.x1), -1.0)
+        curve.y2 = 1.0
+        self.assertIsNone(MmdRuntimeClip._bone_track_curve_dto(curve, first_key=True))
+        curve.kind = MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER
+        self.assertIsNotNone(MmdRuntimeClip._bone_track_curve_dto(curve, first_key=False))
+
     def test_copies_owned_keys_that_survive_clip_free(self):
         lib = _ClipIntrospectionLib()
         clip = MmdRuntimeClip(lib, ctypes.c_void_p(0x1234))
