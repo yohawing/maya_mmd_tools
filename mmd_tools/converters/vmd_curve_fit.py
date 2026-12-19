@@ -218,6 +218,9 @@ def _interpolation_bytes(controls):
     return b"".join(block[row:] + bytes(row) for row in range(4))
 
 
+_LINEAR_INTERPOLATION = _interpolation_bytes((LINEAR,) * 4)
+
+
 def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None):
     """Return integer VMD keys from a callable evaluating CURRENT scene values.
 
@@ -272,7 +275,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         if morph:
             return {"morph_name": name, "frame_number": t, "weight": value}
         return {"bone_name": name, "frame_number": t, "position": value[0], "rotation": value[1],
-                "interpolation": _interpolation_bytes(controls or (LINEAR,) * 4)}
+                "interpolation": _LINEAR_INTERPOLATION if controls is None else _interpolation_bytes(controls)}
 
     first = endpoint(times[0])
     result = [payload(times[0], first)]
@@ -283,25 +286,32 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         values = [sample(t) for t in witnesses]
         origin = left[0]
         deltas = tuple(right[0][i] - origin[i] for i in range(3))
-        controls = [LINEAR] * 4
         interpolate = _prepare_slerp(left[1], right[1])
 
-        def errors():
+        def errors(controls=None):
             worst = 0.
             for x, (p, q) in zip(xs, values):
-                ex = p[0] - (origin[0] + deltas[0] * bezier_value(controls[0], x))
-                ey = p[1] - (origin[1] + deltas[1] * bezier_value(controls[1], x))
-                ez = p[2] - (origin[2] + deltas[2] * bezier_value(controls[2], x))
+                if controls is None:
+                    tx = ty = tz = tr = x
+                else:
+                    tx = bezier_value(controls[0], x)
+                    ty = bezier_value(controls[1], x)
+                    tz = bezier_value(controls[2], x)
+                    tr = bezier_value(controls[3], x)
+                ex = p[0] - (origin[0] + deltas[0] * tx)
+                ey = p[1] - (origin[1] + deltas[1] * ty)
+                ez = p[2] - (origin[2] + deltas[2] * tz)
                 distance = math.sqrt(sum((ex**2, ey**2, ez**2)))
-                rotation = interpolate(bezier_value(controls[3], x))
+                rotation = interpolate(tr)
                 worst = max(worst, distance / POSITION_TOLERANCE, _angle(q, rotation) / ROTATION_TOLERANCE)
             return worst
 
         error = errors()
         if error <= 1:
-            return error, controls
+            return error, None
 
         # The 15 fit times are exact sixteenths of an integer span, already sampled.
+        controls = [LINEAR] * 4
         fit_values = [values[bisect_left(witnesses, start + span * x)] for x in _FIT_XS]
         for axis, delta in enumerate(deltas):
             if abs(delta) > 1e-12:
@@ -309,7 +319,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         angle = _angle(left[1], right[1])
         if angle > 1e-12:
             controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
-        error = errors()
+        error = errors(controls)
         if error > 1 and span <= 1:
             # Before rejecting an indivisible interval, search every seven-bit
             # X pair. Local minima must not reject a representable source curve.
@@ -320,7 +330,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
                     controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values], exhaustive=True)
             if angle > 1e-12:
                 controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
-            error = errors()
+            error = errors(controls)
         return error, controls
 
     def interval(start, end, left, right):

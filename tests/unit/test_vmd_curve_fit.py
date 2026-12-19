@@ -42,6 +42,9 @@ class TestVmdCurveFit(unittest.TestCase):
 
                 frames = fit_scene_track("bone", [0, 4], sample)
                 self.assertEqual([f["frame_number"] for f in frames], [0, 4])
+                block = bytes([20] * 8 + [107] * 8)
+                expected = b"".join(block[i:] + bytes(i) for i in range(4))
+                self.assertEqual(frames[0]["interpolation"], expected)
                 self.assertEqual(frames[1]["interpolation"], frames[0]["interpolation"])
                 self.assertLess(frames[1]["rotation"][3], 0.)
 
