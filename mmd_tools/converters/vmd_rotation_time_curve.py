@@ -105,6 +105,27 @@ def _apply_rotation_time_curve(
         raise
 
 
+def _replace_time_keys_with_commands(time_curve: str, times: list[float]) -> None:
+    """Keep a reused TT and its connections alive when cutKey removes the last key."""
+    replace = cmds.keyframe(time_curve, query=True, keyframeCount=True)
+    protect = replace and not cmds.lockNode(time_curve, query=True, lockName=True)[0]
+    # Undo must not leave the temporary name lock on the user's curve.
+    cmds.undoInfo(openChunk=True, chunkName="Replace VMD time keys")
+    try:
+        if protect:
+            cmds.lockNode(time_curve, lockName=True)
+        try:
+            if replace:
+                cmds.cutKey(time_curve, clear=True)
+            for time in times:
+                cmds.setKeyframe(time_curve, time=time, value=time)
+        finally:
+            if protect:
+                cmds.lockNode(time_curve, lockName=False)
+    finally:
+        cmds.undoInfo(closeChunk=True)
+
+
 def _author_vmd_rotation_time_curve(
     ordered: list[Any],
     curves: list[str],
@@ -164,9 +185,7 @@ def _author_vmd_rotation_time_curve(
             payload["tangent_runs"] = tangent_runs
         native_keys(payload=json.dumps(payload, allow_nan=False))
     else:
-        cmds.cutKey(time_curve, clear=True)
-        for time in times:
-            cmds.setKeyframe(time_curve, time=time, value=time)
+        _replace_time_keys_with_commands(time_curve, times)
     if not native_tangents:
         cmds.keyTangent(time_curve, edit=True, weightedTangents=True)
         for first_start, last_start, first_end, last_end, *handles in tangent_runs:
