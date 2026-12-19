@@ -27,7 +27,7 @@ class VmdMorphFrame:
         self.frame_number = struct.unpack_from("<I", data, 15)[0]
         self.value = struct.unpack_from("<f", data, 19)[0]
 
-    def write(self):
+    def write(self, encode_name=None):
         """
         VMDモーフフレームデータをバイトデータに変換する。
 
@@ -36,7 +36,7 @@ class VmdMorphFrame:
         """
         data = b""
         # モーフ名を15バイトの固定長でエンコード
-        data += utils.encodePMDString(self.morph_name, 15)
+        data += (encode_name or utils.encodePMDString)(self.morph_name, 15)
         # フレーム番号を4バイトのunsigned intとしてパック
         data += struct.pack("<I", self.frame_number)
         # モーフ値を4バイトのfloatとしてパック

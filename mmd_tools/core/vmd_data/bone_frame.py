@@ -54,7 +54,7 @@ class VmdBoneFrame:
         self.rotation = struct.unpack_from("<ffff", data, 31)
         self.interpolation = data[47:111]
 
-    def write(self):
+    def write(self, encode_name=None):
         """
         VMDボーンフレームデータをバイトデータに変換する。
 
@@ -63,7 +63,7 @@ class VmdBoneFrame:
         """
         data = b""
         # ボーン名を15バイトの固定長でエンコード
-        data += utils.encodePMDString(self.bone_name, 15)
+        data += (encode_name or utils.encodePMDString)(self.bone_name, 15)
         # フレーム番号を4バイトのunsigned intとしてパック
         data += struct.pack("<I", self.frame_number)
         # 位置を3つのfloatとしてパック

@@ -150,17 +150,20 @@ class VmdData:
                 # Header
                 self.header.write(f)
 
+                # Share encoded names for this file only. Custom frames keep their write() contract.
+                encode_name = lru_cache(maxsize=1024)(utils.encodePMDString)
+
                 # Bone Frames
                 bone_frame_count = len(self.bone_frames)
                 f.write(struct.pack("<I", bone_frame_count))
                 for frame in self.bone_frames:
-                    f.write(frame.write())
+                    f.write(frame.write(encode_name) if type(frame) is VmdBoneFrame else frame.write())
 
                 # Morph Frames
                 morph_frame_count = len(self.morph_frames)
                 f.write(struct.pack("<I", morph_frame_count))
                 for frame in self.morph_frames:
-                    f.write(frame.write())
+                    f.write(frame.write(encode_name) if type(frame) is VmdMorphFrame else frame.write())
 
                 # Camera Frames
                 camera_frame_count = len(self.camera_frames)
