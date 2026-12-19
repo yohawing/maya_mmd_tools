@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Collection, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL,
@@ -161,9 +161,9 @@ def _hermite_value(left: ScalarKeyPlan, right: ScalarKeyPlan, time: float) -> fl
 
 
 def _make_keys(times: Sequence[float], values: Sequence[float], indices: Sequence[int]) -> Tuple[ScalarKeyPlan, ...]:
-    ordered = sorted(set(int(index) for index in indices))
+    """Build keys for the fit's sorted, unique sample indices."""
     keys: List[ScalarKeyPlan] = []
-    for sample_index in ordered:
+    for sample_index in indices:
         # Tangents are estimated from the dense sample neighbourhood, not the
         # distance to the next selected sparse key.  A sparse chord can span a
         # sharp local bend and force unnecessary refinement even when the
@@ -190,11 +190,11 @@ def _replay_error(
     indices: Sequence[int],
     keys: Sequence[ScalarKeyPlan],
     tolerance: float,
-    seed_hints: Optional[Sequence[int]] = None,
+    seed_hints: Collection[int] = (),
 ) -> Tuple[float, List[int]]:
     """Return max replay error and one worst sample per violating segment.
 
-    ``indices`` partitions the dense samples into current Hermite segments.
+    Sorted, unique ``indices`` partition the dense samples into current Hermite segments.
     A linear sweep evaluates each interior sample exactly once and retains at
     most the largest-error sample from each segment for the next refinement
     pass.  When a native seed in the segment is violating, its largest error
@@ -203,13 +203,13 @@ def _replay_error(
     nearly dense after a single iteration even when one inserted key resolves
     the neighbouring errors.
     """
-    ordered_indices = sorted(set(int(index) for index in indices))
-    if len(ordered_indices) != len(keys):
+    if len(indices) != len(keys):
         return math.inf, []
-    native_seed_set = {int(index) for index in (seed_hints or ())}
     candidates: List[int] = []
     max_error = 0.0
-    for segment_position, (left_index, right_index) in enumerate(zip(ordered_indices, ordered_indices[1:])):
+    for segment_position, (left_index, right_index) in enumerate(zip(indices, indices[1:])):
+        if right_index == left_index + 1:
+            continue
         segment_error = 0.0
         segment_sample = None
         seed_error = 0.0
@@ -221,7 +221,7 @@ def _replay_error(
             if error > segment_error:
                 segment_error = error
                 segment_sample = sample_index
-            if sample_index in native_seed_set and error > seed_error:
+            if sample_index in seed_hints and error > seed_error:
                 seed_error = error
                 seed_sample = sample_index
             if error > max_error:
@@ -255,23 +255,24 @@ def _fit_scalar(
     indices = {0, frame_count - 1}
 
     for _iteration in range(max_iterations + 1):
-        keys = _make_keys(times, values, sorted(indices))
+        ordered = sorted(indices)
+        keys = _make_keys(times, values, ordered)
         max_error, refinement_candidates = _replay_error(
             times,
             values,
-            sorted(indices),
+            ordered,
             keys,
             tolerance,
-            seed_hints=tuple(seed_hints),
+            seed_hints=seed_hints,
         )
         if max_error <= tolerance:
             return keys, max_error, None
-        additions = set(refinement_candidates) - indices
-        if not additions:
+        if not refinement_candidates:
             return None, max_error, "scalar replay exceeded tolerance without a refinable sample"
-        indices.update(additions)
+        # Each candidate is strictly inside a different current segment.
+        indices.update(refinement_candidates)
         if len(indices) >= frame_count:
-            keys = _make_keys(times, values, sorted(indices))
+            keys = _make_keys(times, values, range(frame_count))
             return keys, 0.0, None
     return None, max_error, "scalar refit iteration bound exceeded"
 
