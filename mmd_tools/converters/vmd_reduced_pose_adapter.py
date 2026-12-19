@@ -248,11 +248,12 @@ def _fit_scalar(
         return None, 0.0, "generic curve sample_index is malformed"
     if any(index < 0 or index >= frame_count for index in seed_hints):
         return None, 0.0, "generic curve sample_index is outside the dense frame range"
-    indices = {0, frame_count - 1}
+    ordered = sorted({0, frame_count - 1})
+    keys = _make_keys(times, values, ordered)
+    # Slopes depend only on dense neighbours, so inserting a key leaves old keys valid.
+    keys_by_index = dict(zip(ordered, keys))
 
     for _iteration in range(max_iterations + 1):
-        ordered = sorted(indices)
-        keys = _make_keys(times, values, ordered)
         max_error, refinement_candidates = _replay_error(
             times,
             values,
@@ -266,9 +267,11 @@ def _fit_scalar(
         if not refinement_candidates:
             return None, max_error, "scalar replay exceeded tolerance without a refinable sample"
         # Each candidate is strictly inside a different current segment.
-        indices.update(refinement_candidates)
-        if len(indices) >= frame_count:
-            keys = _make_keys(times, values, range(frame_count))
+        new_keys = _make_keys(times, values, refinement_candidates)
+        keys_by_index.update(zip(refinement_candidates, new_keys))
+        ordered = sorted(keys_by_index)
+        keys = tuple(keys_by_index[index] for index in ordered)
+        if len(ordered) >= frame_count:
             return keys, 0.0, None
     return None, max_error, "scalar refit iteration bound exceeded"
 
