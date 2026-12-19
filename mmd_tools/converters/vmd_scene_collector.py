@@ -2417,24 +2417,21 @@ class VmdSceneCollector:
                 native_samples = None
             raise
 
-        def read_value(
-            joint,
-            attr,
-            frame_number,
-            route,
-            use_native=True,
-        ):
+        def read_pose(joint, frame_number, route, use_native):
             nonlocal native_samples, scalar_native_value_read_count
+            values = []
             if use_native and native_samples is not None:
+                sample_time = None
                 try:
-                    scalar_native_value_read_count += 1
-                    sample_time = native_time_lookup[round(float(frame_number), 9)]
-                    value = float(native_samples.value(joint, attr, sample_time))
-                    if not math.isfinite(value):
-                        raise ValueError(
-                            f"non-finite native value for {joint}.{attr}"
-                        )
-                    return value
+                    for attr in _BONE_EXPORT_ATTRS:
+                        scalar_native_value_read_count += 1
+                        if sample_time is None:
+                            sample_time = native_time_lookup[round(float(frame_number), 9)]
+                        value = float(native_samples.value(joint, attr, sample_time))
+                        if not math.isfinite(value):
+                            raise ValueError(f"non-finite native value for {joint}.{attr}")
+                        values.append(value)
+                    return values
                 except Exception as exc:
                     try:
                         _close_native_samples(native_samples)
@@ -2452,12 +2449,14 @@ class VmdSceneCollector:
                     raise RuntimeError(
                         f"Bake Timeline native bone value failed for {joint}.{attr}: {exc}"
                     ) from exc
-            value = float(_routed_plug_float(joint, attr, frame_number, route))
-            if not math.isfinite(value):
-                raise RuntimeError(
-                    f"Bake Timeline bone value is non-finite for {joint}.{attr}"
-                )
-            return value
+            for attr in _BONE_EXPORT_ATTRS:
+                value = _routed_plug_float(joint, attr, frame_number, route)
+                if not math.isfinite(value):
+                    raise RuntimeError(
+                        f"Bake Timeline bone value is non-finite for {joint}.{attr}"
+                    )
+                values.append(value)
+            return values
 
         try:
             for joint in joints:
@@ -2618,8 +2617,7 @@ class VmdSceneCollector:
                         if index is not None:
                             values = [float(component[index]) for component in bulk_components]
                         else:
-                            values = [read_value(joint, attr, maya_frame, route, not single_key)
-                                      for attr in _BONE_EXPORT_ATTRS]
+                            values = read_pose(joint, maya_frame, route, not single_key)
                         return (
                             _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
                             _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
