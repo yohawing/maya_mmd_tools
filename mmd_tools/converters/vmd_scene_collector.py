@@ -5094,21 +5094,28 @@ def _morph_controller_for_model(target_model: str) -> Optional[str]:
 def _key_times(node: str, attrs: Iterable[str]) -> list[float]:
     if not node:
         return []
-    times = []
-    for attr in attrs:
+    return _channel_key_times((node, attr) for attr in attrs)
+
+
+def _channel_key_times(channels: Iterable[tuple[str, str]]) -> list[float]:
+    """Combine plug and upstream curve times before sorting the track once."""
+    times = set()
+    for node, attr in channels:
+        if not node:
+            continue
         plug = f"{node}.{attr}"
         try:
             values = cmds.keyframe(plug, query=True, timeChange=True) or []
         except Exception:
             values = []
-        times.extend(float(value) for value in values)
+        times.update(map(float, values))
         for source_node in _upstream_anim_curves(plug):
             try:
                 values = cmds.keyframe(source_node, query=True, timeChange=True) or []
-                times.extend(float(value) for value in values)
+                times.update(map(float, values))
             except Exception:
                 continue
-    return sorted(set(times))
+    return sorted(times)
 
 
 def _upstream_anim_curves(plug: str) -> set[str]:
@@ -5151,11 +5158,7 @@ def _routed_key_times(
     joint: str,
     route: Mapping[str, tuple[str, str]],
 ) -> list[float]:
-    times = []
-    for attr in _BONE_EXPORT_ATTRS:
-        node, target_attr = route.get(attr, (joint, attr))
-        times.extend(_key_times(node, (target_attr,)))
-    return sorted(set(times))
+    return _channel_key_times(route.get(attr, (joint, attr)) for attr in _BONE_EXPORT_ATTRS)
 
 
 def _routed_plug_float(

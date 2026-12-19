@@ -243,6 +243,24 @@ class FakeCmds:
         return self.aliases.get(plug) if query else None
 
 
+class TestChannelKeyTimes(unittest.TestCase):
+    def test_route_combines_direct_and_upstream_times_even_if_one_query_fails(self):
+        route = {"translateX": ("driver", "tx"), "rotateY": ("", "ry")}
+
+        def keyframe(plug, **kwargs):
+            if plug == "driver.tx":
+                raise RuntimeError("no direct curve")
+            return {"curve": [2.5, -1, 2.5], "joint.rotateZ": [2.5, 0.25]}.get(plug)
+
+        def upstream(plug):
+            return {"curve"} if plug == "driver.tx" else set()
+
+        with mock.patch.object(collector_module.cmds, "keyframe", side_effect=keyframe) as query, \
+                mock.patch.object(collector_module, "_upstream_anim_curves", side_effect=upstream):
+            self.assertEqual(collector_module._routed_key_times("joint", route), [-1.0, 0.25, 2.5])
+        self.assertNotIn(".ry", [args[0] for args, _ in query.call_args_list])
+
+
 class TestDirectTrackCollapse(unittest.TestCase):
     def test_collapsing_sorted_tracks_retains_first_sample_and_candidate_order(self):
         frames = [
