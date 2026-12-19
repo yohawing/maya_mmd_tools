@@ -102,7 +102,6 @@ def bezier_value(controls, x):
     return 3*(1-t)**2*t*y1 + 3*(1-t)*t*t*y2 + t**3
 
 
-@lru_cache(maxsize=1024)
 def _fit_basis(x1, x2):
     """Reuse the fixed grid across channels without retaining any scene samples."""
     rows = []
@@ -112,15 +111,16 @@ def _fit_basis(x1, x2):
     return tuple(rows)
 
 
+_cached_fit_basis = lru_cache(maxsize=1024)(_fit_basis)
+
+
 def _fit_progress(ys, *, exhaustive=False):
     # Different X seeds can converge to different quantized minima. Refine
     # several seeds, and compare neighbouring Y integers after the LS solve.
-    cache = {}
+    basis_for = _fit_basis if exhaustive else _cached_fit_basis
 
     def candidate(x1, x2):
-        if (x1, x2) in cache:
-            return cache[x1, x2]
-        basis = [(a, b, y - c) for (a, b, c), y in zip(_fit_basis(x1, x2), ys)]
+        basis = [(a, b, y - c) for (a, b, c), y in zip(basis_for(x1, x2), ys)]
         aa = sum(a*a for a, b, y in basis)
         ab = sum(a*b for a, b, y in basis)
         bb = sum(b*b for a, b, y in basis)
@@ -136,12 +136,19 @@ def _fit_progress(ys, *, exhaustive=False):
                 for a2 in range(max(0, y2-1), min(127, y2+1)+1):
                     error = max(abs(a*a1/127.+b*a2/127.-y) for a, b, y in basis)
                     best = min(best, (error, (x1, a1, x2, a2)))
-        cache[x1, x2] = best
         return best
 
+    best = (max(abs(x-y) for x, y in zip(_FIT_XS, ys)), LINEAR)
+    # Exhaustive search visits every pair once, including all local seeds.
+    if exhaustive:
+        for x1 in range(128):
+            for x2 in range(128):
+                best = min(best, candidate(x1, x2))
+        return best[1]
+
+    candidate = lru_cache(maxsize=None)(candidate)
     seeds = sorted(candidate(x1, x2) for x1 in (0, 32, 64, 96, 127)
                    for x2 in (0, 32, 64, 96, 127))
-    best = (max(abs(x-y) for x, y in zip(_FIT_XS, ys)), LINEAR)
     for seed in seeds:
         current = seed
         for step in (16, 8, 4, 2, 1):
@@ -151,10 +158,6 @@ def _fit_progress(ys, *, exhaustive=False):
                     if 0 <= x1 <= 127 and 0 <= x2 <= 127:
                         current = min(current, candidate(x1, x2))
         best = min(best, current)
-    if exhaustive:
-        for x1 in range(128):
-            for x2 in range(128):
-                best = min(best, candidate(x1, x2))
     return best[1]
 
 
