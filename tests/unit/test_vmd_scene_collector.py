@@ -5585,7 +5585,8 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.cmds.attrs[("mmd_camera", ATTR_MMD_CAMERA)] = True
         self.cmds.attrs[("mmd_camera", "mmd_camera_rig_type")] = "mmd_aim_roll"
         self.cmds.attrs[("mmd_camera", "mmd_camera_target_node")] = None
-        self.cmds.attrs[("mmd_camera", "mmd_camera_motion_scale")] = 2.0
+        self.cmds.attrs[("mmd_camera", "mmd_camera_motion_scale")] = 1.0
+        self.cmds.keys[("mmd_camera", "mmd_camera_motion_scale")] = {12.0: 2.0}
         self.cmds.connections[("mmd_camera", "mmd_camera_target_node", True, False)] = ["mmd_camera_target"]
         self.cmds.translations[("mmd_camera", 12.0)] = (2.0, 4.0, -2.0)
         self.cmds.translations[("mmd_camera_target", 12.0)] = (2.0, 4.0, -6.0)
@@ -5601,6 +5602,7 @@ class TestVmdSceneCollector(unittest.TestCase):
             collector_module.mmd_camera_rotation_from_maya_forward_up = original_rotation_from_forward_up
             collector_module.om = original_om
 
+        self.assertIn(("mmd_camera.mmd_camera_motion_scale", None, 12.0), self.cmds.get_attr_calls)
         frame = result["camera_frames"][0]
         self.assertEqual(frame["position"], (1.0, 2.0, 3.0))
         self.assertEqual(frame["distance"], -2.0)

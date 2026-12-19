@@ -2937,7 +2937,7 @@ class VmdSceneCollector:
                 with _MayaTimelineReader() as initial_reader:
                     initial_reader.set_frame(first_sample)
                     all_enabled = all(
-                        bool(_current_plug_float(node, attribute))
+                        bool(_plug_float(node, attribute))
                         for node, attribute in routes_by_name.values()
                     )
             else:
@@ -4331,7 +4331,7 @@ class VmdSceneCollector:
                         for frame in sample_times:
                             timeline_reader.set_frame(frame)
                             for node, attr, *_ in channels:
-                                sampled[node, attr].append(_current_plug_float(node, attr))
+                                sampled[node, attr].append(_plug_float(node, attr))
             else:
                 sampled = None
                 sample_index = {}
@@ -5477,19 +5477,10 @@ def _bake_timeline_earliest_integer_sample(
     return float(first)
 
 
-def _plug_float(node: str, attr: str, frame: float) -> float:
-    value = cmds.getAttr(f"{node}.{attr}", time=frame)
-    if isinstance(value, (list, tuple)):
-        if len(value) == 1 and isinstance(value[0], (list, tuple)):
-            value = value[0][0]
-        else:
-            value = value[0]
-    return float(value or 0.0)
-
-
-def _current_plug_float(node: str, attr: str) -> float:
-    """Read one plug at Maya's current Timeline time."""
-    value = cmds.getAttr(f"{node}.{attr}")
+def _plug_float(node: str, attr: str, frame: Optional[float] = None) -> float:
+    """Read a scalar at the requested time or in the current evaluation context."""
+    plug = f"{node}.{attr}"
+    value = cmds.getAttr(plug) if frame is None else cmds.getAttr(plug, time=frame)
     if isinstance(value, (list, tuple)):
         if len(value) == 1 and isinstance(value[0], (list, tuple)):
             value = value[0][0]
@@ -5499,7 +5490,7 @@ def _current_plug_float(node: str, attr: str) -> float:
 
 
 def _current_plug_float_at_frame(node: str, attr: str, _frame: float) -> float:
-    return _current_plug_float(node, attr)
+    return _plug_float(node, attr)
 
 
 def _camera_shape(camera: str) -> Optional[str]:
@@ -5988,7 +5979,7 @@ def _camera_root_node(camera: str) -> Optional[str]:
 
 def _camera_motion_scale(camera: str) -> float:
     if _has_attr(camera, MMD_CAMERA_EXPR_SCALE_ATTR):
-        scale = _plug_float(camera, MMD_CAMERA_EXPR_SCALE_ATTR, _query_current_time())
+        scale = _plug_float(camera, MMD_CAMERA_EXPR_SCALE_ATTR)
         if abs(scale) > 1e-12:
             return scale
     return 1.0
