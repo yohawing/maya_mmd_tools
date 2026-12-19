@@ -4,11 +4,22 @@ import math
 import unittest
 
 from mmd_tools.converters.vmd_curve_fit import (
-    fit_scene_track, validation_times, bezier_value, _slerp, _angle, _fit_progress, ROTATION_TOLERANCE,
+    fit_scene_track, fit_step_track, validation_times, bezier_value, _slerp, _angle, _fit_progress, ROTATION_TOLERANCE,
 )
 
 
 class TestVmdCurveFit(unittest.TestCase):
+    def test_ik_samples_merge_off_grid_events_once_in_time_order(self):
+        seen = []
+
+        def sample(t):
+            seen.append(t)
+            return [("leg", t >= 1)]
+
+        rows = fit_step_track([1.1, 0.125, 0.123, 0.123, 0.5], sample)
+        self.assertEqual(seen, sorted([i / 16.0 for i in range(33)] + [0.123, 1.1]))
+        self.assertEqual([row["frame_number"] for row in rows], [0, 1])
+
     def test_validation_times_keep_fractional_keys_without_mutating_source(self):
         times = {0.0, 0.123, 0.5}
         # VMD time runs twice as fast and starts between integer frames.

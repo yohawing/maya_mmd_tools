@@ -8,6 +8,7 @@ import math
 import struct
 from bisect import bisect_left, bisect_right
 from functools import lru_cache
+from heapq import merge
 
 POSITION_TOLERANCE = 0.001
 ROTATION_TOLERANCE = math.radians(0.1)
@@ -37,11 +38,13 @@ def fit_step_track(key_times, sample):
     start, end = math.floor(times[0]), math.ceil(times[-1])
     if start < 0 or end > 4294967295:
         raise ValueError("VMD IK frame range is invalid")
-    witnesses = {i/16. for i in range(start*16, end*16+1)}
-    witnesses.update(times)
+    # Stream the ordered grid and insert only events between its samples.
+    grid = (i / 16.0 for i in range(start * 16, end * 16 + 1))
+    events = [t for t in times if not (t * 16).is_integer()]
+    witnesses = merge(grid, events) if events else grid
     current = None
     result = []
-    for t in sorted(witnesses):
+    for t in witnesses:
         states = tuple(sample(t))
         if t == math.floor(t):
             if current != states:
