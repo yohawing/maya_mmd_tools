@@ -7,6 +7,8 @@ import maya.cmds as cmds
 from mmd_tools.converters.vmd_context import VmdImportStateContext
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_import_state import (
+    _anim_layer_is_exclusively_owned_by,
+    _anim_layer_targets_morph_controller,
     clear_existing_motion,
     get_stored_bind_translate,
     record_bind_poses,
@@ -27,6 +29,22 @@ def _bone_frame(bone_name, frame_number, position, rotation=(0.0, 0.0, 0.0, 1.0)
 
 class TestVmdMotionClear(MayaTestBase):
     """Existing VMD motion clearing tests."""
+
+    def test_layer_checks_reuse_successful_node_queries_only(self):
+        joint = cmds.createNode("joint")
+        layer = cmds.animLayer("motion")
+        attrs = [joint + ".translateX", joint + ".rotateY"]
+        with patch.object(cmds, "animLayer", return_value=attrs):
+            with patch.object(cmds, "ls", wraps=cmds.ls) as resolve:
+                self.assertTrue(_anim_layer_is_exclusively_owned_by(layer, [joint]))
+                self.assertEqual(resolve.call_count, 2)  # Owner and one distinct layer member.
+            with patch.object(cmds, "nodeType", return_value="joint") as node_type:
+                self.assertFalse(_anim_layer_targets_morph_controller(layer))
+                node_type.assert_called_once_with(joint)
+            with patch.object(cmds, "nodeType", side_effect=[RuntimeError(), "mmdMorphController"]):
+                self.assertTrue(_anim_layer_targets_morph_controller(layer))
+            attrs.append("missingNode.translateZ")
+            self.assertFalse(_anim_layer_is_exclusively_owned_by(layer, [joint]))
 
     def test_secondary_clear_removes_keys_and_restores_omitted_track_pose(self):
         self._secondary_clear_scenario()

@@ -672,10 +672,14 @@ def _anim_layer_is_exclusively_owned_by(layer_name: str, owned_nodes) -> bool:
     if not attributes:
         return True
     owned_long_names = _long_names(owned_nodes)
+    checked = set()
     for attribute in attributes:
         node = attribute.split(".", 1)[0]
+        if node in checked:
+            continue
         if not _nodes_are_exclusively_owned([node], owned_long_names):
             return False
+        checked.add(node)
     return True
 
 
@@ -683,13 +687,17 @@ def _anim_layer_targets_morph_controller(layer_name: str) -> bool:
     """Return whether deleting a layer would delete an MMD morph controller."""
     if not cmds.objExists(layer_name):
         return False
+    checked = set()
     for attribute in cmds.animLayer(layer_name, query=True, attribute=True) or []:
         node = str(attribute).split(".", 1)[0]
+        if node in checked:
+            continue
         try:
             if cmds.nodeType(node) == "mmdMorphController":
                 return True
         except Exception:
             continue
+        checked.add(node)
     return False
 
 
