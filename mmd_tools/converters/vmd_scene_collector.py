@@ -2610,6 +2610,9 @@ class VmdSceneCollector:
                         if bulk_components is not None else {}
                     )
                     context = rotation_context.get(long_name)
+                    if context is None:
+                        # Unindexed joints use the current pose's JO throughout this fit.
+                        context = {"unindexedOrient": _joint_orient_values(joint)}
 
                     def sample_scene(vmd_frame):
                         maya_frame = (vmd_frame - offset) / rate
@@ -5694,7 +5697,11 @@ def _maya_joint_rotate_to_vmd_quaternion(
     export_context: Optional[Mapping[str, Any]] = None,
 ) -> tuple[float, float, float, float]:
     """Convert Maya XYZ joint.rotate degrees to a JO-aware VMD quaternion."""
-    if export_context:
+    if not export_context:
+        joint_orient = _joint_orient_values(joint)
+    elif "unindexedOrient" in export_context:
+        joint_orient = export_context["unindexedOrient"]
+    else:
         order = int(export_context["rotateOrder"])
         order_map = (
             om.MEulerRotation.kXYZ,
@@ -5719,7 +5726,7 @@ def _maya_joint_rotate_to_vmd_quaternion(
         )
         q_maya.normalizeIt()
         return (-q_maya.x, -q_maya.y, q_maya.z, q_maya.w)
-    joint_orient = _joint_orient_values(joint)
+
     if joint_orient is not None:
         openmaya_result = _openmaya_joint_rotate_to_vmd_quaternion(rx, ry, rz, joint_orient)
         if openmaya_result is not None:

@@ -2833,6 +2833,19 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(evidence[0]["reason"], "keyless_routed_dependency")
         self.assertEqual(evidence[0]["source_key_count"], 0)
 
+    def test_unindexed_joint_orientation_is_read_once_per_fit_and_refreshed(self):
+        self.cmds.node_types["joint"] = "joint"
+        self.cmds.keys["joint", "rotateX"] = {0.0: 30.0, 1.0: 60.0, 2.0: 90.0}
+        collector = VmdSceneCollector()
+        tracks = []
+        for angle in (0.0, 45.0):
+            self.cmds.attrs["joint", "jointOrient"] = [(0.0, angle, 0.0)]
+            tracks.append(collector.collect_bone_frames(["joint"], bone_bind_poses={"joint": (0, 0, 0)}))
+        reads = [plug for plug, _, _ in self.cmds.get_attr_calls if plug == "joint.jointOrient"]
+        self.assertEqual(len(reads), 2)
+        self.assertEqual([len(track) for track in tracks], [3, 3])
+        self.assertNotEqual(tracks[0][1]["rotation"], tracks[1][1]["rotation"])
+
     def test_bake_timeline_native_bulk_track_matches_scalar_and_reuses_direct_multi_track(self):
         self.cmds.node_types["center_joint"] = "joint"
         self.cmds.attrs[("center_joint", ATTR_MMD_BONE_NAME)] = "center"
