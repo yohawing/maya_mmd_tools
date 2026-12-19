@@ -9,6 +9,7 @@ from mmd_tools.converters.vmd_reduced_pose_adapter import (
     ScalarKeyPlan,
     _fit_scalar,
     _hermite_value,
+    _materialize_joint_values,
     build_reduced_pose_channel_plan,
     _make_keys,
     _replay_error,
@@ -168,6 +169,20 @@ def _bounded_refine_fit(times, values, seed_indices, tolerance, key_builder, max
 
 
 class ReducedPoseAdapterTest(unittest.TestCase):
+    def test_static_rotations_are_validated_without_dense_expansion(self):
+        values, states = _dense_joint({"rotateX": None}, 3)
+        state = states["root"]["rotateX"]
+        args = ({0: "root"}, values, states, 3)
+        self.assertNotIn("rotateX", _materialize_joint_values(*args)[0])
+        state["count"] = 2
+        self.assertIsNone(_materialize_joint_values(*args))
+        state["count"] = 3
+        state["first"] = math.nan
+        self.assertIsNone(_materialize_joint_values(*args))
+        state["first"] = 0.0
+        values["root"]["rotateX"] = [0.0, math.nan, 0.0]
+        self.assertIsNone(_materialize_joint_values(*args))
+
     def test_static_tracks_are_left_for_scalar_scene_assignment(self):
         result = _build([10.0, 12.0, 14.0], {"translateX": None}, [0.25, 0.25, 0.25])
 

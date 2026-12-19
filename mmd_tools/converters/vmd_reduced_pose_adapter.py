@@ -323,6 +323,7 @@ def _materialize_joint_values(
     static_state: Mapping[str, Mapping[str, Mapping[str, Any]]],
     frame_count: int,
 ) -> Optional[Dict[int, Dict[str, List[float]]]]:
+    """Validate all channels, retaining only those that need a curve fit."""
     result: Dict[int, Dict[str, List[float]]] = {}
     for bone_index in range(len(bone_index_to_joint)):
         if bone_index not in bone_index_to_joint:
@@ -338,14 +339,16 @@ def _materialize_joint_values(
         materialized: Dict[str, List[float]] = {}
         for channel in _BONE_CHANNELS:
             raw = channels.get(channel)
+            state = states.get(channel)
+            is_static = isinstance(state, Mapping) and state.get("is_static") is True
             if raw is not None:
                 values = _finite_sequence(raw, frame_count)
                 if values is None:
                     return None
+                if not is_static:
+                    materialized[channel] = _unwrap_radians(values) if channel in _ROTATE_CHANNELS else values
             else:
-                state = states.get(channel)
-                first = _finite_float(state.get("first")) if isinstance(state, Mapping) else None
-                if first is None or not isinstance(state, Mapping) or state.get("is_static") is not True:
+                if not is_static or _finite_float(state.get("first")) is None:
                     return None
                 count = state.get("count")
                 if count is not None:
@@ -354,8 +357,6 @@ def _materialize_joint_values(
                             return None
                     except (TypeError, ValueError, OverflowError):
                         return None
-                values = [first] * frame_count
-            materialized[channel] = _unwrap_radians(values) if channel in _ROTATE_CHANNELS else values
         result[bone_index] = materialized
     return result
 
@@ -461,16 +462,8 @@ def build_reduced_pose_channel_plan(
         if seed_indices is None:
             return _failure(f"generic bone curve {bone_index} is missing or malformed")
         joint = str(bone_index_to_joint[bone_index])
-        for channel in _BONE_CHANNELS:
-            state = dense_joint_channel_static.get(joint, {}).get(channel, {})
-            # Dense runtime authoring writes static channels as one scalar
-            # value and deliberately creates no animCurve.  Mirror that
-            # contract here; the scene transaction applies these values
-            # separately so the reduced path cannot create more keys than
-            # the dense baseline merely because a bone is stationary.
-            if isinstance(state, Mapping) and state.get("is_static") is True:
-                continue
-            values = materialized[bone_index][channel]
+        # The scene transaction assigns static channels separately as scalars.
+        for channel, values in materialized[bone_index].items():
             # Three independently fitted Euler channels compose into one
             # orientation.  Give each axis one third of the requested angular
             # budget so simultaneous XYZ errors cannot exceed the public
