@@ -209,8 +209,11 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
             ),
         )
 
+        weights = [0.25, 0.75]
+
         def evaluate_clip_frame(_clip, frame):
             self.assertEqual(resets.call_count, len(evaluated) + 1)
+            weights[0] = 0.25 + frame / 4
             evaluated.append(frame)
             return frame != 1.0
 
@@ -220,7 +223,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
             reset_ik_history=resets,
             evaluate_clip_frame=evaluate_clip_frame,
             get_world_matrices=lambda: [],
-            get_morph_weights=lambda: [0.25, 0.75],
+            get_morph_weights=lambda: weights,
         )
 
         with patch("mmd_tools.converters.vmd_runtime_cache_collect.cmds.refresh"):
@@ -234,7 +237,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         self.assertFalse(cache.batch_mode)
         self.assertEqual(evaluated, [0.0, 1.0, 2.0])
         self.assertEqual(cache.baked_frames, [10.0, 12.0])
-        self.assertEqual(cache.morph_cache, [(10.0, [0.25, 0.75]), (12.0, [0.25, 0.75])])
+        self.assertEqual(cache.morph_cache, [(10.0, [0.25, 0.75]), (12.0, [0.75, 0.75])])
         self.assertEqual(appended, [({}, {}, {}), ({}, {}, {})])
         self.assertEqual(converter.anim_layer, "runtime_layer")
 

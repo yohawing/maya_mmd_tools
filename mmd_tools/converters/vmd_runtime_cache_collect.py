@@ -256,13 +256,11 @@ def _collect_runtime_bake_cache(
     joint_channel_static = context.create_runtime_joint_channel_static_state()
     morph_cache: List[Tuple[float, list]] = []
     eval_start = time.perf_counter()
-    batch_mode = False
     eval_copy_elapsed = 0.0
     batch_unpack_elapsed = 0.0
     local_elapsed = 0.0
     append_elapsed = 0.0
     physics_bake: Dict[str, Any] = {"requested": bool(use_native_physics_bake), "used": False}
-    dense_batch_result = None
 
     try:
         if not context.outer_refresh_suspended:
@@ -296,9 +294,9 @@ def _collect_runtime_bake_cache(
                 )
             eval_copy_elapsed += time.perf_counter() - batch_start
 
-        if batch_result is not None:
-            dense_batch_result = batch_result
-            batch_mode = True
+        native_local_batch = None
+        batch_mode = batch_result is not None
+        if batch_mode:
             if not physics_bake.get("used"):
                 context.logger.info(
                     "Using mmd-anim runtime batch evaluation "
@@ -314,39 +312,16 @@ def _collect_runtime_bake_cache(
                     f"(frames={native_local_batch['frame_count']}, "
                     f"bones={native_local_batch['bone_count']})"
                 )
-            for frame_index, (maya_time, _vmd_frame) in enumerate(bake_samples):
+        elif bake_samples:
+            context.logger.debug("mmd-anim runtime batch evaluation unavailable; using per-frame ABI")
+
+        time_unit = om.MTime.uiUnit()
+        for frame_index, (maya_time, vmd_frame) in enumerate(bake_samples):
+            if batch_mode:
                 unpack_start = time.perf_counter()
                 morph_weights = context.runtime_batch_morph_weights_for_frame(batch_result, frame_index)
                 batch_unpack_elapsed += time.perf_counter() - unpack_start
-
-                bone_locals: Dict[int, Tuple[float, float, float, float, float, float]] = {}
-                if context.bone_index_to_joint:
-                    context.ensure_bone_hierarchy_maps()
-                    local_start = time.perf_counter()
-                    if native_local_batch is not None:
-                        bone_locals = context.native_local_channel_batch_for_frame(
-                            native_local_batch,
-                            frame_index,
-                        )
-                    else:
-                        world_matrices = context.runtime_batch_world_matrices_for_frame(
-                            batch_result, frame_index
-                        )
-                        bone_locals = context.compute_all_bone_locals(world_matrices)
-                    local_elapsed += time.perf_counter() - local_start
-
-                append_start = time.perf_counter()
-                baked_frames.append(float(maya_time))
-                bake_times.append(om.MTime(float(maya_time), om.MTime.uiUnit()))
-                context.append_bone_locals_to_channel_arrays(
-                    bone_locals, joint_channel_values, joint_channel_static
-                )
-                morph_cache.append((float(maya_time), morph_weights))
-                append_elapsed += time.perf_counter() - append_start
-        else:
-            if bake_samples:
-                context.logger.debug("mmd-anim runtime batch evaluation unavailable; using per-frame ABI")
-            for maya_time, vmd_frame in bake_samples:
+            else:
                 eval_copy_start = time.perf_counter()
                 if not instance.reset_ik_history():
                     raise RuntimeError("mmd-anim IK history reset failed before independent bake sample")
@@ -358,21 +333,26 @@ def _collect_runtime_bake_cache(
                 morph_weights = instance.get_morph_weights() or []
                 eval_copy_elapsed += time.perf_counter() - eval_copy_start
 
-                bone_locals: Dict[int, Tuple[float, float, float, float, float, float]] = {}
-                if context.bone_index_to_joint:
-                    context.ensure_bone_hierarchy_maps()
-                    local_start = time.perf_counter()
+            bone_locals = {}
+            if context.bone_index_to_joint:
+                context.ensure_bone_hierarchy_maps()
+                local_start = time.perf_counter()
+                if native_local_batch is not None:
+                    bone_locals = context.native_local_channel_batch_for_frame(native_local_batch, frame_index)
+                else:
+                    if batch_mode:
+                        world_matrices = context.runtime_batch_world_matrices_for_frame(batch_result, frame_index)
                     bone_locals = context.compute_all_bone_locals(world_matrices)
-                    local_elapsed += time.perf_counter() - local_start
+                local_elapsed += time.perf_counter() - local_start
 
-                append_start = time.perf_counter()
-                baked_frames.append(float(maya_time))
-                bake_times.append(om.MTime(float(maya_time), om.MTime.uiUnit()))
-                context.append_bone_locals_to_channel_arrays(
-                    bone_locals, joint_channel_values, joint_channel_static
-                )
-                morph_cache.append((float(maya_time), list(morph_weights)))
-                append_elapsed += time.perf_counter() - append_start
+            append_start = time.perf_counter()
+            maya_time = float(maya_time)
+            baked_frames.append(maya_time)
+            bake_times.append(om.MTime(maya_time, time_unit))
+            context.append_bone_locals_to_channel_arrays(bone_locals, joint_channel_values, joint_channel_static)
+            # The per-frame ABI may reuse its weights buffer on the next evaluation.
+            morph_cache.append((maya_time, morph_weights if batch_mode else list(morph_weights)))
+            append_elapsed += time.perf_counter() - append_start
     finally:
         if refresh_suspended:
             try:
@@ -395,7 +375,7 @@ def _collect_runtime_bake_cache(
         local_elapsed=local_elapsed,
         append_elapsed=append_elapsed,
         physics_bake=physics_bake,
-        dense_batch_result=dense_batch_result,
+        dense_batch_result=batch_result,
     )
 
 
