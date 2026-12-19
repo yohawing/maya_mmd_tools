@@ -712,33 +712,23 @@ def cut_keyable_attrs(
     if not node or not cmds.objExists(node):
         return 0
 
+    aliases = None
     cleared = 0
     for attr in attrs:
         attr_name = attr.split("[", 1)[0]
         if not cmds.attributeQuery(attr_name, node=node, exists=True) and not cmds.objExists(f"{node}.{attr}"):
             continue
         try:
-            for target_attr in _key_cut_attrs(node, attr):
-                plug = f"{node}.{target_attr}"
-                curves = (
-                    cmds.listConnections(
-                        plug,
-                        source=True,
-                        destination=False,
-                        type="animCurve",
-                    )
-                    or []
-                )
+            if aliases is None:
+                aliases = cmds.aliasAttr(node, query=True) or []
+            for target_attr in _key_cut_attrs(attr, aliases):
                 if preserve_curve_nodes:
+                    plug = f"{node}.{target_attr}"
                     # Compound-array parents (for example inputRotate) can
                     # expose several directly connected child curves.  Clear
                     # every unique curve in place; falling back to cutKey here
                     # can tear down custom solver nodes and their graph.
-                    for curve in _animation_curve_nodes_for_plug(
-                        node,
-                        target_attr,
-                        direct_curves=curves,
-                    ):
+                    for curve in _animation_curve_nodes_for_plug(plug):
                         try:
                             selection = om.MSelectionList()
                             selection.add(curve)
@@ -780,12 +770,7 @@ def cut_keyable_attrs(
     return cleared
 
 
-def _animation_curve_nodes_for_plug(
-    node: str,
-    attribute: str,
-    *,
-    direct_curves=(),
-) -> Tuple[str, ...]:
+def _animation_curve_nodes_for_plug(plug: str) -> Tuple[str, ...]:
     """Return all animCurves in a plug's keyset, including animation layers.
 
     A layered attribute is often driven through an animBlend node, so a direct
@@ -794,8 +779,7 @@ def _animation_curve_nodes_for_plug(
     blend/layer graph; union it with direct connections for compound inputs and
     de-duplicate before callers clear each curve in place.
     """
-    curves = list(direct_curves or ())
-    plug = f"{node}.{attribute}"
+    curves = cmds.listConnections(plug, source=True, destination=False, type="animCurve") or []
     try:
         curves.extend(cmds.keyframe(plug, query=True, name=True) or ())
     except Exception as exc:
@@ -803,10 +787,9 @@ def _animation_curve_nodes_for_plug(
     return tuple(dict.fromkeys(str(curve) for curve in curves if curve))
 
 
-def _key_cut_attrs(node: str, attr: str) -> Tuple[str, ...]:
+def _key_cut_attrs(attr: str, aliases) -> Tuple[str, ...]:
     """Return attribute names that may carry keys for an attr or its alias."""
     attrs = [attr]
-    aliases = cmds.aliasAttr(node, query=True) or []
     for alias, plug in zip(aliases[0::2], aliases[1::2]):
         if plug == attr and alias not in attrs:
             attrs.append(alias)

@@ -10,6 +10,7 @@ from mmd_tools.converters.vmd_import_state import (
     _anim_layer_is_exclusively_owned_by,
     _anim_layer_targets_morph_controller,
     clear_existing_motion,
+    cut_keyable_attrs,
     get_stored_bind_translate,
     record_bind_poses,
 )
@@ -45,6 +46,19 @@ class TestVmdMotionClear(MayaTestBase):
                 self.assertTrue(_anim_layer_targets_morph_controller(layer))
             attrs.append("missingNode.translateZ")
             self.assertFalse(_anim_layer_is_exclusively_owned_by(layer, [joint]))
+
+    def test_direct_cut_reuses_aliases_and_skips_curve_discovery(self):
+        joint = cmds.createNode("joint")
+        cmds.aliasAttr("offsetX", joint + ".translateX")
+        attrs = ("translateX", "rotateY")
+        for attr in attrs:
+            cmds.setKeyframe(joint, attribute=attr, time=1, value=2)
+        with patch.object(cmds, "aliasAttr", wraps=cmds.aliasAttr) as aliases:
+            with patch.object(cmds, "listConnections", wraps=cmds.listConnections) as connections:
+                self.assertEqual(cut_keyable_attrs(joint, attrs), 2)
+                aliases.assert_called_once_with(joint, query=True)
+                connections.assert_not_called()
+        self.assertFalse(cmds.keyframe(joint, query=True, keyframeCount=True))
 
     def test_secondary_clear_removes_keys_and_restores_omitted_track_pose(self):
         self._secondary_clear_scenario()
