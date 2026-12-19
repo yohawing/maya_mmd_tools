@@ -4,6 +4,9 @@ from mmd_tools.core import utils
 
 
 DEFAULT_BONE_INTERPOLATION = b"\x14" * 64
+# Keep position and rotation separate so each vector must have the right length.
+_BONE_POSITION = struct.Struct("<15sI3f")
+_ROTATION = struct.Struct("<4f")
 
 
 class VmdBoneFrame:
@@ -61,19 +64,7 @@ class VmdBoneFrame:
         Returns:
             bytes: ボーンフレームのバイナリデータ。
         """
-        data = b""
-        # ボーン名を15バイトの固定長でエンコード
-        data += (encode_name or utils.encodePMDString)(self.bone_name, 15)
-        # フレーム番号を4バイトのunsigned intとしてパック
-        data += struct.pack("<I", self.frame_number)
-        # 位置を3つのfloatとしてパック
-        data += struct.pack("<fff", *self.position)
-        # 回転を4つのfloat（クォータニオン）としてパック
-        data += struct.pack("<ffff", *self.rotation)
-        # 補間データをそのまま追加（64バイト）
-        if len(self.interpolation) == 64:
-            data += self.interpolation
-        else:
-            # 補間データが不正な場合はデフォルト値で埋める
-            data += DEFAULT_BONE_INTERPOLATION
-        return data
+        name = (encode_name or utils.encodePMDString)(self.bone_name, 15)
+        data = _BONE_POSITION.pack(name, self.frame_number, *self.position)
+        data += _ROTATION.pack(*self.rotation)
+        return data + (self.interpolation if len(self.interpolation) == 64 else DEFAULT_BONE_INTERPOLATION)

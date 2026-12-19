@@ -3,6 +3,9 @@ import struct
 from mmd_tools.core import utils
 
 
+_MORPH = struct.Struct("<15sIf")
+
+
 class VmdMorphFrame:
     """VMDファイルのモーフフレームデータを保持するクラス。"""
 
@@ -34,11 +37,5 @@ class VmdMorphFrame:
         Returns:
             bytes: モーフフレームのバイナリデータ。
         """
-        data = b""
-        # モーフ名を15バイトの固定長でエンコード
-        data += (encode_name or utils.encodePMDString)(self.morph_name, 15)
-        # フレーム番号を4バイトのunsigned intとしてパック
-        data += struct.pack("<I", self.frame_number)
-        # モーフ値を4バイトのfloatとしてパック
-        data += struct.pack("<f", self.value)
-        return data
+        name = (encode_name or utils.encodePMDString)(self.morph_name, 15)
+        return _MORPH.pack(name, self.frame_number, self.value)

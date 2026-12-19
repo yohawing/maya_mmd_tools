@@ -1,6 +1,7 @@
 """VMD data frame types — round-trip (construct → write → parse) tests."""
 
 import io
+import struct
 import unittest
 
 
@@ -88,6 +89,11 @@ class TestVmdBoneFrame(unittest.TestCase):
         for i in range(4):
             self.assertLess(abs(parsed.rotation[i] - original.rotation[i]), 1e-6)
         self.assertEqual(parsed.interpolation, bytes(range(64)))
+
+    def test_position_and_rotation_must_each_have_the_correct_length(self):
+        for pos, rot in [((1, 2), (3, 4, 5, 6, 7)), ((1, 2, 3, 4), (5, 6, 7)), ((1, 2, 3), (4, 5, 6))]:
+            with self.subTest(position=pos, rotation=rot), self.assertRaises(struct.error):
+                self._make_frame(pos=pos, rot=rot).write()
 
     def test_default_interpolation_padding(self):
         f = VmdBoneFrame()
