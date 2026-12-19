@@ -188,17 +188,23 @@ def _scene_source(root, name):
     plugs = []
     warped = []
     warps = set()
+    target_types = {}
     for curve in sorted(curves):
         if cmds.nodeType(curve) not in _CURVE_TYPES:
             continue
-        driver = cmds.listConnections(curve + ".input", source=True, destination=False) or []
+        driver = cmds.connectionInfo(curve + ".input", sourceFromDestination=True).partition(".")[0]
         warp = None
-        if driver and cmds.nodeType(driver[0]) != "time":
-            warp = driver[0]
-            if cmds.nodeType(warp) != "animCurveTT" or cmds.connectionInfo(warp + ".input", isDestination=True):
+        if driver:
+            kind = cmds.nodeType(driver)
+            if kind == "animCurveTT" and not cmds.connectionInfo(driver + ".input", isDestination=True):
+                warp = driver
+            elif kind != "time":
                 continue
-        for plug in cmds.listConnections(curve + ".output", plugs=True, source=False, destination=True) or []:
-            kind = cmds.nodeType(plug.split(".", 1)[0])
+        for plug in cmds.connectionInfo(curve + ".output", destinationFromSource=True) or []:
+            node = plug.partition(".")[0]
+            if node not in target_types:
+                target_types[node] = cmds.nodeType(node)
+            kind = target_types[node]
             if kind == "timeEditorAnimSource":
                 continue
             if kind.startswith("animBlendNode") or kind in ("pairBlend", "blendWeighted", "unitConversion"):
