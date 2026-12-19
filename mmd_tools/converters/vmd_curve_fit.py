@@ -119,7 +119,7 @@ def _fit_progress(ys, *, exhaustive=False):
     # several seeds, and compare neighbouring Y integers after the LS solve.
     basis_for = _fit_basis if exhaustive else _cached_fit_basis
 
-    def candidate(x1, x2):
+    def candidate(x1, x2, best=None):
         basis = [(a, b, y - c) for (a, b, c), y in zip(basis_for(x1, x2), ys)]
         aa = sum(a*a for a, b, y in basis)
         ab = sum(a*b for a, b, y in basis)
@@ -127,15 +127,23 @@ def _fit_progress(ys, *, exhaustive=False):
         ay = sum(a*y for a, b, y in basis)
         by = sum(b*y for a, b, y in basis)
         determinant = aa*bb - ab*ab
-        best = (float("inf"), (x1, 0, x2, 127))
+        if best is None:
+            best = (float("inf"), (x1, 0, x2, 127))
         if determinant > 1e-15:
             y1 = round(127*(ay*bb-by*ab)/determinant)
             y2 = round(127*(by*aa-ay*ab)/determinant)
             y1, y2 = max(0, min(127, y1)), max(0, min(127, y2))
             for a1 in range(max(0, y1-1), min(127, y1+1)+1):
                 for a2 in range(max(0, y2-1), min(127, y2+1)+1):
-                    error = max(abs(a*a1/127.+b*a2/127.-y) for a, b, y in basis)
-                    best = min(best, (error, (x1, a1, x2, a2)))
+                    error = 0.
+                    for a, b, y in basis:
+                        residual = abs(a*a1/127.+b*a2/127.-y)
+                        if residual > best[0]:  # Ties still compete on control order.
+                            break
+                        if residual > error:
+                            error = residual
+                    else:
+                        best = min(best, (error, (x1, a1, x2, a2)))
         return best
 
     best = (max(abs(x-y) for x, y in zip(_FIT_XS, ys)), LINEAR)
@@ -143,7 +151,7 @@ def _fit_progress(ys, *, exhaustive=False):
     if exhaustive:
         for x1 in range(128):
             for x2 in range(128):
-                best = min(best, candidate(x1, x2))
+                best = candidate(x1, x2, best)
         return best[1]
 
     candidate = lru_cache(maxsize=None)(candidate)

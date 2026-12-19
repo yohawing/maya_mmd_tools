@@ -4,7 +4,7 @@ import math
 import unittest
 
 from mmd_tools.converters.vmd_curve_fit import (
-    fit_scene_track, bezier_value, _slerp, _angle, ROTATION_TOLERANCE,
+    fit_scene_track, bezier_value, _slerp, _angle, _fit_progress, ROTATION_TOLERANCE,
 )
 
 
@@ -64,6 +64,11 @@ class TestVmdCurveFit(unittest.TestCase):
             return (0., 6. * value, 4. * value), (0., 0., 0., 1.)
         frames = fit_scene_track("bone", list(range(6)), sample, authored_times=[0, 5])
         self.assertEqual([frame["frame_number"] for frame in frames], [0, 5])
+
+    def test_exhaustive_ties_prefer_the_smallest_control_tuple(self):
+        # At this scale every candidate has the same rounded residual as LINEAR.
+        controls = _fit_progress([1e20] * 15, exhaustive=True)
+        self.assertEqual(controls[0], 0)
 
     def test_representable_adjacent_curve_survives_local_search_minimum(self):
         def sample(t):
