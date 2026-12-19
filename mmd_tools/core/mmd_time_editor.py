@@ -96,6 +96,7 @@ def _follow_track(tracks, plugs):
         return node_ids[node], attr
 
     keys = None
+    overlaps = {}
     best = (None, None)
     for track in cmds.timeEditorTracks(tracks, query=True, allTracksRecursive=True) or []:
         if cmds.timeEditorTracks(track, query=True, trackName=True) == MORPH_TRACK_NAME:
@@ -103,12 +104,14 @@ def _follow_track(tracks, plugs):
         muted = cmds.timeEditorTracks(track, query=True, trackMuted=True)
         for clip in cmds.timeEditorTracks(track, query=True, allClips=True) or []:
             source = cmds.timeEditorClip(clip, query=True, animSource=True)
-            targets = cmds.timeEditorAnimSource(source, query=True, targets=True) if source else None
-            if not targets:
+            if not source:
                 continue
-            if keys is None:
-                keys = {plug_key(plug) for plug in plugs}
-            if keys.isdisjoint(plug_key(target) for target in targets):
+            if source not in overlaps:
+                targets = cmds.timeEditorAnimSource(source, query=True, targets=True) or []
+                if targets and keys is None:
+                    keys = {plug_key(plug) for plug in plugs}
+                overlaps[source] = bool(targets) and not keys.isdisjoint(plug_key(target) for target in targets)
+            if not overlaps[source]:
                 continue
             end = (cmds.timeEditorClip(clip, query=True, startTime=True)
                    + cmds.timeEditorClip(clip, query=True, duration=True))

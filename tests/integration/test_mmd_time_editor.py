@@ -647,6 +647,20 @@ class TestMmdTimeEditor(MayaTestBase):
         dance = add_morph_clip(root, name="dance")
         self.assertEqual(dance["track"], body["track"])
 
+    def test_follow_track_checks_shared_source_once_but_uses_latest_clip_end(self):
+        root, _joints = import_morph_model()
+        body = add_morph_clip(root)
+        source = body["source"]
+        track = body["track"]
+        duration = cmds.timeEditorClip(body["clipId"], query=True, duration=True)
+        repeat = cmds.timeEditorClip("repeat", animSource=source, track=track, startTime=duration + 10)
+        plugs = cmds.timeEditorAnimSource(source, query=True, targets=True)
+        with patch.object(cmds, "timeEditorAnimSource", wraps=cmds.timeEditorAnimSource) as query:
+            follow, end = te._follow_track(track.rsplit(":", 1)[0], plugs)
+        self.assertEqual(query.call_count, 1)
+        self.assertEqual(follow, track)
+        self.assertEqual(end, duration + 10 + cmds.timeEditorClip(repeat, query=True, duration=True))
+
     def test_clip_skips_muted_track(self):
         root, _joints = import_morph_model()
         body = add_morph_clip(root)
