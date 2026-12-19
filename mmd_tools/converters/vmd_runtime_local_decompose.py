@@ -59,6 +59,7 @@ def build_bone_hierarchy_and_order_maps(context: VmdRuntimeLocalDecomposeContext
 
 def build_runtime_bind_world_maps(context: VmdRuntimeLocalDecomposeContext) -> None:
     """Build bind-space maps used to convert runtime matrices for JO skinning."""
+    context.bind_corrections.clear()
     context.runtime_bind_world_matrices.clear()
     context.runtime_no_orient_bind_world_matrices.clear()
     context.native_local_decompose_cache["inputs"] = None
@@ -126,21 +127,25 @@ def compute_all_bone_locals(
         return native_locals
     locals_map: Dict[int, Tuple[float, float, float, float, float, float]] = {}
     maya_worlds: Dict[int, om.MMatrix] = {}
-    for bidx in context.bone_index_to_joint.keys():
-        if bidx < len(world_matrices):
-            mmd_m = world_matrices[bidx]
-            if isinstance(mmd_m, (list, tuple)) and len(mmd_m) == 16:
-                try:
-                    maya_flat = context.convert_mmd_world_matrix_to_maya(list(mmd_m))
-                    runtime_world = om.MMatrix(maya_flat)
-                    bind_world = context.runtime_bind_world_matrices.get(bidx)
-                    bind_no_orient = context.runtime_no_orient_bind_world_matrices.get(bidx)
-                    if bind_world is not None and bind_no_orient is not None:
-                        maya_worlds[bidx] = bind_world * bind_no_orient.inverse() * runtime_world
-                    else:
-                        maya_worlds[bidx] = runtime_world
-                except Exception:
-                    pass
+    for bidx in context.bone_index_to_joint:
+        if bidx >= len(world_matrices):
+            continue
+        mmd_m = world_matrices[bidx]
+        if not isinstance(mmd_m, (list, tuple)) or len(mmd_m) != 16:
+            continue
+        try:
+            maya_flat = context.convert_mmd_world_matrix_to_maya(list(mmd_m))
+            runtime_world = om.MMatrix(maya_flat)
+            correction = context.bind_corrections.get(bidx)
+            if correction is None:
+                bind_world = context.runtime_bind_world_matrices.get(bidx)
+                bind_no_orient = context.runtime_no_orient_bind_world_matrices.get(bidx)
+                if bind_world is not None and bind_no_orient is not None:
+                    correction = bind_world * bind_no_orient.inverse()
+                    context.bind_corrections[bidx] = correction
+            maya_worlds[bidx] = correction * runtime_world if correction is not None else runtime_world
+        except Exception:
+            pass
     for bidx, joint in context.bone_index_to_joint.items():
         if bidx not in maya_worlds:
             continue

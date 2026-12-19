@@ -495,6 +495,28 @@ class TestVmdRuntimeMatrix(MayaTestBase):
 
         cmds.delete(joint)
 
+    @patch("mmd_tools.converters.vmd_converter.get_local_channel_solver", return_value=None)
+    def test_rebuilding_bind_maps_invalidates_cached_corrections(self, _solver):
+        joint = cmds.joint(name="runtime_bind_bake")
+        self.converter.bone_index_to_joint = {0: joint}
+        self.converter._bone_parent_map = {0: None}
+        matrix = list(om.MMatrix())
+        self.converter._build_runtime_bind_world_maps()
+        collect = self.converter._runtime_cache_collect_context()
+        initial = collect.compute_all_bone_locals([matrix])
+        self.assertEqual(initial[0][5], 0.0)
+        self.assertEqual(collect.compute_all_bone_locals([[]]), {})
+        matrix[12] = 3.0
+        self.assertEqual(collect.compute_all_bone_locals([matrix])[0][0], 3.0)
+
+        cmds.setAttr(f"{joint}.jointOrientZ", 45.0)
+        self.converter._joint_orient_cache.clear()
+        self.converter._build_runtime_bind_world_maps()
+        actual = collect.compute_all_bone_locals([matrix])
+        self.assertEqual(actual, self.converter._compute_all_bone_locals([matrix]))
+        self.assertAlmostEqual(actual[0][5], 0.0, places=6)
+        cmds.delete(joint)
+
     def test_runtime_bind_world_maps_use_recorded_bind_pose_not_current_pose(self):
         """live rig が動いた状態でも runtime bind 補正は記録済み bind pose を使う"""
         root = cmds.joint(name="runtime_pose_root")

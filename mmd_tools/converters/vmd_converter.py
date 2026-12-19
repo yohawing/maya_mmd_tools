@@ -336,6 +336,7 @@ class VmdConverter:
             "_bone_rotate_orders",
             "_runtime_bind_world_matrices",
             "_runtime_no_orient_bind_world_matrices",
+            "_runtime_bind_corrections",
         ):
             if not hasattr(self, attr_name):
                 setattr(self, attr_name, {})
@@ -349,6 +350,7 @@ class VmdConverter:
             bone_rotate_orders=self._bone_rotate_orders,
             runtime_bind_world_matrices=self._runtime_bind_world_matrices,
             runtime_no_orient_bind_world_matrices=self._runtime_no_orient_bind_world_matrices,
+            bind_corrections=self._runtime_bind_corrections,
             native_local_decompose_cache={
                 "inputs": getattr(self, "_native_local_decompose_inputs", None),
             },
