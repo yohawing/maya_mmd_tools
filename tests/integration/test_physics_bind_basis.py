@@ -87,6 +87,22 @@ class TestPhysicsBindBasisMaya(MayaTestBase):
         bind_correction = _matrix_values(node._kinematic_corrections[0])
         self.assertListEqual(animated_correction, bind_correction)
 
+    def test_connected_kinematic_matrix_preserves_row_order_and_pose_signature(self):
+        node = MayaBindSolverNode()
+        node._bone_count = 1
+        node._kinematic_corrections = {0: om.MMatrix()}
+        matrix = om.MMatrix(list(range(1, 17)))
+        handle = SimpleNamespace(asMatrix=lambda: matrix)
+        inputs = SimpleNamespace(jumpToElement=lambda index: None, inputValue=lambda: handle)
+        data = SimpleNamespace(inputArrayValue=lambda attr: inputs)
+
+        expected = (1, 2, -3, 4, 5, 6, -7, 8, -9, -10, 11, 12, 13, 14, -15, 16)
+        pose = node._collect_kinematic_pose_inputs(data)
+        self.assertEqual(pose, (list(expected), [1], ((0, "matrix", expected),)))
+        self.assertEqual(node._collect_kinematic_pose_inputs(data), pose)
+        matrix[14] += 0.25
+        self.assertNotEqual(node._collect_kinematic_pose_inputs(data)[2], pose[2])
+
     def test_dag_pose_member_logical_index_is_used(self):
         root = cmds.createNode("transform", name="sparseModel")
         cmds.select(clear=True)
