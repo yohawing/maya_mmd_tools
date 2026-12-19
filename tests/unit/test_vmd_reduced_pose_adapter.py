@@ -263,6 +263,19 @@ class ReducedPoseAdapterTest(unittest.TestCase):
         self.assertIsNone(result.report)
         self.assertIn("strictly increasing", result.failure_reason)
 
+    def test_settled_segment_error_survives_later_refinements(self):
+        times = list(range(9))
+        values = [0.0, 0.0, 0.03, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        settled = {}
+        indices = [0, 4, 8]
+        keys = _make_keys(times, values, indices)
+        error, additions = _replay_error(times, values, indices, keys, 0.03, settled=settled)
+        self.assertEqual((error, additions), (1.0, [6]))
+        self.assertEqual(settled, {0: 0.03})
+        indices = [0, 4, 5, 6, 7, 8]
+        keys = _make_keys(times, values, indices)
+        self.assertEqual(_replay_error(times, values, indices, keys, 0.03, settled=settled), (0.03, []))
+
     def test_segment_worst_refinement_avoids_unnecessary_dense_keys(self):
         # Four native seed keys partition a dense ten-sample clip into three
         # segments.  The old loop retained every violating sample in one pass;

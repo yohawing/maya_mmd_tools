@@ -187,11 +187,12 @@ def _replay_error(
     keys: Sequence[ScalarKeyPlan],
     tolerance: float,
     seed_hints: Collection[int] = (),
+    settled: Optional[Dict[int, float]] = None,
 ) -> Tuple[float, List[int]]:
     """Return max replay error and one worst sample per violating segment.
 
     Sorted, unique ``indices`` partition the dense samples into current Hermite segments.
-    A linear sweep evaluates each interior sample exactly once and retains at
+    A linear sweep evaluates each unsettled interior sample once and retains at
     most the largest-error sample from each segment for the next refinement
     pass.  When a native seed in the segment is violating, its largest error
     is preferred as the candidate; otherwise the segment-wide worst sample is
@@ -205,6 +206,11 @@ def _replay_error(
     max_error = 0.0
     for segment_position, (left_index, right_index) in enumerate(zip(indices, indices[1:])):
         if right_index == left_index + 1:
+            continue
+        # A passing segment never splits. Its dense-neighbour slopes stay fixed
+        # even when the adjacent segments gain keys during this fit.
+        if settled is not None and left_index in settled:
+            max_error = max(max_error, settled[left_index])
             continue
         segment_error = 0.0
         segment_sample = None
@@ -220,12 +226,14 @@ def _replay_error(
             if sample_index in seed_hints and error > seed_error:
                 seed_error = error
                 seed_sample = sample_index
-            if error > max_error:
-                max_error = error
+        if segment_error > max_error:
+            max_error = segment_error
         if seed_sample is not None and seed_error > tolerance:
             candidates.append(seed_sample)
         elif segment_sample is not None and segment_error > tolerance:
             candidates.append(segment_sample)
+        elif settled is not None:
+            settled[left_index] = segment_error
     return max_error, candidates
 
 
@@ -252,6 +260,7 @@ def _fit_scalar(
     keys = _make_keys(times, values, ordered)
     # Slopes depend only on dense neighbours, so inserting a key leaves old keys valid.
     keys_by_index = dict(zip(ordered, keys))
+    settled: Dict[int, float] = {}
 
     for _iteration in range(max_iterations + 1):
         max_error, refinement_candidates = _replay_error(
@@ -261,6 +270,7 @@ def _fit_scalar(
             keys,
             tolerance,
             seed_hints=seed_hints,
+            settled=settled,
         )
         if max_error <= tolerance:
             return keys, max_error, None
