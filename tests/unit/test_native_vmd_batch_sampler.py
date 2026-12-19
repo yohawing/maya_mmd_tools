@@ -409,9 +409,11 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
         track = samples.scalar_track("smile")
         self.assertEqual(track.frames, (0.0, 1.0, 2.0))
         self.assertEqual(list(track.values), [0.0, 1.0, 2.0])
+        subset = samples.scalar_track("smile", [0, 2])
         self.assertEqual(samples.diagnostics["python_scalar_unpack_count"], 0)
         samples.close()
-
+        self.assertEqual(subset.frames, (0.0, 2.0))
+        self.assertEqual(list(subset.values), [0.0, 2.0])
 
     def test_command_payload_and_logical_aliases_are_frame_major(self):
         cmds = _FakeCmds()
