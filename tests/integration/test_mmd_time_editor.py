@@ -527,7 +527,10 @@ class TestMmdTimeEditor(MayaTestBase):
 
     def test_layered_model_is_refused_up_front(self):
         root, _joints = import_model()
-        self.assertIsNone(te.clip_import_blocker(root))
+        with patch.object(cmds, "listHistory", wraps=cmds.listHistory) as history:
+            self.assertFalse(te.is_time_editor_driven(root))
+            self.assertIsNone(te.clip_import_blocker(root))
+        history.assert_not_called()
         assert import_mmd_file(str(VMD), options=dict(VMD_OPTIONS, target_model=root, use_animation_layers=True))
         curves = set(cmds.ls(type="animCurve"))
         self.assertIn("animation layer", te.clip_import_blocker(root))

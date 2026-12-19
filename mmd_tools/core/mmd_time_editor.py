@@ -35,15 +35,22 @@ def _upstream(root, node_type):
         nodes = [top] + (cmds.listRelatives(top, allDescendents=True, fullPath=True) or [])
     if not nodes:
         return []
-    history = set(cmds.listHistory(nodes, pruneDagObjects=False) or []).union(nodes)
+    history = list(set(cmds.listHistory(nodes, pruneDagObjects=False) or []).union(nodes))
     # Maya history can stop at a controller or omit a camera transform's local keys.
-    inputs = cmds.listConnections(list(history), source=True, destination=False, type=node_type) or []
-    return set(cmds.ls(list(history), type=node_type) or []).union(inputs)
+    inputs = cmds.listConnections(history, source=True, destination=False, type=node_type) or []
+    return set(cmds.ls(history, type=node_type) or []).union(inputs)
+
+
+def _has_upstream(root, node_type):
+    """Skip rig traversal when there are no candidate nodes anywhere in the scene."""
+    if not cmds.namespace(query=True, relativeNames=True) and not cmds.ls(type=node_type, head=1):
+        return False
+    return bool(_upstream(root, node_type))
 
 
 def is_time_editor_driven(root=None):
     """Return whether a Time Editor interpolator drives the model or camera."""
-    return bool(_upstream(root, "timeEditorInterpolator"))
+    return _has_upstream(root, "timeEditorInterpolator")
 
 
 def require_direct_rig_edit(root):
@@ -57,7 +64,7 @@ def require_direct_rig_edit(root):
 
 def clip_import_blocker(root):
     """Return why ``root`` cannot get a Time Editor clip, or None when it can."""
-    if root and _upstream(root, "animBlendNodeBase"):
+    if root and _has_upstream(root, "animBlendNodeBase"):
         return ("This model's motion is on an animation layer, which a Time Editor clip cannot take. "
                 "Delete the layer, or re-import the VMD with Animation Layers turned off, then try again")
     return None
