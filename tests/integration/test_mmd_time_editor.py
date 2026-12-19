@@ -210,6 +210,15 @@ class TestMmdTimeEditor(MayaTestBase):
         for frame in CAMERA_FRAMES:
             self.assertLess(pose_error(actual[frame + offset], base[frame]), 1e-3, str(frame + offset))
 
+    def test_bake_keeps_half_turn_and_unwraps_against_previous_result(self):
+        plug = cmds.createNode("transform") + ".rotateX"
+        for frame, angle in enumerate((0, 180, 550, -550)):
+            cmds.setKeyframe(plug, time=frame, value=angle)
+        te._bake_curves([plug], 0, 3)
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), [0., 1., 2., 3.])
+        for frame, expected in enumerate((0, 180, 190, 170)):
+            self.assertAlmostEqual(cmds.getAttr(plug, time=frame), expected)
+
     def test_bake_falls_back_for_mixed_drivers(self):
         target = cmds.createNode("transform")
         x, y = target + ".translateX", target + ".translateY"

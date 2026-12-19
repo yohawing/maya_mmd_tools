@@ -139,24 +139,26 @@ def _bake_curves(plugs, start, end):
         selection.add(name)
         return oma.MFnAnimCurve(selection.getDependNode(0))
 
-    frames = [om.MTime(i, om.MTime.uiUnit()) for i in range(start, end + 1)]
+    unit = om.MTime.uiUnit()
+    frames = [om.MTime(i, unit) for i in range(start, end + 1)]
     times = om.MTimeArray(frames)
     warped = {}
     originals = set()
     replacements = []
     for plug, name, warp in channels:
         if warp and warp not in warped:
-            evaluate = anim_curve(warp).evaluate
-            warped[warp] = [evaluate(t) for t in frames]
+            warped[warp] = list(map(anim_curve(warp).evaluate, frames))
         inputs = warped.get(warp, frames)
         curve = anim_curve(name)
         values = ([curve.evaluate(inputs[0])] * len(frames) if curve.numKeys == 1
-                  else [curve.evaluate(t) for t in inputs])
+                  else list(map(curve.evaluate, inputs)))
         if curve.animCurveType == oma.MFnAnimCurve.kAnimCurveTA:
             # Shift each angle by whole turns toward the previous key so linear tangents
             # never sweep the long way round; unlike an Euler filter this keeps every pose.
+            pi, tau = math.pi, math.tau
             for i in range(1, len(values)):
-                values[i] += 2 * math.pi * round((values[i - 1] - values[i]) / (2 * math.pi))
+                delta = values[i - 1] - values[i]
+                values[i] += 0.0 if -pi <= delta <= pi else tau * round(delta / tau)
         baked = oma.MFnAnimCurve()
         baked.create(curve.animCurveType)
         baked.addKeys(times, om.MDoubleArray(values), baked.kTangentLinear, baked.kTangentLinear)
