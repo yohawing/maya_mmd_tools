@@ -1,5 +1,8 @@
 """VMD morph animation keying tests."""
 
+import os
+from unittest.mock import patch
+
 import maya.cmds as cmds
 
 from mmd_tools.converters.vmd_context import VmdMorphAnimationContext
@@ -76,6 +79,21 @@ class TestVmdMorphAnimation(MayaTestBase):
 
         self.assertTrue(convert_morph_animation(context, [_morph_frame("smile", 5, 0.75)]))
         self.assertEqual(captured, [("direct_context_morph", {"weight": [(5.0, 0.75)]}, None)])
+
+    def test_split_morph_reuses_times_for_batch_and_fallback(self):
+        nodes = [cmds.createNode("transform") for _ in range(2)]
+        self.converter.morph_name_mapping = {"smile": [(node, "translateX", "smile") for node in nodes]}
+        self.converter.use_animation_layers = False
+        self.converter.fps = 60
+        frames = [_morph_frame("smile", 1, 0.25), {"morph_name": "smile", "frame_number": 4, "value": 0.75}]
+        with patch.dict(os.environ, {"MMD_TOOLS_VMD_ALLOW_SETKEYFRAME_FALLBACK": "1"}), patch.object(
+            self.converter, "_batch_key_scalar_channels", return_value=False
+        ), patch.object(self.converter, "vmd_frame_to_maya_time", wraps=self.converter.vmd_frame_to_maya_time) as convert:
+            self.assertTrue(self.converter._convert_morph_animation(frames))
+        self.assertEqual(convert.call_count, len(frames))
+        for node in nodes:
+            self.assertEqual(cmds.keyframe(node + ".translateX", q=True, tc=True), [2.0, 8.0])
+            self.assertEqual(cmds.keyframe(node + ".translateX", q=True, vc=True), [0.25, 0.75])
 
     def test_convert_morph_animation_uses_anim_layer_deltas(self):
         """Layered morph import converts absolute samples to additive deltas."""

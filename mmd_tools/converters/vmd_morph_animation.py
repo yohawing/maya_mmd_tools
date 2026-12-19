@@ -29,18 +29,19 @@ def _convert_morph_animation(context: VmdMorphAnimationContext, morph_frames) ->
             morph_frame_map[morph_name] = []
         morph_frame_map[morph_name].append(frame)
 
+    animation_layer = context.anim_layer if context.use_animation_layers and context.anim_layer else None
     for morph_name, frames in morph_frame_map.items():
         mappings = context.iter_morph_mappings(context.morph_name_mapping.get(morph_name))
         if not mappings:
             continue
 
-        animation_layer = context.anim_layer if context.use_animation_layers and context.anim_layer else None
+        samples = []
+        for frame in frames:
+            frame_number = frame.frame_number if hasattr(frame, "frame_number") else frame.get("frame_number", 0)
+            value = frame.value if hasattr(frame, "value") else frame.get("value", 0.0)
+            samples.append((context.vmd_frame_to_maya_time(frame_number), float(value)))
+
         for morph_node, weight_attr, _ in mappings:
-            samples = []
-            for frame in frames:
-                frame_number = frame.frame_number if hasattr(frame, "frame_number") else frame.get("frame_number", 0)
-                value = frame.value if hasattr(frame, "value") else frame.get("value", 0.0)
-                samples.append((context.vmd_frame_to_maya_time(frame_number), float(value)))
             channel_samples = {weight_attr: samples}
             samples_to_key = (
                 context.samples_as_anim_layer_deltas(morph_node, channel_samples)
@@ -54,14 +55,12 @@ def _convert_morph_animation(context: VmdMorphAnimationContext, morph_frames) ->
                     None,
                     "batch_key_scalar_channels returned False for morph samples",
                 )
-                for frame in frames:
-                    frame_number = frame.frame_number if hasattr(frame, "frame_number") else frame.get("frame_number", 0)
-                    value = frame.value if hasattr(frame, "value") else frame.get("value", 0.0)
+                for time, value in samples:
                     with vmd_profile.scope("fallback_setKeyframe"):
                         cmds.setKeyframe(
                             morph_node,
                             attribute=weight_attr,
-                            time=context.vmd_frame_to_maya_time(frame_number),
+                            time=time,
                             value=value,
                         )
 
