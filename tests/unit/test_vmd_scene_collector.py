@@ -3146,6 +3146,20 @@ class TestVmdSceneCollector(unittest.TestCase):
         finally:
             self.cmds.listConnections = original
 
+    @mock.patch.object(collector_module.cmds, "ls", return_value=["|joint"])
+    def test_dense_planning_queries_keys_only_for_missing_range_bounds(self, ls):
+        plan = VmdSceneCollector()._bake_timeline_dense_frame_samples
+        args = (["joint"], [], [], [], None, {})
+        with mock.patch.object(collector_module, "_routed_key_times", return_value=[0.5, 3.5]) as keys:
+            self.assertEqual(plan(*args, 0, 2.5), [0, 1, 2])
+            self.assertEqual(plan(*args, 3, 2), [])
+            keys.assert_not_called()
+            ls.assert_not_called()
+            self.assertEqual(plan(*args, 1, None), [3, 4])
+            self.assertEqual(plan(*args, None, 3), [0, 1])
+            self.assertEqual(plan(*args, None, None), [0, 1, 2, 3, 4])
+            self.assertEqual(keys.call_count, 3)
+
     def test_dense_frame_samples_explicit_range_does_not_need_observed_keys(self):
         self.assertEqual(
             collector_module._dense_frame_samples([], 1.2, 3.8), [2, 3]

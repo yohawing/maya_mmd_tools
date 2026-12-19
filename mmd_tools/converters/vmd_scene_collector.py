@@ -1883,6 +1883,10 @@ class VmdSceneCollector:
         selector_key_times_by_joint: Optional[Mapping[str, Sequence[float]]] = None,
     ) -> Optional[list[int]]:
         """Build one Maya-time sample range shared by Bake Timeline tracks."""
+        # Track collectors still inspect their own keys for selection and validation.
+        if start_frame is not None and end_frame is not None:
+            return _dense_frame_samples((), start_frame, end_frame)
+
         keyed_times = []
         for joint in joints:
             long_name = (cmds.ls(joint, long=True) or [joint])[0]
