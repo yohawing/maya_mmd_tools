@@ -18,6 +18,7 @@ import struct
 import tempfile
 import time
 from contextlib import nullcontext
+from operator import itemgetter
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 import maya.api.OpenMaya as om
@@ -5302,11 +5303,11 @@ def _vmd_frame_number(maya_time: float, time_converter) -> int:
 
 def _deduplicate_frames(frames: Iterable[dict], key_fields: Sequence[str]) -> list[dict]:
     """Keep the first Maya sample for each VMD output key."""
+    key = itemgetter(*key_fields)
     unique = {}
     for frame in frames:
-        key = tuple(frame[field] for field in key_fields)
-        unique.setdefault(key, frame)
-    return sorted(unique.values(), key=lambda item: tuple(item[field] for field in key_fields))
+        unique.setdefault(key(frame), frame)
+    return [unique[k] for k in sorted(unique)]
 
 
 def _collapse_exact_constant_direct_tracks(
@@ -5326,6 +5327,9 @@ def _collapse_exact_constant_direct_tracks(
     """
 
     unique = _deduplicate_frames(frames, (key_field, "frame_number"))
+    if not candidates:
+        return unique, []
+
     grouped_frames: dict[Any, list[dict]] = {}
     for frame in unique:
         grouped_frames.setdefault(frame[key_field], []).append(frame)
@@ -5337,11 +5341,10 @@ def _collapse_exact_constant_direct_tracks(
         track = grouped_frames.get(name, [])
         if not track:
             continue
-        signatures = {
-            tuple(frame[field] for field in signature_fields) for frame in track
-        }
+        first = track[0]
+        signature = tuple(first[field] for field in signature_fields)
         source_key_count = max(count for _provider, count in provider_rows)
-        if len(signatures) != 1:
+        if any(tuple(frame[field] for field in signature_fields) != signature for frame in track):
             evidence.append(
                 (
                     name,
@@ -5353,8 +5356,7 @@ def _collapse_exact_constant_direct_tracks(
             )
             continue
 
-        first = track[0]
-        is_default = tuple(first[field] for field in signature_fields) == default_signature
+        is_default = signature == default_signature
         if not is_default:
             grouped_frames[name] = [first]
         else:
@@ -5368,12 +5370,8 @@ def _collapse_exact_constant_direct_tracks(
                 0 if is_default else 1,
             )
         )
-    flattened = [
-        frame
-        for track in grouped_frames.values()
-        for frame in track
-    ]
-    return _deduplicate_frames(flattened, (key_field, "frame_number")), evidence
+    # Grouping preserves the sorted order. Collapsing only removes frames.
+    return [frame for track in grouped_frames.values() for frame in track], evidence
 
 
 def _ik_baseline_time(

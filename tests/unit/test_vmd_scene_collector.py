@@ -243,6 +243,27 @@ class FakeCmds:
         return self.aliases.get(plug) if query else None
 
 
+class TestDirectTrackCollapse(unittest.TestCase):
+    def test_collapsing_sorted_tracks_retains_first_sample_and_candidate_order(self):
+        frames = [
+            {"morph_name": name, "frame_number": number, "weight": weight}
+            for name, number, weight in [
+                ("z", 2, 0.5), ("b", 3, 0.0), ("a", 1, 0.5), ("z", 0, 0.0),
+                ("a", 1, 0.0), ("a", 0, 0.5), ("b", 0, 0.0), ("z", 2, 0.0),
+            ]
+        ]
+        result, evidence = collector_module._collapse_exact_constant_direct_tracks(
+            iter(frames), "morph_name", ("weight",),
+            {name: [(name, 2)] for name in ("z", "b", "a")}, (0.0,), 4,
+        )
+        self.assertEqual(result, [frames[5], frames[3], frames[0]])
+        self.assertEqual(evidence, [
+            ("z", "authored_sampled", "multiple_source_keys", 2, 4),
+            ("b", "omitted_default", "dense_exact_constant", 2, 0),
+            ("a", "constant_one_key", "dense_exact_constant", 2, 1),
+        ])
+
+
 class TestSingleKeySelectionReason(unittest.TestCase):
     def test_reason_for_each_track_kind_and_default_state(self):
         cases = [
