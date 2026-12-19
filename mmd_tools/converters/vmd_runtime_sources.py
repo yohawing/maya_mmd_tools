@@ -118,6 +118,18 @@ def resolve_pmx_path_from_scene(converter, target_namespace: str = None) -> Opti
     return None
 
 
+def resolve_runtime_pmx_bytes(pmx_bytes: bytes, pmx_path: str, logger) -> Optional[bytes]:
+    """Resolve model bytes without building a second PMX object graph."""
+    if pmx_bytes or not pmx_path or not os.path.exists(pmx_path):
+        return pmx_bytes
+    try:
+        with open(pmx_path, "rb") as file:
+            return file.read()
+    except Exception as exc:
+        logger.error(f"Failed to read PMX file: {pmx_path} - {exc}")
+        return None
+
+
 def resolve_runtime_pmx_bytes_and_morph_names(
     pmx_bytes: bytes,
     pmx_path: str,
@@ -125,14 +137,9 @@ def resolve_runtime_pmx_bytes_and_morph_names(
     parse_pmx: Callable,
 ) -> Tuple[Optional[bytes], List[str]]:
     """Resolve PMX bytes and best-effort PMX morph names for runtime bake."""
-    resolved_pmx_bytes = pmx_bytes
-    if not resolved_pmx_bytes and pmx_path and os.path.exists(pmx_path):
-        try:
-            with open(pmx_path, "rb") as file:
-                resolved_pmx_bytes = file.read()
-        except Exception as exc:
-            logger.error(f"Failed to read PMX file: {pmx_path} - {exc}")
-            return None, []
+    resolved_pmx_bytes = resolve_runtime_pmx_bytes(pmx_bytes, pmx_path, logger)
+    if resolved_pmx_bytes is None:
+        return None, []
 
     pmx_morph_names = []
     if pmx_path and os.path.exists(pmx_path):

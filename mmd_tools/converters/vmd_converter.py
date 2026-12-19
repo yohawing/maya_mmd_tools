@@ -134,6 +134,7 @@ from .vmd_runtime_scene_apply import (
 )
 from .vmd_runtime_sources import (
     resolve_runtime_bake_sources,
+    resolve_runtime_pmx_bytes,
     resolve_runtime_pmx_bytes_and_morph_names,
     scale_vmd_bone_translation_bytes,
     should_use_mmd_runtime_bake,
@@ -2689,12 +2690,7 @@ class VmdConverter:
         authority. Raw VMD names and interpolation bytes are not consulted for
         authored values. Export derives values and interpolation from Maya curves.
         """
-        resolved_pmx_bytes, _ = resolve_runtime_pmx_bytes_and_morph_names(
-            pmx_bytes,
-            pmx_path,
-            self.logger,
-            parse_pmx_native,
-        )
+        resolved_pmx_bytes = resolve_runtime_pmx_bytes(pmx_bytes, pmx_path, self.logger)
 
         def fail(reason_code: str, message: str):
             self._record_profile_warning(
