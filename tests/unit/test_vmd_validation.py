@@ -396,6 +396,20 @@ class TestVmdValidator(unittest.TestCase):
                     self.assertFalse(report.valid)
                     self.assertIn("INPUT_INVALID", [issue.code for issue in report.issues])
 
+    def test_streaming_truncation_after_batch_keeps_record_index_and_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "truncated.vmd"
+            source = _write_stream_fixture(path, bones=range(520))
+            for tail in (0, 17, 110):
+                data = source[:54 + 513 * 111 + tail]
+                path.write_bytes(data)
+                report = verify_vmd_output_streaming(
+                    str(path), expected_size=len(data), expected_sha256=hashlib.sha256(data).hexdigest()
+                )
+                self.assertEqual(len(report.issues), 1)
+                self.assertEqual(report.issues[0].path, "output.bone_frames[513]")
+                self.assertIn(f"expected 111 bytes, got {tail}", report.issues[0].reason)
+
     def test_streaming_verifier_rejects_truncation_in_each_section(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "stream.vmd"
