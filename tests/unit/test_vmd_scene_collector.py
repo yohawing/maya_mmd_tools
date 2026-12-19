@@ -2967,7 +2967,9 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(bulk_rows, scalar_rows)
         self.assertEqual([row["frame_number"] for row in bulk_rows], [0, 1, 2])
         self.assertEqual(bulk_calls, [("center_joint", (0, 1, 2))])
-        self.assertEqual(len(scalar_calls), 36)
+        # Each of the three samples reads six channels once, even for a varying track.
+        self.assertEqual(len(scalar_calls), 18)
+        self.assertEqual(len(set(scalar_calls)), 18)
         bulk_report = bulk_collector.diagnostics["native_sampler"]
         self.assertTrue(bulk_report["bulk_track_api"])
         self.assertEqual(bulk_report["bulk_track_count"], 1)

@@ -2568,7 +2568,6 @@ class VmdSceneCollector:
                         ) from exc
                     native_bulk_track_count += 1
                     native_bulk_track_frame_count += len(keyed_frames)
-                track_frames = [] if frame_sink is not None else None
                 protected_track_frames = set(protected_vmd_frames or ())
                 protected_track_frames.update(
                     _vmd_frame_number(frame, time_converter) for frame in sparse_frames
@@ -2602,97 +2601,39 @@ class VmdSceneCollector:
                 constant_signature = None
                 constant_varied = False
 
-                def build_payload(track_index, frame_number):
-                    if bulk_components is None:
-                        rotation = _maya_joint_rotate_to_vmd_quaternion(
-                            joint,
-                            read_value(
-                                joint, "rotateX", frame_number, route, not single_key
-                            ),
-                            read_value(
-                                joint, "rotateY", frame_number, route, not single_key
-                            ),
-                            read_value(
-                                joint, "rotateZ", frame_number, route, not single_key
-                            ),
-                            rotation_context.get(str(long_names[0])),
-                        )
-                        position_values = (
-                            read_value(
-                                joint,
-                                "translateX",
-                                frame_number,
-                                route,
-                                not single_key,
-                            ),
-                            read_value(
-                                joint,
-                                "translateY",
-                                frame_number,
-                                route,
-                                not single_key,
-                            ),
-                            read_value(
-                                joint,
-                                "translateZ",
-                                frame_number,
-                                route,
-                                not single_key,
-                            ),
-                        )
-                    else:
-                        rotation = _maya_joint_rotate_to_vmd_quaternion(
-                            joint,
-                            float(bulk_components[3][track_index]),
-                            float(bulk_components[4][track_index]),
-                            float(bulk_components[5][track_index]),
-                            rotation_context.get(str(long_names[0])),
-                        )
-                        position_values = (
-                            float(bulk_components[0][track_index]),
-                            float(bulk_components[1][track_index]),
-                            float(bulk_components[2][track_index]),
-                        )
-                    vmd_frame = _vmd_frame_number(frame_number, time_converter)
-                    payload = {
-                            "bone_name": bone_name,
-                            "frame_number": vmd_frame,
-                            "position": _maya_translate_to_vmd_position(
-                                position_values,
-                                bind_pose,
-                                motion_scale,
-                            ),
-                            "rotation": rotation,
-                        }
-                    return payload
+                def fit_track():
+                    if not keyed_frames:
+                        return []
+                    offset = float(time_converter(0.))
+                    rate = float(time_converter(1.)) - offset
+                    keyed_indices = (
+                        {frame: index for index, frame in enumerate(keyed_frames)}
+                        if bulk_components is not None else {}
+                    )
+                    context = rotation_context.get(long_name)
 
-                def iter_payloads():
-                    if keyed_frames:
-                        offset = float(time_converter(0.))
-                        rate = float(time_converter(1.)) - offset
-                        keyed_indices = {frame: index for index, frame in enumerate(keyed_frames)}
-
-                        def sample_scene(vmd_frame):
-                            maya_frame = (vmd_frame - offset) / rate
-                            if bulk_components is not None and maya_frame in keyed_indices:
-                                payload = build_payload(keyed_indices[maya_frame], maya_frame)
-                                return payload["position"], payload["rotation"]
+                    def sample_scene(vmd_frame):
+                        maya_frame = (vmd_frame - offset) / rate
+                        index = keyed_indices.get(maya_frame)
+                        if index is not None:
+                            values = [float(component[index]) for component in bulk_components]
+                        else:
                             values = [read_value(joint, attr, maya_frame, route, not single_key)
                                       for attr in _BONE_EXPORT_ATTRS]
-                            return (
-                                _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
-                                _maya_joint_rotate_to_vmd_quaternion(
-                                    joint, *values[3:], rotation_context.get(str(long_names[0]))),
-                            )
+                        return (
+                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
+                            _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
+                        )
 
-                        fitted = fit_scene_track(
-                            bone_name, [float(time_converter(t)) for t in sorted(set(keyed_frames) | set(sparse_frames))], sample_scene,
-                            authored_times=[float(time_converter(t)) for t in sparse_frames])
-                        for payload in fitted:
-                            yield (payload["frame_number"] - offset) / rate, payload
-                        return
+                    return fit_scene_track(
+                        bone_name,
+                        [float(time_converter(t)) for t in sorted(set(keyed_frames) | set(sparse_frames))],
+                        sample_scene,
+                        authored_times=[float(time_converter(t)) for t in sparse_frames],
+                    )
 
-                for frame_number, payload in iter_payloads():
+                fitted = fit_track()
+                for payload in fitted:
                     if single_key:
                         is_default = payload["position"] == (0.0, 0.0, 0.0) and payload[
                             "rotation"
@@ -2707,7 +2648,7 @@ class VmdSceneCollector:
                         )
                         if is_default:
                             continue
-                    if track_frames is not None:
+                    if frame_sink is not None:
                         if direct_multi_key or dependency_multi_key:
                             signature = (payload["position"], payload["rotation"])
                             if constant_first is None:
@@ -2720,10 +2661,10 @@ class VmdSceneCollector:
                     else:
                         frames.append(payload)
                 if (direct_multi_key or dependency_multi_key) and constant_varied:
-                    # Reuse the same detached track for the bounded second pass
-                    # so protected interiors retain the original semantics.
-                    for _frame_number, payload in iter_payloads():
+                    # Emit the same fitted keys we classified, including protected interiors.
+                    for payload in fitted:
                         emit_stream_payload(payload)
+                del fitted
                 if force_dense_sample and not single_key and not direct_multi_key:
                     keyless_reason = keyless_dependency_joints.get(joint)
                     decision, reason, source_key_count = _dense_track_decision(
@@ -2751,7 +2692,7 @@ class VmdSceneCollector:
                             decision in {"omitted_default", "constant_one_key"},
                             planned_key_count,
                         )
-                if track_frames is not None:
+                if frame_sink is not None:
                     if direct_multi_key and not constant_varied and constant_first:
                         is_default = constant_signature == (
                             (0.0, 0.0, 0.0),
