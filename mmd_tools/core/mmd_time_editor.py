@@ -68,12 +68,6 @@ def _clip_name(name, vmd_path):
     return re.sub(r"[^0-9A-Za-z_]+", "_", raw).strip("_") or "VMD_Motion"
 
 
-def _plug_key(plug):
-    node, _, attr = plug.partition(".")
-    uuids = cmds.ls(node, uuid=True) or [node]
-    return uuids[0], attr
-
-
 def _follow_track(tracks, plugs):
     """Return (track, end) of the latest-ending clip that animates any of ``plugs``.
 
@@ -84,7 +78,16 @@ def _follow_track(tracks, plugs):
     None so the new clip goes on a fresh track there instead of being hidden.
     Returns (None, None) when nothing is shared.
     """
-    keys = {_plug_key(plug) for plug in plugs}
+    # Multiple channels share a node. Resolve its name only within this scene query.
+    node_ids = {}
+
+    def plug_key(plug):
+        node, _, attr = plug.partition(".")
+        if node not in node_ids:
+            node_ids[node] = (cmds.ls(node, uuid=True) or [node])[0]
+        return node_ids[node], attr
+
+    keys = None
     best = (None, None)
     for track in cmds.timeEditorTracks(tracks, query=True, allTracksRecursive=True) or []:
         if cmds.timeEditorTracks(track, query=True, trackName=True) == MORPH_TRACK_NAME:
@@ -93,7 +96,11 @@ def _follow_track(tracks, plugs):
         for clip in cmds.timeEditorTracks(track, query=True, allClips=True) or []:
             source = cmds.timeEditorClip(clip, query=True, animSource=True)
             targets = cmds.timeEditorAnimSource(source, query=True, targets=True) if source else None
-            if not targets or keys.isdisjoint(_plug_key(target) for target in targets):
+            if not targets:
+                continue
+            if keys is None:
+                keys = {plug_key(plug) for plug in plugs}
+            if keys.isdisjoint(plug_key(target) for target in targets):
                 continue
             end = (cmds.timeEditorClip(clip, query=True, startTime=True)
                    + cmds.timeEditorClip(clip, query=True, duration=True))
