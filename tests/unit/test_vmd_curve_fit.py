@@ -16,6 +16,11 @@ class TestVmdCurveFit(unittest.TestCase):
         self.assertEqual(validation_times(times, lambda t: 2 * t + 0.25), sorted(grid + [0.123]))
         self.assertEqual(times, {0.0, 0.123, 0.5})
 
+    def test_invalid_quaternions_are_rejected_before_interpolation(self):
+        for q in ((), (1., 2., 3.), (0.,) * 4, (1.,) * 5, (math.inf, 0., 0., 1.)):
+            with self.subTest(q=q), self.assertRaisesRegex(ValueError, "invalid quaternion"):
+                _slerp(q, (0., 0., 0., 1.), 0.5)
+
     def test_shortest_arc_with_negated_and_nearly_identical_endpoints(self):
         for angle in (.001, .8):
             with self.subTest(angle=angle):

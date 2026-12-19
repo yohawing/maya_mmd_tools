@@ -60,31 +60,44 @@ def _float32(value):
     return result
 
 
+def _dot(a, b):
+    # Keep sum's rounding behavior at the interpolation and tolerance thresholds.
+    return sum((a[0] * b[0], a[1] * b[1], a[2] * b[2], a[3] * b[3]))
+
+
 def _normalize(q):
-    length = math.sqrt(sum(v * v for v in q))
+    length = math.sqrt(_dot(q, q)) if len(q) == 4 else 0.0
     if not math.isfinite(length) or length < 1e-12:
         raise ValueError("VMD export encountered an invalid quaternion")
-    return tuple(v / length for v in q)
+    return q[0] / length, q[1] / length, q[2] / length, q[3] / length
 
 
 def _angle(a, b):
-    return 2 * math.acos(min(1., abs(sum(x * y for x, y in zip(_normalize(a), _normalize(b))))))
+    return 2 * math.acos(min(1., abs(_dot(_normalize(a), _normalize(b)))))
 
 
 def _prepare_slerp(a, b):
     """Normalize endpoints and choose the shortest arc once per interval."""
     a, b = _normalize(a), _normalize(b)
-    dot = sum(x * y for x, y in zip(a, b))
+    dot = _dot(a, b)
     if dot < 0:
         b, dot = tuple(-x for x in b), -dot
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
     if dot > .9995:
-        return lambda t: _normalize(tuple(x + (y - x) * t for x, y in zip(a, b)))
+        dx, dy, dz, dw = bx - ax, by - ay, bz - az, bw - aw
+        return lambda t: _normalize((ax + dx * t, ay + dy * t, az + dz * t, aw + dw * t))
     angle = math.acos(min(1., dot))
     denominator = math.sin(angle)
 
     def interpolate(t):
         left, right = math.sin((1 - t) * angle), math.sin(t * angle)
-        return tuple((left * x + right * y) / denominator for x, y in zip(a, b))
+        return (
+            (left * ax + right * bx) / denominator,
+            (left * ay + right * by) / denominator,
+            (left * az + right * bz) / denominator,
+            (left * aw + right * bw) / denominator,
+        )
 
     return interpolate
 
