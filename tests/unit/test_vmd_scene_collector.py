@@ -1322,11 +1322,12 @@ class TestVmdSceneCollector(unittest.TestCase):
             bone_channel_sampler=self._timeline_sampler()
         ).collect_to_sink(base_options, reduced_sink)
         dense_sink = Sink()
-        dense = VmdSceneCollector(
-            bone_channel_sampler=self._timeline_sampler()
-        ).collect_to_sink(
-            {**base_options, "bake_timeline_exact_run_reduction": False}, dense_sink
-        )
+        collector = VmdSceneCollector(bone_channel_sampler=self._timeline_sampler())
+        with mock.patch.object(collector, "_bake_timeline_protected_ik_frames") as protected:
+            dense = collector.collect_to_sink(
+                {**base_options, "bake_timeline_exact_run_reduction": False}, dense_sink
+            )
+            protected.assert_not_called()
 
         for section in ("bones", "morphs"):
             reduced_frames = [

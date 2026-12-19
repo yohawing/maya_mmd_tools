@@ -1529,7 +1529,7 @@ class VmdSceneCollector:
                     maya_time_to_vmd,
                     ik_routes_by_name=direct_ik_routes,
                 )
-                if include_character
+                if include_character and exact_run_reduction
                 else set()
             )
             if direct_control_rig_plan is None and include_character:
@@ -2568,12 +2568,12 @@ class VmdSceneCollector:
                         ) from exc
                     native_bulk_track_count += 1
                     native_bulk_track_frame_count += len(keyed_frames)
-                protected_track_frames = set(protected_vmd_frames or ())
-                protected_track_frames.update(
-                    _vmd_frame_number(frame, time_converter) for frame in sparse_frames
-                )
                 reducer = None
                 if frame_sink is not None and exact_run_reduction:
+                    protected_track_frames = set(protected_vmd_frames or ())
+                    protected_track_frames.update(
+                        _vmd_frame_number(frame, time_converter) for frame in sparse_frames
+                    )
                     reducer = _ExactRunReducer(
                         frame_sink,
                         ("position", "rotation", "interpolation"),
@@ -4142,14 +4142,14 @@ class VmdSceneCollector:
         candidate_nonzero_frame_counts: dict[int, int] = {}
         stream_last_vmd_frame: dict[str, int] = {}
         protected_by_name: dict[str, set[int]] = {}
-        for _node, _attr, morph_name, ranged_source_frames, _direct_single in channels:
-            protected = protected_by_name.setdefault(
-                str(morph_name), set(protected_vmd_frames or ())
-            )
-            protected.update(
-                _vmd_frame_number(frame, time_converter)
-                for frame in ranged_source_frames
-            )
+        if frame_sink is not None and exact_run_reduction:
+            for _node, _attr, morph_name, ranged_source_frames, _direct_single in channels:
+                name = str(morph_name)
+                if name not in protected_by_name:
+                    protected_by_name[name] = set(protected_vmd_frames or ())
+                protected_by_name[name].update(
+                    _vmd_frame_number(frame, time_converter) for frame in ranged_source_frames
+                )
         if frame_sink is not None and stream_candidate_ids:
             candidate_spool = tempfile.TemporaryFile(mode="w+b")
             self._diagnostics.setdefault("morph_collection", {})[
@@ -4173,7 +4173,7 @@ class VmdSceneCollector:
                 reducer = _ExactRunReducer(
                     frame_sink,
                     ("weight",),
-                    protected_by_name.get(name, set(protected_vmd_frames or ())),
+                    protected_by_name[name],
                     key_reduction_report,
                     name,
                 )
