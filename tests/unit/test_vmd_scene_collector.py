@@ -637,6 +637,26 @@ class TestVmdSceneCollector(unittest.TestCase):
             1,
         )
 
+    def test_native_morph_track_failure_closes_samples_after_first_fit(self):
+        self.cmds.blendshape_weights["face_bs"] = 2
+        for index in range(2):
+            self.cmds.aliases[f"face_bs.weight[{index}]"] = f"morph{index}"
+            self.cmds.keys["face_bs", f"weight[{index}]"] = {0.0: 0.0, 2.0: 1.0}
+        samples = mock.Mock(diagnostics={})
+        samples.scalar_track.side_effect = [
+            SimpleNamespace(values=[0.0, 0.5, 1.0]), RuntimeError("second track failed")
+        ]
+        sampler = mock.Mock()
+        sampler.sample_dense_scalar_channels.return_value = samples
+        with self.assertRaisesRegex(RuntimeError, "second track failed"):
+            VmdSceneCollector().collect_morph_frames(
+                ["face_bs"], dense_sample=True, dense_frame_samples=[0, 1, 2],
+                timeline_evaluation=True, morph_channel_sampler=sampler,
+                frame_sink=lambda row: None, time_converter=float,
+            )
+        collector_module.fit_scene_track.assert_called_once()
+        samples.close.assert_called_once_with()
+
     def test_bake_timeline_stream_uses_native_morphs_and_omits_camera_light(self):
         self.cmds.node_types.update(
             {

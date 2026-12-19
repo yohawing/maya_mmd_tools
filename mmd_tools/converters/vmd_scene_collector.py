@@ -4259,6 +4259,7 @@ class VmdSceneCollector:
             emit_reduced(payload)
 
         native_morph_samples = None
+        sampled = None
         try:
             # Share one dense grid across tracks. Streaming still validates the
             # full timeline when all tracks have just one direct key.
@@ -4275,10 +4276,6 @@ class VmdSceneCollector:
                     native_morph_samples = morph_channel_sampler.sample_dense_scalar_channels(
                         sample_times, [(str(name), str(node), str(attr))
                                        for node, attr, name, _frames, _direct in channels])
-                    sampled = {
-                        (node, attr): native_morph_samples.scalar_track(str(name)).values
-                        for node, attr, name, _frames, _direct in channels
-                    }
                     self._diagnostics["native_morph_sampler"] = dict(native_morph_samples.diagnostics or {})
                 else:
                     sampled = {(node, attr): [] for node, attr, *_ in channels}
@@ -4288,7 +4285,6 @@ class VmdSceneCollector:
                             for node, attr, *_ in channels:
                                 sampled[node, attr].append(_plug_float(node, attr))
             else:
-                sampled = None
                 sample_index = {}
             offset = float(time_converter(0.))
             rate = float(time_converter(1.)) - offset
@@ -4302,15 +4298,22 @@ class VmdSceneCollector:
                 else:
                     key_times = [float(time_converter(t)) for t in sorted(dense_frames.union(ranged_source_frames))]
 
+                # The native spool owns the timeline. Detach only the track being fitted.
+                if native_morph_samples is not None:
+                    weights = native_morph_samples.scalar_track(str(morph_name)).values
+                else:
+                    weights = sampled[node, attr] if sampled is not None else None
+
                 def sample_weight(vmd_frame):
                     maya_frame = (vmd_frame-offset)/rate
-                    if sampled is not None:
-                        return float(sampled[node, attr][sample_index[round(float(maya_frame), 9)]])
+                    if timeline_evaluation:
+                        return float(weights[sample_index[round(float(maya_frame), 9)]])
                     return _plug_float(node, attr, maya_frame)
 
                 fitted = fit_scene_track(
                     str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times
                 )
+                weights = None
                 for payload in fitted:
                     append_frame(node, attr, morph_name, (payload["frame_number"]-offset)/rate,
                                  payload["weight"], ranged_source_frames, direct_single)
