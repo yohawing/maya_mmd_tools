@@ -69,16 +69,26 @@ def _angle(a, b):
     return 2 * math.acos(min(1., abs(sum(x * y for x, y in zip(_normalize(a), _normalize(b))))))
 
 
-def _slerp(a, b, t):
+def _prepare_slerp(a, b):
+    """Normalize endpoints and choose the shortest arc once per interval."""
     a, b = _normalize(a), _normalize(b)
     dot = sum(x * y for x, y in zip(a, b))
     if dot < 0:
         b, dot = tuple(-x for x in b), -dot
     if dot > .9995:
-        return _normalize(tuple(x + (y - x) * t for x, y in zip(a, b)))
+        return lambda t: _normalize(tuple(x + (y - x) * t for x, y in zip(a, b)))
     angle = math.acos(min(1., dot))
-    left, right = math.sin((1 - t) * angle), math.sin(t * angle)
-    return tuple((left * x + right * y) / math.sin(angle) for x, y in zip(a, b))
+    denominator = math.sin(angle)
+
+    def interpolate(t):
+        left, right = math.sin((1 - t) * angle), math.sin(t * angle)
+        return tuple((left * x + right * y) / denominator for x, y in zip(a, b))
+
+    return interpolate
+
+
+def _slerp(a, b, t):
+    return _prepare_slerp(a, b)(t)
 
 
 def _parameter(x, x1, x2):
@@ -237,6 +247,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         xs = [(t-start)/(end-start) for t in witnesses]
         values = [sample(t) for t in witnesses]
         controls = [LINEAR] * 4
+        interpolate = None if morph else _prepare_slerp(left[1], right[1])
 
         def errors():
             if morph:
@@ -246,7 +257,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             for x, (p, q) in zip(xs, values):
                 predicted = [left[0][i] + (right[0][i]-left[0][i])*bezier_value(controls[i], x) for i in range(3)]
                 distance = math.sqrt(sum((a-b)**2 for a, b in zip(p, predicted)))
-                rotation = _slerp(left[1], right[1], bezier_value(controls[3], x))
+                rotation = interpolate(bezier_value(controls[3], x))
                 worst = max(worst, distance / POSITION_TOLERANCE, _angle(q, rotation) / ROTATION_TOLERANCE)
             return worst
 

@@ -9,6 +9,19 @@ from mmd_tools.converters.vmd_curve_fit import (
 
 
 class TestVmdCurveFit(unittest.TestCase):
+    def test_shortest_arc_with_negated_and_nearly_identical_endpoints(self):
+        for angle in (.001, .8):
+            with self.subTest(angle=angle):
+                def sample(t):
+                    sign = -1. if t == 4 else 1.
+                    q = (0., sign * math.sin(angle*t/4), 0., sign * math.cos(angle*t/4))
+                    return (0., 0., 0.), q
+
+                frames = fit_scene_track("bone", [0, 4], sample)
+                self.assertEqual([f["frame_number"] for f in frames], [0, 4])
+                self.assertEqual(frames[1]["interpolation"], frames[0]["interpolation"])
+                self.assertLess(frames[1]["rotation"][3], 0.)
+
     def test_nonlinear_position_and_rotation_are_fit_after_quantization(self):
         control = (13, 102, 38, 127)
         q1 = (0., math.sin(.4), 0., math.cos(.4))
