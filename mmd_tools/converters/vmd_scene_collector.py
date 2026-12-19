@@ -4310,40 +4310,16 @@ class VmdSceneCollector:
 
         native_morph_samples = None
         try:
+            # Share one dense grid across tracks. Streaming still validates the
+            # full timeline when all tracks have just one direct key.
+            dense_grid = dense_frame_samples if dense_sample and dense_frame_samples is not None else ()
+            has_dense_tracks = any(not direct for _, _, _, _, direct in channels)
+            dense_frames = set(dense_grid) if has_dense_tracks else set()
             if timeline_evaluation and channels:
-                # One shared frame-major pass.  Streaming Bake Timeline deliberately
-                # avoids a dense-frame set per channel.
-                if frame_sink is not None and dense_sample and dense_frame_samples is not None:
-                    sample_times = set(dense_frame_samples)
-                    for _node, _attr, _name, source_frames, direct_single in channels:
-                        if direct_single:
-                            sample_times.update(source_frames)
-                    sample_times = sorted(sample_times)
-                else:
-                    channel_samples = [
-                        (
-                            node,
-                            attr,
-                            morph_name,
-                            set(dense_frame_samples)
-                            if dense_sample
-                            and dense_frame_samples is not None
-                            and not direct_single
-                            else set(ranged_source_frames),
-                            ranged_source_frames,
-                            direct_single,
-                        )
-                        for node, attr, morph_name, ranged_source_frames, direct_single in channels
-                    ]
-                    sample_times = sorted(
-                        {
-                            frame
-                            for _node, _attr, _morph_name, frames_for_channel, _ranged_source_frames, _direct in channel_samples
-                            for frame in frames_for_channel
-                        }
-                    )
-                sample_times = validation_times(
-                    list(sample_times) + [t for _, _, _, source, _ in channels for t in source], time_converter)
+                witnesses = set(dense_grid) if frame_sink is not None else dense_frames.copy()
+                for _, _, _, source_frames, _ in channels:
+                    witnesses.update(source_frames)
+                sample_times = validation_times(witnesses, time_converter)
                 sample_index = {round(float(frame), 9): index for index, frame in enumerate(sample_times)}
                 if morph_channel_sampler is not None:
                     native_morph_samples = morph_channel_sampler.sample_dense_scalar_channels(
@@ -4366,13 +4342,16 @@ class VmdSceneCollector:
                 sample_index = {}
             offset = float(time_converter(0.))
             rate = float(time_converter(1.)) - offset
+            dense_times = [float(time_converter(t)) for t in sorted(dense_frames)]
             for node, attr, morph_name, ranged_source_frames, direct_single in channels:
-                planned_frames = (
-                    ranged_source_frames if direct_single
-                    else sorted(set(dense_frame_samples))
-                    if dense_sample and dense_frame_samples is not None
-                    else ranged_source_frames
-                )
+                authored_times = [float(time_converter(t)) for t in ranged_source_frames]
+                if direct_single or not dense_frames:
+                    key_times = authored_times
+                elif dense_frames.issuperset(ranged_source_frames):
+                    key_times = dense_times
+                else:
+                    key_times = [float(time_converter(t)) for t in sorted(dense_frames.union(ranged_source_frames))]
+
                 def sample_weight(vmd_frame):
                     maya_frame = (vmd_frame-offset)/rate
                     if sampled is not None:
@@ -4380,9 +4359,8 @@ class VmdSceneCollector:
                     return _plug_float(node, attr, maya_frame)
 
                 fitted = fit_scene_track(
-                    str(morph_name), [float(time_converter(t)) for t in sorted(set(planned_frames) | set(ranged_source_frames))],
-                    sample_weight, morph=True,
-                    authored_times=[float(time_converter(t)) for t in ranged_source_frames])
+                    str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times
+                )
                 for payload in fitted:
                     append_frame(node, attr, morph_name, (payload["frame_number"]-offset)/rate,
                                  payload["weight"], ranged_source_frames, direct_single)

@@ -3597,6 +3597,40 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(selection["counts"]["omitted_default"], 1)
         self.assertEqual(selection["counts"]["constant_one_key"], 1)
 
+    def test_streaming_single_key_morph_validates_dense_grid_and_emits_only_authored_time(self):
+        self.cmds.node_types["face_bs"] = "blendShape"
+        self.cmds.blendshape_weights["face_bs"] = 1
+        self.cmds.aliases["face_bs.weight[0]"] = "smile"
+        self.cmds.keys[("face_bs", "weight[0]")] = {1.5: 0.5}
+        self.cmds.current_time = 9.0
+        emitted = []
+        VmdSceneCollector().collect_morph_frames(
+            ["face_bs"], time_converter=lambda t: t * 2, dense_sample=True,
+            dense_frame_samples=[2, 0, 1], timeline_evaluation=True, frame_sink=emitted.append,
+        )
+        self.assertEqual(self.cmds.current_time_calls, [0, 1, 1.5, 2, 9])
+        self.assertEqual(emitted, [{"morph_name": "smile", "frame_number": 3, "weight": 0.5}])
+
+    def test_morph_grid_shares_dense_times_but_keeps_fractional_keys_per_track(self):
+        self.cmds.node_types["face_bs"] = "blendShape"
+        self.cmds.blendshape_weights["face_bs"] = 3
+        for index, name in enumerate(("single", "dense", "fractional")):
+            self.cmds.aliases[f"face_bs.weight[{index}]"] = name
+        self.cmds.keys[("face_bs", "weight[0]")] = {0.75: 0.5}
+        self.cmds.keys[("face_bs", "weight[1]")] = {0.0: 0.1, 2.0: 0.9}
+        self.cmds.keys[("face_bs", "weight[2]")] = {0.25: 0.3, 1.75: 0.7}
+        for sink in (None, lambda _row: None):
+            self.cmds.current_time = 9.0
+            self.cmds.current_time_calls.clear()
+            collector_module.fit_scene_track.reset_mock()
+            VmdSceneCollector().collect_morph_frames(
+                ["face_bs"], time_converter=lambda t: t * 4, dense_sample=True,
+                dense_frame_samples=[2, 0, 1, 1], timeline_evaluation=True, frame_sink=sink,
+            )
+            self.assertEqual(self.cmds.current_time_calls, [0, 0.25, 0.75, 1, 1.75, 2, 9])
+            planned = {args[0]: args[1] for args, _ in collector_module.fit_scene_track.call_args_list}
+            self.assertEqual(planned, {"single": [3], "dense": [0, 4, 8], "fractional": [0, 1, 4, 7, 8]})
+
     def test_bake_timeline_direct_constant_multi_key_morph_collapses_after_timeline_sampling(self):
         self.cmds.node_types["face_bs"] = "blendShape"
         self.cmds.blendshape_weights["face_bs"] = 1
