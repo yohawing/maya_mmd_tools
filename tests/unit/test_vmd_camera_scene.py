@@ -768,6 +768,11 @@ class TestVmdCameraScene(MayaTestBase):
         self.assertAlmostEqual(world_translate[2], 15.0, places=6)
         camera_shape = cmds.listRelatives(camera_name, shapes=True, type="camera")[0]
         self.assertAlmostEqual(self._camera_vertical_fov(camera_shape), 35.0, places=5)
+        plug = camera_shape + ".orthographic"
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), [0.0, 1.0, 2.0])
+        self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["step"] * 3)
+        self.assertFalse(cmds.getAttr(plug, time=1.9))
+        self.assertTrue(cmds.getAttr(plug, time=2.0))
 
     def test_fps_60_camera_keys_vmd_frame_30_at_maya_time_60(self):
         """60fps import では VMD frame 30 の camera key を Maya time 60 に置く。"""

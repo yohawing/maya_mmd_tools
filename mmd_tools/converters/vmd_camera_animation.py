@@ -1,5 +1,6 @@
 """Camera-specific helpers for VMD animation conversion."""
 
+from itertools import groupby
 import json
 import math
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -873,11 +874,12 @@ def _convert_camera_animation(
         context.batch_key_scalar_channels(camera_shape, keyed_shape_samples, animation_layer=key_animation_layer)
 
     if camera_shape:
-        for maya_time, orthographic in orthographic_samples:
+        # Keep Maya's stepped boolean tangents and author every key in input order.
+        for orthographic, run in groupby(orthographic_samples, key=lambda sample: sample[1]):
             key_args = {
                 "attribute": "orthographic",
-                "time": maya_time,
-                "value": bool(orthographic),
+                "time": [time for time, _ in run],
+                "value": orthographic,
             }
             if key_animation_layer:
                 key_args["animLayer"] = key_animation_layer
