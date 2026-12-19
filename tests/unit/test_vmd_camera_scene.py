@@ -746,14 +746,21 @@ class TestVmdCameraScene(MayaTestBase):
         samples = [
             {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "distance": -10.0, "fov": 30.0, "perspective": True},
             {"position": [1.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "distance": -15.0, "fov": 35.0, "perspective": True},
-            {"position": [2.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "distance": -20.0, "fov": 40.0, "perspective": False},
+            {"position": [2.0, 0.0, 0.0], "rotation": [0.25, -0.5, 0.75], "distance": -20.0, "fov": 40.0, "perspective": False},
         ]
 
-        with patch.object(vmd_camera_animation_module, "sample_vmd_camera_frames", return_value=samples) as sampler:
+        matrix = vmd_camera_animation_module._mmd_camera_rotation_matrix
+        with patch.object(vmd_camera_animation_module, "sample_vmd_camera_frames", return_value=samples) as sampler, \
+                patch.object(vmd_camera_animation_module, "_mmd_camera_rotation_matrix", wraps=matrix) as orbit:
             self.assertTrue(self.converter._convert_camera_animation([frame0, frame1], vmd_bytes=b"vmd"))
 
         sampler.assert_called_once_with(b"vmd", 0.0, 1.0, 3)
+        self.assertEqual(orbit.call_count, len(samples))
         camera_name = self.converter._get_or_create_camera()
+        cmds.currentTime(2, edit=True)
+        expected_eye = maya_camera_eye_from_vmd_state(samples[2]["position"], samples[2]["rotation"], -20.0)
+        for actual, expected in zip(self._world_translation(camera_name), expected_eye):
+            self.assertAlmostEqual(actual, expected, places=6)
         self.assertEqual(cmds.keyframe(f"{camera_name}.translateX", query=True, timeChange=True), [0.0, 1.0, 2.0])
         cmds.currentTime(1, edit=True)
         world_translate = self._world_translation(camera_name)

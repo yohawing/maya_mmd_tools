@@ -111,16 +111,26 @@ def maya_camera_eye_from_vmd_state(
     motion_scale: float = 1.0,
 ) -> Tuple[float, float, float]:
     """Convert MMD camera target/distance state to a Maya camera eye position."""
-    target = om.MVector(*mmd_point_to_maya(position, motion_scale))
-    camera_rotation = _mmd_camera_rotation_matrix(rotation)
+    target = mmd_point_to_maya(position, motion_scale)
+    return _camera_eye(target, _mmd_camera_rotation_matrix(rotation), distance, motion_scale)
+
+
+def _camera_eye(
+    target: Tuple[float, float, float], camera_rotation: om.MMatrix, distance: float, motion_scale: float
+) -> Tuple[float, float, float]:
+    """Apply the MMD orbit offset to a target already in Maya coordinates."""
     offset = om.MVector(0.0, 0.0, float(distance)) * camera_rotation
-    eye = target + om.MVector(offset.x * motion_scale, offset.y * motion_scale, -offset.z * motion_scale)
+    eye = om.MVector(*target) + om.MVector(offset.x * motion_scale, offset.y * motion_scale, -offset.z * motion_scale)
     return eye.x, eye.y, eye.z
 
 
 def maya_camera_rotation_from_vmd_state(rotation: Tuple[float, float, float]) -> Tuple[float, float, float]:
     """Convert MMD camera Euler channels to Maya camera transform Euler channels."""
-    camera_rotation = _mmd_camera_rotation_matrix(rotation)
+    return _camera_rotation(_mmd_camera_rotation_matrix(rotation))
+
+
+def _camera_rotation(camera_rotation: om.MMatrix) -> Tuple[float, float, float]:
+    """Convert an MMD orbit matrix to Maya camera Euler angles."""
     look = om.MVector(0.0, 0.0, 1.0) * camera_rotation
     up = om.MVector(0.0, 1.0, 0.0) * camera_rotation
     forward = om.MVector(look.x, look.y, -look.z)
@@ -532,13 +542,14 @@ def evaluate_mmd_camera_rig(
     )
     distance = float(cmds.getAttr(f"{camera_transform}.mmd_camera_distance"))
     viewing_angle = float(cmds.getAttr(f"{camera_transform}.mmd_camera_viewing_angle"))
-    eye_x, eye_y, eye_z = maya_camera_eye_from_vmd_state(position, rotation, distance, motion_scale)
-    target_x, target_y, target_z = mmd_point_to_maya(position, motion_scale)
-    cmds.setAttr(f"{camera_transform}.translate", eye_x, eye_y, eye_z, type="double3")
+    target = mmd_point_to_maya(position, motion_scale)
+    orbit = _mmd_camera_rotation_matrix(rotation)
+    eye = _camera_eye(target, orbit, distance, motion_scale)
+    cmds.setAttr(f"{camera_transform}.translate", *eye, type="double3")
     if target_transform and cmds.objExists(target_transform):
-        cmds.setAttr(f"{target_transform}.translate", target_x, target_y, target_z, type="double3")
+        cmds.setAttr(f"{target_transform}.translate", *target, type="double3")
     if not target_transform:
-        rotate_x, rotate_y, rotate_z = maya_camera_rotation_from_vmd_state(rotation)
+        rotate_x, rotate_y, rotate_z = _camera_rotation(orbit)
         cmds.setAttr(
             f"{camera_transform}.rotate",
             math.degrees(rotate_x),
@@ -797,18 +808,15 @@ def _convert_camera_animation(
         distance = sample["distance"]
         viewing_angle = sample["viewing_angle"]
         perspective = sample["perspective"]
-        target_x, target_y, target_z = mmd_point_to_maya(position, context.motion_scale)
+        target = mmd_point_to_maya(position, context.motion_scale)
+        target_x, target_y, target_z = target
         target_samples["translateX"].append((maya_time, target_x))
         target_samples["translateY"].append((maya_time, target_y))
         target_samples["translateZ"].append((maya_time, target_z))
         if runtime_sampled:
-            rotate_x, rotate_y, rotate_z = maya_camera_rotation_from_vmd_state(rotation)
-            eye_x, eye_y, eye_z = maya_camera_eye_from_vmd_state(
-                position,
-                rotation,
-                distance,
-                context.motion_scale,
-            )
+            orbit = _mmd_camera_rotation_matrix(rotation)
+            rotate_x, rotate_y, rotate_z = _camera_rotation(orbit)
+            eye_x, eye_y, eye_z = _camera_eye(target, orbit, distance, context.motion_scale)
             camera_samples["translateX"].append((maya_time, eye_x))
             camera_samples["translateY"].append((maya_time, eye_y))
             camera_samples["translateZ"].append((maya_time, eye_z))
