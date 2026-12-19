@@ -202,15 +202,18 @@ def _bake_curves(plugs, start, end):
                 values[i] += 0.0 if -pi <= delta <= pi else tau * round(delta / tau)
         return om.MDoubleArray(values)
 
+    # Preserve channel order, but release each time map after its last consumer.
+    last_use = {warp: i for i, (_, _, warp) in enumerate(channels) if warp}
     warped = {}
     originals = set()
     replacements = []
-    for plug, name, warp in channels:
+    for i, (plug, name, warp) in enumerate(channels):
         if warp and warp not in warped:
             warped[warp] = sample_warp(_anim_curve(warp))
-        first, inputs = warped.get(warp, (0, frames))
         curve = _anim_curve(name)
-        values = sample_values(curve, first, inputs)
+        values = sample_values(curve, *warped.get(warp, (0, frames)))
+        if warp and last_use[warp] == i:
+            del warped[warp]
         baked = oma.MFnAnimCurve()
         baked.create(curve.animCurveType)
         baked.addKeys(times, values, baked.kTangentLinear, baked.kTangentLinear)
@@ -219,7 +222,7 @@ def _bake_curves(plugs, start, end):
     # Quaternion rotation curves depend on their siblings while being sampled.
     for name, plug in replacements:
         cmds.connectAttr(name + ".output", plug, force=True)
-    cmds.delete(list(originals.union(warped)))
+    cmds.delete(list(originals.union(last_use)))
 
 
 def _scene_source(root, name):

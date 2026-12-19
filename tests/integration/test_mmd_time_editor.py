@@ -265,20 +265,29 @@ class TestMmdTimeEditor(MayaTestBase):
             self.assertAlmostEqual(value, expected)
 
     def test_bake_validates_shared_rotation_warp_once(self):
-        target = cmds.createNode("transform")
-        warp = cmds.createNode("animCurveTT")
-        for frame in (0, 10):
-            cmds.setKeyframe(warp, time=frame, value=frame / 2)
-        plugs = [target + ".rotate" + axis for axis in "XYZ"]
-        for index, plug in enumerate(plugs):
+        targets = [cmds.createNode("transform") for _ in range(2)]
+        warps = [cmds.createNode("animCurveTT") for _ in targets]
+        for divisor, warp in enumerate(warps, 2):
             for frame in (0, 10):
-                cmds.setKeyframe(plug, time=frame, value=frame * (index + 1))
-            curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
-            cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+                cmds.setKeyframe(warp, time=frame, value=frame / divisor)
+        # Interleave the two time maps so neither can be released after just one axis.
+        plugs = []
+        for axis in "XYZ":
+            for target, warp in zip(targets, warps):
+                plug = target + ".rotate" + axis
+                plugs.append(plug)
+                for frame in (0, 10):
+                    cmds.setKeyframe(plug, time=frame, value=frame * len(plugs))
+                curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+                cmds.connectAttr(warp + ".output", curve + ".input", force=True)
         expected = [cmds.getAttr(plug, time=10) for plug in plugs]
-        with patch.object(cmds, "nodeType", wraps=cmds.nodeType) as node_type:
+        with patch.object(cmds, "nodeType", wraps=cmds.nodeType) as node_type, \
+                patch.object(te, "_anim_curve", wraps=te._anim_curve) as anim_curve:
             te._bake_curves(plugs, 0, 10)
-        self.assertEqual(sum(args == (warp,) for args, _ in node_type.call_args_list), 1)
+        for warp in warps:
+            self.assertEqual(sum(args == (warp,) for args, _ in node_type.call_args_list), 1)
+            self.assertEqual(sum(args == (warp,) for args, _ in anim_curve.call_args_list), 1)
+            self.assertFalse(cmds.objExists(warp))
         for plug, value in zip(plugs, expected):
             self.assertAlmostEqual(cmds.getAttr(plug, time=10), value)
 
