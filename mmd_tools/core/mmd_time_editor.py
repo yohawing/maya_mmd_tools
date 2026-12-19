@@ -293,10 +293,13 @@ def _scene_source(root, name):
         raise ValueError("Nothing was selected, so the MMD camera was used, but it has no scene animation. "
                          "Select a model to convert its animation")
     for plug in plugs:
+        selection = om.MSelectionList()
+        selection.add(plug)
+        target = selection.getPlug(0)
         # bakeResults and Time Editor sources skip non-keyable attributes (e.g. camera orthographicWidth).
-        if not cmds.getAttr(plug, keyable=True):
+        if not target.isKeyable:
             cmds.setAttr(plug, keyable=True)
-        if cmds.getAttr(plug, lock=True):
+        if target.isLocked:
             cmds.setAttr(plug, lock=False)
     if warped:
         _bake_curves(warped, *_warp_range(warps))
