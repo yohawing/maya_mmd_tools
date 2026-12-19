@@ -5584,6 +5584,7 @@ def _build_rotation_export_context(
         parent_by_index[index] = index_by_joint.get(parent)
 
     bind_worlds = {}
+    orientations = {}
 
     def bind_world(index: int) -> om.MMatrix:
         if index in bind_worlds:
@@ -5594,8 +5595,8 @@ def _build_rotation_export_context(
             translate = cmds.getAttr(f"{joint}.translate")[0]
         transform = om.MTransformationMatrix()
         transform.setTranslation(om.MVector(*translate), om.MSpace.kTransform)
-        orient = _joint_orient_quaternion(joint)
-        transform.setRotation(orient)
+        orientations[index] = _joint_orient_quaternion(joint)
+        transform.setRotation(orientations[index])
         local = transform.asMatrix()
         parent_index = parent_by_index[index]
         result = local * bind_world(parent_index) if parent_index is not None else local
@@ -5616,15 +5617,20 @@ def _build_rotation_export_context(
         parent_index = parent_by_index[index]
         parent_bind = bind_worlds[parent_index] if parent_index is not None else om.MMatrix()
         parent_no_orient = no_orient[parent_index] if parent_index is not None else om.MMatrix()
+        bind_correction = om.MTransformationMatrix(
+            bind_worlds[index] * no_orient[index].inverse()
+        ).rotation(asQuaternion=True)
+        parent_correction = om.MTransformationMatrix(
+            parent_no_orient * parent_bind.inverse()
+        ).rotation(asQuaternion=True)
+        # VPD import uses the forward corrections. Export applies their inverses per sample.
         result[joint] = {
-            "jointOrient": _joint_orient_quaternion(joint),
+            "jointOrient": orientations[index],
             "rotateOrder": int(cmds.getAttr(f"{joint}.rotateOrder")),
-            "bindCorrection": om.MTransformationMatrix(
-                bind_worlds[index] * no_orient[index].inverse()
-            ).rotation(asQuaternion=True),
-            "parentCorrection": om.MTransformationMatrix(
-                parent_no_orient * parent_bind.inverse()
-            ).rotation(asQuaternion=True),
+            "bindCorrection": bind_correction,
+            "parentCorrection": parent_correction,
+            "inverseBindCorrection": bind_correction.inverse(),
+            "inverseParentCorrection": parent_correction.inverse(),
         }
     return result
 
@@ -5707,9 +5713,9 @@ def _maya_joint_rotate_to_vmd_quaternion(
         q_rotate = euler.asQuaternion()
         q_total = q_rotate * export_context["jointOrient"]
         q_maya = (
-            export_context["bindCorrection"].inverse()
+            export_context["inverseBindCorrection"]
             * q_total
-            * export_context["parentCorrection"].inverse()
+            * export_context["inverseParentCorrection"]
         )
         q_maya.normalizeIt()
         return (-q_maya.x, -q_maya.y, q_maya.z, q_maya.w)
