@@ -3,7 +3,7 @@
  * @brief Opt-in MMD ordered draw operation for the DX11 viewport.
  *
  * The operation deliberately owns only Maya object handles and its own GPU
- * resources. The optional DX11 path copies VP2 positions and normals into
+ * resources. The DX11 stream path copies VP2 positions and normals into
  * owned buffers while the data server exposes them for the current draw.
  */
 
@@ -2107,7 +2107,7 @@ MStatus MmdOrderedRenderOverride::setup(const MString& destination)
         newOperation.release();
     }
 #ifdef _WIN32
-    if (MmdVp2Streams::enabled()) {
+    if (shapePaths.size() == 1 && MmdVp2Streams::enabled()) {
         auto streams = std::make_unique<OrderedRenderOperation::StreamOp>(*orderedOperation);
         if (mOperations.insertBefore(kOpaqueOperationName, streams.get())) streams.release();
     }

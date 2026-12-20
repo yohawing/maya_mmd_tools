@@ -91,7 +91,7 @@ public:
     static bool enabled()
     {
         const char* value = std::getenv("MMD_TOOLS_VP2_STREAMS");
-        return value && value[0] == '1' && !value[1];
+        return !value || (value[0] == '1' && !value[1]);
     }
 
     Microsoft::WRL::ComPtr<ID3D11InputLayout> layout;

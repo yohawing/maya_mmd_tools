@@ -109,7 +109,7 @@ def probe_steps(config):
                       probeSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                       mayaVersion=cmds.about(version=True), device=cmds.ogs(deviceInformation=True))
         cmds.loadPlugin(str(ROOT / "plug-ins/mmd_tools_plugin.py"), quiet=True)
-        if config.get("vp2Streams"):
+        if config.get("vp2Streams") is not None:
             cmds.evaluator(name="cache", enable=False)
             assert not cmds.evaluator(name="cache", query=True, enable=True)
         root = import_mmd_file(config["model"], options={
@@ -261,8 +261,13 @@ def probe_steps(config):
                     stream_frames = after.get("vp2StreamFrames", 0) - before.get("vp2StreamFrames", 0)
                     if enabled:
                         assert not after["error"] and after["drawCount"] > 0, after
-                        if config.get("vp2Streams") and len(shapes) == 1:
-                            assert after["vp2Streams"] and stream_frames == config["frames"], after
+                        streaming = after.get("vp2Streams", False)
+                        if len(shapes) > 1 or config.get("vp2Streams") is False:
+                            assert not streaming and not stream_frames, after
+                        elif config.get("vp2Streams"):
+                            assert streaming, after
+                        if streaming:
+                            assert stream_frames == config["frames"], after
                             if scenario != "material":
                                 assert uploads == 0, uploads
                         elif scenario != "material":
@@ -316,8 +321,12 @@ def main():
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--warmup", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--vp2-streams", action="store_true",
-                        help="Require DX11 stream copies on a compatible unified mesh, CPU fallback on multiple shapes")
+    streams = parser.add_mutually_exclusive_group()
+    streams.add_argument("--vp2-streams", dest="vp2_streams", action="store_true",
+                         help="Check default DX11 streaming on a compatible unified mesh and fallback on multiple shapes")
+    streams.add_argument("--no-vp2-streams", dest="vp2_streams", action="store_false",
+                         help="Force the CPU path for comparison")
+    parser.set_defaults(vp2_streams=None)
     parser.add_argument("--split-materials", action="store_true")
     parser.add_argument("--material-edits", action="store_true",
                         help="Also measure color-only edits to a visible material")
@@ -361,7 +370,7 @@ def main():
         marker=MARKER, send_label="mmd-render-profile",
         stale_paths=(out / "probe.log", out / "report.json"),
         env_overrides={"MAYA_VP2_DEVICE_OVERRIDE": "VirtualDeviceDx11",
-                       "MMD_TOOLS_VP2_STREAMS": "1" if args.vp2_streams else "0",
+                       **({"MMD_TOOLS_VP2_STREAMS": "0"} if args.vp2_streams is False else {}),
                        "MAYA_SKIP_USERSETUP_PY": "1", "MMD_TOOLS_CPP_PLUGIN": str(plugin),
                        "PATH": str(plugin.parent) + os.pathsep + os.environ.get("PATH", "")},
     )
