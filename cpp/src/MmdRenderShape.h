@@ -109,6 +109,8 @@ public:
      */
     /** Pull DG inputs once per dirty revision, independently of VP2 draw items. */
     void updateEvaluatedData();
+    void updateDirtyMaterials();
+    void setStreamBounds(const MBoundingBox& bounds) { boundingBox_ = bounds; }
     bool restoreGeometryFromSource(const MObject& sourceMesh);
     bool updateEvaluatedMesh(const MObject& meshObject);
 

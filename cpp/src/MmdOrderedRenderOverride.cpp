@@ -3,8 +3,8 @@
  * @brief Opt-in MMD ordered draw operation for the DX11 viewport.
  *
  * The operation deliberately owns only Maya object handles and its own GPU
- * resources.  Geometry is copied from an evaluated MmdRenderShape during
- * execute(), then discarded after the draw list has been uploaded.
+ * resources. The optional DX11 path copies VP2 positions and normals into
+ * owned buffers while the data server exposes them for the current draw.
  */
 
 #include "MmdOrderedRenderOverride.h"
@@ -41,6 +41,7 @@
 #define NOMINMAX
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include "MmdVp2Streams.h"
 #endif
 
 #include <algorithm>
@@ -394,6 +395,7 @@ public:
 
     void resetFrame()
     {
+        streamsActive_ = false;
         framePlans_.clear();
         framePrepared_ = false;
         framePreparationFailed_ = false;
@@ -460,10 +462,7 @@ public:
                 return fail("ordered shader parameter update failed");
             }
 
-            const UINT stride = sizeof(NativeVertex);
-            const UINT offset = 0U;
-            context_->IASetInputLayout(inputLayout_);
-            context_->IASetVertexBuffers(0U, 1U, &vertexBuffer_, &stride, &offset);
+            bindVertices();
             context_->IASetIndexBuffer(indexBuffer_, DXGI_FORMAT_R32_UINT, 0U);
             context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             context_->DrawIndexed(plan.indexCount,
@@ -486,6 +485,41 @@ public:
 
     bool requiresResetDeviceStates() const override { return true; }
 
+#ifdef _WIN32
+    class StreamOp final : public MHWRender::MDataServerOperation {
+        OrderedRenderOperation& owner_;
+    public:
+        explicit StreamOp(OrderedRenderOperation& owner)
+            : MDataServerOperation("mmdOrderedStreams"), owner_(owner) {}
+
+        MStatus execute(const MHWRender::MDrawContext& ctx, const MViewportScene& scene) override
+        {
+            owner_.captureStreams(ctx, scene);
+            return MS::kSuccess;
+        }
+    };
+
+    void captureStreams(const MHWRender::MDrawContext& ctx,
+                        const MHWRender::MDataServerOperation::MViewportScene& scene)
+    {
+        streamsActive_ = false;
+        streams_.reason = "inactive";
+        if (records_.size() != 1 || !ensureResources(ctx)) return;
+        const auto& record = records_.front();
+        MDagPath source;
+        if (!record.handle.isValid() || !record.handle.isAlive() || !record.path.isValid() ||
+            !record.path.isVisible() || record.path.isTemplated() ||
+            !sourceMeshPath(record.path, source)) return;
+        MStatus status;
+        auto* shape = MmdRenderShape::fromMObject(record.handle.object(), &status);
+        if (!shape || !status) return;
+        shape->updateDirtyMaterials();
+        bool rebuild = false;
+        streamsActive_ = streams_.capture(scene, source, *shape, device_, context_, rebuild);
+        if (rebuild) cachedGeometryKey_.clear();
+    }
+#endif
+
     std::string diagnosticsJson(bool captureShadowDepth, bool missingRenderData) const
     {
         std::ostringstream result;
@@ -498,6 +532,11 @@ public:
                << ",\"missingRenderData\":" << (missingRenderData ? "true" : "false")
                << ",\"reasonCode\":\"" << (missingRenderData ? "missing_render_data" : "") << "\""
                << ",\"casterDrawCount\":" << casterDrawCount_
+               << ",\"vp2Streams\":" << (streamsActive_ ? "true" : "false")
+               << ",\"vp2StreamFrames\":" << streamFrames_
+#ifdef _WIN32
+               << ",\"vp2Fallback\":\"" << streams_.reason << "\""
+#endif
                << ",\"geometryUploads\":" << geometryUploadCount_
                << ",\"casterMaterialIndices\":[";
         for (std::size_t index = 0U; index < casterMaterialIndices_.size();
@@ -1150,11 +1189,7 @@ private:
                 return false;
             }
 
-            const UINT stride = sizeof(NativeVertex);
-            const UINT offset = 0U;
-            context_->IASetInputLayout(inputLayout_);
-            context_->IASetVertexBuffers(0U, 1U, &vertexBuffer_, &stride,
-                                         &offset);
+            bindVertices();
             context_->IASetIndexBuffer(indexBuffer_, DXGI_FORMAT_R32_UINT, 0U);
             context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             context_->DrawIndexed(plan.indexCount, plan.firstIndex, 0);
@@ -1190,6 +1225,9 @@ private:
             framePreparationFailed_ = true;
             return false;
         }
+        if (!streamsActive_) streams_.invalidate();
+        if (streamsActive_ != streamedBuffers_) cachedGeometryKey_.clear();
+        if (streamsActive_) ++streamFrames_;
         std::vector<GeometryKey> key;
         bool keyValid = true;
         std::size_t vertexCount = 0U;
@@ -1198,7 +1236,7 @@ private:
             MStatus status;
             MmdRenderShape* shape = record.handle.isValid() && record.handle.isAlive()
                 ? MmdRenderShape::fromMObject(record.handle.object(), &status) : nullptr;
-            if (shape && status) {
+            if (shape && status && !streamsActive_) {
                 shape->updateEvaluatedData();
             }
             if (!shape || !status || !shape->hasValidGeometry() || !record.path.isValid()) {
@@ -1250,10 +1288,12 @@ private:
             framePrepared_ = true;
             return true;
         }
+        if (!reuseBuffers && streamsActive_) streams_.remap(vertices, indices);
         if (!reuseBuffers && !uploadFrame(vertices, indices)) {
             framePreparationFailed_ = true;
             return false;
         }
+        streamedBuffers_ = streamsActive_;
         cachedGeometryKey_ = std::move(key);
         cachedGeometryPlans_ = plans;
         MmdShadowResources* nativeCasterOwner =
@@ -1357,6 +1397,15 @@ private:
         const HRESULT layoutStatus = device_->CreateInputLayout(
             kInputLayout, 8U, vertexShader->GetBufferPointer(),
             vertexShader->GetBufferSize(), &inputLayout_);
+        if (SUCCEEDED(layoutStatus) && MmdVp2Streams::enabled()) {
+            D3D11_INPUT_ELEMENT_DESC elements[8];
+            std::copy_n(kInputLayout, 8, elements);
+            elements[0].InputSlot = 1;
+            elements[5].InputSlot = 2;
+            elements[0].AlignedByteOffset = elements[5].AlignedByteOffset = 0;
+            device_->CreateInputLayout(elements, 8, vertexShader->GetBufferPointer(),
+                                       vertexShader->GetBufferSize(), streams_.layout.GetAddressOf());
+        }
         D3DRelease::release(errorBlob);
         D3DRelease::release(vertexShader);
         if (FAILED(layoutStatus)) {
@@ -1663,13 +1712,21 @@ private:
         return true;
     }
 
+    void bindVertices()
+    {
+        ID3D11Buffer* buffers[] = {vertexBuffer_, streams_.positions(), streams_.normals()};
+        const UINT strides[] = {sizeof(NativeVertex), 12, 12};
+        const UINT offsets[3]{};
+        context_->IASetInputLayout(streamsActive_ ? streams_.layout.Get() : inputLayout_);
+        context_->IASetVertexBuffers(0, streamsActive_ ? 3 : 1, buffers, strides, offsets);
+    }
+
     void resetInputAssembler()
     {
-        ID3D11Buffer* noBuffer = nullptr;
-        const UINT noStride = 0U;
-        const UINT noOffset = 0U;
+        ID3D11Buffer* empty[3]{};
+        const UINT zero[3]{};
         context_->IASetInputLayout(nullptr);
-        context_->IASetVertexBuffers(0U, 1U, &noBuffer, &noStride, &noOffset);
+        context_->IASetVertexBuffers(0, streamsActive_ ? 3 : 1, empty, zero, zero);
         context_->IASetIndexBuffer(nullptr, DXGI_FORMAT_R32_UINT, 0U);
     }
 
@@ -1712,6 +1769,8 @@ private:
         invalidatePreflightCache();
         cachedGeometryKey_.clear();
         cachedGeometryPlans_.clear();
+        streams_ = {};
+        streamsActive_ = false;
         if (!releaseShaderCache()) {
             return false;
         }
@@ -1751,6 +1810,8 @@ private:
     const MHWRender::MSamplerState* toonSampler_ = nullptr;
     ID3D11Device* device_ = nullptr;
     ID3D11DeviceContext* context_ = nullptr;
+    MmdVp2Streams streams_;
+    bool streamedBuffers_ = false;
     ID3D11InputLayout* inputLayout_ = nullptr;
     ID3D11Buffer* vertexBuffer_ = nullptr;
     ID3D11Buffer* indexBuffer_ = nullptr;
@@ -1769,6 +1830,8 @@ private:
 #endif
 
     MmdOrderedRenderOverride* owner_ = nullptr;
+    bool streamsActive_ = false;
+    unsigned long long streamFrames_ = 0;
     std::vector<ShapeRecord> records_;
     std::string shaderPath_;
     std::string destination_;
@@ -2043,6 +2106,12 @@ MStatus MmdOrderedRenderOverride::setup(const MString& destination)
     if (newOperation) {
         newOperation.release();
     }
+#ifdef _WIN32
+    if (MmdVp2Streams::enabled()) {
+        auto streams = std::make_unique<OrderedRenderOperation::StreamOp>(*orderedOperation);
+        if (mOperations.insertBefore(kOpaqueOperationName, streams.get())) streams.release();
+    }
+#endif
     operationsInstalled_ = true;
     FallbackState& completed = activeFallbackState();
     if (completed.retryPending) {

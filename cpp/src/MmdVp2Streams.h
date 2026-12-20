@@ -1,0 +1,220 @@
+#pragma once
+
+#include "MmdRenderShape.h"
+#include <maya/MFnDagNode.h>
+#include <maya/MFnSingleIndexedComponent.h>
+#include <maya/MHWGeometry.h>
+#include <maya/MViewport2Renderer.h>
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <cmath>
+#include <cstdlib>
+#include <vector>
+
+// Borrow Maya buffers only during the data server callback. The ordered and
+// shadow passes consume private copies, never a handle from a previous frame.
+class MmdVp2Streams {
+    using Geometry = MHWRender::MGeometry;
+    using Scene = MHWRender::MDataServerOperation::MViewportScene;
+    using Buffer = Microsoft::WRL::ComPtr<ID3D11Buffer>;
+    Buffer positions_, normals_;
+    MObjectHandle source_, proxy_;
+    unsigned long long revision_ = 0;
+    unsigned count_ = 0;
+    std::vector<unsigned> mapping_;
+
+    static bool copy(ID3D11Device* device, ID3D11DeviceContext* context,
+                     MHWRender::MVertexBuffer& stream, Buffer& destination)
+    {
+        auto* buffer = static_cast<ID3D11Buffer*>(stream.resourceHandle());
+        if (!buffer) return false;
+        D3D11_BUFFER_DESC desc{};
+        buffer->GetDesc(&desc);
+        const UINT bytes = stream.vertexCount() * 12U;
+        if (desc.ByteWidth < bytes) return false;
+        if (!destination) {
+            D3D11_BUFFER_DESC target{};
+            target.ByteWidth = bytes;
+            target.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+            if (FAILED(device->CreateBuffer(&target, nullptr, destination.GetAddressOf())))
+                return false;
+        }
+        const D3D11_BOX region{0, 0, 0, bytes, 1, 1};
+        context->CopySubresourceRegion(destination.Get(), 0, 0, 0, 0, buffer, 0, &region);
+        return true;
+    }
+
+    static bool addFaces(MHWRender::MRenderItem& item, std::vector<unsigned>& corners)
+    {
+        MStatus status;
+        MFnSingleIndexedComponent component(item.shadingComponent(), &status);
+        MIntArray faces;
+        if (!status || !component.getElements(faces) || !faces.length()) return false;
+        auto* ib = item.geometry()->indexBuffer(0);
+        if (!ib || ib->dataType() != Geometry::kUnsignedInt32 ||
+            ib->size() != faces.length() * 3ULL) return false;
+        auto* indices = static_cast<const unsigned*>(ib->map());
+        if (!indices) return false;
+        bool valid = true;
+        for (unsigned i = 0; i < faces.length(); ++i) {
+            const size_t first = size_t(faces[i]) * 3;
+            if (first >= corners.size() || corners[first] != UINT_MAX) {
+                valid = false;
+                break;
+            }
+            for (unsigned c = 0; c < 3; ++c)
+                corners[first + c] = indices[i * 3 + c];
+        }
+        ib->unmap();
+        return valid;
+    }
+
+    bool matches(MHWRender::MVertexBuffer& stream, const std::vector<float>& values,
+                 unsigned dimension) const
+    {
+        if (values.size() != mapping_.size() * dimension) return false;
+        auto* data = static_cast<const float*>(stream.map());
+        if (!data) return false;
+        bool valid = true;
+        for (size_t i = 0; valid && i < mapping_.size(); ++i) {
+            if (mapping_[i] == UINT_MAX) continue;
+            for (unsigned j = 0; j < dimension; ++j) {
+                const float diff = values[i * dimension + j] - data[mapping_[i] * dimension + j];
+                if (!(std::abs(diff) <= (dimension == 2 ? 0.0f : 1e-5f))) valid = false;
+            }
+        }
+        stream.unmap();
+        return valid;
+    }
+
+public:
+    static bool enabled()
+    {
+        const char* value = std::getenv("MMD_TOOLS_VP2_STREAMS");
+        return value && value[0] == '1' && !value[1];
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> layout;
+    ID3D11Buffer* positions() const { return positions_.Get(); }
+    ID3D11Buffer* normals() const { return normals_.Get(); }
+    const char* reason = "inactive";
+
+    bool capture(const Scene& scene, const MDagPath& source, MmdRenderShape& shape,
+                 ID3D11Device* device, ID3D11DeviceContext* context, bool& rebuild)
+    {
+        reason = "source";
+        if (!scene.mFlags || !layout || source.isInstanced()) return false;
+        rebuild = !revision_ || revision_ != shape.geometryBufferRevision() ||
+                  source_ != MObjectHandle(source.node()) || proxy_ != MObjectHandle(shape.thisMObject());
+        std::vector<MHWRender::MRenderItem*> items;
+        for (size_t i = 0; i < scene.mCount; ++i) {
+            auto* item = scene.mItems[i];
+            if (!item || !(item->sourceDagPath() == source)) continue;
+            if (item->isConsolidated() || item->isMultiDraw() || !item->geometry() ||
+                item->geometry()->indexBufferCount() != 1) return false;
+            items.push_back(item);
+            if (scene.mFlags[i] & (Scene::MVS_new | Scene::MVS_changedTopo |
+                                   Scene::MVS_changedEffect)) rebuild = true;
+        }
+        if (items.empty()) return false;
+        reason = "layout";
+        auto* geo = items.front()->geometry();
+        if (geo->vertexBufferCount() < 3) return false;
+        auto* p = geo->vertexBuffer(0);
+        auto* n = geo->vertexBuffer(1);
+        auto* uv = geo->vertexBuffer(2);
+        if (!p || !n || !uv || !p->vertexCount() || p->vertexCount() > UINT_MAX / 96U)
+            return false;
+        const auto valid = [p](MHWRender::MVertexBuffer* v, Geometry::Semantic type, int dim) {
+            const auto& d = v->descriptor();
+            return v->vertexCount() == p->vertexCount() && d.semantic() == type &&
+                   d.dataType() == Geometry::kFloat && d.dimension() == dim &&
+                   d.offset() == 0 && d.stride() == dim;
+        };
+        if (!valid(p, Geometry::kPosition, 3) || !valid(n, Geometry::kNormal, 3) ||
+            !valid(uv, Geometry::kTexture, 2)) return false;
+        reason = "shared buffers";
+        for (auto* item : items) {
+            auto* other = item->geometry();
+            if (other->vertexBufferCount() < 3) return false;
+            for (int i = 0; i < 3; ++i) {
+                auto* stream = other->vertexBuffer(i);
+                if (!stream || stream->resourceHandle() != geo->vertexBuffer(i)->resourceHandle())
+                    return false;
+            }
+        }
+        if (count_ != p->vertexCount()) rebuild = true;
+        if (rebuild) {
+            shape.updateEvaluatedData();
+            if (!shape.hasValidGeometry()) return false;
+            count_ = p->vertexCount();
+            positions_.Reset();
+            normals_.Reset();
+            const auto& g = shape.geometry();
+            size_t size = 0;
+            for (const auto& group : g.queueGeometry) size += group.indices.size();
+            reason = "faces";
+            if (!size || size % 3) return false;
+            std::vector<unsigned> corners(size, UINT_MAX);
+            for (auto* item : items)
+                if (!addFaces(*item, corners)) return false;
+            for (unsigned index : corners)
+                if (index >= count_) return false;
+            mapping_ = g.sourceCornerIndices;
+            // A VP2 slot can be shared across PMX material boundaries. Only
+            // accept the same source vertex and an exact UV match (below).
+            if (g.sourceVertexIndices.size() != mapping_.size()) return false;
+            std::vector<unsigned> owners(count_, UINT_MAX);
+            for (size_t i = 0; i < mapping_.size(); ++i) {
+                auto& corner = mapping_[i];
+                if (corner == UINT_MAX) continue;
+                if (corner >= size) return false;
+                corner = corners[corner];
+                auto& owner = owners[corner];
+                if (owner != UINT_MAX && owner != g.sourceVertexIndices[i]) return false;
+                owner = g.sourceVertexIndices[i];
+            }
+            for (const auto& group : g.queueGeometry)
+                for (unsigned index : group.indices) {
+                    const size_t id = size_t(group.vertexOffset) + index;
+                    if (id >= mapping_.size() || mapping_[id] == UINT_MAX) return false;
+                }
+            reason = "attributes";
+            if (!matches(*p, g.positions, 3) || !matches(*n, g.normals, 3) ||
+                !matches(*uv, g.uvs, 2)) return false;
+            source_ = MObjectHandle(source.node());
+            proxy_ = MObjectHandle(shape.thisMObject());
+            revision_ = shape.geometryBufferRevision();
+        }
+        reason = "copy";
+        if (!copy(device, context, *p, positions_) || !copy(device, context, *n, normals_))
+            return false;
+        // Shadow projection must track the deformed mesh even on frames
+        // where the proxy does not pull CPU positions.
+        reason = "bounds";
+        MStatus status;
+        MFnDagNode mesh(source, &status);
+        if (!status) return false;
+        const auto bounds = mesh.boundingBox(&status);
+        if (!status) return false;
+        shape.setStreamBounds(bounds);
+        reason = "";
+        return true;
+    }
+
+    void invalidate() { revision_ = 0; }
+
+    // collectFrame has already applied each queue's vertexOffset. Only
+    // texCoord0 is populated in the static slot, all other used data is streamed.
+    template<class Vertex>
+    void remap(std::vector<Vertex>& vertices, std::vector<unsigned>& indices) const
+    {
+        std::vector<Vertex> reordered(count_);
+        for (auto& index : indices) {
+            const unsigned slot = mapping_[index];
+            reordered[slot] = vertices[index];
+            index = slot;
+        }
+        vertices.swap(reordered);
+    }
+};
