@@ -514,9 +514,9 @@ public:
         auto* shape = MmdRenderShape::fromMObject(record.handle.object(), &status);
         if (!shape || !status) return;
         shape->updateDirtyMaterials();
-        bool rebuild = false;
-        streamsActive_ = streams_.capture(scene, source, *shape, device_, context_, rebuild);
-        if (rebuild) cachedGeometryKey_.clear();
+        bool mappingChanged = false;
+        streamsActive_ = streams_.capture(scene, source, *shape, device_, context_, mappingChanged);
+        if (mappingChanged) cachedGeometryKey_.clear();
     }
 #endif
 

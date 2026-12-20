@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 // Borrow Maya buffers only during the data server callback. The ordered and
@@ -100,11 +101,11 @@ public:
     const char* reason = "inactive";
 
     bool capture(const Scene& scene, const MDagPath& source, MmdRenderShape& shape,
-                 ID3D11Device* device, ID3D11DeviceContext* context, bool& rebuild)
+                 ID3D11Device* device, ID3D11DeviceContext* context, bool& mappingChanged)
     {
         reason = "source";
         if (!scene.mFlags || !layout || source.isInstanced()) return false;
-        rebuild = !revision_ || revision_ != shape.geometryBufferRevision() ||
+        bool rebuild = !revision_ || revision_ != shape.geometryBufferRevision() ||
                   source_ != MObjectHandle(source.node()) || proxy_ != MObjectHandle(shape.thisMObject());
         std::vector<MHWRender::MRenderItem*> items;
         for (size_t i = 0; i < scene.mCount; ++i) {
@@ -143,13 +144,15 @@ public:
                     return false;
             }
         }
-        if (count_ != p->vertexCount()) rebuild = true;
-        if (rebuild) {
+        const bool resized = count_ != p->vertexCount();
+        if (rebuild || resized) {
             shape.updateEvaluatedData();
             if (!shape.hasValidGeometry()) return false;
-            count_ = p->vertexCount();
-            positions_.Reset();
-            normals_.Reset();
+            if (resized) {
+                count_ = p->vertexCount();
+                positions_.Reset();
+                normals_.Reset();
+            }
             const auto& g = shape.geometry();
             size_t size = 0;
             for (const auto& group : g.queueGeometry) size += group.indices.size();
@@ -160,6 +163,9 @@ public:
                 if (!addFaces(*item, corners)) return false;
             for (unsigned index : corners)
                 if (index >= count_) return false;
+            // VP2 can flag all items during a camera refresh. Revalidate
+            // the mapping, but only retire the static buffers if it changed.
+            auto previous = std::move(mapping_);
             mapping_ = g.sourceCornerIndices;
             // A VP2 slot can be shared across PMX material boundaries. Only
             // accept the same source vertex and an exact UV match (below).
@@ -182,6 +188,7 @@ public:
             reason = "attributes";
             if (!matches(*p, g.positions, 3) || !matches(*n, g.normals, 3) ||
                 !matches(*uv, g.uvs, 2)) return false;
+            mappingChanged = resized || mapping_ != previous;
             source_ = MObjectHandle(source.node());
             proxy_ = MObjectHandle(shape.thisMObject());
             revision_ = shape.geometryBufferRevision();
