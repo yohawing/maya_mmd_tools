@@ -109,6 +109,9 @@ def probe_steps(config):
                       probeSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                       mayaVersion=cmds.about(version=True), device=cmds.ogs(deviceInformation=True))
         cmds.loadPlugin(str(ROOT / "plug-ins/mmd_tools_plugin.py"), quiet=True)
+        if config.get("vp2Streams"):
+            cmds.evaluator(name="cache", enable=False)
+            assert not cmds.evaluator(name="cache", query=True, enable=True)
         root = import_mmd_file(config["model"], options={
             "use_cpp_fast_load": True, "use_cpp_vp2_ownership": True,
             "import_morphs": False, "import_physics": False,
@@ -255,9 +258,15 @@ def probe_steps(config):
                         cmds.profiler(sampling=False)
                     after = json.loads(cmds.mmdOrderedRenderWitness())
                     uploads = after["geometryUploads"] - before["geometryUploads"]
+                    stream_frames = after.get("vp2StreamFrames", 0) - before.get("vp2StreamFrames", 0)
                     if enabled:
                         assert not after["error"] and after["drawCount"] > 0, after
-                        if scenario != "material":
+                        if config.get("vp2Streams") and len(shapes) == 1:
+                            assert after["vp2Streams"] and stream_frames == config["frames"], after
+                            if scenario != "material":
+                                assert uploads == 0, uploads
+                        elif scenario != "material":
+                            assert not stream_frames, after
                             assert uploads == (config["frames"] if scenario == "deform" else 0), uploads
                     assert [view.portWidth(), view.portHeight()] == report["viewportSize"]
                     label = f"{repeat}-{scenario}-{'on' if enabled else 'off'}"
@@ -274,7 +283,7 @@ def probe_steps(config):
                     report["cases"].append({"repeat": repeat, "scenario": scenario,
                         "enabled": enabled, "frameMs": durations,
                         "medianMs": statistics.median(durations), "events": events,
-                        "geometryUploads": uploads, "drawCount": after["drawCount"],
+                        "vp2StreamFrames": stream_frames, "geometryUploads": uploads, "drawCount": after["drawCount"],
                         "casterDrawCount": after["casterDrawCount"]})
         cmds.setAttr(camera + ".translateX", camera_x)
         cmds.setAttr(handle + ".translateX", 0)
@@ -307,6 +316,8 @@ def main():
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--warmup", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--vp2-streams", action="store_true",
+                        help="Require DX11 stream copies on a compatible unified mesh, CPU fallback on multiple shapes")
     parser.add_argument("--split-materials", action="store_true")
     parser.add_argument("--material-edits", action="store_true",
                         help="Also measure color-only edits to a visible material")
@@ -338,7 +349,7 @@ def main():
             "deformedGeometry", "cameraMatrix", "viewportSize", "amplitude")}
     config.write_text(json.dumps({"model": str(args.model.resolve()), "plugin": str(plugin),
         "output": str(out), "frames": args.frames, "warmup": args.warmup,
-        "repeats": args.repeats, "splitMaterials": args.split_materials,
+        "vp2Streams": args.vp2_streams, "repeats": args.repeats, "splitMaterials": args.split_materials,
         "deformation": args.deformation, "reference": reference,
         "inspectNormals": args.inspect_normals, "materialEdits": args.material_edits,
         "materialIndex": args.material_index if args.material_index is not None else 0}), encoding="utf-8")
@@ -350,6 +361,7 @@ def main():
         marker=MARKER, send_label="mmd-render-profile",
         stale_paths=(out / "probe.log", out / "report.json"),
         env_overrides={"MAYA_VP2_DEVICE_OVERRIDE": "VirtualDeviceDx11",
+                       "MMD_TOOLS_VP2_STREAMS": "1" if args.vp2_streams else "0",
                        "MAYA_SKIP_USERSETUP_PY": "1", "MMD_TOOLS_CPP_PLUGIN": str(plugin),
                        "PATH": str(plugin.parent) + os.pathsep + os.environ.get("PATH", "")},
     )
