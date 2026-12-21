@@ -332,6 +332,12 @@ public:
         if ((filter_ & MHWRender::MSceneRender::kRenderShadedItems) != 0) {
             excluded |= MHWRender::MFrameContext::kExcludeNurbsCurves;
         }
+        // The grid pass does not need joint draw lists. Keep meshes in
+        // VP2 so selection changes do not interrupt the data server.
+        // Leave the post-scene selection and component overlays untouched.
+        if (filter_ == MHWRender::MSceneRender::kRenderPreSceneUIItems) {
+            excluded |= MHWRender::MFrameContext::kExcludeJoints;
+        }
         return excluded;
     }
 
@@ -2030,95 +2036,47 @@ MStatus MmdOrderedRenderOverride::setup(const MString& destination)
         operation_->setRecords(std::move(records));
     }
     OrderedRenderOperation* orderedOperation = operation_;
-    std::unique_ptr<OpaqueRenderOperation> opaqueOperation(
-        new OpaqueRenderOperation(orderedOperation));
-    std::unique_ptr<OrderedSceneRender> transparent(new OrderedSceneRender(
-        kNonMmdTransparentSceneName,
-        MHWRender::MSceneRender::kRenderTransparentShadedItems,
-        MHWRender::MClearOperation::kClearNone,
-        &nonMmdSelection));
-    std::unique_ptr<OrderedSceneRender> opaque(new OrderedSceneRender(
-        kOpaqueSceneName,
-        MHWRender::MSceneRender::kRenderOpaqueShadedItems,
-        // Pre-scene UI can populate depth even when no UI is visible (MSAA
-        // disabled). Start scene depth here, then retain ordinary-object
-        // occlusion for the ordered opaque and transparent operations.
-        MHWRender::MClearOperation::kClearDepth |
-            MHWRender::MClearOperation::kClearStencil,
-        &nonMmdSelection));
-    std::unique_ptr<OrderedSceneRender> postSceneUI(new OrderedSceneRender(
-        kPostSceneUIName,
-        MHWRender::MSceneRender::kRenderPostSceneUIItems,
-        MHWRender::MClearOperation::kClearNone));
-
-    if (mOperations.indexOf(MHWRender::MRenderOperation::kStandardSceneName) <
-            0 ||
-        !mOperations.insertAfter(
-            MHWRender::MRenderOperation::kStandardSceneName,
-            transparent.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert non-MMD transparent scene", true);
-        if (newOperation) {
-            operation_ = nullptr;
+    // The imported light and its control curve need no transparent pass. Keep
+    // both UI passes and conservatively retain both scene passes for any
+    // other object, including custom draw overrides.
+    bool needsTransparent = false;
+    for (unsigned i = 0; i < nonMmdSelection.length(); ++i) {
+        MDagPath path;
+        if (!nonMmdSelection.getDagPath(i, path) ||
+            (path.node().apiType() != MFn::kDirectionalLight &&
+             path.node().apiType() != MFn::kNurbsCurve)) {
+            needsTransparent = true;
+            break;
         }
-        return MRenderOverride::setup(destination);
     }
-    transparent.release();
-    if (!mOperations.replace(MHWRender::MRenderOperation::kStandardSceneName,
-                             opaque.get())) {
+    using Scene = MHWRender::MSceneRender;
+    using Clear = MHWRender::MClearOperation;
+    // Keep the standard operation as an insertion point until the owned
+    // passes are installed. Attach the reusable operation last.
+    const auto& standard = MHWRender::MRenderOperation::kStandardSceneName;
+    const auto add = [&](std::unique_ptr<MHWRender::MRenderOperation> op) {
+        if (!mOperations.insertBefore(standard, op.get())) return false;
+        op.release();
+        return true;
+    };
+    // Pre-scene UI can leave depth behind even when the grid is hidden.
+    constexpr unsigned depth = Clear::kClearDepth | Clear::kClearStencil;
+    if (!add(std::make_unique<OrderedSceneRender>(
+            kPreSceneUIName, Scene::kRenderPreSceneUIItems, depth)) ||
+        !add(std::make_unique<OrderedSceneRender>(
+            kOpaqueSceneName, Scene::kRenderOpaqueShadedItems, depth, &nonMmdSelection)) ||
+        !add(std::make_unique<OpaqueRenderOperation>(orderedOperation)) ||
+        (needsTransparent && !add(std::make_unique<OrderedSceneRender>(
+            kNonMmdTransparentSceneName, Scene::kRenderTransparentShadedItems,
+            Clear::kClearNone, &nonMmdSelection))) ||
+        !add(std::make_unique<OrderedSceneRender>(
+            kPostSceneUIName, Scene::kRenderPostSceneUIItems, Clear::kClearNone)) ||
+        !mOperations.remove(standard) ||
+        !mOperations.insertBefore(kPostSceneUIName, orderedOperation)) {
         mOperations.clear();
         renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not replace standard opaque scene", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    opaque.release();
-    if (!mOperations.insertAfter(kOpaqueSceneName, opaqueOperation.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert MMD ordered opaque operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    opaqueOperation.release();
-    std::unique_ptr<OrderedSceneRender> preSceneUI(new OrderedSceneRender(
-        kPreSceneUIName,
-        MHWRender::MSceneRender::kRenderPreSceneUIItems,
-        MHWRender::MClearOperation::kClearDepth |
-            MHWRender::MClearOperation::kClearStencil));
-    if (!mOperations.insertBefore(kOpaqueSceneName, preSceneUI.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert pre-scene UI operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    preSceneUI.release();
-    if (!mOperations.insertAfter(kNonMmdTransparentSceneName,
-                                 postSceneUI.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert post-scene UI operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    postSceneUI.release();
-    if (!mOperations.insertAfter(kNonMmdTransparentSceneName, orderedOperation)) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert MMD ordered operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
+        requestFallback("could not install ordered scene operations", true);
+        if (newOperation) operation_ = nullptr;
         return MRenderOverride::setup(destination);
     }
     if (newOperation) {
