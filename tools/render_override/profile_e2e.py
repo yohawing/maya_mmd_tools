@@ -180,6 +180,30 @@ def probe_steps(config):
         report["cameraMatrix"] = cmds.xform(camera, query=True, matrix=True, worldSpace=True)
         camera_x = cmds.getAttr(camera + ".translateX")
         baseline = read_png_rgb(capture_view(cmds, out / "baseline.png", panel, 640, 480))
+        if config.get("vp2Streams") and len(shapes) == 1:
+            # VP2 retains selection and wire items after their geometry goes
+            # away. A matching image alone cannot distinguish CPU fallback.
+            def check_streams(stage):
+                before = json.loads(cmds.mmdOrderedRenderWitness())
+                cmds.refresh(force=True)
+                after = json.loads(cmds.mmdOrderedRenderWitness())
+                assert after["vp2Streams"] and after["vp2StreamFrames"] > before["vp2StreamFrames"], (stage, after)
+                assert after["geometryUploads"] == before["geometryUploads"], (stage, after)
+                report.setdefault("streamRecovery", []).append(stage)
+
+            for overlay in ("selection", "wireframeOnShaded"):
+                if overlay == "selection":
+                    cmds.select(meshes[0], replace=True)
+                else:
+                    cmds.modelEditor(panel, edit=True, wireframeOnShaded=True)
+                cmds.refresh(force=True)
+                yield
+                check_streams(overlay)
+                cmds.select(clear=True)
+                cmds.modelEditor(panel, edit=True, wireframeOnShaded=False)
+                cmds.refresh(force=True)
+                yield
+                check_streams(overlay + " cleared")
         cmds.setAttr(handle + ".translateX", amplitude)
         cmds.refresh(force=True)
         report["deformedGeometry"] = geometry_summary(meshes)

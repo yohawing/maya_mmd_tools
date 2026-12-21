@@ -103,20 +103,34 @@ public:
     bool capture(const Scene& scene, const MDagPath& source, MmdRenderShape& shape,
                  ID3D11Device* device, ID3D11DeviceContext* context, bool& mappingChanged)
     {
-        reason = "source";
-        if (!scene.mFlags || !layout || source.isInstanced()) return false;
+        reason = "input layout";
+        if (!layout) return false;
+        reason = "instance";
+        if (source.isInstanced()) return false;
+        reason = "scene flags";
+        if (!scene.mFlags) return false;
         bool rebuild = !revision_ || revision_ != shape.geometryBufferRevision() ||
                   source_ != MObjectHandle(source.node()) || proxy_ != MObjectHandle(shape.thisMObject());
         std::vector<MHWRender::MRenderItem*> items;
         for (size_t i = 0; i < scene.mCount; ++i) {
             auto* item = scene.mItems[i];
             if (!item || !(item->sourceDagPath() == source)) continue;
-            if (item->isConsolidated() || item->isMultiDraw() || !item->geometry() ||
-                item->geometry()->indexBufferCount() != 1) return false;
+            // Selection and wire overlays can outlive their geometry after
+            // deselection. Only triangle items contribute PMX face corners.
+            if (item->primitive() != Geometry::kTriangles) continue;
+            reason = "consolidated";
+            if (item->isConsolidated()) return false;
+            reason = "multi draw";
+            if (item->isMultiDraw()) return false;
+            reason = "missing geometry";
+            if (!item->geometry()) return false;
+            reason = "index buffers";
+            if (item->geometry()->indexBufferCount() != 1) return false;
             items.push_back(item);
             if (scene.mFlags[i] & (Scene::MVS_new | Scene::MVS_changedTopo |
                                    Scene::MVS_changedEffect)) rebuild = true;
         }
+        reason = "no source items";
         if (items.empty()) return false;
         reason = "layout";
         auto* geo = items.front()->geometry();
