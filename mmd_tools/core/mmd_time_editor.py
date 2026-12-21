@@ -181,9 +181,11 @@ def _bake_curves(plugs, start, end):
                          disableImplicitControl=False)
         return
 
-    unit = om.MTime.uiUnit()
-    frames = [om.MTime(i, unit) for i in range(start, end + 1)]
-    times = om.MTimeArray(frames)
+    times = om.MTimeArray(end - start + 1, om.MTime(0.0, om.MTime.uiUnit()))
+    # Reuse references to the array elements when evaluating multiple time maps.
+    frames = list(times)
+    for frame, time in enumerate(frames, start):
+        time.value = float(frame)
 
     def sample_warp(curve):
         # Keep one sample beyond each constant edge, including fractional key times.

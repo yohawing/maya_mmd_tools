@@ -230,6 +230,21 @@ class TestMmdTimeEditor(MayaTestBase):
         with self.assertRaisesRegex(ValueError, "no keys"):
             te._warp_range([empty])
 
+    def test_bake_uses_scene_frames_across_zero(self):
+        original = cmds.currentUnit(query=True, time=True)
+        self.addCleanup(cmds.currentUnit, time=original)
+        for unit in ("film", "ntsc", "ntscf"):
+            with self.subTest(unit=unit):
+                cmds.currentUnit(time=unit)
+                plug = cmds.createNode("transform") + ".translateX"
+                for t in (-3, 4):
+                    cmds.setKeyframe(plug, time=t, value=t, inTangentType="linear", outTangentType="linear")
+                te._bake_curves([plug], -3, 4)
+                frames = list(range(-3, 5))
+                self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), frames)
+                for t, value in zip(frames, cmds.keyframe(plug, query=True, valueChange=True)):
+                    self.assertAlmostEqual(value, t)
+
     def test_bake_preserves_constant_and_cycling_time_warp_edges(self):
         plug = cmds.createNode("transform") + ".rotateY"
         for t in (0, 20):
