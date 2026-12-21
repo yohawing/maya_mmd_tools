@@ -396,7 +396,6 @@ public:
     void resetFrame()
     {
         streamsActive_ = false;
-        framePlans_.clear();
         framePrepared_ = false;
         framePreparationFailed_ = false;
         resetWitness();
@@ -450,7 +449,7 @@ public:
                 return fail("ordered shader bind failed");
             }
             int selfShadowMode = 0;
-            if (!bindMaterial(shader, plan.material,
+            if (!bindMaterial(shader, plan,
                               (style & MHWRender::MFrameContext::kTextured) != 0U) ||
                 (!plan.outline && !bindToonSampler(shader)) ||
                 !setBodyShadowParameters(shader, plan, selfShadowMode) ||
@@ -874,12 +873,9 @@ private:
                                     : "MMDNativeOpaque";
     }
 
-    const char* casterTechniqueFor(const DrawPlan& plan) const
+    static bool casterUsesAlpha(const DrawPlan& plan)
     {
-        return (plan.order.pass == mmd::MmdDrawPass::Cutout ||
-                plan.order.pass == mmd::MmdDrawPass::Transparent)
-                   ? "MMDNativeCasterCutout"
-                   : "MMDNativeCaster";
+        return plan.order.pass != mmd::MmdDrawPass::Opaque;
     }
 
     bool isCasterPlan(const DrawPlan& plan) const
@@ -1011,6 +1007,10 @@ private:
                 }
                 DrawPlan plan;
                 plan.material = queueGeometry.material;
+                if (plan.material.toonTexturePath.empty()) {
+                    plan.material.toonTexturePath =
+                        mmd::nativeMaterialSharedToonPath(plan.material.sharedToonIndex);
+                }
                 plan.order = queueGeometry.entry;
                 MStatus matrixStatus;
                 plan.world = record.path.inclusiveMatrix(&matrixStatus);
@@ -1074,6 +1074,18 @@ private:
 
     bool setCasterParameters(MShaderInstance* shader, const DrawPlan& plan)
     {
+        // CasterPS only writes depth. CasterCutoutPS also reads main alpha.
+        if (casterUsesAlpha(plan)) {
+            const auto& material = plan.material;
+            auto* texture = acquireTexture(material.mainTexturePath);
+            MHWRender::MTextureAssignment assignment{texture};
+            if ((texture && !shader->setParameter("MainTexture", assignment)) ||
+                !shader->setParameter("HasMainTexture", texture ? 1 : 0) ||
+                !shader->setParameter("MainTextureMultiply", material.mainTextureMultiply.data()) ||
+                !shader->setParameter("MainTextureAdd", material.mainTextureAdd.data()) ||
+                !shader->setParameter("DiffuseColorA", material.diffuseAlpha) ||
+                !shader->setParameter("Opacity", 1.0F)) return false;
+        }
         return shader->setParameter("World", plan.world) &&
                shader->setParameter("CasterLightViewProjection",
                                     frameResources_.lightViewProjection) &&
@@ -1115,7 +1127,7 @@ private:
 
     MShaderInstance* casterShaderFor(const DrawPlan& plan)
     {
-        const char* technique = casterTechniqueFor(plan);
+        const char* technique = casterUsesAlpha(plan) ? "MMDNativeCasterCutout" : "MMDNativeCaster";
         const std::string key = std::string("caster:") + technique;
         return shaderForTechnique(key, technique, false, "caster");
     }
@@ -1135,7 +1147,6 @@ private:
                 return false;
             }
             const bool parametersReady =
-                bindMaterial(shader, plan.material) &&
                 setCasterParameters(shader, plan);
             const bool parametersUpdated =
                 parametersReady &&
@@ -1177,7 +1188,6 @@ private:
                 return false;
             }
             const bool parametersReady =
-                bindMaterial(shader, plan.material) &&
                 setCasterParameters(shader, plan);
             const bool parametersUpdated =
                 parametersReady &&
@@ -1221,7 +1231,7 @@ private:
             return false;
         }
 
-        std::vector<DrawPlan> plans;
+        std::vector<DrawPlan> newPlans;
         std::vector<NativeVertex> vertices;
         std::vector<unsigned int> indices;
         MSelectionList visibleSelection;
@@ -1274,21 +1284,22 @@ private:
                        [](const GeometryKey& left, const GeometryKey& right) {
                            return left.sameBuffers(right);
                        });
-        const bool reusePlans = reuseBuffers && key == cachedGeometryKey_;
+        const bool reusePlans = reuseBuffers && !key.empty() && key == cachedGeometryKey_;
         if (reusePlans) {
-            plans = cachedGeometryPlans_;
             for (std::size_t i = 0; i < key.size(); ++i) {
                 if (key[i].visible && !visibleSelection.add(records_[i].path)) {
                     return fail("ordered cached selection could not be built") == MS::kSuccess;
                 }
             }
-        } else if (!collectFrame(plans, vertices, indices, visibleSelection,
+        } else if (!collectFrame(newPlans, vertices, indices, visibleSelection,
                                  vertexCount, indexCount, !reuseBuffers)) {
             framePreparationFailed_ = true;
             return false;
         }
-        if (plans.empty()) {
-            framePlans_ = std::move(plans);
+        // Keep the last successfully packed plans in place across frames.
+        if (!reusePlans && newPlans.empty()) {
+            cachedGeometryKey_.clear();
+            framePlans_.clear();
             framePrepared_ = true;
             return true;
         }
@@ -1299,7 +1310,8 @@ private:
         }
         streamedBuffers_ = streamsActive_;
         cachedGeometryKey_ = std::move(key);
-        cachedGeometryPlans_ = plans;
+        if (!reusePlans) framePlans_ = std::move(newPlans);
+        const auto& plans = framePlans_;
         MmdShadowResources* nativeCasterOwner =
             owner_ ? owner_->nativeCasterOwner_.get() : nullptr;
         if (!nativeCasterOwner) {
@@ -1347,7 +1359,6 @@ private:
             casterPreflightShadowMode_ = frameResources_.selfShadowMode;
             casterPreflightValid_ = true;
         }
-        framePlans_ = std::move(plans);
         framePrepared_ = true;
         return true;
     }
@@ -1553,13 +1564,17 @@ private:
     }
 
     bool bindMaterial(MShaderInstance* shader,
-                      const mmd::MmdRenderQueueInput& material,
-                      bool textured = true)
+                      const DrawPlan& plan,
+                      bool textured)
     {
-        const std::string toonPath = material.toonTexturePath.empty()
-                                         ? mmd::nativeMaterialSharedToonPath(
-                                               material.sharedToonIndex)
-                                         : material.toonTexturePath;
+        const auto& material = plan.material;
+        if (plan.outline) {
+            return shader->setParameter("EdgeColorRGB", material.edgeColor.data()) &&
+                   shader->setParameter("EdgeColorA", material.edgeAlpha) &&
+                   shader->setParameter("EdgeSize", material.edgeSize) &&
+                   shader->setParameter("NativeSrgbOutput", 1);
+        }
+        const auto& toonPath = material.toonTexturePath;
         MTexture* mainTexture = textured ? acquireTexture(material.mainTexturePath) : nullptr;
         MTexture* sphereTexture = textured ? acquireTexture(material.sphereTexturePath) : nullptr;
         MTexture* toonTexture = textured ? acquireTexture(toonPath) : nullptr;
@@ -1670,7 +1685,7 @@ private:
                 }
                 return false;
             }
-            if (!bindMaterial(shader, plan.material,
+            if (!bindMaterial(shader, plan,
                               (drawContext.getDisplayStyle() &
                                MHWRender::MFrameContext::kTextured) != 0U)) {
                 if (lastError_.empty()) {
@@ -1772,7 +1787,7 @@ private:
     {
         invalidatePreflightCache();
         cachedGeometryKey_.clear();
-        cachedGeometryPlans_.clear();
+        framePlans_.clear();
         streams_ = {};
         streamsActive_ = false;
         if (!releaseShaderCache()) {
@@ -1842,7 +1857,6 @@ private:
     unsigned int drawCount_ = 0U;
     unsigned int geometryUploadCount_ = 0U;
     std::vector<GeometryKey> cachedGeometryKey_;
-    std::vector<DrawPlan> cachedGeometryPlans_;
     std::vector<DrawPlan> bodyPreflightPlans_;
     std::vector<DrawPlan> casterPreflightPlans_;
     bool bodyPreflightValid_ = false;
