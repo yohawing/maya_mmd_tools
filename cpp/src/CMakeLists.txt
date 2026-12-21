@@ -95,6 +95,7 @@ set(HEADERS
     MmdTextureAlphaClassifier.h
     MmdRenderShape.h
     MmdOrderedRenderOverride.h
+    MmdVp2Streams.h
     MmdShadowResources.h
     MmdUvSeamWeldPlan.h
     MmdWeldUvSeamVertices.h
