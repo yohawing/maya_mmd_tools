@@ -1246,7 +1246,6 @@ private:
             return false;
         }
         if (!streamsActive_) streams_.invalidate();
-        if (streamsActive_ != streamedBuffers_) cachedGeometryKey_.clear();
         if (streamsActive_) ++streamFrames_;
         std::vector<GeometryKey> key;
         bool keyValid = true;
@@ -1284,7 +1283,8 @@ private:
                 }
             }
         }
-        const bool reuseBuffers = keyValid && vertexBuffer_ && indexBuffer_ &&
+        const bool reuseBuffers = keyValid && streamsActive_ == streamedBuffers_ &&
+            vertexBuffer_ && indexBuffer_ &&
             key.size() == cachedGeometryKey_.size() &&
             std::equal(key.begin(), key.end(), cachedGeometryKey_.begin(),
                        [](const GeometryKey& left, const GeometryKey& right) {
@@ -1462,6 +1462,19 @@ private:
         return true;
     }
 
+    bool uploadBuffer(ID3D11Buffer*& buffer, UINT bindFlags, const void* data, UINT bytes)
+    {
+        if (!ensureDynamicBuffer(buffer, bytes, bindFlags)) return false;
+        D3D11_MAPPED_SUBRESOURCE mapped = {};
+        if (FAILED(context_->Map(buffer, 0U, D3D11_MAP_WRITE_DISCARD, 0U, &mapped))) {
+            fail(bindFlags == D3D11_BIND_INDEX_BUFFER ? "Map(index) failed" : "Map(vertex) failed");
+            return false;
+        }
+        std::memcpy(mapped.pData, data, bytes);
+        context_->Unmap(buffer, 0U);
+        return true;
+    }
+
     bool uploadFrame(const std::vector<NativeVertex>& vertices,
                      const std::vector<unsigned int>& indices)
     {
@@ -1475,25 +1488,13 @@ private:
             static_cast<UINT>(vertices.size() * sizeof(NativeVertex));
         const UINT indexBytes =
             static_cast<UINT>(indices.size() * sizeof(unsigned int));
-        if (!ensureDynamicBuffer(vertexBuffer_, vertexBytes,
-                                 D3D11_BIND_VERTEX_BUFFER) ||
-            !ensureDynamicBuffer(indexBuffer_, indexBytes,
-                                 D3D11_BIND_INDEX_BUFFER)) {
+        // Either allocation or WRITE_DISCARD can invalidate the old contents.
+        // prepareFrame publishes the new key only after both uploads succeed.
+        cachedGeometryKey_.clear();
+        if (!uploadBuffer(vertexBuffer_, D3D11_BIND_VERTEX_BUFFER, vertices.data(), vertexBytes) ||
+            !uploadBuffer(indexBuffer_, D3D11_BIND_INDEX_BUFFER, indices.data(), indexBytes)) {
             return false;
         }
-        D3D11_MAPPED_SUBRESOURCE mapped = {};
-        if (FAILED(context_->Map(vertexBuffer_, 0U, D3D11_MAP_WRITE_DISCARD, 0U,
-                                 &mapped))) {
-            return fail("Map(vertex) failed") == MStatus::kSuccess;
-        }
-        std::memcpy(mapped.pData, vertices.data(), vertexBytes);
-        context_->Unmap(vertexBuffer_, 0U);
-        if (FAILED(context_->Map(indexBuffer_, 0U, D3D11_MAP_WRITE_DISCARD, 0U,
-                                 &mapped))) {
-            return fail("Map(index) failed") == MStatus::kSuccess;
-        }
-        std::memcpy(mapped.pData, indices.data(), indexBytes);
-        context_->Unmap(indexBuffer_, 0U);
         ++geometryUploadCount_;
         return true;
     }
