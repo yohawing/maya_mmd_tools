@@ -169,6 +169,7 @@ public:
     };
 
     const GeometryData& geometry() const;
+    const std::vector<float>& staticNormals() const { return staticNormals_; }
 
     /** Record a fallback reason and return true only when it changed. */
     bool recordRenderFallbackReason(const std::string& reason);

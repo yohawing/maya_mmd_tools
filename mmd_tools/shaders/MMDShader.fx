@@ -310,6 +310,16 @@ struct VS_INPUT
     float3 binormal     : BINORMAL;
 };
 
+float3 MmdVertexNormal(VS_INPUT input)
+{
+#ifdef MMD_NATIVE_NORMAL_FALLBACK
+    // VP2 can emit zero normals for degenerate triangles.
+    if (!any(input.normal))
+        return input.tangent;
+#endif
+    return input.normal;
+}
+
 struct VS_OUTPUT
 {
     float4 position     : SV_POSITION;
@@ -373,7 +383,7 @@ VS_OUTPUT MainVS(VS_INPUT input)
     // vertex normal.  The reference shader normalizes this value per vertex;
     // the pixel shaders deliberately consume the interpolated raw value for
     // toon and self-shadow decisions.
-    output.worldNormal = normalize(mul(input.normal, (float3x3)WorldInverseTranspose));
+    output.worldNormal = normalize(mul(MmdVertexNormal(input), (float3x3)WorldInverseTranspose));
 
     // Reference Basic_VS/BufferShadow_VS values mapped to Maya's inputs.
     // AmbientColor is the imported PMX ambient term here.  The reference
@@ -574,7 +584,7 @@ VS_OUTPUT EdgeVS(VS_INPUT input)
     float4 worldPos = mul(localPos, World);
     float4 clipPos = mul(localPos, WorldViewProjection);
 
-    float3 worldNormal = normalize(mul(input.normal, (float3x3)WorldInverseTranspose));
+    float3 worldNormal = normalize(mul(MmdVertexNormal(input), (float3x3)WorldInverseTranspose));
     float3 viewNormal = normalize(mul(worldNormal, (float3x3)View));
     float2 screenNormal = viewNormal.xy;
     screenNormal /= max(length(screenNormal), 1.0e-5);

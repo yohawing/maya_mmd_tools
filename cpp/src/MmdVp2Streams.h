@@ -7,6 +7,7 @@
 #include <maya/MViewport2Renderer.h>
 #include <d3d11.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <utility>
@@ -70,19 +71,26 @@ class MmdVp2Streams {
         return valid;
     }
 
-    bool matches(MHWRender::MVertexBuffer& stream, const std::vector<float>& values,
-                 unsigned dimension) const
+    static bool sameVector(const float* a, const float* b)
     {
-        if (values.size() != mapping_.size() * dimension) return false;
+        return std::equal(a, a + 3, b, [](float x, float y) {
+            return std::abs(x - y) <= 1e-5f;
+        });
+    }
+
+    bool matches(MHWRender::MVertexBuffer& stream, const std::vector<float>& values,
+                 const float* fallbackNormals = nullptr) const
+    {
+        if (values.size() != mapping_.size() * 3U) return false;
         auto* data = static_cast<const float*>(stream.map());
         if (!data) return false;
         bool valid = true;
         for (size_t i = 0; valid && i < mapping_.size(); ++i) {
             if (mapping_[i] == UINT_MAX) continue;
-            for (unsigned j = 0; j < dimension; ++j) {
-                const float diff = values[i * dimension + j] - data[mapping_[i] * dimension + j];
-                if (!(std::abs(diff) <= (dimension == 2 ? 0.0f : 1e-5f))) valid = false;
-            }
+            const float* sample = data + mapping_[i] * 3U;
+            if (fallbackNormals && sample[0] == 0 && sample[1] == 0 && sample[2] == 0)
+                sample = fallbackNormals + i * 3U;
+            valid = sameVector(values.data() + i * 3U, sample);
         }
         stream.unmap();
         return valid;
@@ -134,11 +142,10 @@ public:
         if (items.empty()) return false;
         reason = "layout";
         auto* geo = items.front()->geometry();
-        if (geo->vertexBufferCount() < 3) return false;
+        if (geo->vertexBufferCount() < 2) return false;
         auto* p = geo->vertexBuffer(0);
         auto* n = geo->vertexBuffer(1);
-        auto* uv = geo->vertexBuffer(2);
-        if (!p || !n || !uv || !p->vertexCount() || p->vertexCount() > UINT_MAX / 96U)
+        if (!p || !n || !p->vertexCount() || p->vertexCount() > UINT_MAX / 96U)
             return false;
         const auto valid = [p](MHWRender::MVertexBuffer* v, Geometry::Semantic type, int dim) {
             const auto& d = v->descriptor();
@@ -146,13 +153,12 @@ public:
                    d.dataType() == Geometry::kFloat && d.dimension() == dim &&
                    d.offset() == 0 && d.stride() == dim;
         };
-        if (!valid(p, Geometry::kPosition, 3) || !valid(n, Geometry::kNormal, 3) ||
-            !valid(uv, Geometry::kTexture, 2)) return false;
+        if (!valid(p, Geometry::kPosition, 3) || !valid(n, Geometry::kNormal, 3)) return false;
         reason = "shared buffers";
         for (auto* item : items) {
             auto* other = item->geometry();
-            if (other->vertexBufferCount() < 3) return false;
-            for (int i = 0; i < 3; ++i) {
+            if (other->vertexBufferCount() < 2) return false;
+            for (int i = 0; i < 2; ++i) {
                 auto* stream = other->vertexBuffer(i);
                 if (!stream || stream->resourceHandle() != geo->vertexBuffer(i)->resourceHandle())
                     return false;
@@ -181,9 +187,13 @@ public:
             // the mapping, but only retire the static buffers if it changed.
             auto previous = std::move(mapping_);
             mapping_ = g.sourceCornerIndices;
-            // A VP2 slot can be shared across PMX material boundaries. Only
-            // accept the same source vertex and an exact UV match (below).
-            if (g.sourceVertexIndices.size() != mapping_.size()) return false;
+            // Untextured VP2 items may omit UVs. Slot zero always carries
+            // PMX UVs, so only vertices sharing a slot need identical UVs.
+            reason = "shared attributes";
+            const auto& authored = shape.staticNormals();
+            if (authored.size() != mapping_.size() * 3U ||
+                g.sourceVertexIndices.size() != mapping_.size() ||
+                g.uvs.size() != mapping_.size() * 2U) return false;
             std::vector<unsigned> owners(count_, UINT_MAX);
             for (size_t i = 0; i < mapping_.size(); ++i) {
                 auto& corner = mapping_[i];
@@ -191,17 +201,26 @@ public:
                 if (corner >= size) return false;
                 corner = corners[corner];
                 auto& owner = owners[corner];
-                if (owner != UINT_MAX && owner != g.sourceVertexIndices[i]) return false;
-                owner = g.sourceVertexIndices[i];
+                if (owner == UINT_MAX) {
+                    owner = static_cast<unsigned>(i);
+                    continue;
+                }
+                // VP2 can merge nearly identical normals across materials.
+                // Apply the same tolerance as the evaluated stream check.
+                if (g.sourceVertexIndices[owner] != g.sourceVertexIndices[i] ||
+                    !sameVector(authored.data() + 3ULL * owner, authored.data() + 3U * i) ||
+                    g.uvs[2U * owner] != g.uvs[2U * i] ||
+                    g.uvs[2U * owner + 1U] != g.uvs[2U * i + 1U]) return false;
             }
             for (const auto& group : g.queueGeometry)
                 for (unsigned index : group.indices) {
                     const size_t id = size_t(group.vertexOffset) + index;
                     if (id >= mapping_.size() || mapping_[id] == UINT_MAX) return false;
                 }
-            reason = "attributes";
-            if (!matches(*p, g.positions, 3) || !matches(*n, g.normals, 3) ||
-                !matches(*uv, g.uvs, 2)) return false;
+            reason = "position";
+            if (!matches(*p, g.positions)) return false;
+            reason = "normal";
+            if (!matches(*n, g.normals, authored.data())) return false;
             mappingChanged = resized || mapping_ != previous;
             source_ = MObjectHandle(source.node());
             proxy_ = MObjectHandle(shape.thisMObject());
@@ -226,7 +245,7 @@ public:
     void invalidate() { revision_ = 0; }
 
     // collectFrame has already applied each queue's vertexOffset. Only
-    // texCoord0 is populated in the static slot, all other used data is streamed.
+    // UVs and the fallback normal are read from the static slot.
     template<class Vertex>
     void remap(std::vector<Vertex>& vertices, std::vector<unsigned>& indices) const
     {

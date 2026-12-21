@@ -984,6 +984,10 @@ private:
                     packet.normal[0] = geometry.normals[source];
                     packet.normal[1] = geometry.normals[source + 1U];
                     packet.normal[2] = geometry.normals[source + 2U];
+                    // The native shader uses the otherwise unused tangent
+                    // slot for the same zero-normal repair as the CPU path.
+                    if (streamsActive_)
+                        std::copy_n(shape->staticNormals().data() + source, 3, packet.tangent);
                     packet.texCoord0[0] = geometry.uvs[vertex * 2U];
                     packet.texCoord0[1] = geometry.uvs[vertex * 2U + 1U];
                     vertices.push_back(packet);
