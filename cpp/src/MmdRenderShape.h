@@ -109,6 +109,8 @@ public:
      */
     /** Pull DG inputs once per dirty revision, independently of VP2 draw items. */
     void updateEvaluatedData();
+    void updateDirtyMaterials();
+    void setStreamBounds(const MBoundingBox& bounds) { boundingBox_ = bounds; }
     bool restoreGeometryFromSource(const MObject& sourceMesh);
     bool updateEvaluatedMesh(const MObject& meshObject);
 
@@ -167,6 +169,7 @@ public:
     };
 
     const GeometryData& geometry() const;
+    const std::vector<float>& staticNormals() const { return staticNormals_; }
 
     /** Record a fallback reason and return true only when it changed. */
     bool recordRenderFallbackReason(const std::string& reason);

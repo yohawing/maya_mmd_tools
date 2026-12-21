@@ -2,6 +2,7 @@
 // for the shared material/lighting contract and adds body, outline, and caster
 // techniques with receiver-side self-shadow.
 
+#define MMD_NATIVE_NORMAL_FALLBACK 1
 #include "MMDShader.fx"
 
 // Native VP2 material items can opt into an sRGB framebuffer path so legacy

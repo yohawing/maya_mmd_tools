@@ -401,6 +401,20 @@ def _probe_steps(output, plugin, split=False, textured=False):
         assert report["isolatedSource"]["drawCount"] == (1 if split else 2)
         mel.eval(f'enableIsolateSelect("{render}", 0)')
         assert capture("isolate_cleared") == with_control
+        # A stock object can switch to the transparent pass without a DAG change.
+        shader = cmds.shadingNode("lambert", asShader=True)
+        group = cmds.sets(renderable=True, noSurfaceShader=True, empty=True)
+        cmds.connectAttr(shader + ".outColor", group + ".surfaceShader")
+        cmds.sets(control, edit=True, forceElement=group)
+        cmds.setAttr(shader + ".transparency", 0.5, 0.5, 0.5, type="double3")
+        cmds.select(clear=True)
+        yield
+        transparent = capture("non_mmd_transparent")
+        report["transparentControlPixels"] = changed(with_control, transparent)
+        changed(reloaded, transparent)
+        cmds.delete(control)
+        yield
+        assert capture("non_mmd_removed") == reloaded
         from tools.render_override.performance_checks import check_camera_updates
         current_proxy = cmds.listRelatives(root, ad=True, type="mmdRenderShape", fullPath=True)[0]
         report["cameraPerformance"] = check_camera_updates(cmds, current_proxy, render, capture=capture)
