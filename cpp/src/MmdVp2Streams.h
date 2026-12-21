@@ -19,10 +19,13 @@ class MmdVp2Streams {
     using Geometry = MHWRender::MGeometry;
     using Scene = MHWRender::MDataServerOperation::MViewportScene;
     using Buffer = Microsoft::WRL::ComPtr<ID3D11Buffer>;
-    Buffer positions_, normals_;
+    using Items = std::vector<MHWRender::MRenderItem*>;
+    struct Buffers {
+        Buffer positions, normals;
+        unsigned count = 0;
+    } buffers_;
     MObjectHandle source_, proxy_;
     unsigned long long revision_ = 0;
-    unsigned count_ = 0;
     std::vector<unsigned> mapping_;
 
     static bool copy(ID3D11Device* device, ID3D11DeviceContext* context,
@@ -78,16 +81,16 @@ class MmdVp2Streams {
         });
     }
 
-    bool matches(MHWRender::MVertexBuffer& stream, const std::vector<float>& values,
-                 const float* fallbackNormals = nullptr) const
+    static bool matches(const std::vector<unsigned>& mapping, MHWRender::MVertexBuffer& stream,
+                        const std::vector<float>& values, const float* fallbackNormals = nullptr)
     {
-        if (values.size() != mapping_.size() * 3U) return false;
+        if (values.size() != mapping.size() * 3U) return false;
         auto* data = static_cast<const float*>(stream.map());
         if (!data) return false;
         bool valid = true;
-        for (size_t i = 0; valid && i < mapping_.size(); ++i) {
-            if (mapping_[i] == UINT_MAX) continue;
-            const float* sample = data + mapping_[i] * 3U;
+        for (size_t i = 0; valid && i < mapping.size(); ++i) {
+            if (mapping[i] == UINT_MAX) continue;
+            const float* sample = data + mapping[i] * 3U;
             if (fallbackNormals && sample[0] == 0 && sample[1] == 0 && sample[2] == 0)
                 sample = fallbackNormals + i * 3U;
             valid = sameVector(values.data() + i * 3U, sample);
@@ -96,30 +99,8 @@ class MmdVp2Streams {
         return valid;
     }
 
-public:
-    static bool enabled()
+    bool collectItems(const Scene& scene, const MDagPath& source, Items& items, bool& rebuild)
     {
-        const char* value = std::getenv("MMD_TOOLS_VP2_STREAMS");
-        return !value || (value[0] == '1' && !value[1]);
-    }
-
-    Microsoft::WRL::ComPtr<ID3D11InputLayout> layout;
-    ID3D11Buffer* positions() const { return positions_.Get(); }
-    ID3D11Buffer* normals() const { return normals_.Get(); }
-    const char* reason = "inactive";
-
-    bool capture(const Scene& scene, const MDagPath& source, MmdRenderShape& shape,
-                 ID3D11Device* device, ID3D11DeviceContext* context, bool& mappingChanged)
-    {
-        reason = "input layout";
-        if (!layout) return false;
-        reason = "instance";
-        if (source.isInstanced()) return false;
-        reason = "scene flags";
-        if (!scene.mFlags) return false;
-        bool rebuild = !revision_ || revision_ != shape.geometryBufferRevision() ||
-                  source_ != MObjectHandle(source.node()) || proxy_ != MObjectHandle(shape.thisMObject());
-        std::vector<MHWRender::MRenderItem*> items;
         for (size_t i = 0; i < scene.mCount; ++i) {
             auto* item = scene.mItems[i];
             if (!item || !(item->sourceDagPath() == source)) continue;
@@ -139,7 +120,94 @@ public:
                                    Scene::MVS_changedEffect)) rebuild = true;
         }
         reason = "no source items";
-        if (items.empty()) return false;
+        return !items.empty();
+    }
+
+    bool buildMapping(MmdRenderShape& shape, const Items& items,
+                      MHWRender::MVertexBuffer& positions, MHWRender::MVertexBuffer& normals,
+                      std::vector<unsigned>& mapping)
+    {
+        reason = "geometry";
+        shape.updateEvaluatedData();
+        if (!shape.hasValidGeometry()) return false;
+        const unsigned count = positions.vertexCount();
+        const auto& g = shape.geometry();
+        size_t size = 0;
+        for (const auto& group : g.queueGeometry) size += group.indices.size();
+        reason = "faces";
+        if (!size || size % 3) return false;
+        std::vector<unsigned> corners(size, UINT_MAX);
+        for (auto* item : items)
+            if (!addFaces(*item, corners)) return false;
+        for (unsigned index : corners)
+            if (index >= count) return false;
+        mapping = g.sourceCornerIndices;
+        // Untextured VP2 items may omit UVs. Slot zero always carries
+        // PMX UVs, so only vertices sharing a slot need identical UVs.
+        reason = "shared attributes";
+        const auto& authored = shape.staticNormals();
+        if (authored.size() != mapping.size() * 3U ||
+            g.sourceVertexIndices.size() != mapping.size() ||
+            g.uvs.size() != mapping.size() * 2U) return false;
+        std::vector<unsigned> owners(count, UINT_MAX);
+        for (size_t i = 0; i < mapping.size(); ++i) {
+            auto& corner = mapping[i];
+            if (corner == UINT_MAX) continue;
+            if (corner >= size) return false;
+            corner = corners[corner];
+            auto& owner = owners[corner];
+            if (owner == UINT_MAX) {
+                owner = static_cast<unsigned>(i);
+                continue;
+            }
+            // VP2 can merge nearly identical normals across materials.
+            // Apply the same tolerance as the evaluated stream check.
+            if (g.sourceVertexIndices[owner] != g.sourceVertexIndices[i] ||
+                !sameVector(authored.data() + 3ULL * owner, authored.data() + 3U * i) ||
+                g.uvs[2U * owner] != g.uvs[2U * i] ||
+                g.uvs[2U * owner + 1U] != g.uvs[2U * i + 1U]) return false;
+        }
+        for (const auto& group : g.queueGeometry)
+            for (unsigned index : group.indices) {
+                const size_t id = size_t(group.vertexOffset) + index;
+                if (id >= mapping.size() || mapping[id] == UINT_MAX) return false;
+            }
+        reason = "position";
+        if (!matches(mapping, positions, g.positions)) return false;
+        reason = "normal";
+        if (!matches(mapping, normals, g.normals, authored.data())) return false;
+        return true;
+    }
+
+public:
+    static bool enabled()
+    {
+        const char* value = std::getenv("MMD_TOOLS_VP2_STREAMS");
+        return !value || (value[0] == '1' && !value[1]);
+    }
+
+    Microsoft::WRL::ComPtr<ID3D11InputLayout> layout;
+    ID3D11Buffer* positions() const { return buffers_.positions.Get(); }
+    ID3D11Buffer* normals() const { return buffers_.normals.Get(); }
+    const char* reason = "inactive";
+
+    bool capture(const Scene& scene, const MDagPath& source, MmdRenderShape& shape,
+                 ID3D11Device* device, ID3D11DeviceContext* context, bool& mappingChanged)
+    {
+        // Any early return forces a fresh validation, even if the draw is skipped.
+        const auto revision = std::exchange(revision_, 0);
+        mappingChanged = false;
+        reason = "input layout";
+        if (!layout) return false;
+        reason = "instance";
+        if (source.isInstanced()) return false;
+        reason = "scene flags";
+        if (!scene.mFlags) return false;
+        bool rebuild = !revision || revision != shape.geometryBufferRevision() ||
+                       source_ != MObjectHandle(source.node()) ||
+                       proxy_ != MObjectHandle(shape.thisMObject());
+        Items items;
+        if (!collectItems(scene, source, items, rebuild)) return false;
         reason = "layout";
         auto* geo = items.front()->geometry();
         if (geo->vertexBufferCount() < 2) return false;
@@ -155,8 +223,8 @@ public:
         };
         if (!valid(p, Geometry::kPosition, 3) || !valid(n, Geometry::kNormal, 3)) return false;
         reason = "shared buffers";
-        for (auto* item : items) {
-            auto* other = item->geometry();
+        for (size_t j = 1; j < items.size(); ++j) {
+            auto* other = items[j]->geometry();
             if (other->vertexBufferCount() < 2) return false;
             for (int i = 0; i < 2; ++i) {
                 auto* stream = other->vertexBuffer(i);
@@ -164,71 +232,11 @@ public:
                     return false;
             }
         }
-        const bool resized = count_ != p->vertexCount();
-        if (rebuild || resized) {
-            shape.updateEvaluatedData();
-            if (!shape.hasValidGeometry()) return false;
-            if (resized) {
-                count_ = p->vertexCount();
-                positions_.Reset();
-                normals_.Reset();
-            }
-            const auto& g = shape.geometry();
-            size_t size = 0;
-            for (const auto& group : g.queueGeometry) size += group.indices.size();
-            reason = "faces";
-            if (!size || size % 3) return false;
-            std::vector<unsigned> corners(size, UINT_MAX);
-            for (auto* item : items)
-                if (!addFaces(*item, corners)) return false;
-            for (unsigned index : corners)
-                if (index >= count_) return false;
-            // VP2 can flag all items during a camera refresh. Revalidate
-            // the mapping, but only retire the static buffers if it changed.
-            auto previous = std::move(mapping_);
-            mapping_ = g.sourceCornerIndices;
-            // Untextured VP2 items may omit UVs. Slot zero always carries
-            // PMX UVs, so only vertices sharing a slot need identical UVs.
-            reason = "shared attributes";
-            const auto& authored = shape.staticNormals();
-            if (authored.size() != mapping_.size() * 3U ||
-                g.sourceVertexIndices.size() != mapping_.size() ||
-                g.uvs.size() != mapping_.size() * 2U) return false;
-            std::vector<unsigned> owners(count_, UINT_MAX);
-            for (size_t i = 0; i < mapping_.size(); ++i) {
-                auto& corner = mapping_[i];
-                if (corner == UINT_MAX) continue;
-                if (corner >= size) return false;
-                corner = corners[corner];
-                auto& owner = owners[corner];
-                if (owner == UINT_MAX) {
-                    owner = static_cast<unsigned>(i);
-                    continue;
-                }
-                // VP2 can merge nearly identical normals across materials.
-                // Apply the same tolerance as the evaluated stream check.
-                if (g.sourceVertexIndices[owner] != g.sourceVertexIndices[i] ||
-                    !sameVector(authored.data() + 3ULL * owner, authored.data() + 3U * i) ||
-                    g.uvs[2U * owner] != g.uvs[2U * i] ||
-                    g.uvs[2U * owner + 1U] != g.uvs[2U * i + 1U]) return false;
-            }
-            for (const auto& group : g.queueGeometry)
-                for (unsigned index : group.indices) {
-                    const size_t id = size_t(group.vertexOffset) + index;
-                    if (id >= mapping_.size() || mapping_[id] == UINT_MAX) return false;
-                }
-            reason = "position";
-            if (!matches(*p, g.positions)) return false;
-            reason = "normal";
-            if (!matches(*n, g.normals, authored.data())) return false;
-            mappingChanged = resized || mapping_ != previous;
-            source_ = MObjectHandle(source.node());
-            proxy_ = MObjectHandle(shape.thisMObject());
-            revision_ = shape.geometryBufferRevision();
-        }
-        reason = "copy";
-        if (!copy(device, context, *p, positions_) || !copy(device, context, *n, normals_))
-            return false;
+        const bool resized = buffers_.count != p->vertexCount();
+        rebuild = rebuild || resized;
+        std::vector<unsigned> mapping;
+        if (rebuild && !buildMapping(shape, items, *p, *n, mapping)) return false;
+
         // Shadow projection must track the deformed mesh even on frames
         // where the proxy does not pull CPU positions.
         reason = "bounds";
@@ -237,6 +245,26 @@ public:
         if (!status) return false;
         const auto bounds = mesh.boundingBox(&status);
         if (!status) return false;
+        // Reuse the current allocations unless the vertex count changes.
+        // A failed resize must not replace just one of the two buffers.
+        Buffers replacement;
+        auto& target = resized ? replacement : buffers_;
+        reason = "copy";
+        if (!copy(device, context, *p, target.positions) ||
+            !copy(device, context, *n, target.normals)) return false;
+
+        if (resized) {
+            replacement.count = p->vertexCount();
+            buffers_ = std::move(replacement);
+        }
+        if (rebuild) {
+            // Camera refreshes can revalidate an unchanged mapping.
+            mappingChanged = resized || mapping != mapping_;
+            mapping_ = std::move(mapping);
+            source_ = MObjectHandle(source.node());
+            proxy_ = MObjectHandle(shape.thisMObject());
+        }
+        revision_ = rebuild ? shape.geometryBufferRevision() : revision;
         shape.setStreamBounds(bounds);
         reason = "";
         return true;
@@ -249,7 +277,7 @@ public:
     template<class Vertex>
     void remap(std::vector<Vertex>& vertices, std::vector<unsigned>& indices) const
     {
-        std::vector<Vertex> reordered(count_);
+        std::vector<Vertex> reordered(buffers_.count);
         for (auto& index : indices) {
             const unsigned slot = mapping_[index];
             reordered[slot] = vertices[index];
