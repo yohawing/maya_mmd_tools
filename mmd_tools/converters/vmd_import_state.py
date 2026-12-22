@@ -137,9 +137,11 @@ def record_bind_poses(converter_or_context: Union[Any, VmdImportStateContext]) -
 
     for vmd_bone_name, maya_joint in context.bone_name_mapping.items():
         try:
-            translate = get_stored_bind_translate(maya_joint) or cmds.getAttr(f"{maya_joint}.translate")[0]
+            translate = get_stored_bind_translate(maya_joint)
+            if translate is None:
+                translate = cmds.getAttr(f"{maya_joint}.translate")[0]
+                store_bind_translate(maya_joint, translate)
             context.bone_bind_poses[vmd_bone_name] = translate
-            store_bind_translate(maya_joint, translate)
         except Exception as exc:
             context.logger.warning("Failed to get bind pose for %s: %s", vmd_bone_name, exc)
 
@@ -599,12 +601,13 @@ def store_bind_translate(
 
 def get_stored_bind_translate(joint: str) -> Optional[Tuple[float, float, float]]:
     """Read a persisted VMD bind translate from a joint when available."""
-    if not joint or not cmds.objExists(joint):
+    if not joint:
         return None
     try:
-        if not cmds.attributeQuery(_ATTR_VMD_BIND_TRANSLATE, node=joint, exists=True):
+        plug = f"{joint}.{_ATTR_VMD_BIND_TRANSLATE}"
+        if not cmds.objExists(plug):
             return None
-        raw_value = cmds.getAttr(f"{joint}.{_ATTR_VMD_BIND_TRANSLATE}")
+        raw_value = cmds.getAttr(plug)
         values = json.loads(raw_value)
         if not isinstance(values, list) or len(values) != 3:
             return None

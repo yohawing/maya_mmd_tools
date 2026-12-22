@@ -488,7 +488,9 @@ class TestVmdMotionClear(MayaTestBase):
         self.assertEqual(get_stored_bind_translate(joint), (1.0, 2.0, 3.0))
 
         cmds.setAttr(f"{joint}.translate", 7.0, 8.0, 9.0)
-        record_bind_poses(context)
+        with patch("mmd_tools.converters.vmd_import_state.store_bind_translate") as store:
+            record_bind_poses(context)
+        store.assert_not_called()
 
         self.assertEqual(get_stored_bind_translate(joint), (1.0, 2.0, 3.0))
         # The key base follows the persisted bind, not the animated live pose.
