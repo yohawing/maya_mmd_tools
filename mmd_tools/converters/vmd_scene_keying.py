@@ -290,10 +290,10 @@ def _sample_times(samples, previous):
     frames = [frame for frame, _ in samples]
     if previous is not None and frames == previous[0]:
         return previous
-    unit = om.MTime.uiUnit()
-    times = om.MTimeArray()
-    for frame in frames:
-        times.append(om.MTime(float(frame), unit))
+    # MTimeArray elements are writable references, each in the current UI unit.
+    times = om.MTimeArray(len(frames), om.MTime(0.0, om.MTime.uiUnit()))
+    for time, frame in zip(times, frames):
+        time.value = float(frame)
     return frames, times
 
 

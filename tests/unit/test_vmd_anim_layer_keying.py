@@ -372,6 +372,16 @@ class TestVmdAnimLayerKeying(MayaTestBase):
                 self.assertEqual(cmds.keyframe(plug, q=True, tc=True), [t for t, _ in pairs])
                 self.assertEqual(cmds.keyframe(plug, q=True, vc=True), [v for _, v in pairs])
 
+    def test_sample_times_keep_fractional_ui_frames_and_reuse_only_matching_times(self):
+        samples = [(-2.5, 1), (0.25, 2), (7.75, 3)]
+        first = vmd_scene_keying._sample_times(samples, None)
+        same = vmd_scene_keying._sample_times([(frame, 0) for frame, _ in samples], first)
+        changed = vmd_scene_keying._sample_times([samples[0], (0.5, 2), samples[2]], first)
+        self.assertIs(same, first)
+        unit = om.MTime.uiUnit()
+        self.assertEqual([t.asUnits(unit) for t in first[1]], [-2.5, 0.25, 7.75])
+        self.assertEqual([t.asUnits(unit) for t in changed[1]], [-2.5, 0.5, 7.75])
+
     def test_runtime_array_keying_uses_anim_layer_deltas(self):
         """runtime bake の joint array keying は既存値を壊さず animLayer に差分値を入れる。"""
         joint = cmds.joint(name="test_runtime_layer_delta_joint")
