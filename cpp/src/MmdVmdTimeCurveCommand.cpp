@@ -1,6 +1,10 @@
 #include "MmdVmdTimeCurveCommand.h"
 
 #include <maya/MArgDatabase.h>
+#include <maya/MArgList.h>
+#include <maya/MDoubleArray.h>
+#include <maya/MStringArray.h>
+#include <maya/MTimeArray.h>
 #include <maya/MAngle.h>
 #include <maya/MFnAnimCurve.h>
 #include <maya/MGlobal.h>
@@ -14,6 +18,89 @@
 #include <vector>
 
 #include "third_party/json.hpp"
+
+MStatus MmdVmdBakeWarp::doIt(const MArgList& args)
+{
+    if (args.length() < 6 || args.length() > 8) return MS::kInvalidParameter;
+    MStatus status;
+    const int start = args.asInt(0, &status);
+    if (!status) return status;
+    const int count = args.asInt(1, &status);
+    if (!status || count < 1 || count > 1000000) return MS::kInvalidParameter;
+
+    const int first = args.asInt(2, &status);
+    if (!status || first < 0) return MS::kInvalidParameter;
+    const int stop = args.asInt(3, &status);
+    if (!status || stop <= first || stop > count) return MS::kInvalidParameter;
+
+    MFnAnimCurve curves[4];
+    const unsigned axes = args.length() - 5;
+    for (unsigned i = 0; i <= axes; ++i) {
+        MSelectionList selection;
+        MObject node;
+        status = selection.add(args.asString(i + 4));
+        if (!status || selection.length() != 1 || !selection.getDependNode(0, node))
+            return MS::kInvalidParameter;
+        status = curves[i].setObject(node);
+        if (!status) return status;
+        const auto type = curves[i].animCurveType();
+        if (i == 0 ? type != MFnAnimCurve::kAnimCurveTT : type != MFnAnimCurve::kAnimCurveTA)
+            return MS::kInvalidParameter;
+    }
+
+    // Evaluate the time map once, clipping constant edges exactly as in Python.
+    const auto unit = MTime::uiUnit();
+    MTimeArray times(count, MTime());
+    MTimeArray inputs(stop - first, MTime());
+    for (int i = 0; i < count; ++i) {
+        times[i] = MTime(double(start) + i, unit);
+        if (first <= i && i < stop) {
+            status = curves[0].evaluate(times[i], inputs[i - first]);
+            if (!status) return status;
+        }
+    }
+
+    constexpr double pi = 3.14159265358979323846;
+    constexpr double tau = 2.0 * pi;
+    MObject outputs[3];
+    for (unsigned axis = 0; axis < axes; ++axis) {
+        outputs[axis] = nodes_.createNode("animCurveTA", &status);
+        if (!status) return status;
+    }
+    status = nodes_.doIt();
+    if (!status) return status;
+    MStringArray names;
+    MDoubleArray values(count);
+    for (unsigned axis = 0; axis < axes; ++axis) {
+        auto& source = curves[axis + 1];
+        const bool single = source.numKeys() == 1;
+        double raw = 0.0;
+        for (int i = 0; i < count; ++i) {
+            if (i == 0 || (!single && i > first && i < stop)) {
+                status = source.evaluate(inputs[i == 0 ? 0 : i - first], raw);
+                if (!status) break;
+            }
+            values[i] = raw;
+            if (i && !single) {
+                // Match Python round() at half turns and preserve the first signed zero.
+                const double delta = values[i - 1] - raw;
+                values[i] += std::abs(delta) <= pi ? 0.0 : tau * std::nearbyint(delta / tau);
+            }
+        }
+        if (!status) break;
+        MFnAnimCurve baked(outputs[axis], &status);
+        if (!status) break;
+        status = baked.addKeys(&times, &values, MFnAnimCurve::kTangentLinear, MFnAnimCurve::kTangentLinear);
+        if (!status) break;
+        names.append(baked.name());
+    }
+    if (!status) {
+        nodes_.undoIt();
+        return status;
+    }
+    setResult(names);
+    return MS::kSuccess;
+}
 
 void* MmdVmdTimeCurveCommand::creator() { return new MmdVmdTimeCurveCommand(); }
 

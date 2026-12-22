@@ -1,6 +1,6 @@
 """Maya contracts for adding VMD model motion as baked Time Editor clips."""
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from maya import cmds
 
@@ -335,6 +335,42 @@ class TestMmdTimeEditor(MayaTestBase):
             self.assertFalse(cmds.objExists(warp))
         for plug, value in zip(plugs, expected):
             self.assertAlmostEqual(cmds.getAttr(plug, time=10), value)
+
+    def test_native_rotation_bake_matches_python_and_failed_command(self):
+        native = getattr(cmds, "mmdVmdBakeWarp", None)
+        if not native:
+            self.skipTest("Requires mmdVmdBakeWarp")
+
+        def bake(command):
+            node = cmds.createNode("transform")
+            warp = cmds.createNode("animCurveTT")
+            for t in (3.5, 45.25):
+                cmds.setKeyframe(warp, time=t, value=t)
+            plugs = [node + ".rotate" + axis for axis in "XYZ"]
+            for i, plug in enumerate(plugs):
+                cmds.setKeyframe(plug, time=3, value=170 + i)
+                if i:
+                    cmds.setKeyframe(plug, time=4, value=-170 + i)
+                    cmds.setKeyframe(plug, time=46, value=20 * i)
+                curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+                cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+            with patch.object(cmds, "mmdVmdBakeWarp", command):
+                te._bake_curves(plugs, -4, 53)
+            self.assertFalse(cmds.objExists(warp))
+            for plug in plugs:
+                self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), list(range(-4, 54)))
+            return [cmds.keyframe(plug, query=True, valueChange=True) for plug in plugs]
+
+        expected = bake(None)
+        created = []
+
+        def observed(*args):
+            created.extend(native(*args))
+            return created
+
+        self.assertEqual(bake(observed), expected)
+        self.assertEqual(len(created), 3)
+        self.assertEqual(bake(Mock(side_effect=RuntimeError("Sampling failed"))), expected)
 
     def test_bake_falls_back_for_mixed_drivers(self):
         target = cmds.createNode("transform")

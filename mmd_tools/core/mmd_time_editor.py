@@ -187,14 +187,30 @@ def _bake_curves(plugs, start, end):
     for frame, time in enumerate(frames, start):
         time.value = float(frame)
 
-    def sample_warp(curve):
+    native = getattr(cmds, "mmdVmdBakeWarp", None)
+    groups = {}
+    for i, (plug, name, warp) in enumerate(channels):
+        if warp:
+            groups.setdefault(warp, []).append(i)
+
+    def sample_warp(warp):
+        curve = _anim_curve(warp)
         # Keep one sample beyond each constant edge, including fractional key times.
         first, stop = 0, len(frames)
         if curve.numKeys and curve.preInfinityType == curve.kConstant:
             first = max(0, bisect_left(frames, curve.input(0)) - 1)
         if curve.numKeys and curve.postInfinityType == curve.kConstant:
-            stop = bisect_right(frames, curve.input(curve.numKeys - 1)) + 1
-        return first, list(map(curve.evaluate, frames[first:stop]))
+            stop = min(stop, bisect_right(frames, curve.input(curve.numKeys - 1)) + 1)
+        indices = groups[warp]
+        count = stop - first
+        if native and count >= 32 and len(frames) <= 1000000 and len(indices) <= 3 and all(
+                channels[i][0].endswith((".rotateX", ".rotateY", ".rotateZ")) for i in indices):
+            try:
+                names = native(start, len(frames), first, stop, warp, *(channels[i][1] for i in indices))
+                return first, None, dict(zip(indices, names))
+            except RuntimeError:
+                pass  # Native failures roll back the temporary curves before returning.
+        return first, list(map(curve.evaluate, frames[first:stop])), {}
 
     def sample_values(curve, first, inputs):
         if curve.numKeys == 1:
@@ -227,26 +243,30 @@ def _bake_curves(plugs, start, end):
         return om.MDoubleArray(values)
 
     # Preserve channel order, but release each time map after its last consumer.
-    last_use = {warp: i for i, (_, _, warp) in enumerate(channels) if warp}
     warped = {}
     originals = set()
     replacements = []
     for i, (plug, name, warp) in enumerate(channels):
         if warp and warp not in warped:
-            warped[warp] = sample_warp(_anim_curve(warp))
-        curve = _anim_curve(name)
-        values = sample_values(curve, *warped.get(warp, (0, frames)))
-        if warp and last_use[warp] == i:
+            warped[warp] = sample_warp(warp)
+        first, inputs, baked_names = warped.get(warp, (0, frames, {}))
+        if baked_names:
+            baked_name = baked_names[i]
+        else:
+            curve = _anim_curve(name)
+            values = sample_values(curve, first, inputs)
+            baked = oma.MFnAnimCurve()
+            baked.create(curve.animCurveType)
+            baked.addKeys(times, values, baked.kTangentLinear, baked.kTangentLinear)
+            baked_name = baked.name()
+        if warp and groups[warp][-1] == i:
             del warped[warp]
-        baked = oma.MFnAnimCurve()
-        baked.create(curve.animCurveType)
-        baked.addKeys(times, values, baked.kTangentLinear, baked.kTangentLinear)
-        replacements.append((baked.name(), plug))
+        replacements.append((baked_name, plug))
         originals.add(name)
     # Quaternion rotation curves depend on their siblings while being sampled.
     for name, plug in replacements:
         cmds.connectAttr(name + ".output", plug, force=True)
-    cmds.delete(list(originals.union(last_use)))
+    cmds.delete(list(originals.union(groups)))
 
 
 def _target_plug(name):

@@ -59,6 +59,7 @@ static bool sCppRegisteredMmdAuthoringMaterialValueCommand = false;
 static bool sCppRegisteredMmdAuthoringMaterialOutlineCommand = false;
 static bool sCppRegisteredMmdVmdBatchSamplerCommand = false;
 static bool sCppRegisteredMmdVmdTimeCurveCommand = false;
+static bool sCppRegisteredMmdVmdBakeWarp = false;
 static bool sCppRegisteredMmdVmdRotationCommand = false;
 static MmdOrderedRenderOverride* sMmdOrderedOverride = nullptr;
 
@@ -436,6 +437,9 @@ MStatus initializePlugin(MObject obj)
     } else {
         sCppRegisteredMmdVmdTimeCurveCommand = true;
     }
+    status = plugin.registerCommand("mmdVmdBakeWarp", MmdVmdBakeWarp::creator);
+    sCppRegisteredMmdVmdBakeWarp = status == MS::kSuccess;
+    if (!status) MGlobal::displayWarning("mmdVmdBakeWarp registration failed.");
     return MS::kSuccess;
 }
 
@@ -477,6 +481,11 @@ MStatus uninitializePlugin(MObject obj)
         status = plugin.deregisterCommand("mmdVmdRotationSamples");
         if (!status) return status;
         sCppRegisteredMmdVmdRotationCommand = false;
+    }
+    if (sCppRegisteredMmdVmdBakeWarp) {
+        status = plugin.deregisterCommand("mmdVmdBakeWarp");
+        if (!status) return status;
+        sCppRegisteredMmdVmdBakeWarp = false;
     }
     if (sCppRegisteredMmdVmdTimeCurveCommand) {
         status = plugin.deregisterCommand("mmdVmdTimeCurveKeys");
