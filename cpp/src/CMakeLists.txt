@@ -85,6 +85,7 @@ set(SOURCES
     MmdVmdTimeCurveCommand.cpp
     MmdVmdRotationCommand.cpp
     MmdVmdScalarFit.cpp
+    MmdVmdLocalChannels.cpp
 )
 
 set(HEADERS
@@ -113,6 +114,7 @@ set(HEADERS
     MmdVmdTimeCurveCommand.h
     MmdVmdRotationCommand.h
     MmdVmdScalarFit.h
+    MmdVmdLocalChannels.h
 )
 
 add_library(mmd_tools_cpp SHARED ${SOURCES} ${HEADERS})

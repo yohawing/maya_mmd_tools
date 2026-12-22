@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 import ctypes
 import math
 from typing import Dict, List, Tuple
@@ -44,6 +45,8 @@ def iter_runtime_bake_frames(min_frame: int, max_frame: int, fps: float) -> List
 def _float_block(buffer, start: int, size: int) -> List[float]:
     """ctypes float arrays already return Python floats when sliced."""
     stop = start + size
+    if isinstance(buffer, array) and buffer.typecode == "d" and 0 <= start and stop <= len(buffer):
+        return buffer[start:stop].tolist()
     if isinstance(buffer, ctypes.Array) and buffer._type_ is ctypes.c_float and 0 <= start and stop <= len(buffer):
         return buffer[start:stop]
     # Indexed reads preserve errors on truncated buffers and support non-native inputs.

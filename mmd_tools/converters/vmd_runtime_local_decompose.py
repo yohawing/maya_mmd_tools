@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from array import array
+import ctypes
 import math
 from typing import Dict, List, Optional, Tuple
 
@@ -216,6 +218,39 @@ def compute_all_bone_locals_native(
     return {bidx: tuple(native_values[slot]) for slot, bidx in enumerate(ordered_bone_indices)}
 
 
+def _maya_local_batch(command, context, batch, indices, inputs):
+    """Use the Maya plug-in when the runtime has no local decomposition export."""
+    count = len(indices)
+    frames = int(batch.frame_count)
+    stride = count * 16
+    worlds = batch.world_matrices
+    if frames <= 0 or len(worlds) != frames * stride:
+        return None
+    rig = []
+    for i in indices:
+        correction = context.runtime_bind_world_matrices[i] * context.runtime_no_orient_bind_world_matrices[i].inverse()
+        rig.append(inputs["parent_indices"][i])
+        rig.extend(correction)
+        rig.extend(inputs["joint_orient_flat"][4 * i:4 * i + 4])
+
+    # Keep each hex argument near 4 MiB even for long motions.
+    block = max(1, 524288 // stride)
+    channels = array("d")
+    raw = memoryview(worlds).cast("B")
+    for first in range(0, frames, block):
+        stop = min(frames, first + block)
+        values = command(count, *rig, raw[first * stride * 4:stop * stride * 4].hex())
+        if not values or len(values) != (stop - first) * count * 6:
+            return None
+        channels.extend(values)
+    return {
+        "ordered_bone_indices": tuple(indices),
+        "frame_count": frames,
+        "bone_count": count,
+        "local_channels": channels,
+    }
+
+
 def compute_native_local_channel_batch(
     context: VmdRuntimeLocalDecomposeContext,
     batch_result,
@@ -223,7 +258,10 @@ def compute_native_local_channel_batch(
 ):
     """Compute native local channels for an entire runtime batch when possible."""
     if compute_maya_local_channels_batch is None:
-        return None
+        command = getattr(cmds, "mmdVmdLocalChannels", None)
+        worlds = getattr(batch_result, "world_matrices", None)
+        if not command or not isinstance(worlds, ctypes.Array) or worlds._type_ is not ctypes.c_float:
+            return None
     bone_count = int(getattr(batch_result, "bone_count", 0))
     ordered_bone_indices = list(range(bone_count))
     if not ordered_bone_indices or any(bidx not in context.bone_index_to_joint for bidx in ordered_bone_indices):
@@ -231,6 +269,12 @@ def compute_native_local_channel_batch(
     static_inputs = get_native_local_decompose_static_inputs(context, ordered_bone_indices)
     if static_inputs is None:
         return None
+    if compute_maya_local_channels_batch is None:
+        try:
+            return _maya_local_batch(command, context, batch_result, ordered_bone_indices, static_inputs)
+        except (RuntimeError, TypeError, OverflowError) as exc:
+            context.logger.debug("Maya batch local decomposition failed: %s", exc)
+            return None
     native_batch = compute_maya_local_channels_batch(
         batch_result.world_matrices,
         int(batch_result.frame_count),

@@ -332,6 +332,36 @@ class TestVmdRuntimeMatrix(MayaTestBase):
 
         cmds.delete(parent)
 
+    @patch("mmd_tools.converters.vmd_converter.get_local_channel_solver", return_value=None)
+    def test_maya_command_decomposes_complete_frames_without_runtime_solver(self, _solver):
+        command = getattr(cmds, "mmdVmdLocalChannels", None)
+        if not command:
+            self.skipTest("Requires mmdVmdLocalChannels")
+        parent = cmds.joint(name="block_parent")
+        child = cmds.joint(name="block_child")
+        cmds.setAttr(child + ".jointOrient", 10.0, -20.0, 35.0)
+        self.converter.bone_index_to_joint = {1: child, 0: parent}
+        self.converter._bone_parent_map = {1: 0, 0: None}
+        self.converter._build_runtime_bind_world_maps()
+        raw = []
+        for t in range(5):
+            for angle in (0.2 * t, -0.1 * t):
+                matrix = om.MEulerRotation(angle, -angle, angle).asMatrix()
+                matrix[14] = t + angle
+                raw.extend(matrix)
+        data = (ctypes.c_float * len(raw))(*raw)
+        batch = SimpleNamespace(frame_count=5, bone_count=2, world_matrices=data)
+        result = self.converter._compute_native_local_channel_batch(batch)
+        self.assertIsNotNone(result)
+        for frame in range(5):
+            worlds = self.converter._runtime_batch_world_matrices_for_frame(batch, frame)
+            expected = self.converter._compute_all_bone_locals(worlds)
+            self.assertEqual(self.converter._native_local_channel_batch_for_frame(result, frame), expected)
+        with patch.object(cmds, "mmdVmdLocalChannels", side_effect=RuntimeError("unavailable")):
+            self.assertIsNone(self.converter._compute_native_local_channel_batch(batch))
+        batch.frame_count += 1
+        self.assertIsNone(self.converter._compute_native_local_channel_batch(batch))
+
     def test_compute_native_local_channel_batch_matches_bind_space_with_joint_orient(self):
         """batch local decomposition は JO 付き bind 補正後の skinning matrix と一致する。"""
         joint = cmds.joint(name="test_native_batch_bind_space_jo_bone")
