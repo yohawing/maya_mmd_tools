@@ -57,7 +57,7 @@ def append_bone_locals_to_channel_arrays(
         if not chans or not states:
             continue
 
-        tx, ty, tz = converter._scale_motion_translate_from_bind(joint, tx, ty, tz)
+        # VMD motion scaling is already applied before runtime evaluation.
         values = (
             float(tx), float(ty), float(tz),
             math.radians(float(rx)), math.radians(float(ry)), math.radians(float(rz)),
