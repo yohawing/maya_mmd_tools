@@ -240,9 +240,10 @@ def _validate_plan_and_targets(
         keys = tuple(plan.keys or ())
         if not keys:
             return None, None, f"no keys for {plan.owner_kind}[{plan.owner_index}].{plan.channel}"
-        if any(
-            not all(_finite(getattr(key, field, None)) for field in ("maya_time", "value", "in_slope", "out_slope"))
+        if not all(
+            _finite(getattr(key, field, None))
             for key in keys
+            for field in ("maya_time", "value", "in_slope", "out_slope")
         ):
             return None, None, f"non-finite key data for {plan.owner_kind}[{plan.owner_index}].{plan.channel}"
         if any(right.maya_time <= left.maya_time for left, right in zip(keys, keys[1:])):

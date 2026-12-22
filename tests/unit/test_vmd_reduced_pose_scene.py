@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from dataclasses import replace
 
 from mmd_tools.converters.vmd_reduced_pose_adapter import (
     ReducedPoseChannelPlanOutcome,
@@ -244,6 +245,23 @@ class ReducedPoseSceneAuthoringTest(unittest.TestCase):
             ("slope", 1, 1.0, math.degrees(0.5), True, True),
             _FakeAnimCurveFn.nodes[0].tangents,
         )
+
+    def test_nonfinite_key_fields_are_rejected_before_curve_creation(self):
+        target = _FakePlug("joint.translateX", "TL")
+        plan = _curve("bone", 0, "translateX", target.name())
+        for field in ("maya_time", "value", "in_slope", "out_slope"):
+            with self.subTest(field=field):
+                bad_key = replace(plan.keys[1], **{field: math.nan})
+                result = author_reduced_pose_channel_plan(
+                    _plan(replace(plan, keys=(plan.keys[0], bad_key))),
+                    {(0, "translateX"): target},
+                    {},
+                    maya_api=_FakeMayaApi,
+                )
+                self.assertFalse(result.success)
+                self.assertIn("non-finite key data", result.failure_reason)
+                self.assertEqual(_FakeAnimCurveFn.nodes, [])
+                self.assertIsNone(target.connected)
 
     def test_existing_connection_is_explicit_unsupported_without_mutation(self):
         target = _FakePlug("joint.translateX", "TL", destination=True)
