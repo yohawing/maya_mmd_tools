@@ -76,17 +76,12 @@ class _FakeAnimCurveFn:
         self.node = node
         return node
 
-    def addKeys(self, times, values, *_args):
+    def addKeys(self, times, values, in_type, out_type, keep_existing):
+        self.node.tangent_types = (in_type, out_type)
         self.node.keys = [(time.value, float(value)) for time, value in zip(times, values)]
 
     def setTangentsLocked(self, index, locked):
         self.node.tangents.append(("locked", index, locked))
-
-    def setInTangentType(self, index, tangent_type):
-        self.node.tangents.append(("in_type", index, tangent_type))
-
-    def setOutTangentType(self, index, tangent_type):
-        self.node.tangents.append(("out_type", index, tangent_type))
 
     def setTangent(self, index, x, slope, is_in, **kwargs):
         self.node.tangents.append(("slope", index, x, float(slope), is_in, kwargs.get("convertUnits")))
@@ -227,6 +222,8 @@ class ReducedPoseSceneAuthoringTest(unittest.TestCase):
         self.assertEqual(len(result.created_curves), 1)
         self.assertIsNotNone(target.connected)
         self.assertEqual(_FakeAnimCurveFn.nodes[0].curve_type, "TL")
+        self.assertEqual(_FakeAnimCurveFn.nodes[0].tangent_types, ("fixed", "fixed"))
+        self.assertIn(("locked", 1, False), _FakeAnimCurveFn.nodes[0].tangents)
         self.assertIn(("slope", 1, 1.0, 0.5, True, True), _FakeAnimCurveFn.nodes[0].tangents)
 
     def test_angle_tangent_slope_is_converted_from_radians_for_ui_units(self):

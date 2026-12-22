@@ -352,8 +352,6 @@ def author_reduced_pose_channel_plan(
             )
             for index, key in enumerate(plan.keys):
                 curve.setTangentsLocked(index, False)
-                curve.setInTangentType(index, oma.MFnAnimCurve.kTangentFixed)
-                curve.setOutTangentType(index, oma.MFnAnimCurve.kTangentFixed)
                 # Adapter slopes are radians per Maya frame for angle
                 # channels.  With convertUnits=True Maya expects the angle
                 # component in the current UI angle unit (degrees), while
