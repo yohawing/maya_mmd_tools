@@ -439,6 +439,31 @@ class TestVmdAnimLayerKeying(MayaTestBase):
 
         cmds.delete(joint)
 
+    def test_runtime_layer_reuses_positive_zero_base_samples_only(self):
+        joint = cmds.joint(name="zero_base_joint")
+        self.converter.use_animation_layers = True
+        self.converter.anim_layer = "delta_layer"
+        times = om.MTimeArray([om.MTime(t, om.MTime.uiUnit()) for t in (1, 2)])
+        samples = om.MDoubleArray([-0.0, 1.5])
+        received = []
+
+        class Curve:
+            def addKeys(self, _times, values, *_args):
+                received.append(values)
+
+        with patch.object(vmd_scene_keying.maya_animation_utils, "create_animation_curves",
+                          return_value={"translateX": Curve(), "translateY": Curve()}), \
+                patch.object(vmd_scene_keying, "_layer_base_value", side_effect=[0.0, -0.0]):
+            result = self.converter._batch_create_and_key_curve_arrays(
+                joint, {"translateX": samples, "translateY": samples}, {}, times, [1, 2]
+            )
+        self.assertEqual(result, (2, 0))
+        self.assertIs(received[0], samples)
+        self.assertEqual([math.copysign(1.0, values[0]) for values in received], [-1.0, 1.0])
+        self.assertEqual([values[1] for values in received], [1.5, 1.5])
+
+        cmds.delete(joint)
+
     def test_runtime_static_array_keying_uses_anim_layer_constant_delta(self):
         """runtime bake の静的 channel は animLayer 使用時に base setAttr ではなく定数差分キーになる。"""
         joint = cmds.joint(name="test_runtime_layer_static_joint")

@@ -424,13 +424,14 @@ def batch_create_and_key_curve_arrays(
         curve = curves.get(attr)
         if curve:
             try:
+                values_to_key = values
                 if animation_layer and attr not in layer_static_values:
                     base = _layer_base_value(joint_name, attr)
-                    values_to_key = om.MDoubleArray()
-                    for value in values:
-                        values_to_key.append(value - base)
-                else:
-                    values_to_key = values
+                    # Subtracting positive zero leaves even signed zero samples unchanged.
+                    if base != 0.0 or math.copysign(1.0, base) < 0.0:
+                        values_to_key = om.MDoubleArray()
+                        for value in values:
+                            values_to_key.append(value - base)
                 with vmd_profile.scope("addKeys", count=len(values_to_key)):
                     curve.addKeys(times, values_to_key, tangent, tangent, False)
                 keyed += 1
