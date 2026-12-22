@@ -216,18 +216,24 @@ MStatus MmdVmdTimeCurveCommand::doIt(const MArgList& args)
         if (!status) { changes_.undoIt(); return status; }
         for (const auto& segment : segments) {
             for (unsigned int side = 0; side < 2; ++side) {
-                unsigned int first = 0, last = 0;
-                if (!curve.find(MTime(segment[side * 2], unit), first, &status) || !status ||
-                    !curve.find(MTime(segment[side * 2 + 1], unit), last, &status) || !status) {
+                const double begin = segment[side * 2], end = segment[side * 2 + 1];
+                unsigned int first = 0;
+                if (!curve.find(MTime(begin, unit), first, &status) || !status) {
+                    changes_.undoIt();
+                    return MS::kFailure;
+                }
+                unsigned int last = first;
+                if (end != begin && (!curve.find(MTime(end, unit), last, &status) || !status)) {
                     changes_.undoIt();
                     return MS::kFailure;
                 }
                 const double dx = segment[4 + side * 2], dy = segment[5 + side * 2];
+                const MAngle angle(std::atan2(dy, dx));
+                const double weight = std::hypot(dx, dy);
                 for (unsigned int index = first; index <= last; ++index) {
                     status = curve.setTangentsLocked(index, false, &changes_);
                     if (status) status = curve.setWeightsLocked(index, false, &changes_);
-                    if (status) status = curve.setTangent(index, MAngle(std::atan2(dy, dx)),
-                        std::hypot(dx, dy), side == 1, &changes_, true);
+                    if (status) status = curve.setTangent(index, angle, weight, side == 1, &changes_, true);
                     if (!status) { changes_.undoIt(); return status; }
                 }
             }
