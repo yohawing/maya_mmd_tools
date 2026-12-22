@@ -122,10 +122,10 @@ def _finite_sequence(values: Any, expected_count: int) -> Optional[List[float]]:
     if values is None:
         return None
     try:
-        result = [float(value) for value in values]
+        result = list(map(float, values))
     except (TypeError, ValueError, OverflowError):
         return None
-    if len(result) != expected_count or not all(math.isfinite(value) for value in result):
+    if len(result) != expected_count or not all(map(math.isfinite, result)):
         return None
     return result
 
@@ -303,10 +303,10 @@ def _fit_scalar(
 
 def _validate_times(baked_frames: Sequence[Any]) -> Optional[List[float]]:
     try:
-        times = [float(value) for value in baked_frames]
+        times = list(map(float, baked_frames))
     except (TypeError, ValueError, OverflowError):
         return None
-    if not times or not all(math.isfinite(value) for value in times):
+    if not times or not all(map(math.isfinite, times)):
         return None
     if any(right <= left for left, right in zip(times, times[1:])):
         return None
@@ -467,7 +467,7 @@ def build_reduced_pose_channel_plan(
     if (
         len(morph_dense) != frame_count
         or len(morph_times) != frame_count
-        or not all(math.isfinite(value) for value in morph_times)
+        or not all(map(math.isfinite, morph_times))
         or any(abs(morph_time - time) > 1.0e-9 for morph_time, time in zip(morph_times, times))
     ):
         return _failure("dense morph cache times do not match baked_frames")
