@@ -6,6 +6,7 @@ import ctypes
 import math
 import threading
 from ctypes import CDLL, c_float, c_size_t, c_uint8, c_uint32, c_void_p
+from itertools import chain
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from mmd_tools.core.logger import get_logger
@@ -629,24 +630,19 @@ class MmdRuntimeReducedPose:
                 )
                 if expected_frame is None or not math.isfinite(frame) or abs(frame - expected_frame) > 1.0e-3:
                     return None
-                vectors = [
-                    tuple(float(item) for item in native.translation_xyz),
-                    tuple(float(item) for item in native.rotation_xyzw),
-                    tuple(float(item) for item in native.segment_prev_out_translation_xyz),
-                    tuple(float(item) for item in native.segment_current_in_translation_xyz),
-                    tuple(float(item) for item in native.segment_from_previous_start_euler_xyz),
-                    tuple(float(item) for item in native.segment_from_previous_end_euler_xyz),
-                    tuple(float(item) for item in native.segment_prev_out_rotation_xyz),
-                    tuple(float(item) for item in native.segment_current_in_rotation_xyz),
-                ]
-                scalar_values = [
-                    float(native.scalar),
-                    float(native.segment_prev_out_scalar),
-                    float(native.segment_current_in_scalar),
-                ]
-                if any(not math.isfinite(item) for vector in vectors for item in vector) or any(
-                    not math.isfinite(item) for item in scalar_values
-                ):
+                # ctypes slices copy c_float arrays into Python floats in one operation.
+                vectors = (
+                    tuple(native.translation_xyz[:]),
+                    tuple(native.rotation_xyzw[:]),
+                    tuple(native.segment_prev_out_translation_xyz[:]),
+                    tuple(native.segment_current_in_translation_xyz[:]),
+                    tuple(native.segment_from_previous_start_euler_xyz[:]),
+                    tuple(native.segment_from_previous_end_euler_xyz[:]),
+                    tuple(native.segment_prev_out_rotation_xyz[:]),
+                    tuple(native.segment_current_in_rotation_xyz[:]),
+                )
+                scalar_values = (native.scalar, native.segment_prev_out_scalar, native.segment_current_in_scalar)
+                if not all(map(math.isfinite, chain(*vectors, scalar_values))):
                     return None
                 if descriptor.kind == MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL:
                     norm_sq = sum(item * item for item in vectors[1])

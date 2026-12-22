@@ -1620,6 +1620,28 @@ class TestNativeReducedPoseWrapper(unittest.TestCase):
         self.assertEqual(lib.create_calls, [model.handle])
         self.assertEqual(lib.free_calls, [0xCAFE])
 
+    def test_reduced_keys_copy_vectors_and_reject_nonfinite_segment_data(self):
+        class SegmentLib(_FakeReducedPoseLib):
+            def mmd_runtime_reduced_pose_generic_curve_keys(self, pose, index, keys, *args):
+                status = super().mmd_runtime_reduced_pose_generic_curve_keys(pose, index, keys, *args)
+                if keys is not None:
+                    self.last = keys[1]
+                    self.last.segment_current_in_rotation_xyz[:] = (1.25, -2.5, rotation)
+                    self.last.segment_current_in_scalar = scalar
+                return status
+
+        for rotation, scalar in ((3.75, 0.25), (float("nan"), 0.25), (3.75, float("inf"))):
+            lib = SegmentLib()
+            result = rt.reduce_dense_pose(_FakeReductionModel(lib), _make_reduction_batch(), model_identity=7, start_frame=10.0)
+            self.assertEqual(lib.free_calls, [0xCAFE])
+            if (rotation, scalar) == (3.75, 0.25):
+                lib.last.segment_current_in_rotation_xyz[0] = 0.0
+                key = result.curves[-1].keys[1]
+                self.assertEqual(key.segment_current_in_rotation_xyz, (1.25, -2.5, 3.75))
+                self.assertEqual(key.segment_current_in_scalar, 0.25)
+            else:
+                self.assertIsNone(result)
+
     def test_reduce_dense_pose_accepts_large_f32_frame_origin_and_step(self):
         start_frame = 100000.1
         frame_step = 1000000.1
