@@ -195,6 +195,24 @@ class ReducedPoseAdapterTest(unittest.TestCase):
         self.assertIsNone(reason)
         self.assertEqual([key.value for key in keys], [0.0, 1e-12, 0.0])
 
+    def test_native_fit_reuses_dense_slopes_and_falls_back_on_iteration_limit(self):
+        times = [i * 0.5 for i in range(96)]
+        values = [math.sin(t) for t in times]
+        expected = _fit_scalar(times, values, [12], 0.01, max_iterations=16)
+        calls = []
+
+        def native(n, tolerance, limit, *data):
+            calls.append((n, tolerance, limit))
+            self.assertEqual(data, tuple(times + values + [12]))
+            if limit == 1:
+                return None
+            return [expected[1]] + [float(times.index(key.maya_time)) for key in expected[0]]
+
+        self.assertEqual(_fit_scalar(times, values, [12], 0.01, max_iterations=16, native_fit=native), expected)
+        self.assertEqual(_fit_scalar(times, values, [12], 0.01, max_iterations=1, native_fit=native),
+                         _fit_scalar(times, values, [12], 0.01, max_iterations=1))
+        self.assertEqual(calls, [(96, 0.01, 16), (96, 0.01, 1)])
+
     def test_seed_lookup_uses_kind_and_target_independent_of_curve_order(self):
         pose = _pose(3, (0, 2), (0, 2))
         bone, morph = pose.curves

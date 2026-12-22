@@ -1,11 +1,13 @@
 """Native TT insertion preserves time units, validation and Maya undo order."""
 
 import json
+import math
 import os
 from pathlib import Path
 
 from maya import cmds
 
+from mmd_tools.converters.vmd_reduced_pose_adapter import _fit_scalar
 from tests.common.maya_test_base import MayaTestBase
 
 
@@ -20,6 +22,20 @@ class TestVmdTimeCurveKeys(MayaTestBase):
         cls.load_plugin(str(root / "plug-ins" / version / config / ("mmd_tools_cpp" + suffix)))
         if not callable(getattr(cmds, "mmdVmdTimeCurveKeys", None)):
             raise RuntimeError("Build the C++ plugin with mmdVmdTimeCurveKeys before testing")
+
+    def test_scalar_fit_preserves_seed_priority_and_first_worst_sample(self):
+        command = getattr(cmds, "mmdVmdScalarFit", None)
+        if not command:
+            self.skipTest("Requires mmdVmdScalarFit")
+        times = [i * 1.25 - 5.5 for i in range(140)]
+        for values in ([math.sin(i * 0.13) for i in range(140)], [0.0, 1.0, 0.0, -1.0] * 35):
+            seeds = [21, 39, 57]
+            keys, error, reason = _fit_scalar(times, values, seeds, 1e-4, max_iterations=280)
+            self.assertIsNone(reason)
+            actual = command(len(times), 1e-4, 280, *times, *values, *seeds)
+            self.assertEqual(actual, [error] + [times.index(k.maya_time) for k in keys])
+        with self.assertRaises(RuntimeError):
+            command(2, 0.01, 4, 0., 1., 0., 1., 2)
 
     def test_native_matches_commands_and_restores_replaced_curve(self):
         old_unit = cmds.currentUnit(query=True, time=True)

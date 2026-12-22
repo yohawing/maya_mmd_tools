@@ -84,6 +84,7 @@ set(SOURCES
     MmdVmdBatchSamplerCommand.cpp
     MmdVmdTimeCurveCommand.cpp
     MmdVmdRotationCommand.cpp
+    MmdVmdScalarFit.cpp
 )
 
 set(HEADERS
@@ -111,6 +112,7 @@ set(HEADERS
     MmdVmdBatchSamplerCommand.h
     MmdVmdTimeCurveCommand.h
     MmdVmdRotationCommand.h
+    MmdVmdScalarFit.h
 )
 
 add_library(mmd_tools_cpp SHARED ${SOURCES} ${HEADERS})

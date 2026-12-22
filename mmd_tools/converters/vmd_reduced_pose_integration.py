@@ -75,7 +75,12 @@ def prepare_reduced_pose_inputs(
         return None, {}, {}, 0, "dense runtime batch is unavailable for reduction"
     if getattr(converter, "anim_layer", None):
         return None, {}, {}, 0, "active animation layer is unsupported by sparse authoring"
-    # The adapter validates and detaches channel samples before fitting.
+    # The adapter stays usable without Maya or with an older plugin.
+    try:
+        from maya import cmds
+        native_fit = getattr(cmds, "mmdVmdScalarFit", None)
+    except ImportError:
+        native_fit = None
     plan = build_reduced_pose_channel_plan(
         reduced_pose,
         runtime_cache.baked_frames,
@@ -86,6 +91,7 @@ def prepare_reduced_pose_inputs(
         translate_tolerance=translate_tolerance,
         rotate_tolerance_radians=rotate_tolerance_radians,
         morph_tolerance=morph_tolerance,
+        native_fit=native_fit,
     )
     if not plan.success:
         return None, {}, {}, 0, plan.failure_reason or "reduced pose adapter failed"

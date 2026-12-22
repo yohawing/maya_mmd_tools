@@ -37,6 +37,7 @@
 #include "MmdAuthoringMaterialOutlineCommand.h"
 #include "MmdVmdBatchSamplerCommand.h"
 #include "MmdVmdTimeCurveCommand.h"
+#include "MmdVmdScalarFit.h"
 #include "MmdVmdRotationCommand.h"
 
 // 将来のノード登録例 (コメントアウト)
@@ -60,6 +61,7 @@ static bool sCppRegisteredMmdAuthoringMaterialOutlineCommand = false;
 static bool sCppRegisteredMmdVmdBatchSamplerCommand = false;
 static bool sCppRegisteredMmdVmdTimeCurveCommand = false;
 static bool sCppRegisteredMmdVmdBakeWarp = false;
+static bool sCppRegisteredMmdVmdScalarFit = false;
 static bool sCppRegisteredMmdVmdRotationCommand = false;
 static MmdOrderedRenderOverride* sMmdOrderedOverride = nullptr;
 
@@ -440,6 +442,9 @@ MStatus initializePlugin(MObject obj)
     status = plugin.registerCommand("mmdVmdBakeWarp", MmdVmdBakeWarp::creator);
     sCppRegisteredMmdVmdBakeWarp = status == MS::kSuccess;
     if (!status) MGlobal::displayWarning("mmdVmdBakeWarp registration failed.");
+    status = plugin.registerCommand("mmdVmdScalarFit", MmdVmdScalarFit::creator);
+    sCppRegisteredMmdVmdScalarFit = status == MS::kSuccess;
+    if (!status) MGlobal::displayWarning("mmdVmdScalarFit registration failed.");
     return MS::kSuccess;
 }
 
@@ -481,6 +486,11 @@ MStatus uninitializePlugin(MObject obj)
         status = plugin.deregisterCommand("mmdVmdRotationSamples");
         if (!status) return status;
         sCppRegisteredMmdVmdRotationCommand = false;
+    }
+    if (sCppRegisteredMmdVmdScalarFit) {
+        status = plugin.deregisterCommand("mmdVmdScalarFit");
+        if (!status) return status;
+        sCppRegisteredMmdVmdScalarFit = false;
     }
     if (sCppRegisteredMmdVmdBakeWarp) {
         status = plugin.deregisterCommand("mmdVmdBakeWarp");

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Any, Collection, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Collection, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL,
@@ -156,7 +156,7 @@ def _hermite_value(left: ScalarKeyPlan, right: ScalarKeyPlan, time: float) -> fl
     return h00 * left.value + h10 * duration * left.out_slope + h01 * right.value + h11 * duration * right.in_slope
 
 
-def _make_keys(times: Sequence[float], values: Sequence[float], indices: Sequence[int]) -> Tuple[ScalarKeyPlan, ...]:
+def _make_keys(times: Sequence[float], values: Sequence[float], indices: Iterable[int]) -> Tuple[ScalarKeyPlan, ...]:
     """Build keys for the fit's sorted, unique sample indices."""
     keys: List[ScalarKeyPlan] = []
     for sample_index in indices:
@@ -244,6 +244,7 @@ def _fit_scalar(
     tolerance: float,
     *,
     max_iterations: int,
+    native_fit: Optional[Callable] = None,
 ) -> Tuple[Optional[Tuple[ScalarKeyPlan, ...]], float, Optional[str]]:
     frame_count = len(times)
     # Native sample indices are hints from the generic reducer, not mandatory
@@ -261,6 +262,17 @@ def _fit_scalar(
     # Unused morph channels have zero endpoint values and slopes throughout.
     if not any(values):
         return keys, 0.0, None
+    # Constant nonzero channels need only a single replay. Sending those samples
+    # to Maya costs more than the pass and could change the reported roundoff.
+    if native_fit is not None and 64 <= frame_count <= 1000000 and values.count(values[0]) != frame_count:
+        # The read-only command returns only the error and retained indices.
+        # Keep key construction and iteration-limit diagnostics in Python.
+        try:
+            fit = native_fit(frame_count, tolerance, max_iterations, *times, *values, *seed_hints)
+        except (RuntimeError, TypeError, OverflowError):
+            fit = None
+        if fit:
+            return _make_keys(times, values, map(int, fit[1:])), fit[0], None
     # Slopes depend only on dense neighbours, so inserting a key leaves old keys valid.
     keys_by_index = dict(zip(ordered, keys))
     settled: Dict[int, float] = {}
@@ -395,6 +407,7 @@ def build_reduced_pose_channel_plan(
     rotate_tolerance_radians: float = 1.0e-3,
     morph_tolerance: float = 1.0e-3,
     max_iterations: Optional[int] = None,
+    native_fit: Optional[Callable] = None,
 ) -> ReducedPoseChannelPlanOutcome:
     """Build a detached, replay-validated sparse Maya scalar channel plan.
 
@@ -498,6 +511,7 @@ def build_reduced_pose_channel_plan(
                 seed_indices,
                 tolerance,
                 max_iterations=iteration_bound_int,
+                native_fit=native_fit,
             )
             if keys is None:
                 return _failure(f"{joint}.{channel}: {reason}")
@@ -519,6 +533,7 @@ def build_reduced_pose_channel_plan(
             seed_indices,
             tolerances[2],
             max_iterations=iteration_bound_int,
+            native_fit=native_fit,
         )
         if keys is None:
             return _failure(f"morph[{morph_index}]: {reason}")
