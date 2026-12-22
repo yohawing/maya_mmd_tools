@@ -522,11 +522,12 @@ def build_reduced_pose_channel_plan(
                 max_translate_error = max(max_translate_error, max_error)
 
     morph_curves = _curves_by_target(curves, MMD_RUNTIME_GENERIC_CURVE_MORPH_WEIGHT) if morph_count else {}
-    for morph_index in range(morph_count):
+    # Row lengths were validated above. Stream one channel at a time in PMX order.
+    morph_columns = zip(*morph_dense) if morph_count else ()
+    for morph_index, values in enumerate(morph_columns):
         seed_indices = _curve_seed_indices(morph_curves.get(morph_index))
         if seed_indices is None:
             return _failure(f"generic morph curve {morph_index} is missing or malformed")
-        values = [frame[morph_index] for frame in morph_dense]
         keys, max_error, reason = _fit_scalar(
             times,
             values,
