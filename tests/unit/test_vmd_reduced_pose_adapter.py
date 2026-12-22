@@ -9,6 +9,7 @@ from mmd_tools.converters.vmd_reduced_pose_adapter import (
     ScalarKeyPlan,
     _fit_scalar,
     _hermite_value,
+    _materialize_joint_values,
     build_reduced_pose_channel_plan,
     _make_keys,
     _replay_error,
@@ -168,6 +169,80 @@ def _bounded_refine_fit(times, values, seed_indices, tolerance, key_builder, max
 
 
 class ReducedPoseAdapterTest(unittest.TestCase):
+    def test_unwrap_keeps_source_rotations_and_exact_half_turns(self):
+        samples = [0.0, math.pi, 0.0, -math.pi, math.pi]
+        values, states = _dense_joint({"rotateZ": samples}, len(samples))
+        channels = _materialize_joint_values({0: "root"}, values, states, len(samples))
+        self.assertEqual(channels[0]["rotateZ"], [0.0, math.pi, 0.0, -math.pi, -math.pi])
+        self.assertEqual(values["root"]["rotateZ"], samples)
+
+    def test_zero_channel_preserves_endpoints_and_still_validates_seed_indices(self):
+        times = [-1.0, 0.25, 2.0]
+        values = [-0.0, 0.0, 0.0]
+        keys, error, reason = _fit_scalar(times, values, [1], 0.0, max_iterations=1)
+        self.assertIsNone(reason)
+        self.assertEqual(error, 0.0)
+        self.assertEqual([key.maya_time for key in keys], [-1.0, 2.0])
+        self.assertEqual(math.copysign(1.0, keys[0].value), -1.0)
+        for key in keys:
+            self.assertEqual((key.value, key.in_slope, key.out_slope), (0.0, 0.0, 0.0))
+        keys, _, reason = _fit_scalar(times, values, [3], 0.0, max_iterations=1)
+        self.assertIsNone(keys)
+        self.assertIn("outside", reason)
+
+    def test_zero_endpoints_do_not_hide_a_small_interior_morph(self):
+        keys, _, reason = _fit_scalar([0.0, 1.0, 2.0], [0.0, 1e-12, 0.0], [], 0.0, max_iterations=1)
+        self.assertIsNone(reason)
+        self.assertEqual([key.value for key in keys], [0.0, 1e-12, 0.0])
+
+    def test_native_fit_reuses_dense_slopes_and_falls_back_on_iteration_limit(self):
+        times = [i * 0.5 for i in range(96)]
+        values = [math.sin(t) for t in times]
+        expected = _fit_scalar(times, values, [12], 0.01, max_iterations=16)
+        calls = []
+
+        def native(n, tolerance, limit, *data):
+            calls.append((n, tolerance, limit))
+            self.assertEqual(data, tuple(times + values + [12]))
+            if limit == 1:
+                return None
+            return [expected[1]] + [float(times.index(key.maya_time)) for key in expected[0]]
+
+        self.assertEqual(_fit_scalar(times, values, [12], 0.01, max_iterations=16, native_fit=native), expected)
+        self.assertEqual(_fit_scalar(times, values, [12], 0.01, max_iterations=1, native_fit=native),
+                         _fit_scalar(times, values, [12], 0.01, max_iterations=1))
+        self.assertEqual(calls, [(96, 0.01, 16), (96, 0.01, 1)])
+
+    def test_seed_lookup_uses_kind_and_target_independent_of_curve_order(self):
+        pose = _pose(3, (0, 2), (0, 2))
+        bone, morph = pose.curves
+        args = ([0.0, 1.0, 2.0], {}, [0.0, 1.0, 0.0])
+        expected = _build(*args, pose=pose)
+        self.assertTrue(expected.success)
+        self.assertEqual(_build(*args, pose=pose._replace(curves=(morph, bone))), expected)
+        for curves, reason in (
+            ((bone, bone), "generic bone curve 0"),
+            ((bone, morph._replace(descriptor=morph.descriptor._replace(target_index=None))), "generic morph curve 0"),
+        ):
+            result = _build(*args, pose=pose._replace(curves=curves))
+            self.assertFalse(result.success)
+            self.assertEqual(result.curves, ())
+            self.assertIn(reason, result.failure_reason)
+
+    def test_static_rotations_are_validated_without_dense_expansion(self):
+        values, states = _dense_joint({"rotateX": None}, 3)
+        state = states["root"]["rotateX"]
+        args = ({0: "root"}, values, states, 3)
+        self.assertNotIn("rotateX", _materialize_joint_values(*args)[0])
+        state["count"] = 2
+        self.assertIsNone(_materialize_joint_values(*args))
+        state["count"] = 3
+        state["first"] = math.nan
+        self.assertIsNone(_materialize_joint_values(*args))
+        state["first"] = 0.0
+        values["root"]["rotateX"] = [0.0, math.nan, 0.0]
+        self.assertIsNone(_materialize_joint_values(*args))
+
     def test_static_tracks_are_left_for_scalar_scene_assignment(self):
         result = _build([10.0, 12.0, 14.0], {"translateX": None}, [0.25, 0.25, 0.25])
 
@@ -224,6 +299,19 @@ class ReducedPoseAdapterTest(unittest.TestCase):
         self.assertEqual(result.curves, ())
         self.assertIsNone(result.report)
         self.assertIn("strictly increasing", result.failure_reason)
+
+    def test_settled_segment_error_survives_later_refinements(self):
+        times = list(range(9))
+        values = [0.0, 0.0, 0.03, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        settled = {}
+        indices = [0, 4, 8]
+        keys = _make_keys(times, values, indices)
+        error, additions = _replay_error(times, values, indices, keys, 0.03, settled=settled)
+        self.assertEqual((error, additions), (1.0, [6]))
+        self.assertEqual(settled, {0: 0.03})
+        indices = [0, 4, 5, 6, 7, 8]
+        keys = _make_keys(times, values, indices)
+        self.assertEqual(_replay_error(times, values, indices, keys, 0.03, settled=settled), (0.03, []))
 
     def test_segment_worst_refinement_avoids_unnecessary_dense_keys(self):
         # Four native seed keys partition a dense ten-sample clip into three

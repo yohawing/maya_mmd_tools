@@ -6,7 +6,8 @@ import ctypes
 import math
 import threading
 from ctypes import CDLL, c_float, c_size_t, c_uint8, c_uint32, c_void_p
-from typing import Callable, List, Optional, Sequence, Tuple
+from itertools import chain
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.native import mmd_anim_runtime_loader as _runtime_loader
@@ -130,6 +131,18 @@ def _finite_floats(values: Sequence[float], expected_len: int) -> Optional[List[
     if len(copied) != expected_len or not all(math.isfinite(value) for value in copied):
         return None
     return copied
+
+
+def _dense_float_buffer(values: Sequence[float], expected_len: int) -> Optional[ctypes.Array]:
+    """Snapshot native bake buffers without expanding every float into a Python list."""
+    if isinstance(values, ctypes.Array) and values._type_ is c_float:
+        if len(values) != expected_len:
+            return None
+        copied = (c_float * expected_len).from_buffer_copy(values)
+        samples = memoryview(copied).cast("B").cast("f")
+        return copied if all(map(math.isfinite, samples)) else None
+    floats = _finite_floats(values, expected_len)
+    return (c_float * expected_len)(*floats) if floats is not None else None
 
 
 def _normalized_quaternions(values: Sequence[float], bone_count: int) -> Optional[List[float]]:
@@ -369,10 +382,10 @@ class MmdRuntimeReducedPose:
             morph_count = int(morph_count_raw)
             if morph_count < 0 or float(morph_count) != float(morph_count_raw):
                 return None
-            world_values = _finite_floats(
+            world_array = _dense_float_buffer(
                 getattr(dense_batch, "world_matrices", ()), frame_count * bone_count * 16
             )
-            morph_values = _finite_floats(
+            morph_array = _dense_float_buffer(
                 getattr(dense_batch, "morph_weights", ()), frame_count * morph_count
             )
             # The native ABI stores both values as f32.  Keep the quantized
@@ -380,7 +393,7 @@ class MmdRuntimeReducedPose:
             # not compare a Python f64 input against a native f32 value.
             start = _as_finite_f32(start_frame)
             step = _as_finite_f32(frame_step)
-            if world_values is None or morph_values is None or start is None or step is None or step <= 0.0:
+            if world_array is None or morph_array is None or start is None or step is None or step <= 0.0:
                 return None
             identity = int(model_identity)
             if identity < 0 or identity >= 1 << 64 or identity != model_identity:
@@ -391,17 +404,15 @@ class MmdRuntimeReducedPose:
             tolerance = cls._coerce_tolerances(tolerances)
             if tolerance is None:
                 return None
-            world_array = (c_float * len(world_values))(*world_values)
-            morph_array = (c_float * len(morph_values))(*morph_values) if morph_values else None
             out_pose = c_void_p()
             status = int(
                 create_func(
                     model_handle,
                     identity,
                     world_array,
-                    len(world_values),
-                    morph_array,
-                    len(morph_values),
+                    len(world_array),
+                    morph_array if morph_count else None,
+                    len(morph_array),
                     frame_count,
                     start,
                     step,
@@ -619,24 +630,19 @@ class MmdRuntimeReducedPose:
                 )
                 if expected_frame is None or not math.isfinite(frame) or abs(frame - expected_frame) > 1.0e-3:
                     return None
-                vectors = [
-                    tuple(float(item) for item in native.translation_xyz),
-                    tuple(float(item) for item in native.rotation_xyzw),
-                    tuple(float(item) for item in native.segment_prev_out_translation_xyz),
-                    tuple(float(item) for item in native.segment_current_in_translation_xyz),
-                    tuple(float(item) for item in native.segment_from_previous_start_euler_xyz),
-                    tuple(float(item) for item in native.segment_from_previous_end_euler_xyz),
-                    tuple(float(item) for item in native.segment_prev_out_rotation_xyz),
-                    tuple(float(item) for item in native.segment_current_in_rotation_xyz),
-                ]
-                scalar_values = [
-                    float(native.scalar),
-                    float(native.segment_prev_out_scalar),
-                    float(native.segment_current_in_scalar),
-                ]
-                if any(not math.isfinite(item) for vector in vectors for item in vector) or any(
-                    not math.isfinite(item) for item in scalar_values
-                ):
+                # ctypes slices copy c_float arrays into Python floats in one operation.
+                vectors = (
+                    tuple(native.translation_xyz[:]),
+                    tuple(native.rotation_xyzw[:]),
+                    tuple(native.segment_prev_out_translation_xyz[:]),
+                    tuple(native.segment_current_in_translation_xyz[:]),
+                    tuple(native.segment_from_previous_start_euler_xyz[:]),
+                    tuple(native.segment_from_previous_end_euler_xyz[:]),
+                    tuple(native.segment_prev_out_rotation_xyz[:]),
+                    tuple(native.segment_current_in_rotation_xyz[:]),
+                )
+                scalar_values = (native.scalar, native.segment_prev_out_scalar, native.segment_current_in_scalar)
+                if not all(map(math.isfinite, chain(*vectors, scalar_values))):
                     return None
                 if descriptor.kind == MMD_RUNTIME_GENERIC_CURVE_BONE_LOCAL:
                     norm_sq = sum(item * item for item in vectors[1])
@@ -865,22 +871,32 @@ class MmdRuntimeClip:
         native,
         *,
         first_key: bool,
+        cache: Optional[Dict[bytes, MmdRuntimeBoneTrackCurve]] = None,
     ) -> Optional[MmdRuntimeBoneTrackCurve]:
         """Validate and detach one semantic incoming-segment curve."""
-        kind = int(native.kind)
-        controls = tuple(float(value) for value in (native.x1, native.y1, native.x2, native.y2))
-        if not all(math.isfinite(value) for value in controls):
-            return None
+        # First keys have different validation rules. Stop caching on diverse clips.
+        # The pointer-free native bytes distinguish signed zeros, unlike float tuples.
+        if first_key or (cache is not None and len(cache) >= 1024):
+            cache = None
+        if cache is not None:
+            raw = bytes(native)
+            known = cache.get(raw)
+            if known is not None:
+                return known
+        kind = native.kind
+        x1, y1, x2, y2 = native.x1, native.y1, native.x2, native.y2
+        # Positive equality/range checks reject both NaN and infinities.
         if first_key:
-            if kind != MMD_RUNTIME_BONE_TRACK_CURVE_NONE or any(value != 0.0 for value in controls):
+            if kind != MMD_RUNTIME_BONE_TRACK_CURVE_NONE or not (x1 == y1 == x2 == y2 == 0.0):
                 return None
-        elif kind != MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER:
-            return None
-        if kind == MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER and not all(
-            0.0 <= value <= 1.0 for value in controls
+        elif kind != MMD_RUNTIME_BONE_TRACK_CURVE_CUBIC_BEZIER or not (
+            0.0 <= x1 <= 1.0 and 0.0 <= y1 <= 1.0 and 0.0 <= x2 <= 1.0 and 0.0 <= y2 <= 1.0
         ):
             return None
-        return MmdRuntimeBoneTrackCurve(kind, *controls)
+        curve = MmdRuntimeBoneTrackCurve(kind, x1, y1, x2, y2)
+        if cache is not None:
+            cache[raw] = curve
+        return curve
 
     @classmethod
     def _bone_track_key_dto(
@@ -889,38 +905,30 @@ class MmdRuntimeClip:
         *,
         descriptor: MmdRuntimeBoneTrackDescriptor,
         key_index: int,
+        curve_cache: Optional[Dict[bytes, MmdRuntimeBoneTrackCurve]] = None,
     ) -> Optional[MmdRuntimeBoneTrackKey]:
         """Validate one copied key and detach it from caller-owned storage."""
-        if int(native.bone_index) != descriptor.bone_index:
+        bone_index = native.bone_index
+        if bone_index != descriptor.bone_index:
             return None
-        position = tuple(float(value) for value in native.position_xyz)
-        rotation = tuple(float(value) for value in native.rotation_xyzw)
-        if not all(math.isfinite(value) for value in position + rotation):
+        position = tuple(native.position_xyz)
+        rotation = tuple(native.rotation_xyzw)
+        if not all(map(math.isfinite, position + rotation)):
             return None
         norm_squared = sum(value * value for value in rotation)
         if not 0.9999 <= norm_squared <= 1.0001:
             return None
-        curves = tuple(
-            cls._bone_track_curve_dto(curve, first_key=key_index == 0)
-            for curve in (
-                native.translation_x,
-                native.translation_y,
-                native.translation_z,
-                native.rotation,
-            )
+        first = key_index == 0
+        curve = cls._bone_track_curve_dto
+        curves = (
+            curve(native.translation_x, first_key=first, cache=curve_cache),
+            curve(native.translation_y, first_key=first, cache=curve_cache),
+            curve(native.translation_z, first_key=first, cache=curve_cache),
+            curve(native.rotation, first_key=first, cache=curve_cache),
         )
-        if any(curve is None for curve in curves):
+        if None in curves:
             return None
-        return MmdRuntimeBoneTrackKey(
-            int(native.bone_index),
-            int(native.frame),
-            position,
-            rotation,
-            curves[0],
-            curves[1],
-            curves[2],
-            curves[3],
-        )
+        return MmdRuntimeBoneTrackKey(bone_index, native.frame, position, rotation, *curves)
 
     def bone_tracks(self) -> Optional[Tuple[MmdRuntimeBoneTrack, ...]]:
         """Return validated compiled authored keys, or ``None`` on any ABI mismatch.
@@ -945,6 +953,7 @@ class MmdRuntimeClip:
                 return None
             track_count = int(self._lib.mmd_runtime_clip_bone_track_count(self._handle))
             tracks = []
+            curve_cache = {}
             for track_index in range(track_count):
                 native_descriptor = MmdRuntimeFfiBoneTrackDescriptor()
                 status = int(
@@ -983,6 +992,7 @@ class MmdRuntimeClip:
                         native_key,
                         descriptor=descriptor,
                         key_index=key_index,
+                        curve_cache=curve_cache,
                     )
                     for key_index, native_key in enumerate(native_keys)
                 )

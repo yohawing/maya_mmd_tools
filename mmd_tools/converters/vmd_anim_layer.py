@@ -22,9 +22,9 @@ def add_existing_attrs_to_anim_layer(anim_layer: Optional[str], node: str, attrs
     if not anim_layer or not cmds.objExists(node):
         return
 
-    for attr in attrs:
-        if cmds.attributeQuery(attr, node=node, exists=True):
-            cmds.animLayer(anim_layer, edit=True, attribute=f"{node}.{attr}")
+    plugs = [f"{node}.{attr}" for attr in attrs if cmds.attributeQuery(attr, node=node, exists=True)]
+    if plugs:
+        cmds.animLayer(anim_layer, edit=True, attribute=plugs)
 
 
 def add_transform_attrs_to_anim_layer(anim_layer: Optional[str], objects: Sequence[str]) -> None:

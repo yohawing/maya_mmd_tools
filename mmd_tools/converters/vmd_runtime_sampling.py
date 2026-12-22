@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from array import array
+import ctypes
 import math
 from typing import Dict, List, Tuple
 
@@ -40,6 +42,17 @@ def iter_runtime_bake_frames(min_frame: int, max_frame: int, fps: float) -> List
     ]
 
 
+def _float_block(buffer, start: int, size: int) -> List[float]:
+    """ctypes float arrays already return Python floats when sliced."""
+    stop = start + size
+    if isinstance(buffer, array) and buffer.typecode == "d" and 0 <= start and stop <= len(buffer):
+        return buffer[start:stop].tolist()
+    if isinstance(buffer, ctypes.Array) and buffer._type_ is ctypes.c_float and 0 <= start and stop <= len(buffer):
+        return buffer[start:stop]
+    # Indexed reads preserve errors on truncated buffers and support non-native inputs.
+    return [float(buffer[index]) for index in range(start, stop)]
+
+
 def runtime_batch_world_matrices_for_frame(batch_result, frame_index: int) -> List[List[float]]:
     """Extract one frame of PMX bone world matrices from a flat batch buffer."""
     bone_count = int(getattr(batch_result, "bone_count", 0) or 0)
@@ -50,11 +63,8 @@ def runtime_batch_world_matrices_for_frame(batch_result, frame_index: int) -> Li
     if buffer is None:
         return []
     frame_offset = frame_index * bone_count * 16
-    matrices: List[List[float]] = []
-    for bone_index in range(bone_count):
-        start = frame_offset + bone_index * 16
-        matrices.append([float(buffer[start + column]) for column in range(16)])
-    return matrices
+    values = _float_block(buffer, frame_offset, bone_count * 16)
+    return [values[start : start + 16] for start in range(0, len(values), 16)]
 
 
 def runtime_batch_morph_weights_for_frame(batch_result, frame_index: int) -> List[float]:
@@ -67,7 +77,7 @@ def runtime_batch_morph_weights_for_frame(batch_result, frame_index: int) -> Lis
     if buffer is None:
         return []
     frame_offset = frame_index * morph_count
-    return [float(buffer[frame_offset + index]) for index in range(morph_count)]
+    return _float_block(buffer, frame_offset, morph_count)
 
 
 def native_local_channel_batch_for_frame(
@@ -79,7 +89,7 @@ def native_local_channel_batch_for_frame(
     bone_count = native_batch["bone_count"]
     channels = native_batch["local_channels"]
     frame_start = int(frame_index) * bone_count * 6
-    return {
-        bidx: tuple(float(channels[frame_start + slot * 6 + offset]) for offset in range(6))
-        for slot, bidx in enumerate(ordered_bone_indices)
-    }
+    values = _float_block(channels, frame_start, len(ordered_bone_indices) * 6)
+    # Consume six consecutive translation and rotation components per bone.
+    rows = zip(*[iter(values)] * 6)
+    return dict(zip(ordered_bone_indices, rows))

@@ -240,9 +240,10 @@ def _validate_plan_and_targets(
         keys = tuple(plan.keys or ())
         if not keys:
             return None, None, f"no keys for {plan.owner_kind}[{plan.owner_index}].{plan.channel}"
-        if any(
-            not all(_finite(getattr(key, field, None)) for field in ("maya_time", "value", "in_slope", "out_slope"))
+        if not all(
+            _finite(getattr(key, field, None))
             for key in keys
+            for field in ("maya_time", "value", "in_slope", "out_slope")
         ):
             return None, None, f"non-finite key data for {plan.owner_kind}[{plan.owner_index}].{plan.channel}"
         if any(right.maya_time <= left.maya_time for left, right in zip(keys, keys[1:])):
@@ -338,10 +339,10 @@ def author_reduced_pose_channel_plan(
             curve = oma.MFnAnimCurve()
             node = curve.create(_curve_constant(oma, expected_type))
             created_nodes.append(node)
-            times = om.MTimeArray()
+            times = om.MTimeArray(len(plan.keys), om.MTime(0.0, om.MTime.uiUnit()))
             values = om.MDoubleArray()
-            for key in plan.keys:
-                times.append(om.MTime(float(key.maya_time), om.MTime.uiUnit()))
+            for time, key in zip(times, plan.keys):
+                time.value = float(key.maya_time)
                 values.append(float(key.value))
             curve.addKeys(
                 times,
@@ -352,8 +353,6 @@ def author_reduced_pose_channel_plan(
             )
             for index, key in enumerate(plan.keys):
                 curve.setTangentsLocked(index, False)
-                curve.setInTangentType(index, oma.MFnAnimCurve.kTangentFixed)
-                curve.setOutTangentType(index, oma.MFnAnimCurve.kTangentFixed)
                 # Adapter slopes are radians per Maya frame for angle
                 # channels.  With convertUnits=True Maya expects the angle
                 # component in the current UI angle unit (degrees), while

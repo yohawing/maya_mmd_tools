@@ -742,10 +742,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                     source = "joint"
 
                 corrected = correction_inv * maya_mat
-                corrected_flat = [
-                    corrected.getElement(r, c) for r in range(4) for c in range(4)
-                ]
-                corrected_mmd = tuple(float(v) for v in maya_matrix_to_mmd(corrected_flat))
+                corrected_mmd = tuple(maya_matrix_to_mmd(corrected))
                 offset = bone_idx * 16
                 flat[offset : offset + 16] = corrected_mmd
                 mask[bone_idx] = 1

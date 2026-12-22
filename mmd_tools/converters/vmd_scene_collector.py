@@ -18,6 +18,7 @@ import struct
 import tempfile
 import time
 from contextlib import nullcontext
+from operator import itemgetter
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 import maya.api.OpenMaya as om
@@ -1496,7 +1497,9 @@ class VmdSceneCollector:
                     "Reason: an explicit Light target must resolve exactly one "
                     "scene-owned light"
                 )
-            if preserve_keys and any(not _uses_aim_roll_camera(camera) for camera in cameras):
+            if preserve_keys and any(
+                _camera_rig_type(camera) != _MMD_CAMERA_AIM_ROLL_RIG_TYPE for camera in cameras
+            ):
                 raise RuntimeError(
                     "Preserve Keys requires an MMD CameraRig; use Bake Timeline for a regular Maya Camera"
                 )
@@ -1526,7 +1529,7 @@ class VmdSceneCollector:
                     maya_time_to_vmd,
                     ik_routes_by_name=direct_ik_routes,
                 )
-                if include_character
+                if include_character and exact_run_reduction
                 else set()
             )
             if direct_control_rig_plan is None and include_character:
@@ -1882,6 +1885,10 @@ class VmdSceneCollector:
         selector_key_times_by_joint: Optional[Mapping[str, Sequence[float]]] = None,
     ) -> Optional[list[int]]:
         """Build one Maya-time sample range shared by Bake Timeline tracks."""
+        # Track collectors still inspect their own keys for selection and validation.
+        if start_frame is not None and end_frame is not None:
+            return _dense_frame_samples((), start_frame, end_frame)
+
         keyed_times = []
         for joint in joints:
             long_name = (cmds.ls(joint, long=True) or [joint])[0]
@@ -2410,24 +2417,21 @@ class VmdSceneCollector:
                 native_samples = None
             raise
 
-        def read_value(
-            joint,
-            attr,
-            frame_number,
-            route,
-            use_native=True,
-        ):
+        def read_pose(joint, frame_number, route, use_native):
             nonlocal native_samples, scalar_native_value_read_count
+            values = []
             if use_native and native_samples is not None:
+                sample_time = None
                 try:
-                    scalar_native_value_read_count += 1
-                    sample_time = native_time_lookup[round(float(frame_number), 9)]
-                    value = float(native_samples.value(joint, attr, sample_time))
-                    if not math.isfinite(value):
-                        raise ValueError(
-                            f"non-finite native value for {joint}.{attr}"
-                        )
-                    return value
+                    for attr in _BONE_EXPORT_ATTRS:
+                        scalar_native_value_read_count += 1
+                        if sample_time is None:
+                            sample_time = native_time_lookup[round(float(frame_number), 9)]
+                        value = float(native_samples.value(joint, attr, sample_time))
+                        if not math.isfinite(value):
+                            raise ValueError(f"non-finite native value for {joint}.{attr}")
+                        values.append(value)
+                    return values
                 except Exception as exc:
                     try:
                         _close_native_samples(native_samples)
@@ -2445,13 +2449,16 @@ class VmdSceneCollector:
                     raise RuntimeError(
                         f"Bake Timeline native bone value failed for {joint}.{attr}: {exc}"
                     ) from exc
-            value = float(_routed_plug_float(joint, attr, frame_number, route))
-            if not math.isfinite(value):
-                raise RuntimeError(
-                    f"Bake Timeline bone value is non-finite for {joint}.{attr}"
-                )
-            return value
+            for attr in _BONE_EXPORT_ATTRS:
+                value = _routed_plug_float(joint, attr, frame_number, route)
+                if not math.isfinite(value):
+                    raise RuntimeError(
+                        f"Bake Timeline bone value is non-finite for {joint}.{attr}"
+                    )
+                values.append(value)
+            return values
 
+        dense_set = dense_times = dense_indices = None
         try:
             for joint in joints:
                 bone_name = self._mmd_bone_name(joint)
@@ -2561,13 +2568,12 @@ class VmdSceneCollector:
                         ) from exc
                     native_bulk_track_count += 1
                     native_bulk_track_frame_count += len(keyed_frames)
-                track_frames = [] if frame_sink is not None else None
-                protected_track_frames = set(protected_vmd_frames or ())
-                protected_track_frames.update(
-                    _vmd_frame_number(frame, time_converter) for frame in sparse_frames
-                )
                 reducer = None
                 if frame_sink is not None and exact_run_reduction:
+                    protected_track_frames = set(protected_vmd_frames or ())
+                    protected_track_frames.update(
+                        _vmd_frame_number(frame, time_converter) for frame in sparse_frames
+                    )
                     reducer = _ExactRunReducer(
                         frame_sink,
                         ("position", "rotation", "interpolation"),
@@ -2595,97 +2601,51 @@ class VmdSceneCollector:
                 constant_signature = None
                 constant_varied = False
 
-                def build_payload(track_index, frame_number):
-                    if bulk_components is None:
-                        rotation = _maya_joint_rotate_to_vmd_quaternion(
-                            joint,
-                            read_value(
-                                joint, "rotateX", frame_number, route, not single_key
-                            ),
-                            read_value(
-                                joint, "rotateY", frame_number, route, not single_key
-                            ),
-                            read_value(
-                                joint, "rotateZ", frame_number, route, not single_key
-                            ),
-                            rotation_context.get(str(long_names[0])),
-                        )
-                        position_values = (
-                            read_value(
-                                joint,
-                                "translateX",
-                                frame_number,
-                                route,
-                                not single_key,
-                            ),
-                            read_value(
-                                joint,
-                                "translateY",
-                                frame_number,
-                                route,
-                                not single_key,
-                            ),
-                            read_value(
-                                joint,
-                                "translateZ",
-                                frame_number,
-                                route,
-                                not single_key,
-                            ),
-                        )
-                    else:
-                        rotation = _maya_joint_rotate_to_vmd_quaternion(
-                            joint,
-                            float(bulk_components[3][track_index]),
-                            float(bulk_components[4][track_index]),
-                            float(bulk_components[5][track_index]),
-                            rotation_context.get(str(long_names[0])),
-                        )
-                        position_values = (
-                            float(bulk_components[0][track_index]),
-                            float(bulk_components[1][track_index]),
-                            float(bulk_components[2][track_index]),
-                        )
-                    vmd_frame = _vmd_frame_number(frame_number, time_converter)
-                    payload = {
-                            "bone_name": bone_name,
-                            "frame_number": vmd_frame,
-                            "position": _maya_translate_to_vmd_position(
-                                position_values,
-                                bind_pose,
-                                motion_scale,
-                            ),
-                            "rotation": rotation,
-                        }
-                    return payload
+                def fit_track():
+                    nonlocal dense_set, dense_times, dense_indices
+                    if not keyed_frames:
+                        return []
+                    offset = float(time_converter(0.))
+                    rate = float(time_converter(1.)) - offset
+                    authored_times = [float(time_converter(t)) for t in sparse_frames]
+                    key_times = authored_times
+                    keyed_indices = {}
+                    if keyed_frames is dense_frames:
+                        # Fit sorted witnesses, but index native components in sampler order.
+                        if dense_set is None:
+                            dense_set = set(dense_frames)
+                            dense_indices = ({t: i for i, t in enumerate(dense_frames)}
+                                             if bulk_components is not None else {})
+                        keyed_indices = dense_indices
+                        if dense_set.issuperset(sparse_frames):
+                            if dense_times is None:
+                                dense_times = [float(time_converter(t)) for t in sorted(dense_set)]
+                            key_times = dense_times
+                        else:
+                            key_times = [float(time_converter(t)) for t in sorted(dense_set.union(sparse_frames))]
+                    elif bulk_components is not None:
+                        keyed_indices = {t: i for i, t in enumerate(keyed_frames)}
+                    context = rotation_context.get(long_name)
+                    if context is None:
+                        # Unindexed joints use the current pose's JO throughout this fit.
+                        context = {"unindexedOrient": _joint_orient_values(joint)}
 
-                def iter_payloads():
-                    if keyed_frames:
-                        offset = float(time_converter(0.))
-                        rate = float(time_converter(1.)) - offset
-                        keyed_indices = {frame: index for index, frame in enumerate(keyed_frames)}
+                    def sample_scene(vmd_frame):
+                        maya_frame = (vmd_frame - offset) / rate
+                        index = keyed_indices.get(maya_frame)
+                        if index is not None:
+                            values = [float(component[index]) for component in bulk_components]
+                        else:
+                            values = read_pose(joint, maya_frame, route, not single_key)
+                        return (
+                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
+                            _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
+                        )
 
-                        def sample_scene(vmd_frame):
-                            maya_frame = (vmd_frame - offset) / rate
-                            if bulk_components is not None and maya_frame in keyed_indices:
-                                payload = build_payload(keyed_indices[maya_frame], maya_frame)
-                                return payload["position"], payload["rotation"]
-                            values = [read_value(joint, attr, maya_frame, route, not single_key)
-                                      for attr in _BONE_EXPORT_ATTRS]
-                            return (
-                                _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
-                                _maya_joint_rotate_to_vmd_quaternion(
-                                    joint, *values[3:], rotation_context.get(str(long_names[0]))),
-                            )
+                    return fit_scene_track(bone_name, key_times, sample_scene, authored_times=authored_times)
 
-                        fitted = fit_scene_track(
-                            bone_name, [float(time_converter(t)) for t in sorted(set(keyed_frames) | set(sparse_frames))], sample_scene,
-                            authored_times=[float(time_converter(t)) for t in sparse_frames])
-                        for payload in fitted:
-                            yield (payload["frame_number"] - offset) / rate, payload
-                        return
-
-                for frame_number, payload in iter_payloads():
+                fitted = fit_track()
+                for payload in fitted:
                     if single_key:
                         is_default = payload["position"] == (0.0, 0.0, 0.0) and payload[
                             "rotation"
@@ -2700,7 +2660,7 @@ class VmdSceneCollector:
                         )
                         if is_default:
                             continue
-                    if track_frames is not None:
+                    if frame_sink is not None:
                         if direct_multi_key or dependency_multi_key:
                             signature = (payload["position"], payload["rotation"])
                             if constant_first is None:
@@ -2713,10 +2673,10 @@ class VmdSceneCollector:
                     else:
                         frames.append(payload)
                 if (direct_multi_key or dependency_multi_key) and constant_varied:
-                    # Reuse the same detached track for the bounded second pass
-                    # so protected interiors retain the original semantics.
-                    for _frame_number, payload in iter_payloads():
+                    # Emit the same fitted keys we classified, including protected interiors.
+                    for payload in fitted:
                         emit_stream_payload(payload)
+                del fitted
                 if force_dense_sample and not single_key and not direct_multi_key:
                     keyless_reason = keyless_dependency_joints.get(joint)
                     decision, reason, source_key_count = _dense_track_decision(
@@ -2744,7 +2704,7 @@ class VmdSceneCollector:
                             decision in {"omitted_default", "constant_one_key"},
                             planned_key_count,
                         )
-                if track_frames is not None:
+                if frame_sink is not None:
                     if direct_multi_key and not constant_varied and constant_first:
                         is_default = constant_signature == (
                             (0.0, 0.0, 0.0),
@@ -2916,31 +2876,21 @@ class VmdSceneCollector:
                 ).items()
             }
         )
-        all_keyed_frames = sorted(
-            {
-                frame
-                for node, attribute in routes_by_name.values()
-                for frame in _key_times(node, (attribute,))
-            }
-        )
-        keyed_frames = (
-            sorted(set(dense_frame_samples))
-            if dense_sample
-            and dense_frame_samples is not None
-            and routes_by_name
-            else _filter_frame_range(
-                all_keyed_frames,
-                start_frame,
-                end_frame,
-            )
-        )
+        all_keyed_frames = {
+            frame
+            for node, attribute in routes_by_name.values()
+            for frame in _key_times(node, (attribute,))
+        }
+        keyed_frames = _filter_frame_range(all_keyed_frames, start_frame, end_frame)
+        if dense_sample and dense_frame_samples is not None and routes_by_name:
+            keyed_frames = sorted(set(dense_frame_samples).union(keyed_frames))
         if dense_sample and dense_frame_samples and routes_by_name and not all_keyed_frames:
             first_sample = float(dense_frame_samples[0])
             if timeline_evaluation:
                 with _MayaTimelineReader() as initial_reader:
                     initial_reader.set_frame(first_sample)
                     all_enabled = all(
-                        bool(_current_plug_float(node, attribute))
+                        bool(_plug_float(node, attribute))
                         for node, attribute in routes_by_name.values()
                     )
             else:
@@ -2967,11 +2917,13 @@ class VmdSceneCollector:
             frame_sink(payload)
         timeline_reader = _MayaTimelineReader() if timeline_evaluation else None
 
-        def read_enabled(node: str, attribute: str, frame: float) -> bool:
+        routes = sorted(routes_by_name.items())
+        read_value = _current_plug_float_at_frame if timeline_reader is not None else _plug_float
+
+        def read_states(frame):
             if timeline_reader is not None:
                 timeline_reader.set_frame(frame)
-                return bool(_current_plug_float(node, attribute))
-            return bool(_plug_float(node, attribute, frame))
+            return [(name, bool(read_value(node, attr, frame))) for name, (node, attr) in routes]
 
         baseline_time = _ik_baseline_time(start_frame, end_frame)
         context = timeline_reader or nullcontext()
@@ -2984,10 +2936,7 @@ class VmdSceneCollector:
             ):
                 baseline_frame = _vmd_frame_number(baseline_time, time_converter)
                 if baseline_frame >= 0:
-                    baseline_states = [
-                        (name, read_enabled(node, attribute, baseline_time))
-                        for name, (node, attribute) in sorted(routes_by_name.items())
-                    ]
+                    baseline_states = read_states(baseline_time)
                     # A keyless production rig has enabled=True as its default.
                     # Omitting that redundant ON section keeps the exported VMD
                     # faithful to a source with no IK show/hide property frames.
@@ -3003,12 +2952,11 @@ class VmdSceneCollector:
                         )
             offset = float(time_converter(0.))
             rate = float(time_converter(1.)) - offset
+
             def sample_states(vmd_frame):
-                maya_frame = (vmd_frame-offset)/rate
-                return [(name, read_enabled(node, attribute, maya_frame))
-                        for name, (node, attribute) in sorted(routes_by_name.items())]
-            source_events = _filter_frame_range(all_keyed_frames, start_frame, end_frame)
-            for payload in fit_step_track([float(time_converter(t)) for t in sorted(set(keyed_frames) | set(source_events))], sample_states):
+                return read_states((vmd_frame - offset) / rate)
+
+            for payload in fit_step_track([float(time_converter(t)) for t in keyed_frames], sample_states):
                 emit(payload)
         if frame_sink is not None:
             return []
@@ -4186,6 +4134,7 @@ class VmdSceneCollector:
             for index, name in enumerate(sorted(stream_candidate_rows))
             if len(stream_candidate_rows[name]) == 1
         }
+        candidate_record = struct.Struct("<Iqd")
         candidate_spool = None
         candidate_first: dict[int, tuple[int, float]] = {}
         candidate_varies: set[int] = set()
@@ -4193,14 +4142,14 @@ class VmdSceneCollector:
         candidate_nonzero_frame_counts: dict[int, int] = {}
         stream_last_vmd_frame: dict[str, int] = {}
         protected_by_name: dict[str, set[int]] = {}
-        for _node, _attr, morph_name, ranged_source_frames, _direct_single in channels:
-            protected = protected_by_name.setdefault(
-                str(morph_name), set(protected_vmd_frames or ())
-            )
-            protected.update(
-                _vmd_frame_number(frame, time_converter)
-                for frame in ranged_source_frames
-            )
+        if frame_sink is not None and exact_run_reduction:
+            for _node, _attr, morph_name, ranged_source_frames, _direct_single in channels:
+                name = str(morph_name)
+                if name not in protected_by_name:
+                    protected_by_name[name] = set(protected_vmd_frames or ())
+                protected_by_name[name].update(
+                    _vmd_frame_number(frame, time_converter) for frame in ranged_source_frames
+                )
         if frame_sink is not None and stream_candidate_ids:
             candidate_spool = tempfile.TemporaryFile(mode="w+b")
             self._diagnostics.setdefault("morph_collection", {})[
@@ -4224,7 +4173,7 @@ class VmdSceneCollector:
                 reducer = _ExactRunReducer(
                     frame_sink,
                     ("weight",),
-                    protected_by_name.get(name, set(protected_vmd_frames or ())),
+                    protected_by_name[name],
                     key_reduction_report,
                     name,
                 )
@@ -4297,9 +4246,21 @@ class VmdSceneCollector:
                 stream_last_vmd_frame[stream_name] = vmd_frame
             candidate_id = stream_candidate_ids.get(str(morph_name))
             if candidate_spool is not None and candidate_id is not None:
-                candidate_spool.write(
-                    struct.pack("<Iqd", candidate_id, vmd_frame, float(weight))
+                # Classify only first-win rows, using the same double written to disk.
+                weight = float(weight)
+                candidate_spool.write(candidate_record.pack(candidate_id, vmd_frame, weight))
+                candidate_frame_counts[candidate_id] = (
+                    candidate_frame_counts.get(candidate_id, 0) + 1
                 )
+                if weight != 0.0:
+                    candidate_nonzero_frame_counts[candidate_id] = (
+                        candidate_nonzero_frame_counts.get(candidate_id, 0) + 1
+                    )
+                first = candidate_first.get(candidate_id)
+                if first is None:
+                    candidate_first[candidate_id] = (vmd_frame, weight)
+                elif first[1] != weight:
+                    candidate_varies.add(candidate_id)
                 return
             payload = {
                 "morph_name": morph_name,
@@ -4309,50 +4270,23 @@ class VmdSceneCollector:
             emit_reduced(payload)
 
         native_morph_samples = None
+        sampled = None
         try:
+            # Share one dense grid across tracks. Streaming still validates the
+            # full timeline when all tracks have just one direct key.
+            dense_grid = dense_frame_samples if dense_sample and dense_frame_samples is not None else ()
+            has_dense_tracks = any(not direct for _, _, _, _, direct in channels)
+            dense_frames = set(dense_grid) if has_dense_tracks else set()
             if timeline_evaluation and channels:
-                # One shared frame-major pass.  Streaming Bake Timeline deliberately
-                # avoids a dense-frame set per channel.
-                if frame_sink is not None and dense_sample and dense_frame_samples is not None:
-                    sample_times = set(dense_frame_samples)
-                    for _node, _attr, _name, source_frames, direct_single in channels:
-                        if direct_single:
-                            sample_times.update(source_frames)
-                    sample_times = sorted(sample_times)
-                else:
-                    channel_samples = [
-                        (
-                            node,
-                            attr,
-                            morph_name,
-                            set(dense_frame_samples)
-                            if dense_sample
-                            and dense_frame_samples is not None
-                            and not direct_single
-                            else set(ranged_source_frames),
-                            ranged_source_frames,
-                            direct_single,
-                        )
-                        for node, attr, morph_name, ranged_source_frames, direct_single in channels
-                    ]
-                    sample_times = sorted(
-                        {
-                            frame
-                            for _node, _attr, _morph_name, frames_for_channel, _ranged_source_frames, _direct in channel_samples
-                            for frame in frames_for_channel
-                        }
-                    )
-                sample_times = validation_times(
-                    list(sample_times) + [t for _, _, _, source, _ in channels for t in source], time_converter)
+                witnesses = set(dense_grid) if frame_sink is not None else dense_frames.copy()
+                for _, _, _, source_frames, _ in channels:
+                    witnesses.update(source_frames)
+                sample_times = validation_times(witnesses, time_converter)
                 sample_index = {round(float(frame), 9): index for index, frame in enumerate(sample_times)}
                 if morph_channel_sampler is not None:
                     native_morph_samples = morph_channel_sampler.sample_dense_scalar_channels(
                         sample_times, [(str(name), str(node), str(attr))
                                        for node, attr, name, _frames, _direct in channels])
-                    sampled = {
-                        (node, attr): native_morph_samples.scalar_track(str(name)).values
-                        for node, attr, name, _frames, _direct in channels
-                    }
                     self._diagnostics["native_morph_sampler"] = dict(native_morph_samples.diagnostics or {})
                 else:
                     sampled = {(node, attr): [] for node, attr, *_ in channels}
@@ -4360,29 +4294,37 @@ class VmdSceneCollector:
                         for frame in sample_times:
                             timeline_reader.set_frame(frame)
                             for node, attr, *_ in channels:
-                                sampled[node, attr].append(_current_plug_float(node, attr))
+                                sampled[node, attr].append(_plug_float(node, attr))
             else:
-                sampled = None
                 sample_index = {}
             offset = float(time_converter(0.))
             rate = float(time_converter(1.)) - offset
+            dense_times = [float(time_converter(t)) for t in sorted(dense_frames)]
             for node, attr, morph_name, ranged_source_frames, direct_single in channels:
-                planned_frames = (
-                    ranged_source_frames if direct_single
-                    else sorted(set(dense_frame_samples))
-                    if dense_sample and dense_frame_samples is not None
-                    else ranged_source_frames
-                )
+                authored_times = [float(time_converter(t)) for t in ranged_source_frames]
+                if direct_single or not dense_frames:
+                    key_times = authored_times
+                elif dense_frames.issuperset(ranged_source_frames):
+                    key_times = dense_times
+                else:
+                    key_times = [float(time_converter(t)) for t in sorted(dense_frames.union(ranged_source_frames))]
+
+                # The native spool owns the timeline. Detach only the track being fitted.
+                if native_morph_samples is not None:
+                    weights = native_morph_samples.scalar_track(str(morph_name)).values
+                else:
+                    weights = sampled[node, attr] if sampled is not None else None
+
                 def sample_weight(vmd_frame):
                     maya_frame = (vmd_frame-offset)/rate
-                    if sampled is not None:
-                        return float(sampled[node, attr][sample_index[round(float(maya_frame), 9)]])
+                    if timeline_evaluation:
+                        return float(weights[sample_index[round(float(maya_frame), 9)]])
                     return _plug_float(node, attr, maya_frame)
 
                 fitted = fit_scene_track(
-                    str(morph_name), [float(time_converter(t)) for t in sorted(set(planned_frames) | set(ranged_source_frames))],
-                    sample_weight, morph=True,
-                    authored_times=[float(time_converter(t)) for t in ranged_source_frames])
+                    str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times
+                )
+                weights = None
                 for payload in fitted:
                     append_frame(node, attr, morph_name, (payload["frame_number"]-offset)/rate,
                                  payload["weight"], ranged_source_frames, direct_single)
@@ -4397,24 +4339,6 @@ class VmdSceneCollector:
         if candidate_spool is not None:
             try:
                 candidate_spool.flush()
-                candidate_spool.seek(0)
-                while True:
-                    record = candidate_spool.read(20)
-                    if not record:
-                        break
-                    candidate_id, frame_number, weight = struct.unpack("<Iqd", record)
-                    candidate_frame_counts[candidate_id] = (
-                        candidate_frame_counts.get(candidate_id, 0) + 1
-                    )
-                    if weight != 0.0:
-                        candidate_nonzero_frame_counts[candidate_id] = (
-                            candidate_nonzero_frame_counts.get(candidate_id, 0) + 1
-                        )
-                    first = candidate_first.get(candidate_id)
-                    if first is None:
-                        candidate_first[candidate_id] = (frame_number, weight)
-                    elif first[1] != weight:
-                        candidate_varies.add(candidate_id)
                 names_by_id = {value: key for key, value in stream_candidate_ids.items()}
                 replay_candidate_ids = set()
                 for candidate_id, first in sorted(candidate_first.items()):
@@ -4498,21 +4422,19 @@ class VmdSceneCollector:
                     # so no per-track dense frame set is needed here.
                     candidate_spool.seek(0)
                     while True:
-                        record = candidate_spool.read(20)
-                        if not record:
+                        chunk = candidate_spool.read(1024 * candidate_record.size)
+                        if not chunk:
                             break
-                        candidate_id, frame_number, weight = struct.unpack(
-                            "<Iqd", record
-                        )
-                        if candidate_id not in replay_candidate_ids:
-                            continue
-                        emit_reduced(
-                            {
-                                "morph_name": names_by_id[candidate_id],
-                                "frame_number": frame_number,
-                                "weight": weight,
-                            }
-                        )
+                        for candidate_id, frame_number, weight in candidate_record.iter_unpack(chunk):
+                            if candidate_id not in replay_candidate_ids:
+                                continue
+                            emit_reduced(
+                                {
+                                    "morph_name": names_by_id[candidate_id],
+                                    "frame_number": frame_number,
+                                    "weight": weight,
+                                }
+                            )
             finally:
                 candidate_spool.close()
                 candidate_spool = None
@@ -4660,9 +4582,10 @@ class VmdSceneCollector:
                         )
                     )
                     for frame_number in keyed_frames:
-                        uses_raw_mmd_attrs = _uses_raw_mmd_camera_attrs(camera)
+                        rig_type = _camera_rig_type(camera)
+                        uses_raw_mmd_attrs = rig_type == "mmd"
                         uses_aim_roll_rig = bool(
-                            _uses_aim_roll_camera(camera) and camera_target
+                            rig_type == _MMD_CAMERA_AIM_ROLL_RIG_TYPE and camera_target
                         )
                         uses_rigless_camera = bool(
                             camera_shape
@@ -5120,21 +5043,28 @@ def _morph_controller_for_model(target_model: str) -> Optional[str]:
 def _key_times(node: str, attrs: Iterable[str]) -> list[float]:
     if not node:
         return []
-    times = []
-    for attr in attrs:
+    return _channel_key_times((node, attr) for attr in attrs)
+
+
+def _channel_key_times(channels: Iterable[tuple[str, str]]) -> list[float]:
+    """Combine plug and upstream curve times before sorting the track once."""
+    times = set()
+    for node, attr in channels:
+        if not node:
+            continue
         plug = f"{node}.{attr}"
         try:
             values = cmds.keyframe(plug, query=True, timeChange=True) or []
         except Exception:
             values = []
-        times.extend(float(value) for value in values)
+        times.update(map(float, values))
         for source_node in _upstream_anim_curves(plug):
             try:
                 values = cmds.keyframe(source_node, query=True, timeChange=True) or []
-                times.extend(float(value) for value in values)
+                times.update(map(float, values))
             except Exception:
                 continue
-    return sorted(set(times))
+    return sorted(times)
 
 
 def _upstream_anim_curves(plug: str) -> set[str]:
@@ -5177,11 +5107,7 @@ def _routed_key_times(
     joint: str,
     route: Mapping[str, tuple[str, str]],
 ) -> list[float]:
-    times = []
-    for attr in _BONE_EXPORT_ATTRS:
-        node, target_attr = route.get(attr, (joint, attr))
-        times.extend(_key_times(node, (target_attr,)))
-    return sorted(set(times))
+    return _channel_key_times(route.get(attr, (joint, attr)) for attr in _BONE_EXPORT_ATTRS)
 
 
 def _routed_plug_float(
@@ -5336,11 +5262,11 @@ def _vmd_frame_number(maya_time: float, time_converter) -> int:
 
 def _deduplicate_frames(frames: Iterable[dict], key_fields: Sequence[str]) -> list[dict]:
     """Keep the first Maya sample for each VMD output key."""
+    key = itemgetter(*key_fields)
     unique = {}
     for frame in frames:
-        key = tuple(frame[field] for field in key_fields)
-        unique.setdefault(key, frame)
-    return sorted(unique.values(), key=lambda item: tuple(item[field] for field in key_fields))
+        unique.setdefault(key(frame), frame)
+    return [unique[k] for k in sorted(unique)]
 
 
 def _collapse_exact_constant_direct_tracks(
@@ -5360,6 +5286,9 @@ def _collapse_exact_constant_direct_tracks(
     """
 
     unique = _deduplicate_frames(frames, (key_field, "frame_number"))
+    if not candidates:
+        return unique, []
+
     grouped_frames: dict[Any, list[dict]] = {}
     for frame in unique:
         grouped_frames.setdefault(frame[key_field], []).append(frame)
@@ -5371,11 +5300,10 @@ def _collapse_exact_constant_direct_tracks(
         track = grouped_frames.get(name, [])
         if not track:
             continue
-        signatures = {
-            tuple(frame[field] for field in signature_fields) for frame in track
-        }
+        first = track[0]
+        signature = tuple(first[field] for field in signature_fields)
         source_key_count = max(count for _provider, count in provider_rows)
-        if len(signatures) != 1:
+        if any(tuple(frame[field] for field in signature_fields) != signature for frame in track):
             evidence.append(
                 (
                     name,
@@ -5387,8 +5315,7 @@ def _collapse_exact_constant_direct_tracks(
             )
             continue
 
-        first = track[0]
-        is_default = tuple(first[field] for field in signature_fields) == default_signature
+        is_default = signature == default_signature
         if not is_default:
             grouped_frames[name] = [first]
         else:
@@ -5402,12 +5329,8 @@ def _collapse_exact_constant_direct_tracks(
                 0 if is_default else 1,
             )
         )
-    flattened = [
-        frame
-        for track in grouped_frames.values()
-        for frame in track
-    ]
-    return _deduplicate_frames(flattened, (key_field, "frame_number")), evidence
+    # Grouping preserves the sorted order. Collapsing only removes frames.
+    return [frame for track in grouped_frames.values() for frame in track], evidence
 
 
 def _ik_baseline_time(
@@ -5506,19 +5429,10 @@ def _bake_timeline_earliest_integer_sample(
     return float(first)
 
 
-def _plug_float(node: str, attr: str, frame: float) -> float:
-    value = cmds.getAttr(f"{node}.{attr}", time=frame)
-    if isinstance(value, (list, tuple)):
-        if len(value) == 1 and isinstance(value[0], (list, tuple)):
-            value = value[0][0]
-        else:
-            value = value[0]
-    return float(value or 0.0)
-
-
-def _current_plug_float(node: str, attr: str) -> float:
-    """Read one plug at Maya's current Timeline time."""
-    value = cmds.getAttr(f"{node}.{attr}")
+def _plug_float(node: str, attr: str, frame: Optional[float] = None) -> float:
+    """Read a scalar at the requested time or in the current evaluation context."""
+    plug = f"{node}.{attr}"
+    value = cmds.getAttr(plug) if frame is None else cmds.getAttr(plug, time=frame)
     if isinstance(value, (list, tuple)):
         if len(value) == 1 and isinstance(value[0], (list, tuple)):
             value = value[0][0]
@@ -5528,7 +5442,7 @@ def _current_plug_float(node: str, attr: str) -> float:
 
 
 def _current_plug_float_at_frame(node: str, attr: str, _frame: float) -> float:
-    return _current_plug_float(node, attr)
+    return _plug_float(node, attr)
 
 
 def _camera_shape(camera: str) -> Optional[str]:
@@ -5680,6 +5594,7 @@ def _build_rotation_export_context(
         parent_by_index[index] = index_by_joint.get(parent)
 
     bind_worlds = {}
+    orientations = {}
 
     def bind_world(index: int) -> om.MMatrix:
         if index in bind_worlds:
@@ -5690,8 +5605,8 @@ def _build_rotation_export_context(
             translate = cmds.getAttr(f"{joint}.translate")[0]
         transform = om.MTransformationMatrix()
         transform.setTranslation(om.MVector(*translate), om.MSpace.kTransform)
-        orient = _joint_orient_quaternion(joint)
-        transform.setRotation(orient)
+        orientations[index] = _joint_orient_quaternion(joint)
+        transform.setRotation(orientations[index])
         local = transform.asMatrix()
         parent_index = parent_by_index[index]
         result = local * bind_world(parent_index) if parent_index is not None else local
@@ -5712,15 +5627,20 @@ def _build_rotation_export_context(
         parent_index = parent_by_index[index]
         parent_bind = bind_worlds[parent_index] if parent_index is not None else om.MMatrix()
         parent_no_orient = no_orient[parent_index] if parent_index is not None else om.MMatrix()
+        bind_correction = om.MTransformationMatrix(
+            bind_worlds[index] * no_orient[index].inverse()
+        ).rotation(asQuaternion=True)
+        parent_correction = om.MTransformationMatrix(
+            parent_no_orient * parent_bind.inverse()
+        ).rotation(asQuaternion=True)
+        # VPD import uses the forward corrections. Export applies their inverses per sample.
         result[joint] = {
-            "jointOrient": _joint_orient_quaternion(joint),
+            "jointOrient": orientations[index],
             "rotateOrder": int(cmds.getAttr(f"{joint}.rotateOrder")),
-            "bindCorrection": om.MTransformationMatrix(
-                bind_worlds[index] * no_orient[index].inverse()
-            ).rotation(asQuaternion=True),
-            "parentCorrection": om.MTransformationMatrix(
-                parent_no_orient * parent_bind.inverse()
-            ).rotation(asQuaternion=True),
+            "bindCorrection": bind_correction,
+            "parentCorrection": parent_correction,
+            "inverseBindCorrection": bind_correction.inverse(),
+            "inverseParentCorrection": parent_correction.inverse(),
         }
     return result
 
@@ -5784,7 +5704,11 @@ def _maya_joint_rotate_to_vmd_quaternion(
     export_context: Optional[Mapping[str, Any]] = None,
 ) -> tuple[float, float, float, float]:
     """Convert Maya XYZ joint.rotate degrees to a JO-aware VMD quaternion."""
-    if export_context:
+    if not export_context:
+        joint_orient = _joint_orient_values(joint)
+    elif "unindexedOrient" in export_context:
+        joint_orient = export_context["unindexedOrient"]
+    else:
         order = int(export_context["rotateOrder"])
         order_map = (
             om.MEulerRotation.kXYZ,
@@ -5803,13 +5727,13 @@ def _maya_joint_rotate_to_vmd_quaternion(
         q_rotate = euler.asQuaternion()
         q_total = q_rotate * export_context["jointOrient"]
         q_maya = (
-            export_context["bindCorrection"].inverse()
+            export_context["inverseBindCorrection"]
             * q_total
-            * export_context["parentCorrection"].inverse()
+            * export_context["inverseParentCorrection"]
         )
         q_maya.normalizeIt()
         return (-q_maya.x, -q_maya.y, q_maya.z, q_maya.w)
-    joint_orient = _joint_orient_values(joint)
+
     if joint_orient is not None:
         openmaya_result = _openmaya_joint_rotate_to_vmd_quaternion(rx, ry, rz, joint_orient)
         if openmaya_result is not None:
@@ -5933,13 +5857,13 @@ def _has_attr(node: str, attr: str) -> bool:
         return False
 
 
-def _uses_raw_mmd_camera_attrs(camera: str) -> bool:
+def _camera_rig_type(camera: str) -> Optional[str]:
     if not _has_attr(camera, _ATTR_MMD_CAMERA_RIG_TYPE):
-        return False
+        return None
     try:
-        return cmds.getAttr(f"{camera}.{_ATTR_MMD_CAMERA_RIG_TYPE}") == "mmd"
+        return cmds.getAttr(f"{camera}.{_ATTR_MMD_CAMERA_RIG_TYPE}")
     except Exception:
-        return False
+        return None
 
 
 def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
@@ -5965,15 +5889,6 @@ def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
         if all(_has_attr(shape, attr) for attr in _LIGHT_SHAPE_COLOR_ATTRS):
             return str(shape), _LIGHT_SHAPE_COLOR_ATTRS
     raise RuntimeError(f"MMD light {light} has no supported color channels")
-
-
-def _uses_aim_roll_camera(camera: str) -> bool:
-    if not _has_attr(camera, _ATTR_MMD_CAMERA_RIG_TYPE):
-        return False
-    try:
-        return cmds.getAttr(f"{camera}.{_ATTR_MMD_CAMERA_RIG_TYPE}") == _MMD_CAMERA_AIM_ROLL_RIG_TYPE
-    except Exception:
-        return False
 
 
 def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
@@ -6026,7 +5941,7 @@ def _camera_root_node(camera: str) -> Optional[str]:
 
 def _camera_motion_scale(camera: str) -> float:
     if _has_attr(camera, MMD_CAMERA_EXPR_SCALE_ATTR):
-        scale = _plug_float(camera, MMD_CAMERA_EXPR_SCALE_ATTR, _query_current_time())
+        scale = _plug_float(camera, MMD_CAMERA_EXPR_SCALE_ATTR)
         if abs(scale) > 1e-12:
             return scale
     return 1.0

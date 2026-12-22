@@ -16,6 +16,15 @@ def _resolve_library(get_library: Optional[Callable[[], Optional[CDLL]]] = None)
     return (get_library or _runtime_loader.get_mmd_runtime_library)()
 
 
+def get_local_channel_solver(*, batch: bool = False) -> Optional[Callable]:
+    """Skip packing matrices when the loaded runtime lacks the optional solver."""
+    lib = _resolve_library()
+    symbol = "mmd_runtime_compute_maya_local_channels_batch" if batch else "mmd_runtime_compute_maya_local_channels"
+    if getattr(lib, symbol, None) is None:
+        return None
+    return compute_maya_local_channels_batch if batch else compute_maya_local_channels
+
+
 def compute_maya_local_channels(
     world_matrices: List[float],
     parent_indices: List[int],

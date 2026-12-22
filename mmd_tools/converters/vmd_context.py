@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, MutableMapping, MutableSet, Optional, Tuple, Union
 
 
@@ -97,6 +97,7 @@ class VmdRuntimeLocalDecomposeContext:
     native_local_decompose_cache: MutableMapping[str, Any]
     convert_mmd_world_matrix_to_maya: Callable[[List[float]], List[float]]
     get_joint_orient_cache: Callable[[str], Tuple[Any, int]]
+    bind_corrections: Dict[int, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,7 @@ class VmdRuntimeCacheCollectContext:
         [Dict[int, Tuple[float, float, float, float, float, float]], Dict[str, Dict[str, Any]], Dict[str, Dict[str, dict]]],
         None,
     ]
+    static_tolerances: Optional[Tuple[float, float]] = None
 
 
 @dataclass(frozen=True)

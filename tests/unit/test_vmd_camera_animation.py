@@ -81,6 +81,14 @@ class TestVmdCameraAnimationMath(unittest.TestCase):
         self.assertEqual(parsed["distance"], (17 / 127, 18 / 127, 19 / 127, 20 / 127))
         self.assertEqual(parsed["viewing_angle"], (21 / 127, 22 / 127, 23 / 127, 24 / 127))
 
+    def test_camera_control_bytes_are_clamped_after_length_validation(self):
+        data = bytearray([0, 127, 128, 255] * 6)
+        self.assertEqual(parse_vmd_camera_interpolation(data[:-1]), {})
+        parsed = parse_vmd_camera_interpolation(data)
+        self.assertEqual(len(parsed), 6)
+        for points in parsed.values():
+            self.assertEqual(points, (0.0, 1.0, 1.0, 1.0))
+
 
 if __name__ == "__main__":
     unittest.main()

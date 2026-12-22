@@ -273,6 +273,14 @@ class NativeDenseScalarTrack:
         object.__setattr__(self, "values", normalized_values)
 
 
+def _copy_channel(spool_values, physical_index, stride, frame_indices):
+    """Detach only the requested frames from a strided channel in the spool."""
+    with spool_values[physical_index::stride] as channel:
+        if frame_indices is None:
+            return array("d", channel)
+        return array("d", map(channel.__getitem__, frame_indices))
+
+
 class NativeDenseBoneSamples:
     """Validated frame-major samples backed by a read-only mmap spool."""
 
@@ -421,9 +429,10 @@ class NativeDenseBoneSamples:
             # us gather one requested channel with a strided copy, avoiding a
             # Python struct.unpack_from call for every scalar in the track.
             spool_values = memoryview(self._mapping).cast("d")
-            full_components = tuple(
-                array("d", spool_values[physical_index::physical_channel_count])
-                for physical_index in physical_indices
+            subset = frame_indices if len(frame_indices) != len(self.plan.frames) else None
+            components = tuple(
+                _copy_channel(spool_values, index, physical_channel_count, subset)
+                for index in physical_indices
             )
         except (BufferError, TypeError, ValueError, IndexError, struct.error) as exc:
             raise NativeVmdBatchSamplerError(
@@ -433,14 +442,7 @@ class NativeDenseBoneSamples:
             if spool_values is not None:
                 spool_values.release()
 
-        if len(frame_indices) == len(self.plan.frames):
-            components = full_components
-        else:
-            components = tuple(
-                array("d", (values[index] for index in frame_indices))
-                for values in full_components
-            )
-        return NativeDenseBoneTrack._from_detached(requested_frames, tuple(components))
+        return NativeDenseBoneTrack._from_detached(requested_frames, components)
 
     def scalar_track(
         self,
@@ -479,9 +481,8 @@ class NativeDenseBoneSamples:
         try:
             physical_channel_count = len(self.plan.physical_channels)
             spool_values = memoryview(self._mapping).cast("d")
-            full_values = array(
-                "d", spool_values[physical_index::physical_channel_count]
-            )
+            subset = frame_indices if len(frame_indices) != len(self.plan.frames) else None
+            values = _copy_channel(spool_values, physical_index, physical_channel_count, subset)
         except (BufferError, TypeError, ValueError, IndexError, struct.error) as exc:
             raise NativeVmdBatchSamplerError(
                 "native sampler spool has an invalid scalar value"
@@ -489,11 +490,6 @@ class NativeDenseBoneSamples:
         finally:
             if spool_values is not None:
                 spool_values.release()
-        values = (
-            full_values
-            if len(frame_indices) == len(self.plan.frames)
-            else array("d", (full_values[index] for index in frame_indices))
-        )
         return NativeDenseScalarTrack(requested_frames, values)
 
     @property

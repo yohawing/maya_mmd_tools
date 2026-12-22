@@ -520,8 +520,11 @@ class _MDoubleArray:
     - __len__ / __iter__ / __getitem__: list 委譲
     """
 
-    def __init__(self, values=None):
-        self._data = [float(value) for value in (values or [])]
+    def __init__(self, values=None, initial_value=0.0):
+        if isinstance(values, int):
+            self._data = [float(initial_value)] * values
+        else:
+            self._data = [float(value) for value in (values or [])]
 
     def append(self, value: float) -> None:
         self._data.append(float(value))

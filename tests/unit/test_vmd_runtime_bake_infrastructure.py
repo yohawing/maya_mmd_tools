@@ -61,6 +61,27 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         for actual, expected in zip(morphs, [0.3, 0.4, 0.5], strict=True):
             self.assertAlmostEqual(actual, expected, places=6)
 
+    def test_world_matrix_frame_rejects_an_incomplete_last_bone(self):
+        class BatchResult:
+            frame_count = 2
+            bone_count = 2
+            world_matrices = (ctypes.c_float * 63)(*range(63))
+
+        with self.assertRaises(IndexError):
+            self.converter._runtime_batch_world_matrices_for_frame(BatchResult, 1)
+
+    def test_native_channels_preserve_bone_order_and_reject_short_buffers(self):
+        batch = {"ordered_bone_indices": (7, 2), "bone_count": 2}
+        for data in (list(range(24)), (ctypes.c_float * 24)(*range(24))):
+            batch["local_channels"] = data
+            result = self.converter._native_local_channel_batch_for_frame(batch, 1)
+            self.assertEqual(list(result), [7, 2])
+            self.assertEqual(result[7], tuple(range(12, 18)))
+            self.assertEqual(result[2], tuple(range(18, 24)))
+            self.assertTrue(all(isinstance(v, float) for v in result[7]))
+            with self.assertRaises(IndexError):
+                self.converter._native_local_channel_batch_for_frame(batch, 2)
+
     def test_collect_runtime_bake_cache_uses_batch_eval_and_restores_state(self):
         """The extracted collector stores batch results and restores state."""
         appended = []
@@ -197,8 +218,11 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
             ),
         )
 
+        weights = [0.25, 0.75]
+
         def evaluate_clip_frame(_clip, frame):
             self.assertEqual(resets.call_count, len(evaluated) + 1)
+            weights[0] = 0.25 + frame / 4
             evaluated.append(frame)
             return frame != 1.0
 
@@ -208,7 +232,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
             reset_ik_history=resets,
             evaluate_clip_frame=evaluate_clip_frame,
             get_world_matrices=lambda: [],
-            get_morph_weights=lambda: [0.25, 0.75],
+            get_morph_weights=lambda: weights,
         )
 
         with patch("mmd_tools.converters.vmd_runtime_cache_collect.cmds.refresh"):
@@ -222,7 +246,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         self.assertFalse(cache.batch_mode)
         self.assertEqual(evaluated, [0.0, 1.0, 2.0])
         self.assertEqual(cache.baked_frames, [10.0, 12.0])
-        self.assertEqual(cache.morph_cache, [(10.0, [0.25, 0.75]), (12.0, [0.25, 0.75])])
+        self.assertEqual(cache.morph_cache, [(10.0, [0.25, 0.75]), (12.0, [0.75, 0.75])])
         self.assertEqual(appended, [({}, {}, {}), ({}, {}, {})])
         self.assertEqual(converter.anim_layer, "runtime_layer")
 
@@ -273,6 +297,16 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         fallback_msg = "mmd-anim runtime batch evaluation unavailable; using per-frame ABI"
         self.assertNotIn(fallback_msg, _msgs(logger.debug))
         self.assertNotIn(fallback_msg, _msgs(logger.info))
+
+    def test_physics_sampling_checks_both_time_columns(self):
+        from mmd_tools.converters.vmd_runtime_cache_collect import _physics_dt_and_frame_step
+
+        self.assertEqual(_physics_dt_and_frame_step([(8, 4)], 60), (4.0, 1.0, 1 / 60))
+        for last in ((11, 5), (10, 5.25), (float("inf"), 5), (10, float("nan"))):
+            with self.subTest(last=last):
+                self.assertIsNone(_physics_dt_and_frame_step([(8, 4), (9, 4.5), last], 60))
+        samples = [(8, 4), (9, 4.5), (10, 5 + 1e-10)]
+        self.assertEqual(_physics_dt_and_frame_step(samples, 60), (4.0, 0.5, 1 / 60))
 
     def test_collect_runtime_bake_cache_physics_opt_in_uses_explicit_dt_60fps(self):
         """60fps samples: VMD step 0.5 must pair with dt 1/60, not 1/120."""

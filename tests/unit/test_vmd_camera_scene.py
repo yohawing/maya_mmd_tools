@@ -157,7 +157,11 @@ class TestVmdCameraScene(MayaTestBase):
             camera_frames.append(frame)
 
         # 変換実行
-        result = self.converter._convert_camera_animation(camera_frames)
+        with patch.object(
+            vmd_camera_animation_module, "_camera_aspect_ratio", wraps=vmd_camera_animation_module._camera_aspect_ratio
+        ) as aspect_ratio:
+            result = self.converter._convert_camera_animation(camera_frames)
+        aspect_ratio.assert_called_once()
         self.assertTrue(result)
 
         # カメラが作成されたことを確認
@@ -742,14 +746,21 @@ class TestVmdCameraScene(MayaTestBase):
         samples = [
             {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "distance": -10.0, "fov": 30.0, "perspective": True},
             {"position": [1.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "distance": -15.0, "fov": 35.0, "perspective": True},
-            {"position": [2.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "distance": -20.0, "fov": 40.0, "perspective": False},
+            {"position": [2.0, 0.0, 0.0], "rotation": [0.25, -0.5, 0.75], "distance": -20.0, "fov": 40.0, "perspective": False},
         ]
 
-        with patch.object(vmd_camera_animation_module, "sample_vmd_camera_frames", return_value=samples) as sampler:
+        matrix = vmd_camera_animation_module._mmd_camera_rotation_matrix
+        with patch.object(vmd_camera_animation_module, "sample_vmd_camera_frames", return_value=samples) as sampler, \
+                patch.object(vmd_camera_animation_module, "_mmd_camera_rotation_matrix", wraps=matrix) as orbit:
             self.assertTrue(self.converter._convert_camera_animation([frame0, frame1], vmd_bytes=b"vmd"))
 
         sampler.assert_called_once_with(b"vmd", 0.0, 1.0, 3)
+        self.assertEqual(orbit.call_count, len(samples))
         camera_name = self.converter._get_or_create_camera()
+        cmds.currentTime(2, edit=True)
+        expected_eye = maya_camera_eye_from_vmd_state(samples[2]["position"], samples[2]["rotation"], -20.0)
+        for actual, expected in zip(self._world_translation(camera_name), expected_eye):
+            self.assertAlmostEqual(actual, expected, places=6)
         self.assertEqual(cmds.keyframe(f"{camera_name}.translateX", query=True, timeChange=True), [0.0, 1.0, 2.0])
         cmds.currentTime(1, edit=True)
         world_translate = self._world_translation(camera_name)
@@ -757,6 +768,11 @@ class TestVmdCameraScene(MayaTestBase):
         self.assertAlmostEqual(world_translate[2], 15.0, places=6)
         camera_shape = cmds.listRelatives(camera_name, shapes=True, type="camera")[0]
         self.assertAlmostEqual(self._camera_vertical_fov(camera_shape), 35.0, places=5)
+        plug = camera_shape + ".orthographic"
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), [0.0, 1.0, 2.0])
+        self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["step"] * 3)
+        self.assertFalse(cmds.getAttr(plug, time=1.9))
+        self.assertTrue(cmds.getAttr(plug, time=2.0))
 
     def test_fps_60_camera_keys_vmd_frame_30_at_maya_time_60(self):
         """60fps import では VMD frame 30 の camera key を Maya time 60 に置く。"""

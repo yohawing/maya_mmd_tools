@@ -64,7 +64,7 @@ class ModelDagDescriptorSet:
 
 
 def _has_attr(node: str, attr: str) -> bool:
-    return bool(cmds.attributeQuery(attr, node=node, exists=True))
+    return cmds.objExists(f"{node}.{attr}")
 
 
 def _required(node: str, attr: str):

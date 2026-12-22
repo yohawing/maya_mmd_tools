@@ -7,7 +7,7 @@ from typing import Dict, List, Optional, Tuple
 import maya.cmds as cmds
 
 from . import vmd_profile
-from .vmd_context import VmdMorphAnimationContext, resolve_morph_animation_context
+from .vmd_context import resolve_morph_animation_context
 from .vmd_scene_keying import _ensure_fallback_allowed
 
 
@@ -43,19 +43,6 @@ def bake_morph_weights_from_runtime(
                 context.logger.debug(f"runtime morph bake error for {morph_name} at frame {frame}: {e}")
 
 
-def _build_runtime_morph_target_map(
-    context: VmdMorphAnimationContext,
-    pmx_morph_names: List[str],
-) -> Dict[int, Tuple[str, list]]:
-    """Map PMX morph indices to Maya weight attrs that should receive keys."""
-    target_map: Dict[int, Tuple[str, list]] = {}
-    for index, morph_name in enumerate(pmx_morph_names):
-        mappings = list(context.iter_morph_mappings(context.morph_name_mapping.get(morph_name)))
-        if mappings:
-            target_map[index] = (morph_name, mappings)
-    return target_map
-
-
 def bake_morph_weight_cache_from_runtime(
     converter_or_context,
     morph_cache: List[Tuple[float, list]],
@@ -63,32 +50,44 @@ def bake_morph_weight_cache_from_runtime(
 ) -> None:
     """Batch-key runtime-evaluated morph weight cache to blendShape/network weights."""
     context = resolve_morph_animation_context(converter_or_context)
-    if not morph_cache:
+    if not morph_cache or not pmx_morph_names:
         return
 
-    pmx_morph_names = pmx_morph_names or []
-    target_map = _build_runtime_morph_target_map(context, pmx_morph_names)
-    if not target_map:
-        return
-
+    # Bind each PMX index to its output lists once, preserving shared channels.
+    width = max(len(weights) for _, weights in morph_cache)
     samples_by_node: Dict[str, Dict[str, List[Tuple[float, float]]]] = {}
+    targets = []
     keyed_morphs = set()
-    for frame, morph_weights in morph_cache:
-        for index, (morph_name, mappings) in target_map.items():
-            if index >= len(morph_weights):
-                continue
-            weight = morph_weights[index]
+    for index, morph_name in enumerate(pmx_morph_names):
+        if index >= width:
+            break
+        destinations = []
+        mappings = context.iter_morph_mappings(context.morph_name_mapping.get(morph_name))
+        for morph_node, weight_attr, _ in mappings:
+            node_samples = samples_by_node.setdefault(morph_node, {})
+            destinations.append(node_samples.setdefault(weight_attr, []))
+        if destinations:
+            targets.append((index, destinations))
             keyed_morphs.add(morph_name)
-            for morph_node, weight_attr, _ in mappings:
-                node_samples = samples_by_node.setdefault(morph_node, {})
-                node_samples.setdefault(weight_attr, []).append((float(frame), float(weight)))
 
-    if not samples_by_node:
+    if not targets:
         return
 
+    for frame, morph_weights in morph_cache:
+        row_size = len(morph_weights)
+        if row_size <= targets[0][0]:
+            continue
+        time = float(frame)
+        for index, destinations in targets:
+            if index >= row_size:
+                break
+            sample = (time, float(morph_weights[index]))
+            for samples in destinations:
+                samples.append(sample)
+
+    animation_layer = context.anim_layer if context.use_animation_layers and context.anim_layer else None
     keyed_nodes = 0
     for morph_node, channel_samples in samples_by_node.items():
-        animation_layer = context.anim_layer if context.use_animation_layers and context.anim_layer else None
         samples_to_key = (
             context.samples_as_anim_layer_deltas(morph_node, channel_samples)
             if animation_layer

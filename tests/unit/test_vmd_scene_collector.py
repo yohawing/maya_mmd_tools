@@ -243,6 +243,45 @@ class FakeCmds:
         return self.aliases.get(plug) if query else None
 
 
+class TestChannelKeyTimes(unittest.TestCase):
+    def test_route_combines_direct_and_upstream_times_even_if_one_query_fails(self):
+        route = {"translateX": ("driver", "tx"), "rotateY": ("", "ry")}
+
+        def keyframe(plug, **kwargs):
+            if plug == "driver.tx":
+                raise RuntimeError("no direct curve")
+            return {"curve": [2.5, -1, 2.5], "joint.rotateZ": [2.5, 0.25]}.get(plug)
+
+        def upstream(plug):
+            return {"curve"} if plug == "driver.tx" else set()
+
+        with mock.patch.object(collector_module.cmds, "keyframe", side_effect=keyframe) as query, \
+                mock.patch.object(collector_module, "_upstream_anim_curves", side_effect=upstream):
+            self.assertEqual(collector_module._routed_key_times("joint", route), [-1.0, 0.25, 2.5])
+        self.assertNotIn(".ry", [args[0] for args, _ in query.call_args_list])
+
+
+class TestDirectTrackCollapse(unittest.TestCase):
+    def test_collapsing_sorted_tracks_retains_first_sample_and_candidate_order(self):
+        frames = [
+            {"morph_name": name, "frame_number": number, "weight": weight}
+            for name, number, weight in [
+                ("z", 2, 0.5), ("b", 3, 0.0), ("a", 1, 0.5), ("z", 0, 0.0),
+                ("a", 1, 0.0), ("a", 0, 0.5), ("b", 0, 0.0), ("z", 2, 0.0),
+            ]
+        ]
+        result, evidence = collector_module._collapse_exact_constant_direct_tracks(
+            iter(frames), "morph_name", ("weight",),
+            {name: [(name, 2)] for name in ("z", "b", "a")}, (0.0,), 4,
+        )
+        self.assertEqual(result, [frames[5], frames[3], frames[0]])
+        self.assertEqual(evidence, [
+            ("z", "authored_sampled", "multiple_source_keys", 2, 4),
+            ("b", "omitted_default", "dense_exact_constant", 2, 0),
+            ("a", "constant_one_key", "dense_exact_constant", 2, 1),
+        ])
+
+
 class TestSingleKeySelectionReason(unittest.TestCase):
     def test_reason_for_each_track_kind_and_default_state(self):
         cases = [
@@ -597,6 +636,26 @@ class TestVmdSceneCollector(unittest.TestCase):
             result["diagnostics"]["track_selection"]["counts"]["constant_one_key"],
             1,
         )
+
+    def test_native_morph_track_failure_closes_samples_after_first_fit(self):
+        self.cmds.blendshape_weights["face_bs"] = 2
+        for index in range(2):
+            self.cmds.aliases[f"face_bs.weight[{index}]"] = f"morph{index}"
+            self.cmds.keys["face_bs", f"weight[{index}]"] = {0.0: 0.0, 2.0: 1.0}
+        samples = mock.Mock(diagnostics={})
+        samples.scalar_track.side_effect = [
+            SimpleNamespace(values=[0.0, 0.5, 1.0]), RuntimeError("second track failed")
+        ]
+        sampler = mock.Mock()
+        sampler.sample_dense_scalar_channels.return_value = samples
+        with self.assertRaisesRegex(RuntimeError, "second track failed"):
+            VmdSceneCollector().collect_morph_frames(
+                ["face_bs"], dense_sample=True, dense_frame_samples=[0, 1, 2],
+                timeline_evaluation=True, morph_channel_sampler=sampler,
+                frame_sink=lambda row: None, time_converter=float,
+            )
+        collector_module.fit_scene_track.assert_called_once()
+        samples.close.assert_called_once_with()
 
     def test_bake_timeline_stream_uses_native_morphs_and_omits_camera_light(self):
         self.cmds.node_types.update(
@@ -1036,7 +1095,7 @@ class TestVmdSceneCollector(unittest.TestCase):
         class CountingSpool:
             def __init__(self):
                 self.buffer = BytesIO()
-                self.read_attempts = 0
+                self.bytes_read = 0
 
             @property
             def closed(self):
@@ -1052,9 +1111,9 @@ class TestVmdSceneCollector(unittest.TestCase):
                 return self.buffer.seek(*args)
 
             def read(self, size=-1):
-                if size == 20:
-                    self.read_attempts += 1
-                return self.buffer.read(size)
+                data = self.buffer.read(size)
+                self.bytes_read += len(data)
+                return data
 
             def close(self):
                 return self.buffer.close()
@@ -1107,7 +1166,7 @@ class TestVmdSceneCollector(unittest.TestCase):
         streamed_selection = streamed["diagnostics"]["track_selection"]
         self.assertEqual(streamed_selection["counts"]["authored_sampled"], 2)
         self.assertTrue(spool.closed)
-        self.assertLessEqual(spool.read_attempts, 2 * (record_count + 1))
+        self.assertEqual(spool.bytes_read, record_count * 20)
 
     def _reduce_exact_run(self, values, protected=(), track="morph", report=None):
         frames = []
@@ -1263,11 +1322,12 @@ class TestVmdSceneCollector(unittest.TestCase):
             bone_channel_sampler=self._timeline_sampler()
         ).collect_to_sink(base_options, reduced_sink)
         dense_sink = Sink()
-        dense = VmdSceneCollector(
-            bone_channel_sampler=self._timeline_sampler()
-        ).collect_to_sink(
-            {**base_options, "bake_timeline_exact_run_reduction": False}, dense_sink
-        )
+        collector = VmdSceneCollector(bone_channel_sampler=self._timeline_sampler())
+        with mock.patch.object(collector, "_bake_timeline_protected_ik_frames") as protected:
+            dense = collector.collect_to_sink(
+                {**base_options, "bake_timeline_exact_run_reduction": False}, dense_sink
+            )
+            protected.assert_not_called()
 
         for section in ("bones", "morphs"):
             reduced_frames = [
@@ -2794,6 +2854,19 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(evidence[0]["reason"], "keyless_routed_dependency")
         self.assertEqual(evidence[0]["source_key_count"], 0)
 
+    def test_unindexed_joint_orientation_is_read_once_per_fit_and_refreshed(self):
+        self.cmds.node_types["joint"] = "joint"
+        self.cmds.keys["joint", "rotateX"] = {0.0: 30.0, 1.0: 60.0, 2.0: 90.0}
+        collector = VmdSceneCollector()
+        tracks = []
+        for angle in (0.0, 45.0):
+            self.cmds.attrs["joint", "jointOrient"] = [(0.0, angle, 0.0)]
+            tracks.append(collector.collect_bone_frames(["joint"], bone_bind_poses={"joint": (0, 0, 0)}))
+        reads = [plug for plug, _, _ in self.cmds.get_attr_calls if plug == "joint.jointOrient"]
+        self.assertEqual(len(reads), 2)
+        self.assertEqual([len(track) for track in tracks], [3, 3])
+        self.assertNotEqual(tracks[0][1]["rotation"], tracks[1][1]["rotation"])
+
     def test_bake_timeline_native_bulk_track_matches_scalar_and_reuses_direct_multi_track(self):
         self.cmds.node_types["center_joint"] = "joint"
         self.cmds.attrs[("center_joint", ATTR_MMD_BONE_NAME)] = "center"
@@ -2928,7 +3001,9 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(bulk_rows, scalar_rows)
         self.assertEqual([row["frame_number"] for row in bulk_rows], [0, 1, 2])
         self.assertEqual(bulk_calls, [("center_joint", (0, 1, 2))])
-        self.assertEqual(len(scalar_calls), 36)
+        # Each of the three samples reads six channels once, even for a varying track.
+        self.assertEqual(len(scalar_calls), 18)
+        self.assertEqual(len(set(scalar_calls)), 18)
         bulk_report = bulk_collector.diagnostics["native_sampler"]
         self.assertTrue(bulk_report["bulk_track_api"])
         self.assertEqual(bulk_report["bulk_track_count"], 1)
@@ -2997,6 +3072,22 @@ class TestVmdSceneCollector(unittest.TestCase):
             )
         self.assertEqual(sampler.samples.closed, 1)
         self.assertTrue(collector.diagnostics["native_sampler"]["fatal"])
+
+    def test_bone_grid_shares_dense_times_and_isolates_fractional_keys(self):
+        joints = ["first", "fractional", "last"]
+        for joint in joints:
+            self.cmds.node_types[joint] = "joint"
+            self.cmds.attrs[joint, ATTR_MMD_BONE_NAME] = joint
+            self.cmds.keys[joint, "translateX"] = {-1: 0, 0: 1, 2: 2, 3: 3}
+        self.cmds.keys["fractional", "translateX"][0.75] = 1.5
+        VmdSceneCollector().collect_bone_frames(
+            joints, 0, 2, dense_sample=True, dense_frame_samples=[2, 0, 1, 1],
+            time_converter=lambda t: t * 4,
+        )
+        calls = collector_module.fit_scene_track.call_args_list
+        self.assertEqual([args[1] for args, _ in calls], [[0, 4, 8], [0, 3, 4, 8], [0, 4, 8]])
+        self.assertEqual([kw["authored_times"] for _, kw in calls], [[0, 8], [0, 3, 8], [0, 8]])
+        self.assertIs(calls[0][0][1], calls[2][0][1])
 
     def test_bake_timeline_keyless_incoming_bone_is_dense_dependency(self):
         self._configure_static_bone()
@@ -3124,6 +3215,20 @@ class TestVmdSceneCollector(unittest.TestCase):
                 )
         finally:
             self.cmds.listConnections = original
+
+    @mock.patch.object(collector_module.cmds, "ls", return_value=["|joint"])
+    def test_dense_planning_queries_keys_only_for_missing_range_bounds(self, ls):
+        plan = VmdSceneCollector()._bake_timeline_dense_frame_samples
+        args = (["joint"], [], [], [], None, {})
+        with mock.patch.object(collector_module, "_routed_key_times", return_value=[0.5, 3.5]) as keys:
+            self.assertEqual(plan(*args, 0, 2.5), [0, 1, 2])
+            self.assertEqual(plan(*args, 3, 2), [])
+            keys.assert_not_called()
+            ls.assert_not_called()
+            self.assertEqual(plan(*args, 1, None), [3, 4])
+            self.assertEqual(plan(*args, None, 3), [0, 1])
+            self.assertEqual(plan(*args, None, None), [0, 1, 2, 3, 4])
+            self.assertEqual(keys.call_count, 3)
 
     def test_dense_frame_samples_explicit_range_does_not_need_observed_keys(self):
         self.assertEqual(
@@ -3596,6 +3701,40 @@ class TestVmdSceneCollector(unittest.TestCase):
         selection = collector.diagnostics["track_selection"]
         self.assertEqual(selection["counts"]["omitted_default"], 1)
         self.assertEqual(selection["counts"]["constant_one_key"], 1)
+
+    def test_streaming_single_key_morph_validates_dense_grid_and_emits_only_authored_time(self):
+        self.cmds.node_types["face_bs"] = "blendShape"
+        self.cmds.blendshape_weights["face_bs"] = 1
+        self.cmds.aliases["face_bs.weight[0]"] = "smile"
+        self.cmds.keys[("face_bs", "weight[0]")] = {1.5: 0.5}
+        self.cmds.current_time = 9.0
+        emitted = []
+        VmdSceneCollector().collect_morph_frames(
+            ["face_bs"], time_converter=lambda t: t * 2, dense_sample=True,
+            dense_frame_samples=[2, 0, 1], timeline_evaluation=True, frame_sink=emitted.append,
+        )
+        self.assertEqual(self.cmds.current_time_calls, [0, 1, 1.5, 2, 9])
+        self.assertEqual(emitted, [{"morph_name": "smile", "frame_number": 3, "weight": 0.5}])
+
+    def test_morph_grid_shares_dense_times_but_keeps_fractional_keys_per_track(self):
+        self.cmds.node_types["face_bs"] = "blendShape"
+        self.cmds.blendshape_weights["face_bs"] = 3
+        for index, name in enumerate(("single", "dense", "fractional")):
+            self.cmds.aliases[f"face_bs.weight[{index}]"] = name
+        self.cmds.keys[("face_bs", "weight[0]")] = {0.75: 0.5}
+        self.cmds.keys[("face_bs", "weight[1]")] = {0.0: 0.1, 2.0: 0.9}
+        self.cmds.keys[("face_bs", "weight[2]")] = {0.25: 0.3, 1.75: 0.7}
+        for sink in (None, lambda _row: None):
+            self.cmds.current_time = 9.0
+            self.cmds.current_time_calls.clear()
+            collector_module.fit_scene_track.reset_mock()
+            VmdSceneCollector().collect_morph_frames(
+                ["face_bs"], time_converter=lambda t: t * 4, dense_sample=True,
+                dense_frame_samples=[2, 0, 1, 1], timeline_evaluation=True, frame_sink=sink,
+            )
+            self.assertEqual(self.cmds.current_time_calls, [0, 0.25, 0.75, 1, 1.75, 2, 9])
+            planned = {args[0]: args[1] for args, _ in collector_module.fit_scene_track.call_args_list}
+            self.assertEqual(planned, {"single": [3], "dense": [0, 4, 8], "fractional": [0, 1, 4, 7, 8]})
 
     def test_bake_timeline_direct_constant_multi_key_morph_collapses_after_timeline_sampling(self):
         self.cmds.node_types["face_bs"] = "blendShape"
@@ -4480,6 +4619,20 @@ class TestVmdSceneCollector(unittest.TestCase):
             call for call in self.cmds.get_attr_calls if call[0].startswith("mmd_light.")
         ]
         self.assertTrue(all(time is None for _plug, time, _current in light_reads))
+
+    def test_ik_samples_share_time_and_keep_fractional_events_in_name_order(self):
+        self.cmds.current_time = 9.0
+        self.cmds.keys[("right", "enabled")] = {0.5: True}
+        self.cmds.keys[("left", "enabled")] = {1.5: False}
+        frames = VmdSceneCollector().collect_ik_show_hide_frames(
+            "model_root", time_converter=lambda t: t * 2, timeline_evaluation=True,
+            dense_sample=True, dense_frame_samples=[2, 0, 1, 1],
+            ik_routes_by_name={"R": ("right", "enabled"), "L": ("left", "enabled")},
+        )
+        self.assertEqual(self.cmds.current_time_calls, [0, 0.5, 1, 1.5, 2, 9])
+        self.assertEqual([row["frame_number"] for row in frames], list(range(5)))
+        for row in frames:
+            self.assertEqual([name for name, _ in row["ik_states"]], ["L", "R"])
 
     def test_bake_timeline_ik_uses_ascending_current_time_and_restores(self):
         self.cmds.attrs[("ik_solver", "enabled")] = False
@@ -5406,8 +5559,10 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.cmds.keys[("mmd_camera", "mmd_camera_viewing_angle")] = {12.0: 42.0}
         self.cmds.keys[("mmd_camera", "mmd_camera_perspective")] = {12.0: 0.0}
 
-        result = VmdSceneCollector().collect()
+        with mock.patch.object(self.cmds, "getAttr", wraps=self.cmds.getAttr) as get_attr:
+            result = VmdSceneCollector().collect()
 
+        self.assertEqual(get_attr.call_args_list.count(mock.call("mmd_camera.mmd_camera_rig_type")), 1)
         self.assertEqual(result["camera_frames"][0]["position"], (1.0, 2.0, 3.0))
 
     def test_collects_aim_roll_camera_from_target_and_world_orientation(self):
@@ -5500,7 +5655,8 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.cmds.attrs[("mmd_camera", ATTR_MMD_CAMERA)] = True
         self.cmds.attrs[("mmd_camera", "mmd_camera_rig_type")] = "mmd_aim_roll"
         self.cmds.attrs[("mmd_camera", "mmd_camera_target_node")] = None
-        self.cmds.attrs[("mmd_camera", "mmd_camera_motion_scale")] = 2.0
+        self.cmds.attrs[("mmd_camera", "mmd_camera_motion_scale")] = 1.0
+        self.cmds.keys[("mmd_camera", "mmd_camera_motion_scale")] = {12.0: 2.0}
         self.cmds.connections[("mmd_camera", "mmd_camera_target_node", True, False)] = ["mmd_camera_target"]
         self.cmds.translations[("mmd_camera", 12.0)] = (2.0, 4.0, -2.0)
         self.cmds.translations[("mmd_camera_target", 12.0)] = (2.0, 4.0, -6.0)
@@ -5516,6 +5672,7 @@ class TestVmdSceneCollector(unittest.TestCase):
             collector_module.mmd_camera_rotation_from_maya_forward_up = original_rotation_from_forward_up
             collector_module.om = original_om
 
+        self.assertIn(("mmd_camera.mmd_camera_motion_scale", None, 12.0), self.cmds.get_attr_calls)
         frame = result["camera_frames"][0]
         self.assertEqual(frame["position"], (1.0, 2.0, 3.0))
         self.assertEqual(frame["distance"], -2.0)

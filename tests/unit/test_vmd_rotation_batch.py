@@ -10,7 +10,7 @@ import maya.api.OpenMaya as om
 
 from tests.common.maya_test_base import MayaTestBase
 from mmd_tools.converters import vmd_joint_rotation as rotation
-from mmd_tools.converters.vmd_bone_animation import _sparse_rotation_samples
+from mmd_tools.converters.vmd_bone_animation import _sparse_rotation_by_time
 
 
 class TestVmdRotationBatch(MayaTestBase):
@@ -44,12 +44,12 @@ class TestVmdRotationBatch(MayaTestBase):
                     context = SimpleNamespace(vmd_frame_to_maya_time=lambda v: v*.8-4,
                         convert_vmd_quat_to_joint_rotate=partial(rotation.convert_vmd_quat_to_joint_rotate, converter))
                     with self.subTest(order=order, bind=bind is not None, basis=basis is not None), patch.object(rotation, "_bind_space_terms", return_value=bind):
-                        expected = _sparse_rotation_samples(context, joint, frames, route)
+                        expected = _sparse_rotation_by_time(context, joint, frames, route)
                         context.convert_vmd_quats_to_joint_rotates = partial(rotation.convert_vmd_quats_to_joint_rotates, converter)
-                        actual = _sparse_rotation_samples(context, joint, frames, route)
-                        self.assertEqual([v[0] for v in expected], [v[0] for v in actual])
-                        for (_,a),(_,b) in zip(expected,actual):
-                            for x,y in zip(a,b):
+                        actual = _sparse_rotation_by_time(context, joint, frames, route)
+                        self.assertEqual(expected.keys(), actual.keys())
+                        for time, angles in expected.items():
+                            for x,y in zip(angles, actual[time]):
                                 self.assertAlmostEqual(x,y,places=8)
                         del context.convert_vmd_quats_to_joint_rotates
 

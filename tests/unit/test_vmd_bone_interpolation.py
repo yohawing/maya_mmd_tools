@@ -192,6 +192,33 @@ class TestVmdBoneInterpolation(MayaTestBase):
                 cmds.keyframe(f"{ik_node}.{solver_attr}", query=True, timeChange=True)
             )
 
+    def test_redirected_tangents_advance_past_duplicate_and_linear_keys(self):
+        node = cmds.createNode("transform")
+        self.converter.fps = 60
+        for attr in ("translateX", "translateY", "rotateZ"):
+            for time in (0, 10, 20):
+                cmds.setKeyframe(node, attribute=attr, time=time, value=time)
+            cmds.keyTangent(node + "." + attr, edit=True, weightedTangents=False)
+
+        controls = _bone_interp_bytes_by_channel(translate_x=(20, 100, 100, 20), rotation=(5, 40, 90, 110))
+        frames = [
+            {"frame_number": 0},
+            {"frame_number": 5, "interpolation": _bone_interp_bytes_by_channel()},
+            {"frame_number": 5, "interpolation": controls},
+            {"frame_number": 10, "interpolation": controls},
+        ]
+        targets = {"x": (node, "translateX"), "y": (node, "translateY"), "roll": (node, "rotateZ")}
+        channels = {"x": "translate_x", "y": "translate_y", "roll": "rotation"}
+        with patch.object(
+            self.converter, "vmd_frame_to_maya_time", wraps=self.converter.vmd_frame_to_maya_time
+        ) as convert:
+            vmd_bezier_tangent.apply_vmd_bezier_tangents(self.converter, "source", frames, targets, channels)
+        self.assertEqual(convert.call_count, len(frames))
+        self.assertEqual(cmds.keyTangent(node + ".translateX", q=True, time=(10, 10), ott=True), ["fixed"])
+        self.assertEqual(cmds.keyTangent(node + ".translateX", q=True, time=(20, 20), itt=True), ["fixed"])
+        self.assertEqual(cmds.keyTangent(node + ".rotateZ", q=True, time=(10, 10), ott=True), ["fixed"])
+        self.assertEqual(cmds.keyTangent(node + ".translateY", q=True, weightedTangents=True), [False])
+
     def test_bone_bezier_tangents_use_api_on_animation_layer(self):
         """大量 model VMD の tangent 適用で cmds.keyTangent hot path に落ちない。"""
         joint = cmds.joint(name="api_tangent_center")

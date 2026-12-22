@@ -10,6 +10,7 @@ import maya.cmds as cmds
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.converters.vmd_registered_sparse import RegisteredSparseBoneFrame
 from mmd_tools.converters.vmd_rotation_time_curve import (
+    _replace_time_keys_with_commands,
     _resolve_quaternion_curves,
     apply_vmd_rotation_time_curve,
     apply_vmd_scalar_rotation_time_curve,
@@ -34,6 +35,63 @@ def _interpolation_bytes(rotation=(13, 102, 38, 127)) -> bytes:
 
 
 class TestVmdRotationTimeCurve(MayaTestBase):
+    def test_time_key_replacement_preserves_prior_lock_across_undo(self):
+        curve = cmds.createNode("animCurveTT")
+        for locked in (False, True):
+            cmds.lockNode(curve, lockName=locked)
+            _replace_time_keys_with_commands(curve, [0, 30])
+            _replace_time_keys_with_commands(curve, [5, 20])
+            cmds.undo()
+            self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 30])
+            self.assertEqual(cmds.lockNode(curve, query=True, lockName=True), [locked])
+            cmds.redo()
+            self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [5, 20])
+            self.assertEqual(cmds.lockNode(curve, query=True, lockName=True), [locked])
+            with patch.object(cmds, "setKeyframe", side_effect=RuntimeError("forced write failure")):
+                with self.assertRaisesRegex(RuntimeError, "forced write failure"):
+                    _replace_time_keys_with_commands(curve, [10, 15])
+            self.assertEqual(cmds.lockNode(curve, query=True, lockName=True), [locked])
+            cmds.undo()
+            self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [5, 20])
+
+    def test_command_fallback_replaces_keys_without_deleting_time_curve(self):
+        _, plugs = self._quaternion_control()
+
+        def apply(times):
+            frames = [{"frame_number": t, "interpolation": _interpolation_bytes()} for t in times]
+            return apply_vmd_rotation_time_curve(frames, plugs, "bone")
+
+        with patch.object(cmds, "mmdVmdTimeCurveKeys", None, create=True):
+            record = apply([0, 10, 30])
+            curve = cmds.ls(record["rotationTimeCurveUuid"])[0]
+            outputs = cmds.listConnections(curve + ".output", destination=True, source=False, plugs=True)
+            cmds.undoInfo(openChunk=True)
+            try:
+                updated = apply([0, 5, 5, 30])
+            finally:
+                cmds.undoInfo(closeChunk=True)
+            self.assertEqual(updated["rotationTimeCurveUuid"], record["rotationTimeCurveUuid"])
+            self.assertEqual(cmds.lockNode(curve, query=True, lockName=True), [False])
+            self.assertEqual(cmds.listConnections(curve + ".output", destination=True, source=False, plugs=True), outputs)
+            self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 5, 30])
+            cmds.undo()
+            self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 10, 30])
+            cmds.redo()
+            self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 5, 30])
+
+    def test_split_marked_time_curves_are_rejected_before_editing(self):
+        _, plugs = self._quaternion_control()
+        frames = [{"frame_number": t, "interpolation": _interpolation_bytes()} for t in (0, 30)]
+        record = apply_vmd_rotation_time_curve(frames, plugs, "bone")
+        original = cmds.ls(record["rotationTimeCurveUuid"])[0]
+        other = cmds.duplicate(original)[0]
+        curve = cmds.ls(record["rotationCurveUuids"][1])[0]
+        cmds.connectAttr(other + ".output", curve + ".input", force=True)
+        with self.assertRaisesRegex(RuntimeError, "split time curves"):
+            apply_vmd_rotation_time_curve(frames, plugs, "bone")
+        self.assertTrue(cmds.isConnected(other + ".output", curve + ".input"))
+        self.assertTrue(cmds.objExists(original))
+
     def test_batched_tangent_runs_match_individual_edits_and_undo(self):
         """Repeated handles, gaps and duplicate keys keep exact curve authoring."""
         control, plugs = self._quaternion_control()
@@ -61,11 +119,18 @@ class TestVmdRotationTimeCurve(MayaTestBase):
             cmds.keyTangent(reference, edit=True, time=(end, end), lock=False, weightLock=False,
                             inTangentType="fixed", inAngle=math.degrees(math.atan2(1-y2, 1-x2)),
                             inWeight=math.hypot(dt * (1-x2), dt * (1-y2)))
+        converted = []
+
+        def convert(frame):
+            converted.append(frame)
+            return frame * 1.25 + 2.
+
         cmds.undoInfo(openChunk=True)
         try:
-            record = apply_vmd_rotation_time_curve(frames, plugs, "bone", time_converter=lambda f: f * 1.25 + 2.)
+            record = apply_vmd_rotation_time_curve(frames, plugs, "bone", time_converter=convert)
         finally:
             cmds.undoInfo(closeChunk=True)
+        self.assertEqual(converted, [frame for frame, _ in rows])
         curve = cmds.ls(record["rotationTimeCurveUuid"], long=True)[0]
         for flag in ("inTangentType", "outTangentType", "lock", "weightLock"):
             self.assertEqual(cmds.keyTangent(curve, query=True, **{flag: True}),
