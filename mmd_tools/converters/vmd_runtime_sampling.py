@@ -60,7 +60,8 @@ def runtime_batch_world_matrices_for_frame(batch_result, frame_index: int) -> Li
     if buffer is None:
         return []
     frame_offset = frame_index * bone_count * 16
-    return [_float_block(buffer, frame_offset + bone_index * 16, 16) for bone_index in range(bone_count)]
+    values = _float_block(buffer, frame_offset, bone_count * 16)
+    return [values[start : start + 16] for start in range(0, len(values), 16)]
 
 
 def runtime_batch_morph_weights_for_frame(batch_result, frame_index: int) -> List[float]:
@@ -85,7 +86,7 @@ def native_local_channel_batch_for_frame(
     bone_count = native_batch["bone_count"]
     channels = native_batch["local_channels"]
     frame_start = int(frame_index) * bone_count * 6
-    return {
-        bidx: tuple(_float_block(channels, frame_start + slot * 6, 6))
-        for slot, bidx in enumerate(ordered_bone_indices)
-    }
+    values = _float_block(channels, frame_start, len(ordered_bone_indices) * 6)
+    # Consume six consecutive translation and rotation components per bone.
+    rows = zip(*[iter(values)] * 6)
+    return dict(zip(ordered_bone_indices, rows))

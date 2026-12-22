@@ -61,6 +61,15 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
         for actual, expected in zip(morphs, [0.3, 0.4, 0.5], strict=True):
             self.assertAlmostEqual(actual, expected, places=6)
 
+    def test_world_matrix_frame_rejects_an_incomplete_last_bone(self):
+        class BatchResult:
+            frame_count = 2
+            bone_count = 2
+            world_matrices = (ctypes.c_float * 63)(*range(63))
+
+        with self.assertRaises(IndexError):
+            self.converter._runtime_batch_world_matrices_for_frame(BatchResult, 1)
+
     def test_native_channels_preserve_bone_order_and_reject_short_buffers(self):
         batch = {"ordered_bone_indices": (7, 2), "bone_count": 2}
         for data in (list(range(24)), (ctypes.c_float * 24)(*range(24))):
