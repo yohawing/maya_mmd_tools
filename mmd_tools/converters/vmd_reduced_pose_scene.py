@@ -338,10 +338,10 @@ def author_reduced_pose_channel_plan(
             curve = oma.MFnAnimCurve()
             node = curve.create(_curve_constant(oma, expected_type))
             created_nodes.append(node)
-            times = om.MTimeArray()
+            times = om.MTimeArray(len(plan.keys), om.MTime(0.0, om.MTime.uiUnit()))
             values = om.MDoubleArray()
-            for key in plan.keys:
-                times.append(om.MTime(float(key.maya_time), om.MTime.uiUnit()))
+            for time, key in zip(times, plan.keys):
+                time.value = float(key.maya_time)
                 values.append(float(key.value))
             curve.addKeys(
                 times,

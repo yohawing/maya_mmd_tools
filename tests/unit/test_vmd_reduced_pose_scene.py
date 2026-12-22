@@ -42,7 +42,8 @@ class _FakeTime:
 
 
 class _FakeMTimeArray(list):
-    pass
+    def __init__(self, count, initial):
+        super().__init__(_FakeTime(initial.value, None) for _ in range(count))
 
 
 class _FakeDoubleArray(list):
@@ -222,6 +223,7 @@ class ReducedPoseSceneAuthoringTest(unittest.TestCase):
         self.assertEqual(len(result.created_curves), 1)
         self.assertIsNotNone(target.connected)
         self.assertEqual(_FakeAnimCurveFn.nodes[0].curve_type, "TL")
+        self.assertEqual(_FakeAnimCurveFn.nodes[0].keys, [(10.0, 0.0), (12.0, 1.0)])
         self.assertEqual(_FakeAnimCurveFn.nodes[0].tangent_types, ("fixed", "fixed"))
         self.assertIn(("locked", 1, False), _FakeAnimCurveFn.nodes[0].tangents)
         self.assertIn(("slope", 1, 1.0, 0.5, True, True), _FakeAnimCurveFn.nodes[0].tangents)
