@@ -337,6 +337,9 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         command = getattr(cmds, "mmdVmdLocalChannels", None)
         if not command:
             self.skipTest("Requires mmdVmdLocalChannels")
+        for invalid in ("g0", "0/"):
+            with self.assertRaises(RuntimeError):
+                command(1, -1, *om.MMatrix(), 0.0, 0.0, 0.0, 1.0, "00" * 63 + invalid)
         parent = cmds.joint(name="block_parent")
         child = cmds.joint(name="block_child")
         cmds.setAttr(child + ".jointOrient", 10.0, -20.0, 35.0)

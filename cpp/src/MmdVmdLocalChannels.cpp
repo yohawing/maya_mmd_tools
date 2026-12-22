@@ -8,6 +8,7 @@
 #include <maya/MTransformationMatrix.h>
 #include <maya/MVector.h>
 
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -24,7 +25,7 @@ MStatus MmdVmdLocalChannels::doIt(const MArgList& args)
     const MString hex = args.asString(args.length() - 1, &status);
     if (!status) return status;
     int bytesInBlock = 0;
-    const char* src = hex.asUTF8(bytesInBlock);
+    const auto* src = reinterpret_cast<const unsigned char*>(hex.asUTF8(bytesInBlock));
     if (!src || bytesInBlock <= 0 || bytesInBlock % (128 * count)) return MS::kInvalidParameter;
     const unsigned matrixValues = bytesInBlock / 8;
     unsigned pos = 1;
@@ -59,19 +60,22 @@ MStatus MmdVmdLocalChannels::doIt(const MArgList& args)
     status = result.setLength(matrixValues / 16 * 6);
     if (!status) return status;
     unsigned out = 0;
-    const auto digit = [](char c) {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-        return -1;
-    };
+    static const auto digits = [] {
+        std::array<unsigned char, 256> table;
+        table.fill(0xff);
+        for (int i = 0; i < 10; ++i) table['0' + i] = i;
+        for (int i = 0; i < 6; ++i) table['a' + i] = 10 + i;
+        return table;
+    }();
     while (out < result.length()) {
         for (auto& bone : bones) {
             MMatrix raw;
             float data[16];
             auto* bytes = reinterpret_cast<unsigned char*>(data);
             for (unsigned i = 0; i < sizeof(data); ++i) {
-                const int hi = digit(*src++), lo = digit(*src++);
-                if (hi < 0 || lo < 0) return MS::kInvalidParameter;
+                const auto hi = digits[*src++];
+                const auto lo = digits[*src++];
+                if ((hi | lo) > 15) return MS::kInvalidParameter;
                 bytes[i] = static_cast<unsigned char>(hi * 16 + lo);
             }
             for (unsigned i = 0; i < 16; ++i) {
