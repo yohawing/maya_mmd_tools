@@ -1,5 +1,7 @@
 """VMD bone keying and quaternion conversion tests."""
 
+from array import array
+import ctypes
 import math
 from unittest.mock import MagicMock, patch
 
@@ -11,6 +13,7 @@ from mmd_tools.converters import vmd_joint_rotation
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_context import VmdBoneAnimationContext
 from mmd_tools.converters.vmd_registered_sparse import RegisteredSparseBoneFrame
+from mmd_tools.converters.vmd_runtime_channels import collect_native_channels
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME
 from tests.common.maya_test_base import MayaTestBase
@@ -477,6 +480,39 @@ class TestVmdBoneAnimation(MayaTestBase):
         self.assertAlmostEqual(static_state[joint]["rotateX"]["first"], math.radians(10.0), places=6)
 
         cmds.delete(joint)
+
+    def test_native_channel_columns_match_streaming_static_prefix(self):
+        joints = {i: cmds.joint(name="batch_{}".format(i)) for i in range(2)}
+        self.converter.bone_index_to_joint = joints
+        self.converter._static_eps_translate = 0.01
+        self.converter._static_eps_rotate = math.radians(0.01)
+        raw = []
+        for i in range(12):
+            delta = i * 0.001 if i != 9 else 2.0
+            raw.extend((delta, 4.0, i, -delta, -0.0, 30.0, i, 0.0, -i, i, 0.0, i))
+        data = (ctypes.c_float * len(raw))(*raw)
+        batch = dict(local_channels=data, bone_count=2, frame_count=12, ordered_bone_indices=(1, 0))
+        expected = self.converter._create_runtime_joint_channel_arrays()
+        states = self.converter._create_runtime_joint_channel_static_state()
+        for frame in range(12):
+            row = self.converter._native_local_channel_batch_for_frame(batch, frame)
+            self.converter._append_bone_locals_to_channel_arrays(row, expected, states)
+        actual = self.converter._create_runtime_joint_channel_arrays()
+        observed = self.converter._create_runtime_joint_channel_static_state()
+        eps = (0.01, math.radians(0.01))
+        self.assertFalse(collect_native_channels(batch, 12, {0: "same", 1: "same"}, eps, actual, observed))
+        for buffer in (data, array("d", data)):
+            batch["local_channels"] = buffer
+            actual = self.converter._create_runtime_joint_channel_arrays()
+            observed = self.converter._create_runtime_joint_channel_static_state()
+            self.assertTrue(collect_native_channels(batch, 12, joints, eps, actual, observed))
+            self.assertEqual(observed, states)
+            for joint, channels in expected.items():
+                for attr, values in channels.items():
+                    if values is None:
+                        self.assertIsNone(actual[joint][attr])
+                    else:
+                        self.assertEqual(list(actual[joint][attr]), list(values))
 
     def test_convert_vmd_quat_to_joint_rotate_keeps_rest_joint_orient(self):
         """Rig live 経路では VMD identity が JO 付き REST を壊さない。"""

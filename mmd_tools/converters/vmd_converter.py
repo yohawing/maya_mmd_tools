@@ -394,6 +394,7 @@ class VmdConverter:
             runtime_batch_world_matrices_for_frame=self._runtime_batch_world_matrices_for_frame,
             compute_all_bone_locals=self._compute_all_bone_locals,
             append_bone_locals_to_channel_arrays=self._append_bone_locals_to_channel_arrays,
+            static_tolerances=(self._static_eps_translate, self._static_eps_rotate),
         )
 
     def _runtime_scene_apply_context(self) -> VmdRuntimeSceneApplyContext:

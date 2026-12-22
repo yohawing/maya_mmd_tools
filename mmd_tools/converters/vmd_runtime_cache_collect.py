@@ -11,6 +11,7 @@ import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
 from .vmd_context import VmdRuntimeCacheCollectContext
+from .vmd_runtime_channels import collect_native_channels
 
 
 @dataclass
@@ -315,6 +316,16 @@ def _collect_runtime_bake_cache(
         elif bake_samples:
             context.logger.debug("mmd-anim runtime batch evaluation unavailable; using per-frame ABI")
 
+        channels_collected = False
+        if context.bone_index_to_joint and bake_samples:
+            context.ensure_bone_hierarchy_maps()
+        if native_local_batch is not None and context.bone_index_to_joint:
+            append_start = time.perf_counter()
+            channels_collected = collect_native_channels(
+                native_local_batch, len(bake_samples), context.bone_index_to_joint,
+                context.static_tolerances, joint_channel_values, joint_channel_static,
+            )
+            append_elapsed += time.perf_counter() - append_start
         time_unit = om.MTime.uiUnit()
         for frame_index, (maya_time, vmd_frame) in enumerate(bake_samples):
             if batch_mode:
@@ -334,8 +345,7 @@ def _collect_runtime_bake_cache(
                 eval_copy_elapsed += time.perf_counter() - eval_copy_start
 
             bone_locals = {}
-            if context.bone_index_to_joint:
-                context.ensure_bone_hierarchy_maps()
+            if context.bone_index_to_joint and not channels_collected:
                 local_start = time.perf_counter()
                 if native_local_batch is not None:
                     bone_locals = context.native_local_channel_batch_for_frame(native_local_batch, frame_index)
@@ -349,7 +359,8 @@ def _collect_runtime_bake_cache(
             maya_time = float(maya_time)
             baked_frames.append(maya_time)
             bake_times.append(om.MTime(maya_time, time_unit))
-            context.append_bone_locals_to_channel_arrays(bone_locals, joint_channel_values, joint_channel_static)
+            if not channels_collected:
+                context.append_bone_locals_to_channel_arrays(bone_locals, joint_channel_values, joint_channel_static)
             # The per-frame ABI may reuse its weights buffer on the next evaluation.
             morph_cache.append((maya_time, morph_weights if batch_mode else list(morph_weights)))
             append_elapsed += time.perf_counter() - append_start

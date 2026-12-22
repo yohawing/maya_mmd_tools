@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from array import array
+import ctypes
 import math
 from typing import Dict, Optional, Tuple
 
@@ -39,6 +41,51 @@ def create_runtime_joint_channel_static_state(
             for attr in runtime_joint_attrs()
         }
     return states
+
+
+def collect_native_channels(batch, frame_count, joints, tolerances, channel_values, static_state) -> bool:
+    """Read complete native frames by channel, keeping one temporary column at a time."""
+    # Short clips cost less to append than to transpose.
+    if tolerances is None or frame_count < 8 or batch["frame_count"] != frame_count:
+        return False
+    data = batch["local_channels"]
+    indices = batch["ordered_bone_indices"]
+    stride = batch["bone_count"] * 6
+    # Maya's C++ command returns doubles, the optional runtime solver floats.
+    if isinstance(data, array) and data.typecode == "d":
+        samples = memoryview(data)
+    elif isinstance(data, ctypes.Array) and data._type_ is ctypes.c_float:
+        samples = memoryview(data).cast("B").cast("f")
+    else:
+        return False
+    if len(indices) * 6 != stride or len(samples) != frame_count * stride:
+        return False
+    targets = [joints.get(index) for index in indices]
+    if len(set(targets)) != len(targets):
+        return False  # Preserve frame-major ordering for shared joints.
+
+    for slot, joint in enumerate(targets):
+        if joint not in channel_values or joint not in static_state:
+            continue
+        for axis, attr in enumerate(runtime_joint_attrs()):
+            values = samples[slot * 6 + axis::stride].tolist()
+            eps = tolerances[0]
+            if axis >= 3:
+                values = list(map(math.radians, values))
+                eps = tolerances[1]
+            first = values[0]
+            # The streaming path repeats the first sample until motion exceeds
+            # the static threshold. Later samples retain their exact values.
+            for i in range(1, frame_count):
+                if abs(values[i] - first) <= eps:
+                    continue
+                values[:i] = [first] * i
+                channel_values[joint][attr] = om.MDoubleArray(values)
+                break
+            static_state[joint][attr].update(
+                first=first, count=frame_count, is_static=channel_values[joint][attr] is None
+            )
+    return True
 
 
 def append_bone_locals_to_channel_arrays(

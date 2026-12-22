@@ -131,6 +131,7 @@ class VmdRuntimeCacheCollectContext:
         [Dict[int, Tuple[float, float, float, float, float, float]], Dict[str, Dict[str, Any]], Dict[str, Dict[str, dict]]],
         None,
     ]
+    static_tolerances: Optional[Tuple[float, float]] = None
 
 
 @dataclass(frozen=True)
