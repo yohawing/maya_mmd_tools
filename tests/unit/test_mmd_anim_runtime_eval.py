@@ -1586,6 +1586,28 @@ class TestFactoryGuardsWithoutLibrary(unittest.TestCase):
 class TestNativeReducedPoseWrapper(unittest.TestCase):
     """Generic reduced-pose DTO and native-handle ownership contracts."""
 
+    def test_native_dense_buffers_are_validated_and_snapshotted(self):
+        lib = _FakeReducedPoseLib()
+        model = _FakeReductionModel(lib)
+        batch = _make_reduction_batch()._replace(
+            world_matrices=(c_float * 32)(*range(32)), morph_weights=(c_float * 2)(-0.0, 0.25)
+        )
+        with mock.patch.object(
+            lib, "mmd_runtime_reduced_pose_create_from_dense", wraps=lib.mmd_runtime_reduced_pose_create_from_dense
+        ) as create:
+            self.assertIsNotNone(rt.reduce_dense_pose(model, batch, model_identity=7, start_frame=10.0))
+            args = create.call_args[0]
+            for source, copied in ((batch.world_matrices, args[2]), (batch.morph_weights, args[4])):
+                self.assertEqual(bytes(source), bytes(copied))
+                self.assertNotEqual(ctypes.addressof(source), ctypes.addressof(copied))
+            for invalid in (
+                batch._replace(world_matrices=(c_float * 31)()),
+                batch._replace(world_matrices=(c_float * 32)(float("inf"))),
+                batch._replace(morph_weights=(c_float * 2)(0.0, float("nan"))),
+            ):
+                self.assertIsNone(rt.reduce_dense_pose(model, invalid, model_identity=7, start_frame=10.0))
+            create.assert_called_once()
+
     def test_reduce_dense_pose_snapshots_generic_curves_and_frees_once(self):
         lib = _FakeReducedPoseLib()
         model = _FakeReductionModel(lib)

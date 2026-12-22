@@ -132,6 +132,18 @@ def _finite_floats(values: Sequence[float], expected_len: int) -> Optional[List[
     return copied
 
 
+def _dense_float_buffer(values: Sequence[float], expected_len: int) -> Optional[ctypes.Array]:
+    """Snapshot native bake buffers without expanding every float into a Python list."""
+    if isinstance(values, ctypes.Array) and values._type_ is c_float:
+        if len(values) != expected_len:
+            return None
+        copied = (c_float * expected_len).from_buffer_copy(values)
+        samples = memoryview(copied).cast("B").cast("f")
+        return copied if all(map(math.isfinite, samples)) else None
+    floats = _finite_floats(values, expected_len)
+    return (c_float * expected_len)(*floats) if floats is not None else None
+
+
 def _normalized_quaternions(values: Sequence[float], bone_count: int) -> Optional[List[float]]:
     copied = _finite_floats(values, bone_count * 4)
     if copied is None:
@@ -369,10 +381,10 @@ class MmdRuntimeReducedPose:
             morph_count = int(morph_count_raw)
             if morph_count < 0 or float(morph_count) != float(morph_count_raw):
                 return None
-            world_values = _finite_floats(
+            world_array = _dense_float_buffer(
                 getattr(dense_batch, "world_matrices", ()), frame_count * bone_count * 16
             )
-            morph_values = _finite_floats(
+            morph_array = _dense_float_buffer(
                 getattr(dense_batch, "morph_weights", ()), frame_count * morph_count
             )
             # The native ABI stores both values as f32.  Keep the quantized
@@ -380,7 +392,7 @@ class MmdRuntimeReducedPose:
             # not compare a Python f64 input against a native f32 value.
             start = _as_finite_f32(start_frame)
             step = _as_finite_f32(frame_step)
-            if world_values is None or morph_values is None or start is None or step is None or step <= 0.0:
+            if world_array is None or morph_array is None or start is None or step is None or step <= 0.0:
                 return None
             identity = int(model_identity)
             if identity < 0 or identity >= 1 << 64 or identity != model_identity:
@@ -391,17 +403,15 @@ class MmdRuntimeReducedPose:
             tolerance = cls._coerce_tolerances(tolerances)
             if tolerance is None:
                 return None
-            world_array = (c_float * len(world_values))(*world_values)
-            morph_array = (c_float * len(morph_values))(*morph_values) if morph_values else None
             out_pose = c_void_p()
             status = int(
                 create_func(
                     model_handle,
                     identity,
                     world_array,
-                    len(world_values),
-                    morph_array,
-                    len(morph_values),
+                    len(world_array),
+                    morph_array if morph_count else None,
+                    len(morph_array),
                     frame_count,
                     start,
                     step,
