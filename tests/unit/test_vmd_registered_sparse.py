@@ -129,7 +129,7 @@ class TestRegisteredSparseAdapter(TestCase):
 
 class TestRuntimePmxSources(TestCase):
     def test_bake_still_resolves_morph_names_with_supplied_bytes(self):
-        parse = Mock(return_value=SimpleNamespace(morphs=[SimpleNamespace(name="blink")]))
+        parse = Mock(return_value=["blink"])
         result = converter_module.resolve_runtime_pmx_bytes_and_morph_names(b"pmx", __file__, Mock(), parse)
         self.assertEqual(result, (b"pmx", ["blink"]))
         parse.assert_called_once_with(__file__)
@@ -154,7 +154,7 @@ class TestRegisteredSparsePreflight(TestCase):
         model = SimpleNamespace(free=lambda: None)
         clip = SimpleNamespace(bone_tracks=lambda: (_track(),), free=lambda: None)
         profile = {}
-        with patch.object(converter_module, "parse_pmx_native") as parse, patch.object(
+        with patch.object(converter_module, "parse_pmx_morph_names_native") as parse, patch.object(
             converter_module.MmdRuntimeModel,
             "from_pmx_bytes",
             return_value=model,
@@ -190,7 +190,7 @@ class TestRegisteredSparsePreflight(TestCase):
     def test_missing_introspection_fails_without_raw_fallback(self):
         model = SimpleNamespace(free=lambda: None)
         clip = SimpleNamespace(bone_tracks=lambda: None, free=lambda: None)
-        with patch.object(converter_module, "parse_pmx_native") as parse, patch.object(
+        with patch.object(converter_module, "parse_pmx_morph_names_native") as parse, patch.object(
             converter_module.MmdRuntimeModel,
             "from_pmx_bytes",
             return_value=model,

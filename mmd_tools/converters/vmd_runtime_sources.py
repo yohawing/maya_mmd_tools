@@ -134,7 +134,7 @@ def resolve_runtime_pmx_bytes_and_morph_names(
     pmx_bytes: bytes,
     pmx_path: str,
     logger,
-    parse_pmx: Callable,
+    parse_morph_names: Callable[[str], List[str]],
 ) -> Tuple[Optional[bytes], List[str]]:
     """Resolve PMX bytes and best-effort PMX morph names for runtime bake."""
     resolved_pmx_bytes = resolve_runtime_pmx_bytes(pmx_bytes, pmx_path, logger)
@@ -144,9 +144,7 @@ def resolve_runtime_pmx_bytes_and_morph_names(
     pmx_morph_names = []
     if pmx_path and os.path.exists(pmx_path):
         try:
-            pmx_data = parse_pmx(pmx_path)
-            if pmx_data is not None:
-                pmx_morph_names = [morph.name for morph in pmx_data.morphs]
+            pmx_morph_names = parse_morph_names(pmx_path)
         except Exception as exc:
             logger.warning(f"Failed to get PMX morph names for runtime morph bake: {exc}")
         if not pmx_morph_names:

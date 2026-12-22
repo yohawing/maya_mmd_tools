@@ -19,6 +19,7 @@ from mmd_tools.core.native.native_pmx_parser import (
     _read_material_memos,
     strip_repeated_vertex_faces,
     _load_soft_bodies_from_legacy,
+    parse_pmx_morph_names_native,
     parse_pmx_native,
 )
 from mmd_tools.core.pmx_data import PmxData
@@ -71,6 +72,22 @@ def _make_test_soft_body():
 
 
 class TestNativePmxParserBuilders(unittest.TestCase):
+    @patch("mmd_tools.core.native.native_pmx_parser._ensure_signatures")
+    @patch("mmd_tools.core.native.mmd_anim_runtime.get_mmd_runtime_library")
+    def test_morph_names_preserve_indices_and_release_metadata(self, runtime, _signatures):
+        lib = runtime.return_value
+        buf = lib.mmd_runtime_parse_pmx_non_geometry_json.return_value
+        metadata = {"morphs": [{"name": "blink"}, {}, {"name": "blink", "type": "group"}]}
+        with patch("mmd_tools.core.native.native_pmx_parser._read_json", return_value=metadata):
+            self.assertEqual(parse_pmx_morph_names_native(__file__), ["blink", "", "blink"])
+        lib.mmd_runtime_parse_pmx_positions_buffer.assert_not_called()
+        lib.mmd_runtime_byte_buffer_free.assert_called_once_with(buf)
+        lib.mmd_runtime_byte_buffer_free.reset_mock()
+        with patch("mmd_tools.core.native.native_pmx_parser._read_json", side_effect=ValueError):
+            with self.assertRaises(ValueError):
+                parse_pmx_morph_names_native(__file__)
+        lib.mmd_runtime_byte_buffer_free.assert_called_once_with(buf)
+
     def test_repeated_indices_are_removed_within_each_material_only(self):
         from mmd_tools.core.pmx_data.face import PmxFace
 

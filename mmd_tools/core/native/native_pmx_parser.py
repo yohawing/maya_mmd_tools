@@ -134,6 +134,24 @@ def is_native_parser_available() -> bool:
     return hasattr(lib, "mmd_runtime_parse_pmx_non_geometry_json")
 
 
+def parse_pmx_morph_names_native(file_path: str) -> List[str]:
+    """Read all morph names in PMX order without materializing geometry or offsets."""
+    from .mmd_anim_runtime import get_mmd_runtime_library
+
+    lib = get_mmd_runtime_library()
+    if lib is None or not hasattr(lib, "mmd_runtime_parse_pmx_non_geometry_json"):
+        return []
+    _ensure_signatures(lib)
+    data = Path(file_path).read_bytes()
+    source = (c_uint8 * len(data)).from_buffer_copy(data)
+    buf = lib.mmd_runtime_parse_pmx_non_geometry_json(source, len(data))
+    try:
+        metadata = _read_json(buf)
+        return [morph.get("name", "") for morph in metadata.get("morphs", [])] if metadata else []
+    finally:
+        lib.mmd_runtime_byte_buffer_free(buf)
+
+
 def parse_pmx_native(file_path: str) -> Optional[PmxData]:
     """PMX ファイルをネイティブ DLL でパースし PmxData を返す。
 

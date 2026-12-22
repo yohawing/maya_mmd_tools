@@ -22,7 +22,7 @@ import maya.cmds as cmds
 
 from ..core.exceptions import MMDImportException
 from ..core.logger import get_logger
-from ..core.native.native_pmx_parser import parse_pmx_native
+from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
@@ -2922,7 +2922,7 @@ class VmdConverter:
             pmx_bytes,
             pmx_path,
             self.logger,
-            parse_pmx_native,
+            parse_pmx_morph_names_native,
         )
         if not resolved_pmx_bytes:
             self.logger.error("Could not get PMX data required for runtime bake")
