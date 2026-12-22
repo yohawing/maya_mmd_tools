@@ -258,6 +258,9 @@ def _fit_scalar(
         return None, 0.0, "generic curve sample_index is outside the dense frame range"
     ordered = sorted({0, frame_count - 1})
     keys = _make_keys(times, values, ordered)
+    # Unused morph channels have zero endpoint values and slopes throughout.
+    if not any(values):
+        return keys, 0.0, None
     # Slopes depend only on dense neighbours, so inserting a key leaves old keys valid.
     keys_by_index = dict(zip(ordered, keys))
     settled: Dict[int, float] = {}

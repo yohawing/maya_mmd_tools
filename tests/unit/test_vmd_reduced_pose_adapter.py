@@ -176,6 +176,25 @@ class ReducedPoseAdapterTest(unittest.TestCase):
         self.assertEqual(channels[0]["rotateZ"], [0.0, math.pi, 0.0, -math.pi, -math.pi])
         self.assertEqual(values["root"]["rotateZ"], samples)
 
+    def test_zero_channel_preserves_endpoints_and_still_validates_seed_indices(self):
+        times = [-1.0, 0.25, 2.0]
+        values = [-0.0, 0.0, 0.0]
+        keys, error, reason = _fit_scalar(times, values, [1], 0.0, max_iterations=1)
+        self.assertIsNone(reason)
+        self.assertEqual(error, 0.0)
+        self.assertEqual([key.maya_time for key in keys], [-1.0, 2.0])
+        self.assertEqual(math.copysign(1.0, keys[0].value), -1.0)
+        for key in keys:
+            self.assertEqual((key.value, key.in_slope, key.out_slope), (0.0, 0.0, 0.0))
+        keys, _, reason = _fit_scalar(times, values, [3], 0.0, max_iterations=1)
+        self.assertIsNone(keys)
+        self.assertIn("outside", reason)
+
+    def test_zero_endpoints_do_not_hide_a_small_interior_morph(self):
+        keys, _, reason = _fit_scalar([0.0, 1.0, 2.0], [0.0, 1e-12, 0.0], [], 0.0, max_iterations=1)
+        self.assertIsNone(reason)
+        self.assertEqual([key.value for key in keys], [0.0, 1e-12, 0.0])
+
     def test_seed_lookup_uses_kind_and_target_independent_of_curve_order(self):
         pose = _pose(3, (0, 2), (0, 2))
         bone, morph = pose.curves
