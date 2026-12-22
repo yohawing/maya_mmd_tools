@@ -1,4 +1,5 @@
 #include "MmdVmdLocalChannels.h"
+#include "MmdVmdHex.h"
 #include "MmdCoordinateUtils.h"
 
 #include <maya/MArgList.h>
@@ -8,7 +9,6 @@
 #include <maya/MTransformationMatrix.h>
 #include <maya/MVector.h>
 
-#include <array>
 #include <cmath>
 #include <vector>
 
@@ -60,24 +60,12 @@ MStatus MmdVmdLocalChannels::doIt(const MArgList& args)
     status = result.setLength(matrixValues / 16 * 6);
     if (!status) return status;
     unsigned out = 0;
-    static const auto digits = [] {
-        std::array<unsigned char, 256> table;
-        table.fill(0xff);
-        for (int i = 0; i < 10; ++i) table['0' + i] = i;
-        for (int i = 0; i < 6; ++i) table['a' + i] = 10 + i;
-        return table;
-    }();
     while (out < result.length()) {
         for (auto& bone : bones) {
             MMatrix raw;
             float data[16];
-            auto* bytes = reinterpret_cast<unsigned char*>(data);
-            for (unsigned i = 0; i < sizeof(data); ++i) {
-                const auto hi = digits[*src++];
-                const auto lo = digits[*src++];
-                if ((hi | lo) > 15) return MS::kInvalidParameter;
-                bytes[i] = static_cast<unsigned char>(hi * 16 + lo);
-            }
+            if (!mmdDecodeVmdHex(src, data, sizeof(data))) return MS::kInvalidParameter;
+            src += 2 * sizeof(data);
             for (unsigned i = 0; i < 16; ++i) {
                 if (!std::isfinite(data[i])) return MS::kInvalidParameter;
                 raw(i / 4, i % 4) = data[i];

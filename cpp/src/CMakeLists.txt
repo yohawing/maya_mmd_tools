@@ -111,6 +111,7 @@ set(HEADERS
     MmdAuthoringMaterialValueCommand.h
     MmdAuthoringMaterialOutlineCommand.h
     MmdVmdBatchSamplerCommand.h
+    MmdVmdHex.h
     MmdVmdTimeCurveCommand.h
     MmdVmdRotationCommand.h
     MmdVmdScalarFit.h

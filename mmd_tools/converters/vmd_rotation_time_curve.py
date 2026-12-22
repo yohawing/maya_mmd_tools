@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from array import array
+from itertools import chain
 import json
 import math
 from typing import Any, Callable, Iterable, Mapping
@@ -173,20 +175,25 @@ def _author_vmd_rotation_time_curve(
     flush_tangents()
 
     native_keys = getattr(cmds, "mmdVmdTimeCurveKeys", None)
-    native_tangents = False
+    version = 0
     if callable(native_keys):
         try:
-            native_tangents = native_keys(version=True) >= 2
+            version = native_keys(version=True)
         except RuntimeError:
             # An older loaded plugin can still batch keys; retain its tangent path.
             pass
         payload = {"curve": time_curve, "times": times}
-        if native_tangents:
-            payload["tangent_runs"] = tangent_runs
-        native_keys(payload=json.dumps(payload, allow_nan=False))
+        if version >= 3 and len(tangent_runs) >= 32:
+            # Avoid formatting and reparsing eight decimal numbers per run.
+            runs = array("d", chain.from_iterable(tangent_runs))
+            native_keys(payload=json.dumps(payload, allow_nan=False), tangentHex=memoryview(runs).hex())
+        else:
+            if version >= 2:
+                payload["tangent_runs"] = tangent_runs
+            native_keys(payload=json.dumps(payload, allow_nan=False))
     else:
         _replace_time_keys_with_commands(time_curve, times)
-    if not native_tangents:
+    if version < 2:
         cmds.keyTangent(time_curve, edit=True, weightedTangents=True)
         for first_start, last_start, first_end, last_end, *handles in tangent_runs:
             _set_segment_tangents(time_curve, (first_start, last_start), (first_end, last_end), *handles)

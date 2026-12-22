@@ -1,5 +1,6 @@
 """Native TT insertion preserves time units, validation and Maya undo order."""
 
+from array import array
 import json
 import math
 import os
@@ -79,6 +80,34 @@ class TestVmdTimeCurveKeys(MayaTestBase):
         with self.assertRaises(RuntimeError):
             cmds.mmdVmdTimeCurveKeys(payload=json.dumps({"curve": curve, "times": [1, 2]}))
         self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [5.])
+
+    def test_packed_tangents_match_json_and_reject_invalid_data_before_editing(self):
+        command = cmds.mmdVmdTimeCurveKeys
+        if command(version=True) < 3:
+            self.skipTest("Requires packed VMD time curve tangents")
+        times = [i * 1.25 for i in range(41)]
+        runs = [(a, a, b, b, 0.2, 0.3, 0.5, 0.6) for a, b in zip(times, times[1:])]
+        reference = cmds.createNode("animCurveTT")
+        command(payload=json.dumps(dict(curve=reference, times=times, tangent_runs=runs)))
+        curve = cmds.createNode("animCurveTT")
+        payload = json.dumps(dict(curve=curve, times=times))
+        values = array("d", (v for run in runs for v in run))
+        packed = memoryview(values).hex()
+        values[-1] = math.nan
+        cmds.setKeyframe(curve, time=7, value=13)
+        for invalid in (packed[:-2], packed[:-1] + "g", memoryview(values).hex()):
+            with self.assertRaises(RuntimeError):
+                command(payload=payload, tangentHex=invalid)
+            self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [13.0])
+
+        command(payload=payload, tangentHex=packed)
+        for flag in ("inAngle", "outAngle", "inWeight", "outWeight"):
+            self.assertEqual(cmds.keyTangent(curve, query=True, **{flag: True}),
+                             cmds.keyTangent(reference, query=True, **{flag: True}))
+        cmds.undo()
+        self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [13.0])
+        cmds.redo()
+        self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), times)
 
     def test_native_tangents_match_commands_with_units_and_undo(self):
         from mmd_tools.converters.vmd_rotation_time_curve import _set_segment_tangents
