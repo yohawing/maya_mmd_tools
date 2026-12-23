@@ -2925,6 +2925,13 @@ class VmdSceneCollector:
                 timeline_reader.set_frame(frame)
             return [(name, bool(read_value(node, attr, frame))) for name, (node, attr) in routes]
 
+        if timeline_reader is None and all_keyed_frames:
+            # Maya returns a stale value when an animation layer's only key is
+            # first read at its own time. Evaluate every plug off the keys once.
+            unkeyed_time = min(all_keyed_frames) - 1.0
+            for _name, (node, attribute) in routes:
+                _plug_float(node, attribute, unkeyed_time)
+
         baseline_time = _ik_baseline_time(start_frame, end_frame)
         context = timeline_reader or nullcontext()
         with context:

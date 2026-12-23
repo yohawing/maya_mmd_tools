@@ -118,6 +118,20 @@ class TestVmdSceneCollector(MayaTestBase):
         self.assertAlmostEqual(ry, 0.0, places=5)
         self.assertAlmostEqual(rz, 0.0, places=5)
 
+    def test_single_layer_key_exports_ik_as_disabled(self):
+        root = cmds.group(empty=True, name="ik_model")
+        solver = cmds.createNode("network", name="leg_ik")
+        cmds.addAttr(solver, longName="enabled", attributeType="bool", defaultValue=True, keyable=True)
+        layer = cmds.animLayer("ik_motion_layer", override=True)
+        cmds.animLayer(layer, edit=True, attribute=f"{solver}.enabled")
+        cmds.setKeyframe(solver, attribute="enabled", time=0, value=0, animLayer=layer)
+
+        frames = VmdSceneCollector().collect_ik_show_hide_frames(
+            root, 0, 30, ik_routes_by_name={"左足ＩＫ": (solver, "enabled")}
+        )
+
+        self.assertEqual([frame["ik_states"] for frame in frames], [[("左足ＩＫ", False)]])
+
     def test_one_shot_bake_timeline_export_uses_streamed_payload(self):
         root, _joint = self._make_keyed_joint_scene()
         output_path = self.get_temp_filename("action_keyed_joint_export.vmd")
