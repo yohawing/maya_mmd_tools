@@ -13,7 +13,6 @@ from ...core.constants import (
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
     ATTR_MMD_DISPLAY_FRAMES_JSON,
-    ATTR_MMD_MORPH_DATA,
 )
 from ...core.display_frame_resolver import PickerGroup, resolve_display_frames
 from ...core.logger import get_logger
@@ -27,6 +26,7 @@ from ...core.morph_metadata_reader import (
     categorize_morphs,
     parse_blendshape_morph_entries,
     morph_info_from_presenter_entry,
+    read_morph_entries,
 )
 from ...core.model_registry import (
     REGISTRY_CATEGORY_MORPH,
@@ -2213,10 +2213,7 @@ class AnimationPresenter:
         """Read authoritative PMX morph names/panels keyed by global index."""
 
         try:
-            if not self.maya_adapter.attribute_exists(ATTR_MMD_MORPH_DATA, model_root):
-                return {}
-            raw = self.maya_adapter.get_attr(f"{model_root}.{ATTR_MMD_MORPH_DATA}")
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            parsed = read_morph_entries(self.maya_adapter, model_root)
         except (TypeError, ValueError, OSError):
             return {}
 

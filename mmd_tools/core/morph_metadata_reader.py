@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Mapping, Optional
+import json
+from typing import Any, Dict, Iterable, List, Mapping, Optional
+
+from .constants import ATTR_MMD_MORPH_DATA
 
 # English labels used by AnimationPresenter morph picker groups.
 PANEL_NAMES: Dict[int, str] = {
@@ -39,6 +42,33 @@ PMX_MORPH_TYPE_NAMES: Dict[int, str] = {
     5: "additional_uv2", 6: "additional_uv3", 7: "additional_uv4",
     8: "material", 9: "flip", 10: "impulse",
 }
+
+
+def read_morph_entries(adapter: Any, model_root: str) -> object:
+    """Return the root's stored morph entries, or build them from the registry.
+
+    Models authored in Maya have no ``mmdMorphData``; each morph's own network
+    node holds the same values.
+    """
+    if adapter.attribute_exists(ATTR_MMD_MORPH_DATA, model_root):
+        raw = adapter.get_attr(f"{model_root}.{ATTR_MMD_MORPH_DATA}")
+        return json.loads(raw) if raw and isinstance(raw, str) else raw or []
+    # model_registry imports Maya, while the rest of this module is pure.
+    from .model_registry import REGISTRY_CATEGORY_MORPH, list_model_registry_members_from_adapter
+
+    type_ids = {name: index for index, name in PMX_MORPH_TYPE_NAMES.items()}
+    nodes = list_model_registry_members_from_adapter(adapter, model_root, REGISTRY_CATEGORY_MORPH)
+    entries = [
+        {
+            "index": int(adapter.get_attr(f"{node}.mmd_morph_index")),
+            "name_jp": adapter.get_attr(f"{node}.mmd_morph_name") or "",
+            "name_en": adapter.get_attr(f"{node}.mmd_morph_name_en") or "",
+            "panel": int(adapter.get_attr(f"{node}.mmd_morph_panel")),
+            "type": type_ids.get(adapter.get_attr(f"{node}.mmd_morph_type"), -1),
+        }
+        for node in nodes or []
+    ]
+    return sorted(entries, key=lambda entry: entry["index"])
 
 
 def blendshape_weight_indices(cmds_module: object, blend_shape: str) -> list:
