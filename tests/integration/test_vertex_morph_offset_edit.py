@@ -1,0 +1,111 @@
+"""Selected-morph vertex offset edits on a real Maya scene."""
+
+from pathlib import Path
+import tempfile
+from unittest import mock
+
+import maya.cmds as cmds
+
+from mmd_tools.actions.export_model_action import ExportModelAction, ExportModelRequest
+from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
+from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
+from mmd_tools.core.constants import ATTR_MMD_SOURCE_VERTEX_INDICES
+from mmd_tools.core.mmd_parser import parse_pmx_file
+from mmd_tools.core.model_authoring_spec import MmdMorphSpec
+from tests.common.maya_plugin_setup import load_mmd_tools_plugin
+from tests.common.maya_test_base import MayaTestBase
+
+
+def _offsets(values):
+    return [{"vertex_index": index, "position_offset": list(delta)} for index, delta in values]
+
+
+class TestVertexMorphOffsetEdit(MayaTestBase):
+    """2つのメッシュにまたがる頂点モーフを、対象モーフだけの読み書きで編集する。"""
+
+    def setUp(self):
+        super().setUp()
+        load_mmd_tools_plugin(Path(__file__).resolve().parents[2], cmds_module=cmds)
+        cmds.undoInfo(state=True, infinity=True)
+        created = MayaModelTemplateInitializer(MayaCmdsAdapter(cmds_module=cmds)).create(
+            "pmx20-basic-v1", "頂点モーフ", "VertexMorph"
+        )
+        self.root = created.root
+        shading_group = cmds.listConnections(
+            created.spec.materials[0].binding_identity, type="shadingEngine"
+        )[0]
+        for mesh_index in range(2):
+            cube = cmds.parent(cmds.polyCube(constructionHistory=False)[0], self.root)[0]
+            cmds.sets(cube, edit=True, forceElement=shading_group)
+            cmds.addAttr(cube, longName=ATTR_MMD_SOURCE_VERTEX_INDICES, dataType="Int32Array")
+            start = mesh_index * 8
+            cmds.setAttr(
+                f"{cube}.{ATTR_MMD_SOURCE_VERTEX_INDICES}", list(range(start, start + 8)), type="Int32Array"
+            )
+        self.coordinator = build_maya_authoring_composition(cmds).coordinator
+        for name in ("a", "b"):
+            self.coordinator.create_morph(self.root, MmdMorphSpec(name, morph_type="vertex", panel=3))
+        self.first = _offsets([(1, (1, 2, 3)), (9, (0, 0.5, 0))])
+        self.coordinator.replace_morph_offsets(self.root, 0, self.first)
+
+    def _read(self, index=0):
+        return self.coordinator.read_spec(self.root).morphs[index].to_mapping()["offsets"]
+
+    def test_topology_edit_uses_selected_morph_path_and_is_undoable(self):
+        self.assertEqual(self._read(), self.first)
+        second = _offsets([(0, (1, 0, 0)), (1, (4, 5, 6)), (15, (0, 0, -2))])
+        with mock.patch.object(
+            self.coordinator, "_execute_morph_change", side_effect=AssertionError("full path used")
+        ):
+            self.coordinator.replace_morph_offsets(self.root, 0, second)
+        self.assertEqual(self._read(), second)
+        self.assertEqual(self._read(1), [])
+        cmds.undo()
+        self.assertEqual(self._read(), self.first)
+        cmds.redo()
+        self.assertEqual(self._read(), second)
+
+    def test_created_morphs_can_be_exported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "created.pmx"
+            result = ExportModelAction().execute(
+                ExportModelRequest(
+                    str(target),
+                    {
+                        "current_model_root": self.root,
+                        "export_format": "pmx",
+                        "ack_warnings": True,
+                        "validation_report_dir": directory,
+                    },
+                )
+            )
+            self.assertTrue(result.succeeded, result.status_message)
+            morphs = parse_pmx_file(str(target), use_native_pmx_parse=False).morphs
+        self.assertEqual([morph.name for morph in morphs], ["a", "b"])
+        self.assertTrue(morphs[0].offsets)
+        self.assertFalse(morphs[1].offsets)
+
+    def test_offsets_can_be_cleared_and_restored(self):
+        self.coordinator.replace_morph_offsets(self.root, 0, [])
+        self.assertEqual(self._read(), [])
+        cmds.undo()
+        self.assertEqual(self._read(), self.first)
+
+    def test_value_edit_across_two_meshes(self):
+        changed = _offsets([(1, (7, 2, 3)), (9, (0, 0.25, 0))])
+        self.coordinator.replace_morph_offsets(self.root, 0, changed)
+        self.assertEqual(self._read(), changed)
+
+    def test_unsorted_and_zero_offsets_are_accepted(self):
+        self.coordinator.replace_morph_offsets(
+            self.root, 0, _offsets([(9, (0, 1, 0)), (2, (0, 0, 0)), (1, (1, 0, 0))])
+        )
+        self.assertEqual(self._read(), _offsets([(1, (1, 0, 0)), (9, (0, 1, 0))]))
+
+    def test_unmapped_vertex_is_rejected_without_changes(self):
+        cmds.createNode("transform", name="userNode")
+        with self.assertRaises(Exception):
+            self.coordinator.replace_morph_offsets(self.root, 0, _offsets([(1, (1, 1, 1)), (99, (1, 0, 0))]))
+        self.assertEqual(self._read(), self.first)
+        self.assertTrue(cmds.objExists("userNode"))

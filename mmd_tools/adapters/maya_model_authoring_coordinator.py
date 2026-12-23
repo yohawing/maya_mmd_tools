@@ -1530,7 +1530,9 @@ class MayaModelAuthoringCoordinator:
         changed = [
             (old, new)
             for old, new in zip(current.morphs, target.morphs)
-            if old.index == new.index and old.to_mapping() != new.to_mapping()
+            if old is not new
+            and old.index == new.index
+            and old.to_mapping() != new.to_mapping()
         ]
         if len(changed) != 1:
             return None
