@@ -219,16 +219,16 @@ def _set_attr(adapter: Any, node: str, attr: str, kind: str, value: Any) -> None
         if kind == "string":
             _call(adapter, "add_attr", node, longName=attr, dataType="string")
         elif kind == "vector":
+            # Imported scenes name the children 0/1/2, so add them only to a new compound.
             _call(adapter, "add_attr", node, longName=attr, attributeType="double3")
+            for suffix in ("X", "Y", "Z"):
+                _call(
+                    adapter, "add_attr", node, longName=f"{attr}{suffix}", attributeType="double", parent=attr
+                )
         elif kind == "double":
             _call(adapter, "add_attr", node, longName=attr, attributeType="double")
         else:
             _call(adapter, "add_attr", node, longName=attr, attributeType="long")
-    if kind == "vector":
-        for suffix in ("X", "Y", "Z"):
-            child = f"{attr}{suffix}"
-            if not _exists(adapter, node, child):
-                _call(adapter, "add_attr", node, longName=child, attributeType="double", parent=attr)
     if kind == "string":
         _call(adapter, "set_attr", f"{node}.{attr}", str(value), type="string")
     elif kind == "vector":
