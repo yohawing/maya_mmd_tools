@@ -1199,6 +1199,7 @@ class TestExportScope(unittest.TestCase):
             mock.patch.object(export_scene_collector_module.om, "MSelectionList", return_value=selection),
             mock.patch.object(export_scene_collector_module.om, "MFnMesh", return_value=FakeMesh()),
             mock.patch.object(export_scene_collector_module, "_find_skin_cluster", return_value=None),
+            mock.patch.object(export_scene_collector_module, "_find_blend_shapes", return_value=[]),
             mock.patch.object(
                 export_scene_collector_module,
                 "_authored_corner_normals",
