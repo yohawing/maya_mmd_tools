@@ -7,7 +7,7 @@ import maya.cmds as cmds
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
-from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT
+from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT, ATTR_MMD_PMX_REST_POSITION
 from ..core.logger import get_logger
 from ..core.namespace_utils import NamespaceUtils
 from .vmd_context import VmdImportStateContext
@@ -614,6 +614,29 @@ def get_stored_bind_translate(joint: str) -> Optional[Tuple[float, float, float]
         return (float(values[0]), float(values[1]), float(values[2]))
     except Exception:
         return None
+
+
+def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
+    """Return the joint's local bind translate for VMD/VPD offsets.
+
+    Models authored in Maya have no persisted import value, so derive it from
+    the PMX rest positions that every authored bone carries.
+    """
+    stored = get_stored_bind_translate(joint)
+    if stored is not None:
+        return stored
+    rest = _pmx_rest_position(joint)
+    if rest is None:
+        return (0.0, 0.0, 0.0)
+    parent = (cmds.listRelatives(joint, parent=True, fullPath=True) or [None])[0]
+    parent_rest = (_pmx_rest_position(parent) if parent else None) or (0.0, 0.0, 0.0)
+    return (rest[0] - parent_rest[0], rest[1] - parent_rest[1], -(rest[2] - parent_rest[2]))
+
+
+def _pmx_rest_position(node: str) -> Optional[Tuple[float, float, float]]:
+    if not cmds.attributeQuery(ATTR_MMD_PMX_REST_POSITION, node=node, exists=True):
+        return None
+    return cmds.getAttr(f"{node}.{ATTR_MMD_PMX_REST_POSITION}")[0]
 
 
 def node_matches_target_namespace(node: str, target_namespace: Optional[str]) -> bool:

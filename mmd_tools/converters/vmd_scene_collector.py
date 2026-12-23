@@ -64,7 +64,7 @@ from mmd_tools.converters.vmd_camera_animation import (
 from mmd_tools.converters.vmd_append_decomposition import collect_append_info
 from mmd_tools.converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
 from mmd_tools.converters.vmd_ik_passthrough import collect_mmd_ik_passthrough_info
-from mmd_tools.converters.vmd_import_state import get_stored_bind_translate
+from mmd_tools.converters.vmd_import_state import get_stored_bind_translate, resolve_bind_translate
 from mmd_tools.converters.vmd_runtime_sampling import (
     maya_time_to_vmd_frame as _maya_time_to_vmd_frame_at_fps,
 )
@@ -5558,7 +5558,7 @@ def _resolve_bind_pose(
 ) -> tuple[float, float, float]:
     value = bind_poses.get(bone_name, bind_poses.get(joint))
     if value is None:
-        value = get_stored_bind_translate(joint) or (0.0, 0.0, 0.0)
+        value = resolve_bind_translate(joint)
     if len(value) != 3:
         raise ValueError("bone bind pose must contain 3 numbers")
     return (float(value[0]), float(value[1]), float(value[2]))

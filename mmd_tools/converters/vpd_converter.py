@@ -11,7 +11,7 @@ from mmd_tools.core.constants import ATTR_MMD_BONE_NAME
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.vpd_data.bone_pose import BonePose
 from mmd_tools.converters.vmd_anim_layer import add_transform_attrs_to_anim_layer
-from mmd_tools.converters.vmd_import_state import get_stored_bind_translate
+from mmd_tools.converters.vmd_import_state import resolve_bind_translate
 from mmd_tools.converters.vmd_scene_collector import _build_rotation_export_context
 
 logger = get_logger(__name__)
@@ -198,7 +198,7 @@ class VpdConverter:
 
             # VPD position is a bind-relative motion delta, matching VMD.
             position_delta = self._convert_position_mmd_to_maya(bone_pose.position)
-            bind_position = get_stored_bind_translate(maya_joint) or (0.0, 0.0, 0.0)
+            bind_position = resolve_bind_translate(maya_joint)
             position = [
                 float(bind) + float(delta)
                 for bind, delta in zip(bind_position, position_delta)
