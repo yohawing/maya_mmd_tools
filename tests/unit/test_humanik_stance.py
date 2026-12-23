@@ -527,6 +527,39 @@ class TestHumanIkStance(unittest.TestCase):
         self.assertEqual(cmds.attrs[f"{joint}.rotate"], [(24.0, 2.0, -1.0)])
         self.assertEqual(cmds.connections[destination], [f"{curve}.output"])
 
+    def test_animated_unassigned_parents_enter_rest_pose_and_recover(self):
+        """Motion on センター must not become an offset of the characterized stance."""
+        cmds = _FakeCmds()
+        arm = "|model|center|waist_cancel|left_arm"
+        cmds.matrices[arm] = cmds.matrices["|model|left_arm"]
+        center, cancel = "|model|center", "|model|center|waist_cancel"
+        cmds.node_types["|model"] = "transform"
+        for joint in (arm, center, cancel):
+            cmds.attrs[f"{joint}.translate"] = [(1.0, 2.0, 3.0)]
+            cmds.attrs[f"{joint}.rotate"] = [(0.0, -14.5, 0.0)]
+            cmds.attrs[f"{joint}.mmd_vmd_bind_translate"] = "[0.0, 8.0, 0.0]"
+        cmds.node_types.update({"center_ry": "animCurveTA", "append": "mmdAppend"})
+        cmds.connections[f"{center}.rotateY"] = ["center_ry.output"]
+        cmds.connections[f"{cancel}.rotate"] = ["append.outputRotate"]
+        tx = HumanIkStanceTransaction(
+            "|model",
+            (_assignment("LeftArm", arm), *_assignments()[1:]),
+            ownership_report={"rows": [], "counts": {}},
+            cmds_module=cmds,
+            world_matrix_setter=_setter(cmds),
+        )
+
+        tx.enter()
+
+        self.assertEqual(cmds.attrs[f"{center}.translate"], [(0.0, 8.0, 0.0)])
+        self.assertEqual(cmds.attrs[f"{center}.rotate"], [(0.0, 0.0, 0.0)])
+        self.assertEqual(cmds.connections[f"{cancel}.rotate"], ["append.outputRotate"])
+
+        self.assertTrue(tx.restore()["passed"])
+        self.assertEqual(cmds.attrs[f"{center}.translate"], [(1.0, 2.0, 3.0)])
+        self.assertEqual(cmds.attrs[f"{center}.rotate"], [(0.0, -14.5, 0.0)])
+        self.assertEqual(cmds.connections[f"{center}.rotateY"], ["center_ry.output"])
+
     def test_vmd_animation_layer_writer_is_also_isolated(self):
         """Maya animation-layer blend nodes are part of the VMD motion graph."""
         cmds = _FakeCmds()
