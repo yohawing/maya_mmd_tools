@@ -35,8 +35,10 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
         shading_group = cmds.listConnections(
             created.spec.materials[0].binding_identity, type="shadingEngine"
         )[0]
+        self.meshes = []
         for mesh_index in range(2):
             cube = cmds.parent(cmds.polyCube(constructionHistory=False)[0], self.root)[0]
+            self.meshes.append(cmds.ls(cube, long=True)[0])
             cmds.sets(cube, edit=True, forceElement=shading_group)
             cmds.addAttr(cube, longName=ATTR_MMD_SOURCE_VERTEX_INDICES, dataType="Int32Array")
             start = mesh_index * 8
@@ -108,6 +110,47 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
         changed = _offsets([(1, (7, 2, 3)), (9, (0, 0.25, 0))])
         self.coordinator.replace_morph_offsets(self.root, 0, changed)
         self.assertEqual(self._read(), changed)
+
+    def _moved_vertices(self, index):
+        """指定モーフの重みだけを1にして、動いた頂点と移動量をメッシュ番号ごとに返す。"""
+        controller = cmds.listConnections(f"{self.root}.mmd_morph_controller")[0]
+        weight = f"{controller}.inputWeight[{index}]"
+        plugs = [f"{mesh}.vtx[{vertex}]" for mesh in self.meshes for vertex in range(8)]
+        cmds.setAttr(weight, 0.0)
+        rest = [cmds.pointPosition(plug, world=True) for plug in plugs]
+        cmds.setAttr(weight, 1.0)
+        posed = [cmds.pointPosition(plug, world=True) for plug in plugs]
+        cmds.setAttr(weight, 0.0)
+        return {
+            vertex: tuple(round(b - a, 4) for a, b in zip(before, after))
+            for vertex, (before, after) in enumerate(zip(rest, posed))
+            if before != after
+        }
+
+    def test_reindex_across_two_meshes_is_undoable(self):
+        """接続先が2つの blendShape に分かれるモーフも並べ替えられる。"""
+        second = _offsets([(0, (1, 0, 0)), (15, (0, 0, -2))])
+        self.coordinator.replace_morph_offsets(self.root, 1, second)
+        moved_a, moved_b = self._moved_vertices(0), self._moved_vertices(1)
+        self.assertEqual(set(moved_a), {1, 9})
+        self.assertEqual(set(moved_b), {0, 15})
+
+        def names():
+            return [morph.name for morph in self.coordinator.read_spec(self.root).morphs]
+
+        self.coordinator.move_morph(self.root, 1, 0)
+        self.assertEqual(names(), ["b", "a"])
+        self.assertEqual((self._read(0), self._read(1)), (second, self.first))
+        self.assertEqual((self._moved_vertices(0), self._moved_vertices(1)), (moved_b, moved_a))
+        # 直前の undo 対象が重みの変更ではなく並べ替えになるよう、もう一度並べ替える。
+        self.coordinator.move_morph(self.root, 1, 0)
+        self.assertEqual(names(), ["a", "b"])
+        cmds.undo()
+        self.assertEqual(names(), ["b", "a"])
+        cmds.redo()
+        self.assertEqual(names(), ["a", "b"])
+        self.assertEqual((self._read(0), self._read(1)), (self.first, second))
+        self.assertEqual((self._moved_vertices(0), self._moved_vertices(1)), (moved_a, moved_b))
 
     def test_unsorted_and_zero_offsets_are_accepted(self):
         self.coordinator.replace_morph_offsets(

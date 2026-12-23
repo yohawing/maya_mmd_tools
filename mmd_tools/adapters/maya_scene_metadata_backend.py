@@ -1611,8 +1611,9 @@ class MayaSceneMetadataBackend:
                 slots[index] = {
                     "source": incoming[0] if incoming else None,
                     "value": self._required_input_weight(controller, index),
+                    # Maya は接続先を再接続順に返す。順序に意味はないので並びを揃えて比べる。
                     "destinations": tuple(
-                        self._list_connections(output_plug, source=False, destination=True, plugs=True)
+                        sorted(self._list_connections(output_plug, source=False, destination=True, plugs=True))
                     ),
                 }
             aliases = self._capture_morph_controller_aliases(controller, slots)
@@ -1698,7 +1699,10 @@ class MayaSceneMetadataBackend:
             slots[index] = {
                 "source": sources[0] if sources else None,
                 "value": self._required_input_weight(controller, index),
-                "destinations": tuple(self._list_connections(output_plug, source=False, destination=True, plugs=True)),
+                # Maya は接続先を再接続順に返す。順序に意味はないので並びを揃えて比べる。
+                "destinations": tuple(
+                    sorted(self._list_connections(output_plug, source=False, destination=True, plugs=True))
+                ),
             }
         return {
             "members": canonical_members,
