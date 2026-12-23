@@ -46,20 +46,19 @@ VMDを読み込み、Mayaでボーンの動きや表情のキーを編集でき�
 
 [インストール・更新方法](https://yohawing.github.io/maya_mmd_tools/getting-started/installation/)
 
-## 開発と検証
+## 開発と品質管理
 
-本体はPythonのMaya UI、C++プラグイン、mmd-animで構成され、GitHub ActionsでRuff、Maya不要の単体テスト、GoldenOracleの数値比較を実行しています。
+Maya MMD Tools は、Python・C++・Rust（[mmd-anim](https://github.com/yohawing/mmd-anim)）で開発しています。
 
-v0.9.2のリリース前に、Windows上のMaya 2024〜2027で単体・統合テストを実行しました。Maya 2024では、次の検証も行いました。
+| 検証項目 | 内容 |
+| --- | --- |
+| ファイル互換性 | PMXを書き出して再読み込みし、元のモデルと対応項目を比較 |
+| モーション再現性 | ボーンの姿勢、モーフのウェイト、メッシュの頂点位置を数値で比較 |
+| 実アセット検証 | 配布されているMMDモデルとモーションを使って動作を確認 |
+| 描画検証 | Mayaのバージョン間でレンダリング結果を画像比較 |
+| 回帰テスト | GitHub ActionsとMaya実機で自動テストを実行 |
 
-- **モデルの再読み込み** — テスト用のPMXモデル2体を読み込み、PMXに書き出して再読み込みし、対応項目を比較しました。
-- **モーションの再現性** — 実際のPMXモデル1体に、キー密度の異なるVMDを4本適用しました。各モーションの先頭・中間・末尾で、ベイクとリグの2通りで読み込んだメッシュの頂点位置を比較し、全12時点で差が許容範囲内に収まりました。
-
-この比較はMaya内の2つの読み込み方法を対象としています。MMD本体との一致や、すべてのモデルでの動作を保証するものではありません。
-
-開発時は、Maya不要の単体テストを実行する `uvx nox -s ci_unit` と、Maya環境で統合テストを実行する `uvx nox -s tests -- --type integration` を使い分けます。
-
-[開発ガイド](https://yohawing.github.io/maya_mmd_tools/project/development/)
+[開発ガイド](https://yohawing.github.io/maya_mmd_tools/project/development/) · [既知の制限](https://yohawing.github.io/maya_mmd_tools/reference/compatibility/)
 
 ## ライセンス
 

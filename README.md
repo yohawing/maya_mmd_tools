@@ -46,20 +46,19 @@ Export, Control Rig, HumanIK, and MMD Render are experimental features. Physics 
 
 [Installation and updates](https://yohawing.github.io/maya_mmd_tools/en/getting-started/installation/)
 
-## Development and Verification
+## Development and Quality Assurance
 
-The project consists of a Python Maya UI, a C++ plugin, and mmd-anim. GitHub Actions runs Ruff, Maya-free unit tests, and GoldenOracle numerical comparisons.
+Maya MMD Tools uses Python, C++, and Rust ([mmd-anim](https://github.com/yohawing/mmd-anim)).
 
-For v0.9.2, we ran unit and integration tests on Maya 2024–2027 on Windows. Additional checks in Maya 2024 included the following.
+| Check | What we verify |
+| --- | --- |
+| File compatibility | Export and re-import PMX models, then compare supported fields with the originals. |
+| Motion accuracy | Compare bone transforms, morph weights, and mesh vertex positions numerically. |
+| Real-world assets | Test with publicly distributed MMD models and motions. |
+| Rendering | Compare rendered images across Maya versions. |
+| Regression testing | Run automated tests in GitHub Actions and in Maya. |
 
-- **Model round trips** — We imported two PMX test models, exported them as PMX, re-imported them, and compared supported fields.
-- **Motion consistency** — We applied four VMD motions with different key densities to one real-world PMX model. Mesh vertex positions from baked and rigged imports agreed within tolerance at the start, midpoint, and end of each motion, across all 12 samples.
-
-This comparison covers two import methods in Maya. It does not establish parity with MMD or compatibility with every model.
-
-For development, use `uvx nox -s ci_unit` to run Maya-free unit tests and `uvx nox -s tests -- --type integration` to run integration tests in Maya.
-
-[Development guide](https://yohawing.github.io/maya_mmd_tools/en/project/development/)
+[Development guide](https://yohawing.github.io/maya_mmd_tools/en/project/development/) · [Known limitations](https://yohawing.github.io/maya_mmd_tools/en/reference/compatibility/)
 
 ## License
 
