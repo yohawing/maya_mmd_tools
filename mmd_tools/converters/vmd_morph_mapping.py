@@ -230,7 +230,8 @@ def build_morph_mappings(converter, target_model: Optional[str] = None) -> None:
 
     network_metadata = list(iter_morph_network_metadata(
         root_group=target_model if target_model else None,
-        morph_types={"bone", "group", "material"},
+        # UV morphs are not drawn in Maya, but their keys must survive a VMD round trip.
+        morph_types={"bone", "group", "material", "uv", *(f"additional_uv{i}" for i in range(1, 5))},
         required_attrs=("weight",),
     ))
     providers_by_index = defaultdict(list)
