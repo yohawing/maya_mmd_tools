@@ -64,6 +64,7 @@ from mmd_tools.converters.vmd_camera_animation import (
 from mmd_tools.converters.vmd_append_decomposition import collect_append_info
 from mmd_tools.converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
 from mmd_tools.converters.vmd_ik_passthrough import collect_mmd_ik_passthrough_info
+from mmd_tools.converters.vmd_rotation_time_curve import _MARKER_ATTR as VMD_ROTATION_TIME_CURVE_ATTR
 from mmd_tools.converters.vmd_import_state import get_stored_bind_translate, resolve_bind_translate
 from mmd_tools.converters.vmd_runtime_sampling import (
     maya_time_to_vmd_frame as _maya_time_to_vmd_frame_at_fps,
@@ -421,8 +422,18 @@ def _bake_timeline_direct_curve_source(curve: str, expected_type: str) -> bool:
         return False
     if not sources:
         return True
+    source_node = str(sources[0]).split(".", 1)[0]
     try:
-        return str(cmds.nodeType(str(sources[0]).split(".", 1)[0]) or "") == "time"
+        source_type = str(cmds.nodeType(source_node) or "")
+        if source_type == "animCurveTT":
+            # VMD import retimes quaternion rotation curves through its own curve.
+            return (
+                expected_type == "animCurveTA"
+                and cmds.attributeQuery(VMD_ROTATION_TIME_CURVE_ATTR, node=source_node, exists=True)
+                and bool(cmds.getAttr(f"{source_node}.{VMD_ROTATION_TIME_CURVE_ATTR}"))
+                and _bake_timeline_direct_curve_source(source_node, source_type)
+            )
+        return source_type == "time"
     except Exception:
         return False
 
