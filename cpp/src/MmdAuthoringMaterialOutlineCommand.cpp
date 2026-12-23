@@ -29,6 +29,8 @@ constexpr const char* kCommand = "mmdAuthoringSetMaterialOutline";
 constexpr const char* kPayloadFlag = "-payload";
 
 std::string utf8(const MString& value) { return value.asUTF8(); }
+// MString(const char*) decodes with the ANSI code page, which corrupts Japanese text.
+MString fromUtf8(const std::string& value) { MString result; result.setUTF8(value.c_str()); return result; }
 
 std::string canonicalNodeName(const MObject& node)
 {
@@ -176,7 +178,7 @@ bool setValue(MPlug& plug, Command::Storage storage, const Command::Value& value
 {
     MStatus status;
     switch (storage) {
-    case Command::Storage::String: return plug.setString(MString(std::get<std::string>(value).c_str()));
+    case Command::Storage::String: return plug.setString(fromUtf8(std::get<std::string>(value)));
     case Command::Storage::Bool: return plug.setBool(std::get<bool>(value));
     case Command::Storage::Int: return plug.setInt(std::get<int>(value));
     case Command::Storage::Float: return plug.setFloat(static_cast<float>(std::get<double>(value)));
@@ -318,8 +320,8 @@ MSyntax MmdAuthoringSetMaterialOutlineCommand::newSyntax()
 MStatus MmdAuthoringSetMaterialOutlineCommand::finishError(
     const char* phase, const std::string& code, const std::string& message)
 {
-    setResult(MString(json({{"version", kProtocolVersion}, {"command", kCommand}, {"ok", false},
-        {"phase", phase}, {"error", {{"code", code}, {"message", message}}}}).dump().c_str()));
+    setResult(fromUtf8(json({{"version", kProtocolVersion}, {"command", kCommand}, {"ok", false},
+        {"phase", phase}, {"error", {{"code", code}, {"message", message}}}}).dump()));
     return MS::kSuccess;
 }
 
@@ -332,8 +334,8 @@ MStatus MmdAuthoringSetMaterialOutlineCommand::finishSuccess(const char* phase)
         plugs.push_back(mutation.canonicalPlug);
         values.push_back(jsonValue(undo ? mutation.before : mutation.after));
     }
-    setResult(MString(json({{"version", kProtocolVersion}, {"command", kCommand}, {"ok", true},
-        {"phase", phase}, {"fields", fields}, {"plugs", plugs}, {"values", values}}).dump().c_str()));
+    setResult(fromUtf8(json({{"version", kProtocolVersion}, {"command", kCommand}, {"ok", true},
+        {"phase", phase}, {"fields", fields}, {"plugs", plugs}, {"values", values}}).dump()));
     return MS::kSuccess;
 }
 
