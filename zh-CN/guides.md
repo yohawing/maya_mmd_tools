@@ -8,9 +8,10 @@ description: 按用途分类的操作指南，涵盖模型的导入、编辑、�
 | --- | --- |
 | 了解 PMX・PMD 模型的导入设置，以及名称和纹理路径的处理方式 | [导入模型](/maya_mmd_tools/zh-CN/guides/import-model) |
 | 导入 VMD・VPD，在 Time Editor 中衔接动作 | [动画](/maya_mmd_tools/zh-CN/guides/animation) |
+| 使用拾取器选择骨骼、手指和表情，调整姿势与表情 | [动画师工具集](/maya_mmd_tools/zh-CN/guides/animator-toolset) |
 | 用物理模拟让头发和裙子动起来，并进行烘焙 | [物理](/maya_mmd_tools/zh-CN/guides/physics) |
 | 在视口中以接近 MMD 的外观进行显示 | [渲染](/maya_mmd_tools/zh-CN/guides/rendering) |
-| 编辑材质、骨骼、表情（Morph）和显示枠 | [编辑模型](/maya_mmd_tools/zh-CN/guides/editing) |
+| 编辑材质、骨骼、表情（Morph）和显示框 | [编辑模型](/maya_mmd_tools/zh-CN/guides/editing) |
 | 导出 PMX・VMD・VPD（实验性） | [导出](/maya_mmd_tools/zh-CN/guides/export) |
 | 使用控制器制作姿势，切换手臂和腿部的 IK 与 FK（实验性） | [控制绑定](/maya_mmd_tools/zh-CN/guides/control-rig) |
 | 使用 HumanIK 重定向动作（实验性） | [HumanIK](/maya_mmd_tools/zh-CN/guides/humanik) |

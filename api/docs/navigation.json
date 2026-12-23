@@ -74,6 +74,13 @@
           "route": "/guides/animation"
         },
         {
+          "description": "Animator Toolsetでボーン・指・モーフ・表示枠をピッカーから操作し、ポーズや表情を調整する手順です。",
+          "kind": "page",
+          "label": "アニメーターツールセット",
+          "pageId": "filesystem:guides/animator-toolset.md",
+          "route": "/guides/animator-toolset"
+        },
+        {
           "description": "PMXの剛体・ジョイントをBulletで動かし、リアルタイム再生・コライダー確認・値編集・ベイクを行います。",
           "kind": "page",
           "label": "物理",

@@ -38,7 +38,7 @@ description: 本文件中使用的 MMD 與 Maya 主要術語定義。
 | 目前的模型 | 在 MMD Editor 上方所選擇的模型。會成為編輯與動作讀入的對象。 |
 | MMD Render | 以 MMD 著色器繪製視埠的 RenderOverride。僅支援 DirectX 11。 |
 | RenderOverride | 替換 Viewport 2.0 繪製處理的 Maya 機制。 |
-| Viewport 2.0 | Maya 的標準視埠。可選擇 DirectX 11 或 OpenGL 作為算圖引擎。 |
+| Viewport 2.0 | Maya 的標準視埠。可選擇 DirectX 11 或 OpenGL 作為算繪引擎。 |
 | 烘焙（Bake） | 將 IK、賦予或物理的結果寫出為每一影格的關鍵影格。 |
 | 控制器 | 為了操作 Rig、燈光或攝影機而放置在視埠上的操作把手。 |
 | 控制 Rig | 為動畫作業而產生的一組控制器（實驗性）。 |

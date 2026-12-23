@@ -11,14 +11,14 @@ This page summarizes the environments Maya MMD Tools runs in and the limitations
 | Item | Supported |
 | --- | --- |
 | Maya | 2024–2027 |
-| OS | Windows 11 |
+| OS | Windows 11 / macOS |
 | Python | 3.10 or later (bundled with Maya 2024–2027) |
 
-Windows binaries in each release are built for Maya 2024–2027. macOS binaries are no longer being rebuilt and are not tested with the current release.
+Each release includes Windows binaries and universal macOS binaries (Apple Silicon and Intel) for Maya 2024–2027. Validation in Maya on macOS is still pending.
 
 ## Viewport Rendering Mode [#ビューポートの描画方式]
 
-Rendering with MMD shaders (MMD Render) requires DirectX 11 and is an experimental feature. If the Viewport 2.0 rendering engine is set to OpenGL, models still load, but MMD Render does not display them. They appear in the standard viewport display instead.
+Rendering with MMD shaders (MMD Render) requires DirectX 11 on Windows and is an experimental feature. If the Viewport 2.0 rendering engine is set to OpenGL, models still load, but MMD Render does not display them. They appear in the standard viewport display instead.
 
 To display a model loaded under OpenGL with MMD Render, switch the rendering engine to DirectX 11, restart Maya, and load the model again in a new scene. For setup steps, see [Installation](/maya_mmd_tools/en/getting-started/installation).
 

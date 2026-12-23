@@ -12,7 +12,7 @@ description: 說明如何使用 Maya 的 HumanIK，將動作重新定向（retar
 
 將來源與目標模型設定為可供 HumanIK 使用。
 
-![HumanIK (Experimental) 視窗中的 Set Up Selected Model 按鈕](/maya_mmd_tools/blume-assets/content/_/c5696e977acff6e2.png)
+![HumanIK (Experimental) 視窗中的 Set Up Selected Model 按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-setup.png)
 
 1. 匯入來源模型與 VMD 動作，接著匯入目標模型。
 2. 選擇 `MMD > HumanIK (Experimental)`。
@@ -23,7 +23,7 @@ description: 說明如何使用 Maya 的 HumanIK，將動作重新定向（retar
 
 ## 預覽動作 [#モーションをプレビューする]
 
-![HumanIK (Experimental) 視窗中的 SOURCE 選擇欄](/maya_mmd_tools/blume-assets/content/_/eb54938c81a9e3bf.png)
+![HumanIK (Experimental) 視窗中的 SOURCE 選擇欄](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-preview.png)
 
 1. 在 `Character`（角色）中選擇目標模型。
 2. 在 `SOURCE` 中選擇來源模型。
@@ -36,7 +36,7 @@ description: 說明如何使用 Maya 的 HumanIK，將動作重新定向（retar
 
 將預覽中確認過的動作保留為目標的關鍵影格。
 
-![HumanIK (Experimental) 視窗的烘焙設定。圖中 1 為 Start，2 為 Bake to Control Rig，3 為 Bake to MMD Rig，4 為 Execute Bake](/maya_mmd_tools/blume-assets/content/_/46523d98dddc935d.png)
+![HumanIK (Experimental) 視窗的烘焙設定。圖中 1 為 Start，2 為 Bake to Control Rig，3 為 Bake to MMD Rig，4 為 Execute Bake](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-bake.png)
 
 1. 在 `Bake`（烘焙）區段中，於 `Start`（開始）（圖中 1）與 `End`（結束）指定要烘焙的影格範圍（若區段已收合，請點選 `Bake` 展開）。
 2. 選擇烘焙目的地。
@@ -52,7 +52,7 @@ description: 說明如何使用 Maya 的 HumanIK，將動作重新定向（retar
 
 ## 還原 MMD 骨架 [#mmdリグを復元する]
 
-![HumanIK (Experimental) 視窗中的 Restore MMD Rig 按鈕](/maya_mmd_tools/blume-assets/content/_/c3f4664e0d814f40.png)
+![HumanIK (Experimental) 視窗中的 Restore MMD Rig 按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-restore.png)
 
 完成 HumanIK 的作業後，請點選 `Restore MMD Rig`（還原 MMD 骨架）。HumanIK 的控制骨架與目標預覽會隨即結束，暫時解除的 MMD 足部 IK、賦予及約束連接也會恢復原狀。HumanIK 的角色定義則會保留。
 

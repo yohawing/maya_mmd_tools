@@ -7,7 +7,7 @@ MMD EditorからPMXまたはPMDモデルをインポートし、ビューポー�
 
 ## モデルをインポートする
 
-![インポートタブのモデルページにあるファイル選択とインポートボタン。図の1がBrowse...、図の2がImport Modelです](/maya_mmd_tools/blume-assets/content/_/fc4cb9c7fed40306.png)
+![インポートタブのモデルページにあるファイル選択とインポートボタン。図の1がBrowse...、図の2がImport Modelです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-model-import.png)
 
 1. `MMD > MMD Editor`を選び、MMD Editorを開きます。
 2. `Import`（インポート）タブを開き、`Model`（モデル）ページを表示します。
@@ -25,7 +25,7 @@ PMX・PMDファイルをMayaのウィンドウへ直接ドラッグ＆ドロッ�
 - MMDに近い見た目で表示するには、ビューポートのパネルメニューで`レンダラ > MMD Render`を選びます。詳しくは[レンダリング](/maya_mmd_tools/guides/rendering)を参照してください。
 - 物理演算は読み込み直後はオフです。髪や衣装を動かす場合は、`Physics`（物理演算）タブの`Enable Physics`（物理を有効化）にチェックを入れます。詳しくは[物理](/maya_mmd_tools/guides/physics)を参照してください。
 
-![物理演算タブの物理を有効化チェックボックス](/maya_mmd_tools/blume-assets/content/_/f030c3dcd6be59ab.png)
+![物理演算タブの物理を有効化チェックボックス](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-model-physics.png)
 
 Mayaで表示できないテクスチャがあると、インポート後に`Some textures can't be displayed`（表示できないテクスチャがあります）ダイアログが開きます。`Fix all`（すべて修復）をクリックすると、テクスチャを現在のMayaプロジェクトの`sourceimages`フォルダへ英数字名でコピーして貼り直します。元のファイルは変更されません。詳しい仕組みと後から修復する手順は[モデルのインポート](/maya_mmd_tools/guides/import-model)を参照してください。
 

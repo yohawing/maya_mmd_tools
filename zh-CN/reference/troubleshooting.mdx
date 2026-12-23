@@ -9,7 +9,7 @@ description: 安装、导入、显示或物理出现问题时的诊断与处理�
 | 症状 | 首先检查的位置 | 处理方法 |
 | --- | --- | --- |
 | 不显示`MMD`菜单 | 插件管理器（Plug-in Manager）中的`mmd_tools_plugin.py`，脚本编辑器中的`Plugin initialization failed` | 勾选`Loaded`。如果刚完成安装，请按照[安装](/maya_mmd_tools/zh-CN/getting-started/installation)中的步骤重启 Maya |
-| 模型导入失败并提示`PMX import requires C++ Fast Load` | Maya 版本、安装位置的`maya_mmd_tools`文件夹 | 确认使用的是 Maya 2024〜2027，并从发布版 ZIP 重新安装 |
+| 模型导入失败并提示`PMX import requires C++ Fast Load` | Maya 版本、安装位置的`maya_mmd_tools`文件夹 | 确认使用的是 Maya 2024～2027，并从发布版 ZIP 重新安装 |
 | 选择`MMD Render`后仍保持标准显示 | 脚本编辑器中的`This model has no MMD render data` | 在 DirectX 11 下，于新场景中重新导入模型 |
 | `MMD Render`警告`Could not use MMD rendering`并恢复为标准显示 | 警告后面`Reason:`的内容 | 确认原因，并检查是否在 DirectX 11 下运行 |
 | 纹理不显示，或模型变为透明 | 纹理路径中的非 ASCII 字符、纹理文件是否存在 | 按照[修复纹理路径](/maya_mmd_tools/zh-CN/guides/import-model#非asciiのテクスチャパスを修復する)的步骤修正图像的引用路径 |

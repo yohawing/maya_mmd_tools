@@ -14,13 +14,13 @@ You can create a control rig when you import a model, or after import from `MMD 
 
 To create the rig during import, go to the `Import` tab, open the `Model` page, select `Create MMD Control Rig`, and then import the PMX. The rig connects to the model automatically. Any VMD you import after that goes directly onto the control rig.
 
-![The Create MMD Control Rig checkbox on the Model page of the Import tab](/maya_mmd_tools/blume-assets/content/_/5f318e7ea259e296.png)
+![The Create MMD Control Rig checkbox on the Model page of the Import tab](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-import-option.png)
 
 To create the rig after import, follow these steps.
 
-![The Setup button in the MMD Control Rig management window](/maya_mmd_tools/blume-assets/content/_/55dc9c7b9886a85f.png)
+![The Setup button in the MMD Control Rig management window](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-setup.png)
 
-1. Choose `MMD > Manage Control Rig`. If you are in the [Animator Toolset](/maya_mmd_tools/en/guides/animation#ポーズを手で調整する), click `Manage rig` in the lower-right corner.
+1. Choose `MMD > Manage Control Rig`. If you are in the [Animator Toolset](/maya_mmd_tools/en/guides/animator-toolset), click `Manage rig` in the lower-right corner.
 2. Select the target character from the drop-down menu at the top. If it isn't listed, click `Refresh`.
 3. Click `Setup`.
 
@@ -34,6 +34,8 @@ To edit motion on the MMD bones with the controllers, or to send your edits back
 2. To edit with the controllers, choose "MMD → Control Rig". To send your edits back to the bones, choose "Control Rig → MMD".
 3. Check the target model and the start and end frames, then click "Bake".
 
+![Unified bake dialog with MMD → Control Rig selected](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-dialog.png)
+
 The rig switches for the whole model. To transfer the entire motion, set the range from the first frame to the last frame of the motion.
 
 ### v0.8.5
@@ -42,11 +44,11 @@ In the rig management window, select the target character and click the button f
 
 **To edit with the controllers**, click `Bake to Control Rig`.
 
-![The button in the rig management window that transfers motion to the controllers](/maya_mmd_tools/blume-assets/content/_/d1198c19dd322efd.png)
+![The button in the rig management window that transfers motion to the controllers](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-control.png)
 
 **To send your edits back to the bones**, click `Bake to MMD Rig`. You can then save that motion as a VMD by following the [export](/maya_mmd_tools/en/guides/export) steps.
 
-![The button in the rig management window that transfers motion back to the bones](/maya_mmd_tools/blume-assets/content/_/d4a20c4de5108401.png)
+![The button in the rig management window that transfers motion back to the bones](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-mmd.png)
 
 ## Arm IK/FK switching and range baking [#腕のikfk切替と範囲ベイク]
 
@@ -54,13 +56,17 @@ These features are available in v0.9.0 and later. FK means posing the arm by rot
 
 ### Switch an arm between IK and FK [#腕をikfkで切り替える]
 
-1. In the body picker of the `Animator Toolset`, click the "IK" button for the left or right arm.
-2. The wrist controller is selected and the arm keeps its current pose. Move and rotate the wrist. To change the elbow direction, click the upper arm in the picker and rotate it.
-3. Click "IK" again to return to FK. The current pose is recorded as an FK key on that frame. You can't key the IK/FK switch for arms.
+![Animator Toolset with a control rig active, showing the arm IK buttons beside the arms and Manage rig and Bake… at the bottom right](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
-If the arm is fully straight and won't bend, rotate the upper arm slightly before you move the wrist.
+1. In the body picker of the `Animator Toolset`, click the "IK" button for the left or right arm.
+2. The wrist controller is selected while keeping the current pose, and the shoulder P controller on the active arm IK side is temporarily hidden. Move and rotate the wrist. To change the elbow direction, click the upper arm in the picker and rotate it.
+3. Click "IK" again to return to FK. The shoulder P controller is restored, and the current pose is recorded as an FK key on that frame. You can't key the IK/FK switch for arms.
+
+If the arm is fully straight and won't bend, rotate the upper arm slightly before you move the wrist. The upper-arm and thigh controllers also follow the IK pose.
 
 ### Bake a range for arms and legs [#腕や脚を範囲ベイクする]
+
+![Unified bake dialog with FK → IK selected for choosing limbs and start and end frames](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-limb-bake.png)
 
 1. Open "Bake…", then choose the model and either "FK → IK" or "IK → FK".
 2. Select the arms or legs to convert. You can select more than one at a time. For legs, the foot IK and toe IK are switched on or off together.
@@ -79,7 +85,7 @@ When the model is driven by a [Time Editor clip](/maya_mmd_tools/en/guides/anima
 
 If you want to keep your edits on the bones, bake them first by following [Transfer motion between rigs](/maya_mmd_tools/en/guides/control-rig#リグ間でモーションを移す).
 
-![From left, the Setup, Restore, and Delete buttons in the rig management window. 1 is Restore and 2 is Delete](/maya_mmd_tools/blume-assets/content/_/4b91710515029640.png)
+![From left, the Setup, Restore, and Delete buttons in the rig management window. 1 is Restore and 2 is Delete](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-restore-delete.png)
 
 To return to the original connections while keeping the control rig, click `Restore MMD rig` (1 in the image).
 
@@ -93,7 +99,7 @@ You can also create controllers for bones driven by physics, such as hair and sk
 
 ### Use physics controllers (v0.9.0 and later) [#物理コントローラーを使うv090以降]
 
-![Physics controller controls. 1 is Create, 2 toggles physics, and 3 is Delete](/maya_mmd_tools/blume-assets/content/_/f2ce0ee52bda6201.png)
+![Physics controller controls. 1 is Create, 2 toggles physics, and 3 is Delete](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-physics.png)
 
 1. In the `Physics Controls` section of rig management, click `Create` (1 in the image).
 2. Clear `Enable Physics` (2 in the image).
@@ -105,7 +111,7 @@ To delete the physics controllers, click `Delete` (3 in the image). The keys you
 
 ### Use physics controllers (v0.8.5) [#物理コントローラーを使うv085]
 
-![Physics controller controls in the old UI. 1 is Create, 2 toggles physics, and 3 is Bake](/maya_mmd_tools/blume-assets/content/_/6dd6ff8aaf38926b.png)
+![Physics controller controls in the old UI. 1 is Create, 2 toggles physics, and 3 is Bake](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-secondary.png)
 
 Under `Create Controllers from Physics` in rig management, create controllers with 1 in the image. To animate by hand, clear 2 in the image. To turn the physics simulation in the current playback range into keys, select 2 in the image and click `Bake` (3 in the image).
 

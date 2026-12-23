@@ -4,7 +4,7 @@ description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 
 ---
 可以将 MikuMikuDance（MMD）的模型和动作导入 Maya 场景，并保留骨骼、IK、表情（Morph）、物理等结构。导入的模型可以在 MMD Editor 中编辑，并导出为 PMX 或 VMD。在视口中还可以查看 MMD 着色器的显示效果。
 
-![Maya MMD Tools 的屏幕截图](/maya_mmd_tools/blume-assets/content/_/530d4201124cd3af.png)
+![Maya MMD Tools 的屏幕截图](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
 致谢：模型 [げのげ式ミク](https://bowlroll.net/file/320915)
 
@@ -34,6 +34,7 @@ description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 
 | --- | --- |
 | 安装并导入第一个模型和动作 | [入门](/maya_mmd_tools/zh-CN/getting-started) |
 | 导入动作、姿势或相机 | [动画](/maya_mmd_tools/zh-CN/guides/animation) |
+| 用拾取器快速调整姿势、表情与视口显示状态 | [动画师工具集](/maya_mmd_tools/zh-CN/guides/animator-toolset) |
 | 用物理模拟让头发和服装动起来 | [物理](/maya_mmd_tools/zh-CN/guides/physics) |
 | 在视口中以接近 MMD 的外观显示 | [渲染](/maya_mmd_tools/zh-CN/guides/rendering) |
 | 编辑材质、骨骼、表情、显示框 | [编辑模型](/maya_mmd_tools/zh-CN/guides/editing) |

@@ -7,10 +7,10 @@ description: 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更�
 ## 系统要求 [#システム要件]
 
 - Maya：2024～2027
-- 操作系统：Windows 11
+- 操作系统：Windows 11 / macOS
 - Python：3.10 及以上（Maya 2024～2027 已自带）
 
-发布版中包含的 Windows 二进制文件适用于 Maya 2024～2027。当前发布版未对 macOS 二进制文件进行验证。详情请参阅[兼容性](/maya_mmd_tools/zh-CN/reference/compatibility)。
+发布版包含适用于 Maya 2024～2027 的 Windows 二进制文件以及支持 Apple Silicon 和 Intel 的 macOS 通用二进制文件。macOS 版 Maya 中的实机验证尚未完成。详情请参阅[兼容性](/maya_mmd_tools/zh-CN/reference/compatibility)。
 
 ## 下载文件 [#ファイルをダウンロードする]
 
@@ -31,7 +31,7 @@ description: 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更�
 1. 启动 Maya。如果 Maya 已在运行，请重启。
 2. 打开 `Windows > Settings/Preferences > Plug-in Manager`（“插件管理器”）。
 3. 找到 `mmd_tools_plugin.py`。
-4. 勾选 `Loaded`（英文界面为 Loaded，即“已加载”）。如果希望 Maya 启动时自动加载，请同时勾选 `自動ロード`（英文界面为 Auto load，即“自动加载”）。
+4. 勾选 `Loaded`（已加载）。如果希望 Maya 启动时自动加载，请同时勾选 `Auto load`（自动加载）。
 
 ## 确认安装 [#インストールを確かめる]
 
@@ -39,11 +39,11 @@ description: 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更�
 
 MMD Editor 的显示语言可以在 `Settings`（设置）选项卡（图中 1）的 `Language`（语言）（图中 2）中切换。默认语言为日语。
 
-![MMD Editor 设置选项卡中的语言切换。图中 1 为 Settings 选项卡，图中 2 为 Language](/maya_mmd_tools/blume-assets/content/_/e256376fdb39d382.png)
+![MMD Editor 设置选项卡中的语言切换。图中 1 为 Settings 选项卡，图中 2 为 Language](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/installation-language.png)
 
 ## 将视口设置为 DirectX 11 [#ビューポートをdirectx-11にする]
 
-使用 MMD 着色器进行绘制（MMD Render）仅支持 DirectX 11。在 OpenGL 下也可以加载模型，但无法以 MMD Render 显示。如需使用 MMD Render，请在加载模型之前完成以下设置。
+使用 MMD 着色器进行绘制（MMD Render）仅支持 Windows 上的 DirectX 11。在 OpenGL 下也可以加载模型，但无法以 MMD Render 显示。如需使用 MMD Render，请在加载模型之前完成以下设置。
 
 1. 打开 Maya 的首选项（Preferences）。
 2. 将 `Display > Viewport 2.0`（英文界面中的名称）中的 `Rendering engine`（渲染引擎）设置为 `DirectX 11`。
@@ -59,7 +59,7 @@ MMD Editor 的显示语言可以在 `Settings`（设置）选项卡（图中 1�
 
 没有专用的卸载程序。请按照以下步骤删除。
 
-1. 在插件管理器中取消勾选 `mmd_tools_plugin.py` 的 `Loaded`（Loaded，已加载）和 `自動ロード`（Auto load，自动加载）。
+1. 在插件管理器中取消勾选 `mmd_tools_plugin.py` 的 `Loaded`（已加载）和 `Auto load`（自动加载）。
 2. 退出 Maya。
 3. 从 Maya 用户 `modules` 文件夹中删除 `maya_mmd_tools` 文件夹和 `maya_mmd_tools.mod`。
 

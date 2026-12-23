@@ -1,8 +1,8 @@
 ---
 title: 导出
-description: 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄像机和灯光 VMD 的步骤。
+description: 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及相机和灯光 VMD 的步骤。
 ---
-从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄像机和灯光的 VMD。所有导出操作都在 `MMD > MMD Editor` 的 `Export`（导出）选项卡中进行。
+从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及相机和灯光的 VMD。所有导出操作都在 `MMD > MMD Editor` 的 `Export`（导出）选项卡中进行。
 
 > **注意**：导出是实验性功能。请先在 MMD 或 PMX Editor 中检查导出文件的内容，确认无误后再使用。
 
@@ -10,7 +10,7 @@ description: 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄
 
 ## 导出 PMX 模型 [#pmxモデルを書き出す]
 
-![导出选项卡模型页面中的保存位置设置和导出按钮。图中 1 为 Browse...，图中 2 为 Export Model](/maya_mmd_tools/blume-assets/content/_/1782adc742794e9b.png)
+![导出选项卡模型页面中的保存位置设置和导出按钮。图中 1 为 Browse...，图中 2 为 Export Model](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/export-model.png)
 
 1. 打开 `MMD > MMD Editor`，在顶部的 `Current Model`（当前模型）中选择要导出的模型。
 2. 打开 `Export`（导出）选项卡，进入 `Model`（模型）页面。
@@ -19,10 +19,12 @@ description: 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄
 
 ## 导出 VMD 动作 [#vmdモーションを書き出す]
 
+![导出选项卡的动画页面。图中 1 为 Format，2 为 Use frame range，3 为 Browse...，4 为 Export Animation](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/export-animation.png)
+
 1. 在 `Current Model`（当前模型）中选择要导出的模型。
-2. 打开 `Export`（导出）选项卡的 `Animation`（动画）页面，在 `Format`（格式）中选择 `VMD`。
-3. 如果只导出部分范围，请勾选 `Use frame range`（使用帧范围），然后指定 `Start`（开始）和 `End`（结束）。
-4. 在 `File Path`（文件路径）中指定保存位置，然后点击 `Export Animation`（导出动画）。
+2. 打开 `Export`（导出）选项卡的 `Animation`（动画）页面，在 `Format`（格式）（图中 1）中选择 `VMD`。
+3. 如果只导出部分范围，请勾选 `Use frame range`（使用帧范围）（图中 2），然后指定 `Start`（开始）和 `End`（结束）。
+4. 点击 `File Path`（文件路径）旁边的 `Browse...`（浏览...）（图中 3）指定保存位置，然后点击 `Export Animation`（导出动画）（图中 4）。
 
 VMD 会对当前时间轴进行烘焙后导出。如果指定了帧范围，则只导出该范围。
 
@@ -34,26 +36,28 @@ VMD 会对当前时间轴进行烘焙后导出。如果指定了帧范围，则�
 
 导出的是模型在当前帧求值后的姿势。
 
-## 导出摄像机和灯光 [#カメラとライトを書き出す]
+## 导出相机和灯光 [#カメラとライトを書き出す]
 
-即使没有选择模型，也可以导出摄像机 VMD。如果场景中有 MMD 摄像机，则导出该摄像机；如果没有，则导出在 Maya 中选中的一个摄像机。
+即使没有选择模型，也可以导出相机 VMD。如果场景中有 MMD 相机，则导出该相机；如果没有，则导出在 Maya 中选中的一个相机。
 
-1. 打开 `Export`（导出）选项卡的 `Camera`（摄像机）页面。
-2. 选择 `Export Strategy`（导出方式）。
+![导出选项卡的相机页面。图中 1 为 Export Strategy，2 为 Light，3 为 Browse...，4 为 Export Camera](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/export-camera.png)
+
+1. 打开 `Export`（导出）选项卡的 `Camera`（相机）页面。
+2. 选择 `Export Strategy`（导出方式）（图中 1）。
 
     | 导出方式 | 说明 |
     | --- | --- |
     | `Bake Timeline` | 对时间轴进行烘焙后导出。可以通过 `Use frame range`（使用帧范围）指定范围。 |
-    | `Preserve Keys` | 保留摄像机的关键帧进行导出。无法指定帧范围。 |
+    | `Preserve Keys` | 保留相机的关键帧进行导出。无法指定帧范围。 |
 
-3. 如果还要导出灯光动作，请勾选 `Light`（灯光）。
-4. 在 `File Path`（文件路径）中指定保存位置，然后点击 `Export Camera`（导出摄像机）。
+3. 如果还要导出灯光动作，请勾选 `Light`（灯光）（图中 2）。
+4. 点击 `File Path`（文件路径）旁边的 `Browse...`（浏览...）（图中 3）指定保存位置，然后点击 `Export Camera`（导出相机）（图中 4）。
 
 ## 查看导出前的验证结果 [#書き出し前の検証を確認する]
 
 导出前会对数据进行验证，状态和验证结果显示在 `Export`（导出）选项卡的右侧（初始状态为 `Editing`（编辑中））。点击验证结果下方的 `Copy` 按钮可以复制其内容。
 
-![导出选项卡的状态显示和验证结果栏](/maya_mmd_tools/blume-assets/content/_/5b0825cd650511af.png)
+![导出选项卡的状态显示和验证结果栏](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/export-validation.png)
 
 - 如果存在错误，则不会导出，状态变为 `Blocked`（已阻止）。请查看验证结果，修正问题后重新执行。
 - 如果只有警告，会弹出确认对话框。检查内容后，要继续导出请点击 `Export Anyway`（仍然导出），要中止请点击 `Cancel`（取消）。

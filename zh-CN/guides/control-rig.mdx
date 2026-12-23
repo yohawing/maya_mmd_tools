@@ -12,13 +12,13 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 
 如需在导入时创建，请在 `Import`（导入）选项卡的 `Model`（模型）页面中勾选 `Create MMD Control Rig`（创建 MMD 控制绑定），然后导入 PMX。绑定会自动连接到模型，之后导入的 VMD 会直接导入到控制绑定上。
 
-![导入选项卡模型页面中的 Create MMD Control Rig 复选框](/maya_mmd_tools/blume-assets/content/_/5f318e7ea259e296.png)
+![导入选项卡模型页面中的 Create MMD Control Rig 复选框](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-import-option.png)
 
 如需在导入后创建，请按以下步骤进行设置。
 
-![MMD 控制绑定管理窗口中的 Setup 按钮](/maya_mmd_tools/blume-assets/content/_/55dc9c7b9886a85f.png)
+![MMD 控制绑定管理窗口中的 Setup 按钮](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-setup.png)
 
-1. 选择 `MMD > Manage Control Rig`。如果从[动画师工具集](/maya_mmd_tools/zh-CN/guides/animation#ポーズを手で調整する)打开，请点击右下角的 `Manage rig`（管理绑定）。
+1. 选择 `MMD > Manage Control Rig`。如果从[动画师工具集](/maya_mmd_tools/zh-CN/guides/animator-toolset)打开，请点击右下角的 `Manage rig`（管理绑定）。
 2. 在顶部的下拉菜单中选择目标角色。如果列表中没有该角色，请点击 `Refresh`（刷新）。
 3. 点击 `Setup`（设置）。
 
@@ -32,6 +32,8 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 2. 如需用控制器编辑，请选择“MMD → 控制绑定”；如需将编辑结果还原到骨骼，请选择“控制绑定 → MMD”。
 3. 确认目标模型以及起始帧和结束帧，然后点击“烘焙”。
 
+![在统一烘焙对话框中选择 MMD → Control Rig 的界面](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-dialog.png)
+
 绑定会针对整个模型进行切换。如需迁移全部动作，请指定从动作开头到结尾的范围。
 
 ### v0.8.5
@@ -40,11 +42,11 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 
 **用控制器编辑时**，点击 `Bake to Control Rig`。
 
-![绑定管理界面中将动作迁移到控制器的按钮](/maya_mmd_tools/blume-assets/content/_/d1198c19dd322efd.png)
+![绑定管理界面中将动作迁移到控制器的按钮](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-control.png)
 
 **将编辑结果还原到骨骼时**，点击 `Bake to MMD Rig`。还原后的动作可以按照[导出](/maya_mmd_tools/zh-CN/guides/export)中的步骤导出为 VMD。
 
-![绑定管理界面中将动作还原到骨骼的按钮](/maya_mmd_tools/blume-assets/content/_/d4a20c4de5108401.png)
+![绑定管理界面中将动作还原到骨骼的按钮](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-mmd.png)
 
 ## 手臂的 IK/FK 切换与范围烘焙 [#腕のikfk切替と範囲ベイク]
 
@@ -52,13 +54,17 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 
 ### 切换手臂的 IK/FK [#腕をikfkで切り替える]
 
-1. 在 `Animator Toolset` 的身体拾取器中，点击左臂或右臂的“IK”按钮。
-2. 手腕控制器会在保持当前姿势的状态下被选中。移动和旋转手腕；如需改变肘部朝向，请点击拾取器中的上臂并进行旋转。
-3. 再次点击“IK”即可切换回 FK，当前姿势会记录为该帧的 FK 关键帧。手臂 IK 与 FK 的切换本身无法设置关键帧。
+![启用控制绑定时的 Animator Toolset，左右手臂旁显示 IK 按钮，右下角显示 Manage rig 和 Bake… 按钮](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
-如果手臂伸成一条直线而无法弯曲，请先稍微旋转上臂，再移动手腕。
+1. 在 `Animator Toolset` 的身体拾取器中，点击左臂或右臂的“IK”按钮。
+2. 手腕控制器会在保持当前姿势的状态下被选中，同时启用手臂 IK 那一侧的肩 P（Shoulder P）控制器会暂时隐藏。移动和旋转手腕；如需改变肘部朝向，请点击拾取器中的上臂并进行旋转。
+3. 再次点击“IK”即可切换回 FK，肩 P 控制器会恢复显示，当前姿势会记录为该帧的 FK 关键帧。手臂 IK 与 FK 的切换本身无法设置关键帧。
+
+如果手臂伸成一条直线而无法弯曲，请先稍微旋转上臂，再移动手腕。此外，上臂和大腿控制器也会跟随 IK 姿势。
 
 ### 对手臂或腿部进行范围烘焙 [#腕や脚を範囲ベイクする]
+
+![在统一烘焙对话框中选择 FK → IK 的界面，用于指定要转换的手臂/腿部以及起始和结束帧](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-limb-bake.png)
 
 1. 打开“烘焙…”，选择模型以及“FK → IK”或“IK → FK”。
 2. 选择要转换的手臂或腿部。可以同时选择多个部位。对于腿部，请使脚部 IK 和脚尖 IK 的开关状态保持一致。
@@ -77,7 +83,7 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 
 如果想把编辑后的动作保留在骨骼上，请先按照[在绑定之间迁移动作](/maya_mmd_tools/zh-CN/guides/control-rig#リグ間でモーションを移す)中的步骤进行烘焙。
 
-![绑定管理界面中从左到右依次为设置、还原、删除按钮。图中 1 为还原，2 为删除](/maya_mmd_tools/blume-assets/content/_/4b91710515029640.png)
+![绑定管理界面中从左到右依次为设置、还原、删除按钮。图中 1 为还原，2 为删除](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-restore-delete.png)
 
 如需保留控制绑定并恢复原来的连接，请点击 `Restore MMD rig`（图中 1）。
 
@@ -91,7 +97,7 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 
 ### 使用物理控制器（v0.9.0 及以上版本） [#物理コントローラーを使うv090以降]
 
-![物理控制器的操作。图中 1 为创建，2 为切换物理，3 为删除](/maya_mmd_tools/blume-assets/content/_/f2ce0ee52bda6201.png)
+![物理控制器的操作。图中 1 为创建，2 为切换物理，3 为删除](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-physics.png)
 
 1. 在绑定管理的 `Physics Controls` 中点击 `Create`（图中 1）。
 2. 取消勾选 `Enable Physics`（图中 2）。
@@ -103,7 +109,7 @@ description: 为采用准标准骨骼结构的模型创建控制绑定，并使�
 
 ### 使用物理控制器（v0.8.5） [#物理コントローラーを使うv085]
 
-![旧版界面中物理控制器的操作。图中 1 为创建，2 为切换物理，3 为烘焙](/maya_mmd_tools/blume-assets/content/_/6dd6ff8aaf38926b.png)
+![旧版界面中物理控制器的操作。图中 1 为创建，2 为切换物理，3 为烘焙](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-secondary.png)
 
 在绑定管理的 `Create Controllers from Physics` 中，通过图中 1 创建控制器。手动调整时，请取消勾选图中 2。如需将当前播放范围内的物理模拟转换为关键帧，请勾选图中 2，然后点击图中 3 的 `Bake`。
 

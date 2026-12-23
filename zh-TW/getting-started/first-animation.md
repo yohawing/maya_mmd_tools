@@ -6,7 +6,7 @@ description: 將 VMD 動作套用到已載入的模型，並在時間軸上播�
 
 ## 載入 VMD 動作 [#vmdモーションを読み込む]
 
-![匯入分頁中動畫頁面上的 VMD 檔案選擇與匯入按鈕。圖中 1 為 Browse...，圖中 2 為 Import Animation](/maya_mmd_tools/blume-assets/content/_/364b44e4adb24847.png)
+![匯入分頁中動畫頁面上的 VMD 檔案選擇與匯入按鈕。圖中 1 為 Browse...，圖中 2 為 Import Animation](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-animation-import.png)
 
 1. 在 MMD Editor 上方的 `Current Model`（目前的模型）中，選擇要套用動作的模型。
 2. 開啟 `Import`（匯入）分頁，並顯示 `Animation`（動畫）頁面。
@@ -22,7 +22,7 @@ description: 將 VMD 動作套用到已載入的模型，並在時間軸上播�
 
 在 `Animation`（動畫）頁面左側，可以切換載入時的選項。
 
-![動畫頁面左側的載入選項。圖中 1 為 Bake Motion，圖中 2 為 Bake Physics，圖中 3 為 Clear Existing Motion](/maya_mmd_tools/blume-assets/content/_/80d382b2ec5f5715.png)
+![動畫頁面左側的載入選項。圖中 1 為 Bake Motion，圖中 2 為 Bake Physics，圖中 3 為 Clear Existing Motion](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-animation-options.png)
 
 - 若想讓複雜的動作更接近原本 MMD 中的動態，請啟用 `Bake Motion`（烘焙動作）（圖中 1）。若也想一併烘焙物理運算，請同時啟用 `Bake Physics`（烘焙物理）（圖中 2）。
 - 在同一個模型上重新載入其他 VMD 時，啟用 `Clear Existing Motion`（清除現有動作）（圖中 3），就不會與先前的動作混在一起。

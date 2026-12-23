@@ -18,6 +18,7 @@
 - [ガイド](https://yohawing.github.io/maya_mmd_tools/guides): モデルの読み込みから編集、物理、描画、書き出しまでの目的別操作ガイドです。
 - [モデルのインポート](https://yohawing.github.io/maya_mmd_tools/guides/import-model): PMX・PMDモデルの読み込み設定、テンプレートからの新規作成、名前変換とテクスチャ修復の手順です。
 - [アニメーション](https://yohawing.github.io/maya_mmd_tools/guides/animation): VMDモーション・VPDポーズ・カメラ・ライトの読み込みと、Animator Toolsetでのポーズ調整の手順です。
+- [アニメーターツールセット](https://yohawing.github.io/maya_mmd_tools/guides/animator-toolset): Animator Toolsetでボーン・指・モーフ・表示枠をピッカーから操作し、ポーズや表情を調整する手順です。
 - [物理](https://yohawing.github.io/maya_mmd_tools/guides/physics): PMXの剛体・ジョイントをBulletで動かし、リアルタイム再生・コライダー確認・値編集・ベイクを行います。
 - [レンダリング](https://yohawing.github.io/maya_mmd_tools/guides/rendering): DirectX 11環境でMMD Renderへ切り替え、セルフシャドウとマテリアルの描画設定を調整します。
 - [モデルの編集](https://yohawing.github.io/maya_mmd_tools/guides/editing): MMD Editorの各タブで、モデル情報、マテリアル、ボーン、モーフ、表示枠を編集する手順です。
@@ -57,6 +58,7 @@
 - [Guides](https://yohawing.github.io/maya_mmd_tools/en/guides): Task-based guides covering everything from loading models to editing, physics, rendering, and export.
 - [Importing Models](https://yohawing.github.io/maya_mmd_tools/en/guides/import-model): How to configure PMX and PMD imports, create a new model from a template, and handle name conversion and texture repair.
 - [Animation](https://yohawing.github.io/maya_mmd_tools/en/guides/animation): How to load VMD motions, VPD poses, cameras, and lights, and how to adjust poses with the Animator Toolset.
+- [Animator Toolset](https://yohawing.github.io/maya_mmd_tools/en/guides/animator-toolset): Use the Animator Toolset pickers for body bones, fingers, morphs, and display frames to adjust poses and facial expressions.
 - [Physics](https://yohawing.github.io/maya_mmd_tools/en/guides/physics): Simulate PMX rigid bodies and joints with Bullet, play them back in real time, inspect colliders, edit values, and bake the results.
 - [Rendering](https://yohawing.github.io/maya_mmd_tools/en/guides/rendering): Switch to MMD Render in a DirectX 11 environment and adjust self-shadow and material drawing settings.
 - [Editing Models](https://yohawing.github.io/maya_mmd_tools/en/guides/editing): How to edit model info, materials, bones, morphs, and display frames in each tab of the MMD Editor.
@@ -96,10 +98,11 @@
 - [指南](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides): 按用途分类的操作指南，涵盖模型的导入、编辑、物理、渲染和导出。
 - [导入模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/import-model): 介绍 PMX/PMD 模型的导入设置、从模板新建模型，以及名称转换和纹理修复的操作步骤。
 - [动画](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animation): 介绍如何导入VMD动作、VPD姿势、相机和灯光，以及如何使用Animator Toolset调整姿势。
+- [动画师工具集](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset): 使用 Animator Toolset 的身体、手指、表情和显示框拾取器来调整姿势与表情的操作步骤。
 - [物理](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/physics): 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、碰撞体检查、数值编辑和烘焙。
 - [渲染](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/rendering): 在 DirectX 11 环境下切换到 MMD Render，并调整自阴影和材质的绘制设置。
-- [编辑模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/editing): 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示枠。
-- [导出](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/export): 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄像机和灯光 VMD 的步骤。
+- [编辑模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/editing): 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示框。
+- [导出](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/export): 从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及相机和灯光 VMD 的步骤。
 - [控制绑定](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/control-rig): 为采用准标准骨骼结构的模型创建控制绑定，并使用 Maya 控制器手动制作动作的步骤。
 - [HumanIK](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/humanik): 使用 Maya 的 HumanIK 将动作重定向到 MMD 模型的步骤。
 
@@ -135,6 +138,7 @@
 - [指南](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides): 依目的整理的操作指南，涵蓋模型的載入、編輯、物理、繪製到匯出。
 - [匯入模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/import-model): 說明 PMX・PMD 模型的匯入設定、從範本新建模型，以及名稱轉換與材質貼圖修復的步驟。
 - [動畫](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animation): 說明如何載入 VMD 動作、VPD 姿勢、攝影機與燈光，以及如何使用 Animator Toolset 調整姿勢。
+- [動畫師工具組](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset): 使用 Animator Toolset 的身體、手指、Morph 與顯示框選取器調整姿勢與表情的步驟。
 - [物理](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/physics): 以 Bullet 驅動 PMX 的剛體與關節，進行即時播放、碰撞體檢查、數值編輯與烘焙。
 - [算繪](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/rendering): 在 DirectX 11 環境中切換至 MMD Render，並調整自陰影與材質的繪製設定。
 - [編輯模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/editing): 說明如何在 MMD Editor 的各分頁中編輯模型資訊、材質、骨骼、Morph 與顯示框。

@@ -10,7 +10,7 @@ You can edit loaded models, or models created from templates, in the tabs of `MM
 
 Each tab works on the model selected in `Current Model` at the top of the MMD Editor. If you switch models or change the scene, click the refresh button next to `Current Model` to refresh the list.
 
-![Current model selector and tab bar at the top of the MMD Editor](/maya_mmd_tools/blume-assets/content/_/e4a6ae4b4858b5ff.png)
+![Current model selector and tab bar at the top of the MMD Editor](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-current-model.png)
 
 The `Material`, `Bone`, `Morph`, `Display Pane`, and `Physics` tabs all work the same way:
 
@@ -24,13 +24,13 @@ Use the icon toolbar above the list to create and delete items, and to reorder t
 
 In the `Info` tab, you can edit `Model Name (JP)` (1 in the figure), `Model Name (EN)` (2), `Comment (JP)` (3), and `Comment (EN)` (4). Changes are applied when the input field loses focus.
 
-![Model info fields in the Info tab. Items 1–4 are the Japanese and English fields for the model name and comment](/maya_mmd_tools/blume-assets/content/_/9cbd45801e50e865.png)
+![Model info fields in the Info tab. Items 1–4 are the Japanese and English fields for the model name and comment](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-info.png)
 
 ## Editing materials [#マテリアルを編集する]
 
 In the `Material` tab, you can edit material colors, textures, drawing flags, and edges. You can select multiple materials in the list at once.
 
-![Material tab list and edit panel. 1 is Texture Path, 2 is Browse..., and 3 is Apply](/maya_mmd_tools/blume-assets/content/_/6a00c2779fb6fc64.png)
+![Material tab list and edit panel. 1 is Texture Path, 2 is Browse..., and 3 is Apply](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-material.png)
 
 - Add or remove materials with the `Create`, `Duplicate`, and `Delete` icon buttons in the toolbar above the `Material List`.
 - Change the material order with `Up` and `Down`. The order affects the draw order and the indices of morphs that reference materials.
@@ -43,7 +43,7 @@ For what the rendering-related fields mean, see [Rendering](/maya_mmd_tools/en/g
 
 In the `Bone` tab, you can edit a bone's name, `Deform Layer` (1 in the figure), the `Transform Control` flags (2), IK (`Enable IK`, 3), grants (such as `Rotation Grant`, 4), fixed axis, and local axes. Detailed settings for IK, grants, fixed axis, and local axes appear when the matching checkbox is enabled. After making changes, click `Apply` (5).
 
-![Bone tab edit panel. 1 is Deform Layer, 2 is Transform Control, 3 is Enable IK, 4 is Rotation Grant, and 5 is Apply](/maya_mmd_tools/blume-assets/content/_/0e8cbae12cae8b86.png)
+![Bone tab edit panel. 1 is Deform Layer, 2 is Transform Control, 3 is Enable IK, 4 is Rotation Grant, and 5 is Apply](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-bone.png)
 
 To add or delete bones, or to change their rest positions, edit the joints in Maya and then sync.
 
@@ -57,13 +57,13 @@ To change the bone order, reorder bones with `Up` and `Down`, then click the sam
 
 In the `Morph` tab, you can edit a morph's `Japanese Name` (1 in the figure), `English Name`, `Panel` (2), and `Type` (3). Add and reorder morphs with the `Create`, `Delete`, `Up`, and `Down` icon buttons in the toolbar above the `Morph List`.
 
-![Morph tab edit panel. 1 is Japanese Name, 2 is Panel, 3 is Type, and 4 is Preview](/maya_mmd_tools/blume-assets/content/_/614fda7c22401d15.png)
+![Morph tab edit panel. 1 is Japanese Name, 2 is Panel, 3 is Type, and 4 is Preview](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-morph.png)
 
 Drag the `Apply Rate` slider under `Preview` (4) to see the morph's effect in the viewport. `Reset` sets the selected morph back to 0, and `Reset All` sets all morphs back to 0.
 
 You edit material morph values on a temporary work material, so you can check how they look as you go.
 
-1. Select a material morph, then choose the target to edit from the dropdown.
+1. Select a material morph, then choose the target to edit from the drop-down.
 2. Click `Create Work Material` to create a work material.
 3. Adjust the values of the work material.
 4. Click `Apply Work Material` to apply the values to the morph.
@@ -75,7 +75,7 @@ You edit material morph values on a temporary work material, so you can check ho
 
 In the `Display Pane` tab, you can edit MMD display frames and their elements.
 
-![Display Pane tab edit panel. 1 is Frame Properties, 2 is Contained Bones / Morphs, and 3 is Apply](/maya_mmd_tools/blume-assets/content/_/b63bd3287675d5cf.png)
+![Display Pane tab edit panel. 1 is Frame Properties, 2 is Contained Bones / Morphs, and 3 is Apply](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-display-pane.png)
 
 1. Select a display frame in the `Display Frames` list on the left. Use `Add Frame` and `Delete Frame` in the toolbar to add or remove frames, and `Up` and `Down` to reorder them.
 2. In `Frame Properties` (1 in the figure), set `Japanese Name`, `English Name`, and `Special frame (Root / Facial)`.

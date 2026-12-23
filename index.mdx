@@ -5,7 +5,7 @@ description: MayaでMMDのPMD・PMX・VMDを読み込み、編集、書き出し
 
 MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モーフ・物理などの構造を保ったままMayaのシーンに取り込めます。取り込んだモデルはMMD Editorで編集し、PMXやVMDとして書き出せます。ビューポートではMMDシェーダーによる表示も確認できます。
 
-![Maya MMD Toolsのスクリーンショット](/maya_mmd_tools/blume-assets/content/_/530d4201124cd3af.png)
+![Maya MMD Toolsのスクリーンショット](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
 クレジット：モデル[げのげ式ミク](https://bowlroll.net/file/320915)
 
@@ -35,6 +35,7 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 | --- | --- |
 | インストールして最初のモデルとモーションを読み込む | [はじめに](/maya_mmd_tools/getting-started) |
 | モーションやポーズ、カメラを読み込む | [アニメーション](/maya_mmd_tools/guides/animation) |
+| ピッカーでポーズや表情、表示状態を手早く調整する | [アニメーターツールセット](/maya_mmd_tools/guides/animator-toolset) |
 | 髪や衣装を物理演算で動かす | [物理](/maya_mmd_tools/guides/physics) |
 | MMDに近い見た目でビューポートに表示する | [レンダリング](/maya_mmd_tools/guides/rendering) |
 | マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/maya_mmd_tools/guides/editing) |

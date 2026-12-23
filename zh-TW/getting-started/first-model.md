@@ -6,7 +6,7 @@ description: 從 MMD Editor 將 PMX 或 PMD 模型載入 Maya，並在視埠中�
 
 ## 匯入模型 [#モデルをインポートする]
 
-![匯入分頁中模型頁面的檔案選擇與匯入按鈕。圖中 1 為 Browse...，圖中 2 為 Import Model](/maya_mmd_tools/blume-assets/content/_/fc4cb9c7fed40306.png)
+![匯入分頁中模型頁面的檔案選擇與匯入按鈕。圖中 1 為 Browse...，圖中 2 為 Import Model](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-model-import.png)
 
 1. 選擇 `MMD > MMD Editor`，開啟 MMD Editor。
 2. 開啟 `Import`（匯入）分頁，顯示 `Model`（模型）頁面。
@@ -24,7 +24,7 @@ description: 從 MMD Editor 將 PMX 或 PMD 模型載入 Maya，並在視埠中�
 - 若要以接近 MMD 的外觀顯示，請在視埠的面板選單中選擇 `Renderer > MMD Render`。詳情請參閱[算繪](/maya_mmd_tools/zh-TW/guides/rendering)。
 - 剛載入時物理模擬為關閉狀態。若要讓頭髮或服裝擺動，請勾選 `Physics`（物理模擬）分頁中的 `Enable Physics`（啟用物理）。詳情請參閱[物理](/maya_mmd_tools/zh-TW/guides/physics)。
 
-![物理模擬分頁中的啟用物理核取方塊](/maya_mmd_tools/blume-assets/content/_/f030c3dcd6be59ab.png)
+![物理模擬分頁中的啟用物理核取方塊](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-model-physics.png)
 
 若有 Maya 無法顯示的貼圖，匯入後會開啟 `Some textures can't be displayed`（有無法顯示的貼圖）對話框。點選 `Fix all`（全部修復）後，會將貼圖以英數字檔名複製到目前 Maya 專案的 `sourceimages` 資料夾，並重新指定貼圖。原始檔案不會被修改。詳細運作方式及事後修復的步驟，請參閱[匯入模型](/maya_mmd_tools/zh-TW/guides/import-model)。
 

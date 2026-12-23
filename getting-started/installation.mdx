@@ -8,10 +8,10 @@ description: リリースZIPのダウンロードからプラグインの有効�
 ## システム要件
 
 - Maya：2024〜2027
-- OS：Windows 11
+- OS：Windows 11 / macOS
 - Python：3.10以降（Maya 2024〜2027に同梱）
 
-リリースに含まれるWindows用バイナリはMaya 2024〜2027向けです。macOS向けバイナリは現在のリリースでは検証対象外です。詳しくは[互換性](/maya_mmd_tools/reference/compatibility)を参照してください。
+リリースにはMaya 2024〜2027向けのWindows用バイナリと、Apple Silicon・Intel対応のmacOS用ユニバーサルバイナリを同梱しています。macOS版Mayaでの実機検証は未完了です。詳しくは[互換性](/maya_mmd_tools/reference/compatibility)を参照してください。
 
 ## ファイルをダウンロードする
 
@@ -40,11 +40,11 @@ Mayaのメニューバーに`MMD`メニューが追加され、その中に`MMD 
 
 MMD Editorの表示言語は`Settings`（設定）タブ（図の1）の`Language`（言語）（図の2）で切り替えられます。初期値は日本語です。
 
-![MMD Editorの設定タブにある言語の切り替え。図の1がSettingsタブ、図の2がLanguageです](/maya_mmd_tools/blume-assets/content/_/e256376fdb39d382.png)
+![MMD Editorの設定タブにある言語の切り替え。図の1がSettingsタブ、図の2がLanguageです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/installation-language.png)
 
 ## ビューポートをDirectX 11にする
 
-MMDシェーダーでの描画（MMD Render）はDirectX 11専用です。OpenGLのままでもモデルは読み込めますが、MMD Renderで表示されません。MMD Renderを使う場合は、モデルを読み込む前に次の設定をします。
+MMDシェーダーでの描画（MMD Render）はWindowsのDirectX 11専用です。OpenGLのままでもモデルは読み込めますが、MMD Renderで表示されません。MMD Renderを使う場合は、モデルを読み込む前に次の設定をします。
 
 1. Mayaのプリファレンスを開きます。
 2. `Display > Viewport 2.0`（英語UIでの表記）の`Rendering engine`を`DirectX 11`にします。

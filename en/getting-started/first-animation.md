@@ -6,7 +6,7 @@ Apply a VMD motion to an imported model and play it back on the Maya timeline. C
 
 ## Import a VMD motion [#vmdモーションを読み込む]
 
-![The VMD file field and import button on the Animation page of the Import tab. 1 is Browse... and 2 is Import Animation](/maya_mmd_tools/blume-assets/content/_/364b44e4adb24847.png)
+![The VMD file field and import button on the Animation page of the Import tab. 1 is Browse... and 2 is Import Animation](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-animation-import.png)
 
 1. In `Current Model` at the top of the MMD Editor, select the model you want to apply the motion to.
 2. Open the `Import` tab and go to the `Animation` page.
@@ -22,7 +22,7 @@ You must select a model in `Current Model` to import a VMD that contains bone or
 
 Use the left side of the `Animation` page to set import options.
 
-![Import options on the left side of the Animation page. 1 is Bake Motion, 2 is Bake Physics, and 3 is Clear Existing Motion](/maya_mmd_tools/blume-assets/content/_/80d382b2ec5f5715.png)
+![Import options on the left side of the Animation page. 1 is Bake Motion, 2 is Bake Physics, and 3 is Clear Existing Motion](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-animation-options.png)
 
 - For complex motions, enable `Bake Motion` (1) to get results closer to the original MMD playback. To bake physics as well, also enable `Bake Physics` (2).
 - When you import a different VMD onto the same model, enable `Clear Existing Motion` (3) so the new motion doesn't mix with the previous one.

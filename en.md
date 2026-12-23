@@ -6,7 +6,7 @@ description: >-
 ---
 Bring MikuMikuDance (MMD) models and motions into a Maya scene while preserving their structure, including bones, IK, morphs, and physics. You can edit imported models in the MMD Editor and export them as PMX or VMD. You can also preview models in the viewport with the MMD shader.
 
-![Screenshot of Maya MMD Tools](/maya_mmd_tools/blume-assets/content/_/530d4201124cd3af.png)
+![Screenshot of Maya MMD Tools](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
 Credit: Model [Genoge-style Miku](https://bowlroll.net/file/320915)
 
@@ -36,6 +36,7 @@ For detailed installation steps, see [Getting started](/maya_mmd_tools/en/gettin
 | --- | --- |
 | Install the tools and load your first model and motion | [Getting started](/maya_mmd_tools/en/getting-started) |
 | Load motions, poses, or cameras | [Animation](/maya_mmd_tools/en/guides/animation) |
+| Quickly adjust poses, expressions, and viewport visibility with pickers | [Animator Toolset](/maya_mmd_tools/en/guides/animator-toolset) |
 | Animate hair and clothing with physics | [Physics](/maya_mmd_tools/en/guides/physics) |
 | Display models in the viewport with an MMD-like look | [Rendering](/maya_mmd_tools/en/guides/rendering) |
 | Edit materials, bones, morphs, and display frames | [Editing models](/maya_mmd_tools/en/guides/editing) |

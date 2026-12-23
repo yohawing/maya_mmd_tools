@@ -12,13 +12,13 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 若要在載入時建立，請在 `Import`（匯入）分頁的 `Model`（模型）頁面勾選 `Create MMD Control Rig`（建立 MMD 控制骨架），再載入 PMX。骨架會自動連接到模型，之後載入的 VMD 會直接載入到控制骨架上。
 
-![匯入分頁模型頁面中的 Create MMD Control Rig 核取方塊](/maya_mmd_tools/blume-assets/content/_/5f318e7ea259e296.png)
+![匯入分頁模型頁面中的 Create MMD Control Rig 核取方塊](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-import-option.png)
 
 若要在載入後建立，請依照以下步驟進行設定。
 
-![MMD 控制骨架管理視窗中的 Setup 按鈕](/maya_mmd_tools/blume-assets/content/_/55dc9c7b9886a85f.png)
+![MMD 控制骨架管理視窗中的 Setup 按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-setup.png)
 
-1. 選擇 `MMD > Manage Control Rig`。若從[動畫師工具組](/maya_mmd_tools/zh-TW/guides/animation#ポーズを手で調整する)開啟，請點選右下角的 `Manage rig`（骨架管理）。
+1. 選擇 `MMD > Manage Control Rig`。若從[動畫師工具組](/maya_mmd_tools/zh-TW/guides/animator-toolset)開啟，請點選右下角的 `Manage rig`（骨架管理）。
 2. 在上方的下拉式選單中選擇目標角色。如果清單中沒有，請點選 `Refresh`（重新整理）。
 3. 點選 `Setup`（設定）。
 
@@ -32,6 +32,8 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 2. 若要用控制器編輯，請選擇「MMD → 控制骨架」；若要將編輯結果寫回骨骼，請選擇「控制骨架 → MMD」。
 3. 確認目標模型與開始、結束影格後，按下「烘焙」。
 
+![在整合烘焙對話框中選擇 MMD → Control Rig 的畫面](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-dialog.png)
+
 骨架會以整個模型為單位切換。若要轉移整段動作，請指定從動作開頭到結尾的範圍。
 
 ### v0.8.5
@@ -40,11 +42,11 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 **要用控制器編輯時**，請點選 `Bake to Control Rig`。
 
-![骨架管理畫面中將動作轉移到控制器的按鈕](/maya_mmd_tools/blume-assets/content/_/d1198c19dd322efd.png)
+![骨架管理畫面中將動作轉移到控制器的按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-control.png)
 
 **要將編輯結果寫回骨骼時**，請點選 `Bake to MMD Rig`。寫回的動作可以依照[匯出](/maya_mmd_tools/zh-TW/guides/export)的步驟輸出為 VMD。
 
-![骨架管理畫面中將動作寫回骨骼的按鈕](/maya_mmd_tools/blume-assets/content/_/d4a20c4de5108401.png)
+![骨架管理畫面中將動作寫回骨骼的按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-mmd.png)
 
 ## 手臂的 IK/FK 切換與範圍烘焙 [#腕のikfk切替と範囲ベイク]
 
@@ -52,13 +54,17 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ### 以 IK/FK 切換手臂 [#腕をikfkで切り替える]
 
-1. 在 `Animator Toolset` 的身體選取器中，按下左臂或右臂的「IK」按鈕。
-2. 會在維持目前姿勢的狀態下選取手腕控制器。移動、旋轉手腕；若要改變手肘方向，請點選選取器上的上臂並旋轉。
-3. 再次按下「IK」即可回到 FK，目前的姿勢會記錄為該影格的 FK 關鍵影格。手臂 IK 與 FK 的切換本身無法設定關鍵影格。
+![啟用控制骨架時的 Animator Toolset，左右手臂旁顯示 IK 按鈕，右下角顯示 Manage rig 與 Bake… 按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
-如果手臂伸成一直線無法彎曲，請先稍微旋轉上臂，再移動手腕。
+1. 在 `Animator Toolset` 的身體選取器中，按下左臂或右臂的「IK」按鈕。
+2. 會在維持目前姿勢的狀態下選取手腕控制器，同時啟用手臂 IK 一側的肩 P（Shoulder P）控制器會暫時隱藏。移動、旋轉手腕；若要改變手肘方向，請點選選取器上的上臂並旋轉。
+3. 再次按下「IK」即可回到 FK，肩 P 控制器會恢復顯示，目前的姿勢會記錄為該影格的 FK 關鍵影格。手臂 IK 與 FK 的切換本身無法設定關鍵影格。
+
+如果手臂伸成一直線無法彎曲，請先稍微旋轉上臂，再移動手腕。此外，上臂與大腿的控制器也會跟隨 IK 姿勢。
 
 ### 對手臂或腿部進行範圍烘焙 [#腕や脚を範囲ベイクする]
+
+![在整合烘焙對話框中選擇 FK → IK 的畫面，用於指定要轉換的手臂／腿部與開始、結束影格](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-limb-bake.png)
 
 1. 開啟「烘焙…」，選擇模型以及「FK → IK」或「IK → FK」。
 2. 選擇要轉換的手臂或腿部，可以一次選擇多個部位。腿部會讓足 IK 與腳尖 IK 的開關狀態一致。
@@ -77,7 +83,7 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 若要將編輯過的動作保留在骨骼上，請先依照[在骨架之間轉移動作](/maya_mmd_tools/zh-TW/guides/control-rig#リグ間でモーションを移す)的步驟進行烘焙。
 
-![骨架管理畫面中由左至右依序為設定、還原、刪除按鈕。圖中 1 為還原，2 為刪除](/maya_mmd_tools/blume-assets/content/_/4b91710515029640.png)
+![骨架管理畫面中由左至右依序為設定、還原、刪除按鈕。圖中 1 為還原，2 為刪除](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-restore-delete.png)
 
 若要保留控制骨架並恢復原本的連接，請點選 `Restore MMD rig`（圖中 1）。
 
@@ -91,7 +97,7 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ### 使用物理控制器（v0.9.0 以後） [#物理コントローラーを使うv090以降]
 
-![物理控制器的操作。圖中 1 為建立，2 為物理切換，3 為刪除](/maya_mmd_tools/blume-assets/content/_/f2ce0ee52bda6201.png)
+![物理控制器的操作。圖中 1 為建立，2 為物理切換，3 為刪除](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-physics.png)
 
 1. 在骨架管理的 `Physics Controls` 中按下 `Create`（圖中 1）。
 2. 取消勾選 `Enable Physics`（圖中 2）。
@@ -103,7 +109,7 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ### 使用物理控制器（v0.8.5） [#物理コントローラーを使うv085]
 
-![舊版畫面的物理控制器操作。圖中 1 為建立，2 為物理切換，3 為烘焙](/maya_mmd_tools/blume-assets/content/_/6dd6ff8aaf38926b.png)
+![舊版畫面的物理控制器操作。圖中 1 為建立，2 為物理切換，3 為烘焙](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-secondary.png)
 
 在骨架管理的 `Create Controllers from Physics` 中，從圖中 1 建立控制器。要手動調整時，請取消勾選圖中 2。若要將目前播放範圍內的物理運算轉換為關鍵影格，請勾選圖中 2，再按下圖中 3 的 `Bake`。
 

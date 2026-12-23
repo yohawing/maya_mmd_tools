@@ -13,7 +13,7 @@ MayaのHumanIKを使い、あるMMDモデルのモーションを体格の違う
 
 ソースとターゲットのモデルを、HumanIK用にセットアップします。
 
-![HumanIK (Experimental)ウィンドウのSet Up Selected Modelボタン](/maya_mmd_tools/blume-assets/content/_/c5696e977acff6e2.png)
+![HumanIK (Experimental)ウィンドウのSet Up Selected Modelボタン](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-setup.png)
 
 1. ソースのモデルとVMDモーションを読み込み、続けてターゲットのモデルを読み込みます。
 2. `MMD > HumanIK (Experimental)`を選びます。
@@ -24,20 +24,20 @@ MayaのHumanIKを使い、あるMMDモデルのモーションを体格の違う
 
 ## モーションをプレビューする
 
-![HumanIK (Experimental)ウィンドウのSOURCE選択欄](/maya_mmd_tools/blume-assets/content/_/eb54938c81a9e3bf.png)
+![HumanIK (Experimental)ウィンドウのSOURCE選択欄](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-preview.png)
 
 1. `Character`（キャラクタ）でターゲットのモデルを選びます。
 2. `SOURCE`でソースのモデルを選びます。
 
 ソースとターゲットが接続され、タイムラインを再生するとターゲットがソースのモーションで動きます。`SOURCE`で`(none)`（(なし)）を選ぶと接続を外します。
 
-`SOURCE`には、シーン内で既にキャラクタ定義されたHumanIKキャラクターも指定できます。
+`SOURCE`には、シーン内で既にキャラクター定義されたHumanIKキャラクターも指定できます。
 
 ## モーションをベイクする
 
 プレビューで確認したモーションを、ターゲットのキーとして残します。
 
-![HumanIK (Experimental)ウィンドウのベイク設定。図の1がStart、図の2がBake to Control Rig、図の3がBake to MMD Rig、図の4がExecute Bakeです](/maya_mmd_tools/blume-assets/content/_/46523d98dddc935d.png)
+![HumanIK (Experimental)ウィンドウのベイク設定。図の1がStart、図の2がBake to Control Rig、図の3がBake to MMD Rig、図の4がExecute Bakeです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-bake.png)
 
 1. `Bake`（ベイク）セクションで、`Start`（開始）（図の1）と`End`（終了）にベイクするフレーム範囲を指定します（閉じている場合は`Bake`をクリックして開きます）。
 2. ベイク先を選びます。
@@ -53,9 +53,9 @@ MMDリグへベイクしたモーションは、[エクスポート](/maya_mmd_t
 
 ## MMDリグを復元する
 
-![HumanIK (Experimental)ウィンドウのRestore MMD Rigボタン](/maya_mmd_tools/blume-assets/content/_/c3f4664e0d814f40.png)
+![HumanIK (Experimental)ウィンドウのRestore MMD Rigボタン](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/humanik-restore.png)
 
-HumanIKでの作業が終わったら、`Restore MMD Rig`（MMDリグを復元）をクリックします。HumanIKのコントロールリグやターゲットのプレビューが終了し、一時的に外していたMMDの足IK、付与、制約の接続が元に戻ります。HumanIKのキャラクタ定義は残ります。
+HumanIKでの作業が終わったら、`Restore MMD Rig`（MMDリグを復元）をクリックします。HumanIKのコントロールリグやターゲットのプレビューが終了し、一時的に外していたMMDの足IK、付与、制約の接続が元に戻ります。HumanIKのキャラクター定義は残ります。
 
 > **注意**：HumanIKが使用しているノードを、アウトライナーなどから直接削除しないでください。状態の解除は必ず`Restore MMD Rig`を使います。
 

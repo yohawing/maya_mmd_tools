@@ -20,14 +20,14 @@ You can load camera-only or light-only VMDs without selecting a model. Before lo
 
 ## Load a VMD [#vmdを読み込む]
 
-![The right side of the Animation page on the Import tab. 1 is Browse..., 2 is Import Animation, and 3 is File History](/maya_mmd_tools/blume-assets/content/_/2fff42ba5b342efc.png)
+![The right side of the Animation page on the Import tab. 1 is Browse..., 2 is Import Animation, and 3 is File History](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animation-vmd-import.png)
 
 1. Open `MMD > MMD Editor` and select the target model in `Current Model` at the top.
 2. Open the `Import` tab and display the `Animation` page.
 3. Click `Browse...` (1) next to `VMD File` and choose a VMD file.
 4. Check the settings on the left, then click `Import Animation` (2).
 
-You can also load a VMD file by dragging and dropping it onto the Maya window. The target is chosen in this order: a PMX or PMD model dropped at the same time, the MMD model selected in Maya, or the only MMD model in the scene. If there are multiple models and none is selected, a warning appears and the file is not loaded.
+You can also load a VMD file by dragging and dropping it onto the Maya window. The target is chosen in this order: a PMX or PMD model dropped at the same time, the MMD model selected in Maya, or the only MMD model in the scene. If there are multiple models and none is selected, a warning appears and the file is not loaded; however, if any model in the scene is driven by Time Editor clips, a confirmation dialog lets you choose the target.
 
 Your import history appears in `File History` (3). Double-click an entry to put its path in the input field.
 
@@ -35,7 +35,7 @@ Your import history appears in `File History` (3). Double-click an entry to put 
 
 The settings on the left side of the `Animation` page are as follows.
 
-![Settings on the left side of the Animation page on the Import tab. The numbers match the table below](/maya_mmd_tools/blume-assets/content/_/0c3a2b84f08e1140.png)
+![Settings on the left side of the Animation page on the Import tab. The numbers match the table below](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animation-import-settings.png)
 
 | No. | Setting | Description |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ The settings on the left side of the `Animation` page are as follows.
 
 When you enable `Bake Motion`, `Bake Physics` and `Reduce Bake Keys` become available. When you also enable `Reduce Bake Keys`, the `Reduce Quality` slider appears.
 
-![Enabling Bake Motion makes Bake Physics and Reduce Bake Keys available, and enabling Reduce Bake Keys shows Reduce Quality](/maya_mmd_tools/blume-assets/content/_/7198eaa116e49201.gif)
+![Enabling Bake Motion makes Bake Physics and Reduce Bake Keys available, and enabling Reduce Bake Keys shows Reduce Quality](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animation-bake-options.gif)
 
 When `Bake Motion` is disabled, IK and append are recreated as Maya rigs, and keys are set on their inputs. For complex motions, enabling `Bake Motion` gives results closer to the original MMD motion.
 
@@ -64,6 +64,8 @@ To animate a model, [load the model](/maya_mmd_tools/en/guides/import-model) fir
 2. For a model motion, select the target model in `Target` and click `Import`. Camera-only VMDs are loaded into the MMD camera automatically.
 3. To add facial expressions, load a morph-only VMD using the same steps. It plays in parallel with the body clip.
 
+![Time Editor Clip dialog for choosing the target model and clicking Import](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animation-time-editor-clip.png)
+
 If you load VMDs that animate the same bones one after another, each new clip is appended to the end of the previous one. Light motion is not included in clips.
 
 ### Convert existing keys to a clip [#既存のキーをクリップへ変換する]
@@ -74,11 +76,21 @@ If you load VMDs that animate the same bones one after another, each new clip is
 
 After conversion, the target keys move into the clip. When the clip appears in the Time Editor, play the timeline to check the motion.
 
+### Add a VMD to a clip-driven model [#クリップで動いているモデルへvmdを追加する]
+
+If a model or the MMD camera in the scene is driven by Time Editor clips, importing a VMD from `Import Animation` in the MMD Editor or by dragging and dropping opens a confirmation dialog (`Time Editor is active`).
+
+![Confirmation dialog shown when importing a VMD onto a Time Editor-driven model](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animation-time-editor-prompt.png)
+
+- Choose a clip-driven model or `MMD Camera` in `Target` and click `Add as Clip` to add the VMD as a new clip.
+- If the scene has multiple models, you can also switch `Target` to a standard model and click `Import Normally`.
+- When there is only one target, check `Automatically add clips when there is only one target` to skip the dialog and add clips directly next time.
+
 ### When you cannot add a clip [#クリップを追加できないとき]
 
 Motion on animation layers cannot be converted directly to a clip. Keep the original scene, load the model into a separate scene, and add the VMD with `Import VMD as Clip...`.
 
-You cannot load a VMD the usual way onto a model or MMD camera that is driven by clips. Load additional VMDs with `Import VMD as Clip...` as well.
+Scripted calls to the normal VMD importer cannot write directly to a model or MMD camera driven by clips. Use `Import VMD as Clip...` from the menu or import interactively through the UI.
 
 ## IK on/off [#ikのオンオフ]
 
@@ -88,7 +100,7 @@ IK on/off switches in the VMD are also loaded. When `Bake Motion` is enabled, th
 
 Loading a camera VMD sets keys on `mmd_camera`. To view the camera motion in the viewport, switch the viewing camera to `mmd_camera`. To animate a camera by hand, click `Create MMD Camera` on the `Animation` page. If the scene has no MMD camera, one is created; if one already exists, its controller is selected.
 
-![The Create MMD Camera button on the Animation page](/maya_mmd_tools/blume-assets/content/_/0125820ce2b0fef5.png)
+![The Create MMD Camera button on the Animation page](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animation-create-camera.png)
 
 A light VMD animates the `mmd_light` controller. MMD Render self-shadow settings are also stored on `mmd_light`. For details, see [Rendering](/maya_mmd_tools/en/guides/rendering).
 
@@ -104,13 +116,7 @@ The pose is applied and a key is set on the current frame. If the scene has mult
 
 ## Adjust poses by hand [#ポーズを手で調整する]
 
-Open `MMD > Animator Toolset` to adjust poses by selecting bones and morphs from a picker.
-
-![The full Animator Toolset window](/maya_mmd_tools/blume-assets/content/_/d2f58d2049fd82a4.png)
-
-- Switch between the `Body`, `Finger`, `Morph`, and `Display` tabs to select bones and adjust morph values.
-- On the `Body` or `Finger` tab, use the icon buttons at the bottom to run `Reset Pose` (return to the initial pose) and `Mirror` (flip the pose left to right).
-- Use the icon buttons next to `Visibility` at the top to toggle the visibility of `Mesh`, `Joints`, `Colliders`, and `Control Rig`.
+Open `MMD > Animator Toolset` to select bones and morphs from the `Body`, `Finger`, `Morph`, and `Display` tabs and adjust poses and expressions. For visibility toggles, multi-selection, synchronized morph editing and keying, and pose reset/mirror tools, see [Animator Toolset](/maya_mmd_tools/en/guides/animator-toolset).
 
 ## Limitations [#制限事項]
 

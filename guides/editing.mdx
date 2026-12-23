@@ -9,7 +9,7 @@ description: MMD Editorの各タブで、モデル情報、マテリアル、ボ
 
 各タブは、MMD Editor上部の`Current Model`（現在のモデル）で選んでいるモデルを対象にします。モデルを切り替えたときやシーンを変更したときは、`Current Model`の横の更新ボタンで一覧を更新します。
 
-![MMD Editor上部の現在のモデル選択欄とタブバー](/maya_mmd_tools/blume-assets/content/_/e4a6ae4b4858b5ff.png)
+![MMD Editor上部の現在のモデル選択欄とタブバー](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-current-model.png)
 
 `Material`（材質）、`Bone`（ボーン）、`Morph`（モーフ）、`Display Pane`（表示枠）、`Physics`（物理演算）の各タブは、次の流れで操作します。
 
@@ -23,13 +23,13 @@ description: MMD Editorの各タブで、モデル情報、マテリアル、ボ
 
 `Info`（情報）タブで、`Model Name (JP)`（モデル名 (JP)）（図の1）、`Model Name (EN)`（モデル名 (EN)）（図の2）、`Comment (JP)`（コメント (JP)）（図の3）、`Comment (EN)`（コメント (EN)）（図の4）を編集できます。入力欄からフォーカスを外すと変更が反映されます。
 
-![情報タブのモデル情報入力欄。図の1〜4がモデル名とコメントの日英入力欄です](/maya_mmd_tools/blume-assets/content/_/9cbd45801e50e865.png)
+![情報タブのモデル情報入力欄。図の1〜4がモデル名とコメントの日英入力欄です](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-info.png)
 
 ## マテリアルを編集する
 
 `Material`（材質）タブでは、マテリアルの色、テクスチャ、描画フラグ、エッジを編集できます。一覧では複数のマテリアルを同時に選択できます。
 
-![材質タブの一覧と編集欄。図の1がTexture Path、図の2がBrowse...、図の3がApplyです](/maya_mmd_tools/blume-assets/content/_/6a00c2779fb6fc64.png)
+![材質タブの一覧と編集欄。図の1がTexture Path、図の2がBrowse...、図の3がApplyです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-material.png)
 
 - `Material List`（マテリアルリスト）上部のツールバーにある`Create`（作成）、`Duplicate`（複製）、`Delete`（削除）のアイコンボタンでマテリアルを追加・削除できます。
 - `Up`（上へ）・`Down`（下へ）でマテリアルの順番を変えられます。順番は描画順や、マテリアルを参照するモーフのインデックスに影響します。
@@ -42,7 +42,7 @@ description: MMD Editorの各タブで、モデル情報、マテリアル、ボ
 
 `Bone`（ボーン）タブでは、ボーンの名前、`Deform Layer`（変形階層）（図の1）、`Transform Control`（変形制御）（図の2）の各種フラグ、IK（図の3の`Enable IK`（IKを有効にする））、付与（図の4の`Rotation Grant`（回転付与）など）、軸固定、ローカル軸を編集できます。IKや付与、軸固定、ローカル軸の詳細設定は、対応するチェックボックスが有効なときに表示されます。変更後は`Apply`（適用）（図の5）をクリックします。
 
-![ボーンタブの編集画面。図の1がDeform Layer、図の2がTransform Control、図の3がEnable IK、図の4がRotation Grant、図の5がApplyです](/maya_mmd_tools/blume-assets/content/_/0e8cbae12cae8b86.png)
+![ボーンタブの編集画面。図の1がDeform Layer、図の2がTransform Control、図の3がEnable IK、図の4がRotation Grant、図の5がApplyです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-bone.png)
 
 ボーンの追加、削除、位置（Rest位置）の変更は、Mayaのジョイントを操作してから同期します。
 
@@ -56,7 +56,7 @@ description: MMD Editorの各タブで、モデル情報、マテリアル、ボ
 
 `Morph`（モーフ）タブでは、モーフの`Japanese Name`（日本語名）（図の1）、`English Name`（英語名）、`Panel`（パネル）（図の2）、`Type`（タイプ）（図の3）を編集できます。`Morph List`（モーフ一覧）上部のツールバーにある`Create`（作成）、`Delete`（削除）、`Up`（上へ）、`Down`（下へ）のアイコンボタンでモーフの追加や並べ替えができます。
 
-![モーフタブの編集画面。図の1がJapanese Name、図の2がPanel、図の3がType、図の4がPreviewです](/maya_mmd_tools/blume-assets/content/_/614fda7c22401d15.png)
+![モーフタブの編集画面。図の1がJapanese Name、図の2がPanel、図の3がType、図の4がPreviewです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-morph.png)
 
 `Preview`（プレビュー）（図の4）の`Apply Rate`（適用率）スライダーを動かすと、モーフの効き方をビューポートで確認できます。`Reset`（リセット）で選択中のモーフを、`Reset All`（全てリセット）ですべてのモーフを0に戻します。
 
@@ -74,7 +74,7 @@ description: MMD Editorの各タブで、モデル情報、マテリアル、ボ
 
 `Display Pane`（表示枠）タブでは、MMDの表示枠と所属要素を編集できます。
 
-![表示枠タブの編集画面。図の1がFrame Properties、図の2がContained Bones / Morphs、図の3がApplyです](/maya_mmd_tools/blume-assets/content/_/b63bd3287675d5cf.png)
+![表示枠タブの編集画面。図の1がFrame Properties、図の2がContained Bones / Morphs、図の3がApplyです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/editing-display-pane.png)
 
 1. 左側の`Display Frames`（表示枠）一覧で表示枠を選びます。ツールバーの`Add Frame`（枠を追加）と`Delete Frame`（枠を削除）で表示枠を増減でき、`Up`（上へ）・`Down`（下へ）で並べ替えられます。
 2. `Frame Properties`（表示枠の設定）（図の1）で`Japanese Name`（日本語名）、`English Name`（英語名）、`Special frame (Root / Facial)`（特殊枠（Root／表情））を設定します。

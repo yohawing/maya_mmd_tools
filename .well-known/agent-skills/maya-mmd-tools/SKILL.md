@@ -32,6 +32,7 @@ This skill points you at the Maya MMD Tools docs, at https://yohawing.github.io/
 - [ガイド](https://yohawing.github.io/maya_mmd_tools/guides.md): モデルの読み込みから編集、物理、描画、書き出しまでの目的別操作ガイドです。
 - [モデルのインポート](https://yohawing.github.io/maya_mmd_tools/guides/import-model.md): PMX・PMDモデルの読み込み設定、テンプレートからの新規作成、名前変換とテクスチャ修復の手順です。
 - [アニメーション](https://yohawing.github.io/maya_mmd_tools/guides/animation.md): VMDモーション・VPDポーズ・カメラ・ライトの読み込みと、Animator Toolsetでのポーズ調整の手順です。
+- [アニメーターツールセット](https://yohawing.github.io/maya_mmd_tools/guides/animator-toolset.md): Animator Toolsetでボーン・指・モーフ・表示枠をピッカーから操作し、ポーズや表情を調整する手順です。
 - [物理](https://yohawing.github.io/maya_mmd_tools/guides/physics.md): PMXの剛体・ジョイントをBulletで動かし、リアルタイム再生・コライダー確認・値編集・ベイクを行います。
 - [レンダリング](https://yohawing.github.io/maya_mmd_tools/guides/rendering.md): DirectX 11環境でMMD Renderへ切り替え、セルフシャドウとマテリアルの描画設定を調整します。
 - [モデルの編集](https://yohawing.github.io/maya_mmd_tools/guides/editing.md): MMD Editorの各タブで、モデル情報、マテリアル、ボーン、モーフ、表示枠を編集する手順です。

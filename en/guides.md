@@ -10,6 +10,7 @@ This page collects task-based guides for common operations after you load a mode
 | --- | --- |
 | Learn about PMX/PMD model import settings and how names and texture paths are handled | [Importing Models](/maya_mmd_tools/en/guides/import-model) |
 | Load VMD/VPD files or combine motions in the Time Editor | [Animation](/maya_mmd_tools/en/guides/animation) |
+| Pick bones, fingers, and morphs to adjust poses and expressions | [Animator Toolset](/maya_mmd_tools/en/guides/animator-toolset) |
 | Simulate hair and skirts with physics, and bake the results | [Physics](/maya_mmd_tools/en/guides/physics) |
 | Display models in the viewport with an MMD-like look | [Rendering](/maya_mmd_tools/en/guides/rendering) |
 | Edit materials, bones, morphs, and display frames | [Editing Models](/maya_mmd_tools/en/guides/editing) |

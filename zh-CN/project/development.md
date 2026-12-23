@@ -34,7 +34,7 @@ Maya 的安装位置会依次读取环境变量 `MAYA_LOCATION_<版本>`（例�
 | `external/mmd-anim/` | MMD 动画求值库 [mmd-anim](https://github.com/yohawing/mmd-anim) 的子模块。 |
 | `tests/` | 单元测试、集成测试和 GUI 测试的测试用例及测试数据（fixture）。 |
 | `tools/` | Nox 任务实现、验证脚本等开发工具。 |
-| `docs/`、`docs-site/` | 本文档的正文和站点配置。 |
+| `docs/` | 本文档的正文和站点配置。 |
 | `noxfile.py` | 构建和验证任务的统一入口。 |
 
 ## 使用 Nox 运行任务 [#noxでタスクを実行する]
@@ -93,10 +93,10 @@ CI 中会运行不改写文件的 `ruff check --no-fix .`。
 
 ## 编辑文档 [#ドキュメントを編集する]
 
-正文位于 `docs/`，站点配置位于 `docs-site/blume.config.ts`。在 `docs-site` 中安装依赖后，运行以下命令。
+正文位于 `docs/`，站点配置位于 `docs/blume.config.ts`。在 `docs` 中安装依赖后，运行以下命令。
 
 ```sh
-cd docs-site
+cd docs
 npm ci
 npm run dev
 npm run check
@@ -104,6 +104,16 @@ npm run build
 ```
 
 `npm run dev` 用于启动开发服务器，`npm run check` 用于检查站点，`npm run build` 用于生成静态站点。
+
+文档以日语（`docs/` 根目录下）为正本，英语（`docs/en/`）、简体中文（`docs/zh-CN/`）和繁体中文（`docs/zh-TW/`）的翻译由 Blume 管理。更新日语正文后，请运行以下命令检查差异并更新翻译。
+
+```sh
+cd docs
+npm run translate:check
+npm run translate
+```
+
+执行 `npm run translate` 后会自动运行 `translation-assets.mjs`，修正翻译页面中的图片路径。
 
 ## 文档截图 [#ドキュメント用スクリーンショット]
 

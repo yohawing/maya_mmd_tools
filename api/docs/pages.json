@@ -1,5 +1,5 @@
 {
-  "count": 88,
+  "count": 92,
   "generator": "blume@2.2.7",
   "pages": [
     {
@@ -89,6 +89,17 @@
       "title": "Animation",
       "url": "https://yohawing.github.io/maya_mmd_tools/en/guides/animation",
       "description": "How to load VMD motions, VPD poses, cameras, and lights, and how to adjust poses with the Animator Toolset."
+    },
+    {
+      "contentType": "doc",
+      "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/en/guides/animator-toolset.json",
+      "lastModified": null,
+      "locale": "en",
+      "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/en/guides/animator-toolset.md",
+      "route": "/en/guides/animator-toolset",
+      "title": "Animator Toolset",
+      "url": "https://yohawing.github.io/maya_mmd_tools/en/guides/animator-toolset",
+      "description": "Use the Animator Toolset pickers for body bones, fingers, morphs, and display frames to adjust poses and facial expressions."
     },
     {
       "contentType": "doc",
@@ -320,6 +331,17 @@
       "title": "アニメーション",
       "url": "https://yohawing.github.io/maya_mmd_tools/guides/animation",
       "description": "VMDモーション・VPDポーズ・カメラ・ライトの読み込みと、Animator Toolsetでのポーズ調整の手順です。"
+    },
+    {
+      "contentType": "doc",
+      "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/guides/animator-toolset.json",
+      "lastModified": null,
+      "locale": "ja",
+      "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/guides/animator-toolset.md",
+      "route": "/guides/animator-toolset",
+      "title": "アニメーターツールセット",
+      "url": "https://yohawing.github.io/maya_mmd_tools/guides/animator-toolset",
+      "description": "Animator Toolsetでボーン・指・モーフ・表示枠をピッカーから操作し、ポーズや表情を調整する手順です。"
     },
     {
       "contentType": "doc",
@@ -565,6 +587,17 @@
     },
     {
       "contentType": "doc",
+      "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/zh-CN/guides/animator-toolset.json",
+      "lastModified": null,
+      "locale": "zh-CN",
+      "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset.md",
+      "route": "/zh-CN/guides/animator-toolset",
+      "title": "动画师工具集",
+      "url": "https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset",
+      "description": "使用 Animator Toolset 的身体、手指、表情和显示框拾取器来调整姿势与表情的操作步骤。"
+    },
+    {
+      "contentType": "doc",
       "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/zh-CN/guides/control-rig.json",
       "lastModified": null,
       "locale": "zh-CN",
@@ -583,7 +616,7 @@
       "route": "/zh-CN/guides/editing",
       "title": "编辑模型",
       "url": "https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/editing",
-      "description": "介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示枠。"
+      "description": "介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示框。"
     },
     {
       "contentType": "doc",
@@ -594,7 +627,7 @@
       "route": "/zh-CN/guides/export",
       "title": "导出",
       "url": "https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/export",
-      "description": "从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及摄像机和灯光 VMD 的步骤。"
+      "description": "从 Maya 场景导出 PMX 模型、VMD 动作、VPD 姿势以及相机和灯光 VMD 的步骤。"
     },
     {
       "contentType": "doc",
@@ -804,6 +837,17 @@
       "title": "動畫",
       "url": "https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animation",
       "description": "說明如何載入 VMD 動作、VPD 姿勢、攝影機與燈光，以及如何使用 Animator Toolset 調整姿勢。"
+    },
+    {
+      "contentType": "doc",
+      "json": "https://yohawing.github.io/maya_mmd_tools/api/docs/pages/zh-TW/guides/animator-toolset.json",
+      "lastModified": null,
+      "locale": "zh-TW",
+      "markdownUrl": "https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset.md",
+      "route": "/zh-TW/guides/animator-toolset",
+      "title": "動畫師工具組",
+      "url": "https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset",
+      "description": "使用 Animator Toolset 的身體、手指、Morph 與顯示框選取器調整姿勢與表情的步驟。"
     },
     {
       "contentType": "doc",

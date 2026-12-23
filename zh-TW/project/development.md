@@ -22,7 +22,7 @@ git lfs pull
 git submodule update --init external/mmd-anim
 ```
 
-Maya 的安裝位置會依序參照環境變數 `MAYA_LOCATION_<バージョン>`（例如：`MAYA_LOCATION_2024`）與 `MAYA_LOCATION`；若皆未設定，則使用各作業系統的標準安裝位置。
+Maya 的安裝位置會依序參照環境變數 `MAYA_LOCATION_<版本>`（例如：`MAYA_LOCATION_2024`）與 `MAYA_LOCATION`；若皆未設定，則使用各作業系統的標準安裝位置。
 
 ## 儲存庫結構 [#リポジトリの構成]
 
@@ -34,7 +34,7 @@ Maya 的安裝位置會依序參照環境變數 `MAYA_LOCATION_<バージョン>
 | `external/mmd-anim/` | MMD 動畫評估函式庫 [mmd-anim](https://github.com/yohawing/mmd-anim) 的子模組。 |
 | `tests/` | 單元測試、整合測試與 GUI 測試的測試案例和 fixture。 |
 | `tools/` | Nox 任務的實作與驗證用腳本等開發工具。 |
-| `docs/`、`docs-site/` | 本文件的內文與網站設定。 |
+| `docs/` | 本文件的內文與網站設定。 |
 | `noxfile.py` | 建置與驗證任務的共通入口。 |
 
 ## 使用 Nox 執行任務 [#noxでタスクを実行する]
@@ -93,10 +93,10 @@ CI 會執行不改寫檔案的 `ruff check --no-fix .`。
 
 ## 編輯文件 [#ドキュメントを編集する]
 
-內文位於 `docs/`，網站設定位於 `docs-site/blume.config.ts`。請在 `docs-site` 中安裝相依套件後，執行下列指令。
+內文位於 `docs/`，網站設定位於 `docs/blume.config.ts`。請在 `docs` 中安裝相依套件後，執行下列指令。
 
 ```sh
-cd docs-site
+cd docs
 npm ci
 npm run dev
 npm run check
@@ -104,6 +104,16 @@ npm run build
 ```
 
 `npm run dev` 會啟動開發伺服器，`npm run check` 會檢查網站，`npm run build` 會產生靜態網站。
+
+文件以日文（`docs/` 根目錄下）為正本，英文（`docs/en/`）、簡體中文（`docs/zh-CN/`）與繁體中文（`docs/zh-TW/`）的翻譯由 Blume 管理。更新日文內文後，請執行下列指令檢查差異並更新翻譯。
+
+```sh
+cd docs
+npm run translate:check
+npm run translate
+```
+
+執行 `npm run translate` 後會自動執行 `translation-assets.mjs`，修正翻譯頁面中的圖片路徑。
 
 ## 文件用螢幕截圖 [#ドキュメント用スクリーンショット]
 

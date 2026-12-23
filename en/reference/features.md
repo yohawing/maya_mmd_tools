@@ -25,7 +25,7 @@ Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experiment
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| [Bone animation](/maya_mmd_tools/en/guides/animation) | ℹ️ | Basic MMD rigs are supported, but complex gimmicks are not. Baking uses [mmd-anim](https://github.com/yohawing/mmd-anim). |
+| [Bone animation](/maya_mmd_tools/en/guides/animation) | ℹ️ | Basic MMD rigs are supported, but complex gimmicks are not. Baking uses [mmd-anim](https://github.com/yohawing/mmd-anim). Also supports loading as Time Editor clips and layering facial expression clips. |
 | VPD | ✅ | Import by drag and drop. |
 | Morph animation | ℹ️ | UV morphs are untested. Material morphs are reflected in the standard material preview (color and opacity are approximated) and in MMD Render. |
 | Camera animation | ✅ | Creates `mmd_camera` and sets keys on it. Lights drive the `mmd_light` controller. |
@@ -43,8 +43,8 @@ When the plugin is enabled, an `MMD` menu is added to Maya's menu bar.
 | --- | --- |
 | `MMD Editor` | Opens the main window for importing, exporting, and editing materials, bones, morphs, display frames, and physics. |
 | `Repair Texture Paths` | Repairs texture paths that can't be displayed in the current model. |
-| `Tools` | Submenu for additional tools. Includes `Translate MMD Names`, which converts MMD names using a dictionary. |
-| `Animator Toolset` | Opens a toolset for adjusting poses and morphs. |
+| `Tools` | Submenu for additional tools. Includes `Translate MMD Names`, which converts MMD names using a dictionary, and `Time Editor` (`Import VMD as Clip...`, `Convert Animation to Clip`) for working with VMDs as clips. |
+| [`Animator Toolset`](/maya_mmd_tools/en/guides/animator-toolset) | Opens a toolset for adjusting poses and morphs. |
 | `Manage Control Rig` | Opens the control rig management window (experimental). |
 | `HumanIK (Experimental)` | Opens the window for retargeting with HumanIK (experimental). |
 

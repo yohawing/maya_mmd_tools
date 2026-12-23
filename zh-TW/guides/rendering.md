@@ -30,6 +30,8 @@ MMD Render 的繪製用資料會在匯入模型時建立。載入模型前，請
 1. 在面板選單的`Renderer`（算繪器）中，開啟`MMD Render`旁邊的選項方塊。
 2. 在`MMD Render`視窗的`Self Shadow`（自陰影）中選擇模式。
 
+![MMD Render 選項視窗，顯示自陰影模式、儲存的陰影距離與重新載入按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/rendering-self-shadow.png)
+
 如果場景中沒有 MMD 燈光，視窗中會顯示`Create MMD Light`（建立 MMD 燈光）按鈕。點選後會建立燈光，即可變更設定。如果有多個 MMD 燈光則無法變更設定，請先在場景中整理成只剩一個，再點選`Reload`（重新載入）。
 
 VMD 的自陰影模式與距離也會與燈光的動作一起載入。
@@ -38,7 +40,7 @@ VMD 的自陰影模式與距離也會與燈光的動作一起載入。
 
 各材質的繪製設定可在`MMD > MMD Editor`的`Material`（材質）分頁中變更。
 
-![材質分頁右側的繪製設定。圖中 1 為 Basic Properties，圖中 2～4 為 Textures 內的主要項目，圖中 5 為 Apply](/maya_mmd_tools/blume-assets/content/_/623e46f659146861.png)
+![材質分頁右側的繪製設定。圖中 1 為 Basic Properties，圖中 2～4 為 Textures 內的主要項目，圖中 5 為 Apply](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/rendering-material-properties.png)
 
 1. 在左側的`Material List`（材質清單）中選擇材質。
 2. 在右側變更數值，然後點選`Apply`（套用）（圖中 5）。
@@ -53,6 +55,8 @@ VMD 的自陰影模式與距離也會與燈光的動作一起載入。
 `Sphere Mode`（圖中 3）可從`Disabled`（停用）、`Multiply (SPH)`（乘算(SPH)）、`Additive (SPA)`（加算(SPA)）、`Subtexture`（子貼圖）中選擇。勾選`Toon Sharing`（圖中 4）後，會使用`toon01.bmp`至`toon10.bmp`的共用 Toon。
 
 若要顯示輪廓線，請勾選`Edge Drawing`，並設定`Edge Color`與`Edge Size`。`Edge Properties`中的`Shader Outline`（著色器輪廓）是舊版 DX11 著色器專用的設定，因此在 MMD Render 中請使用`Edge Drawing`。若材質需要同時顯示背面，請勾選`Double Sided`。
+
+![材質分頁下方的 Rendering Flags 與 Edge Properties。圖中 1 為 Double Sided、2 為 Edge Drawing、3 為 Edge Color、4 為 Edge Size](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/rendering-material-flags.png)
 
 ## 調整半透明的重疊 [#半透明の重なりを調整する]
 

@@ -6,7 +6,7 @@ description: 通过 MMD Editor 将 PMX 或 PMD 模型加载到 Maya 中，并在
 
 ## 导入模型 [#モデルをインポートする]
 
-![导入选项卡模型页面中的文件选择和导入按钮。图中 1 为 Browse...，图中 2 为 Import Model](/maya_mmd_tools/blume-assets/content/_/fc4cb9c7fed40306.png)
+![导入选项卡模型页面中的文件选择和导入按钮。图中 1 为 Browse...，图中 2 为 Import Model](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-model-import.png)
 
 1. 选择 `MMD > MMD Editor`，打开 MMD Editor。
 2. 打开 `Import`（导入）选项卡，显示 `Model`（模型）页面。
@@ -24,7 +24,7 @@ description: 通过 MMD Editor 将 PMX 或 PMD 模型加载到 Maya 中，并在
 - 如需以接近 MMD 的外观显示，请在视口的面板菜单中选择 `Renderer > MMD Render`（渲染器 > MMD Render）。详情请参阅[渲染](/maya_mmd_tools/zh-CN/guides/rendering)。
 - 物理模拟在刚加载时处于关闭状态。如果要让头发或服装动起来，请在 `Physics`（物理模拟）选项卡中勾选 `Enable Physics`（启用物理）。详情请参阅[物理](/maya_mmd_tools/zh-CN/guides/physics)。
 
-![物理模拟选项卡中的启用物理复选框](/maya_mmd_tools/blume-assets/content/_/f030c3dcd6be59ab.png)
+![物理模拟选项卡中的启用物理复选框](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-model-physics.png)
 
 如果存在 Maya 无法显示的纹理，导入后会弹出 `Some textures can't be displayed`（存在无法显示的纹理）对话框。点击 `Fix all`（全部修复）后，纹理会以英文和数字组成的文件名复制到当前 Maya 项目的 `sourceimages` 文件夹中，并重新指定。原始文件不会被修改。具体机制以及之后再修复的步骤，请参阅[导入模型](/maya_mmd_tools/zh-CN/guides/import-model)。
 

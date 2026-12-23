@@ -13,13 +13,13 @@ description: 準標準ボーン構成のモデルにコントロールリグを�
 
 読み込み時に作成する場合は、`Import`（インポート）タブの`Model`（モデル）ページで`Create MMD Control Rig`（MMDコントロールリグを作成）にチェックを入れてからPMXを読み込みます。リグは自動的にモデルへ接続され、以降に読み込んだVMDはコントロールリグへ直接読み込まれます。
 
-![インポートタブのモデルページにあるCreate MMD Control Rigチェックボックス](/maya_mmd_tools/blume-assets/content/_/5f318e7ea259e296.png)
+![インポートタブのモデルページにあるCreate MMD Control Rigチェックボックス](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-import-option.png)
 
 読み込んだ後に作成する場合は、次の手順でセットアップします。
 
-![MMDコントロールリグ管理ウィンドウのSetupボタン](/maya_mmd_tools/blume-assets/content/_/55dc9c7b9886a85f.png)
+![MMDコントロールリグ管理ウィンドウのSetupボタン](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-setup.png)
 
-1. `MMD > Manage Control Rig`を選びます。[アニメーターツールセット](/maya_mmd_tools/guides/animation#ポーズを手で調整する)から開く場合は、右下の`Manage rig`（リグ管理）をクリックします。
+1. `MMD > Manage Control Rig`を選びます。[アニメーターツールセット](/maya_mmd_tools/guides/animator-toolset)から開く場合は、右下の`Manage rig`（リグ管理）をクリックします。
 2. 上部のドロップダウンで対象のキャラクターを選びます。一覧にない場合は`Refresh`（更新）をクリックします。
 3. `Setup`（セットアップ）をクリックします。
 
@@ -33,6 +33,8 @@ MMDのボーンにある動きをコントローラーで編集したいとき�
 2. コントローラーで編集するには「MMD → コントロールリグ」を選びます。編集結果をボーンに戻すには「コントロールリグ → MMD」を選びます。
 3. 対象モデルと開始・終了フレームを確認し、「ベイク」を押します。
 
+![統合ベイクダイアログでMMD → Control Rigを選んだ画面](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-dialog.png)
+
 リグはモデル全体で切り替わります。全編の動きを移したいときは、モーションの先頭から末尾までを指定します。
 
 ### v0.8.5
@@ -41,11 +43,11 @@ MMDのボーンにある動きをコントローラーで編集したいとき�
 
 **コントローラーで編集する場合**は`Bake to Control Rig`をクリックします。
 
-![リグ管理画面でコントローラーに動きを移すボタン](/maya_mmd_tools/blume-assets/content/_/d1198c19dd322efd.png)
+![リグ管理画面でコントローラーに動きを移すボタン](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-control.png)
 
 **編集結果をボーンに戻す場合**は`Bake to MMD Rig`をクリックします。戻した動きは[エクスポート](/maya_mmd_tools/guides/export)の手順でVMDに書き出せます。
 
-![リグ管理画面でボーンに動きを戻すボタン](/maya_mmd_tools/blume-assets/content/_/d4a20c4de5108401.png)
+![リグ管理画面でボーンに動きを戻すボタン](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-mmd.png)
 
 ## 腕のIK/FK切替と範囲ベイク
 
@@ -53,16 +55,20 @@ v0.9.0以降の機能です。肩やひじを順に回してポーズを作る�
 
 ### 腕をIK/FKで切り替える
 
-1. `Animator Toolset`のボディピッカーで、左腕または右腕の「IK」ボタンを押します。
-2. 現在の姿勢のまま手首のコントローラーが選択されます。手首を移動・回転し、ひじの向きを変えるには、ピッカーの上腕をクリックして回転します。
-3. 再度「IK」を押すとFKへ戻り、現在の姿勢がそのフレームのFKキーに記録されます。腕のIKとFKの切り替え自体にはキーを打てません。
+![コントロールリグ有効時のAnimator Toolset。左右の腕の横にIKボタン、右下にManage rigとBake…ボタンが表示されます](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
-腕が一直線で曲がらないときは、先に上腕を少し回転させてから手首を動かします。
+1. `Animator Toolset`のボディピッカーで、左腕または右腕の「IK」ボタンを押します。
+2. 現在の姿勢のまま手首のコントローラーが選択され、腕IKが有効な側の肩Pコントローラーは一時的に非表示になります。手首を移動・回転し、ひじの向きを変えるには、ピッカーの上腕をクリックして回転します。
+3. 再度「IK」を押すとFKへ戻り、肩Pコントローラーが復元されて現在の姿勢がそのフレームのFKキーに記録されます。腕のIKとFKの切り替え自体にはキーを打てません。
+
+腕が一直線で曲がらないときは、先に上腕を少し回転させてから手首を動かします。なお、上腕や太もものコントローラーはIKの姿勢に追従します。
 
 ### 腕や脚を範囲ベイクする
 
+![統合ベイクダイアログでFK → IKを選んだ画面。変換する腕・脚と開始・終了フレームを指定します](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-limb-bake.png)
+
 1. 「ベイク…」を開き、モデルと「FK → IK」または「IK → FK」を選びます。
-2. 変換する腕や脚を選びます。複数の部位を一度に選べます。脚は足IKとつま先IKのオン・オフをそろえます。
+2. 変換する腕や脚を選びます。複数の部位を一度に選べます。脚は足IKとつま先IKのオン／オフをそろえます。
 3. 「開始」と「終了」を確認します。タイムスライダーで区間を選んでいればその範囲、選んでいなければ再生範囲が入ります。数値は直接変更できます。
 4. 「ベイク」を押すと、指定した範囲の各フレームにキーが入ります。ビューポートで区間の前後も再生し、姿勢が急に変わらないか確認します。直後なら「元に戻す」1回で取り消せます。
 
@@ -78,7 +84,7 @@ v0.9.0以降の機能です。肩やひじを順に回してポーズを作る�
 
 編集した動きをボーンに残したい場合は、先に[リグ間でモーションを移す](/maya_mmd_tools/guides/control-rig#リグ間でモーションを移す)手順でベイクします。
 
-![リグ管理画面の左からセットアップ、復元、削除のボタン。図の1が復元、2が削除です](/maya_mmd_tools/blume-assets/content/_/4b91710515029640.png)
+![リグ管理画面の左からセットアップ、復元、削除のボタン。図の1が復元、2が削除です](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-restore-delete.png)
 
 コントロールリグを残して元の接続に戻すには、`Restore MMD rig`（図の1）をクリックします。
 
@@ -88,11 +94,11 @@ v0.9.0以降の機能です。肩やひじを順に回してポーズを作る�
 
 髪やスカートなど、物理で動くボーンにもコントローラーを作成できます。コントロールリグをセットアップしたモデルで使えます。
 
-> **注意**：物理のオン・オフは同じ物理ワールドを共有する他のモデルにも影響します。ベイク後は、そのワールドの物理演算が停止します。
+> **注意**：物理のオン／オフは同じ物理ワールドを共有する他のモデルにも影響します。ベイク後は、そのワールドの物理演算が停止します。
 
 ### 物理コントローラーを使う（v0.9.0以降）
 
-![物理コントローラーの操作。図の1が作成、2が物理の切り替え、3が削除です](/maya_mmd_tools/blume-assets/content/_/f2ce0ee52bda6201.png)
+![物理コントローラーの操作。図の1が作成、2が物理の切り替え、3が削除です](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-physics.png)
 
 1. リグ管理の`Physics Controls`で`Create`（図の1）を押します。
 2. `Enable Physics`（図の2）のチェックを外します。
@@ -104,7 +110,7 @@ v0.9.0以降の機能です。肩やひじを順に回してポーズを作る�
 
 ### 物理コントローラーを使う（v0.8.5）
 
-![旧画面の物理コントローラーの操作。図の1が作成、2が物理の切り替え、3がベイクです](/maya_mmd_tools/blume-assets/content/_/6dd6ff8aaf38926b.png)
+![旧画面の物理コントローラーの操作。図の1が作成、2が物理の切り替え、3がベイクです](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-secondary.png)
 
 リグ管理の`Create Controllers from Physics`で、図の1からコントローラーを作成します。手で動かすときは図の2のチェックを外します。現在の再生範囲の物理演算をキーに変えるときは、図の2にチェックを入れて図の3の`Bake`を押します。
 

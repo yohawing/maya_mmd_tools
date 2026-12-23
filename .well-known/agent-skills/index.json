@@ -3,7 +3,7 @@
   "skills": [
     {
       "description": "Read the Maya MMD Tools docs instead of answering from memory. MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。 Use when a task involves Maya MMD Tools: how it works, how to set it up or configure it, or its API.",
-      "digest": "sha256:777ff5d43c4da0b7955c478b9ba545a8e5249c05e9e50e7dad3c08f1864468ca",
+      "digest": "sha256:ae266721db2a40a0fd6857994d1a0bf18c474a59c0825370dd7226eb37746084",
       "name": "maya-mmd-tools",
       "type": "skill-md",
       "url": "/maya_mmd_tools/.well-known/agent-skills/maya-mmd-tools/SKILL.md"

@@ -10,13 +10,13 @@ description: 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、
 
 在 `Import`（导入）选项卡中启用 `Import Physics`（导入物理）后导入 PMX，即可创建刚体和关节。此设置默认启用。对于不需要物理的模型，请在导入前取消勾选。
 
-![导入选项卡模型页面中的 Import Physics 复选框](/maya_mmd_tools/blume-assets/content/_/7feac7350b24e634.png)
+![导入选项卡模型页面中的 Import Physics 复选框](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/physics-import-option.png)
 
 刚导入时，物理模拟处于关闭状态。
 
 ## 实时播放 [#リアルタイムで再生する]
 
-![物理选项卡中的 Enable Physics 复选框](/maya_mmd_tools/blume-assets/content/_/31b682a8a573aab0.png)
+![物理选项卡中的 Enable Physics 复选框](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/physics-enable.png)
 
 1. 打开 `MMD > MMD Editor`，在 `Current Model`（当前模型）中选择目标模型。
 2. 打开 `Physics`（物理）选项卡。
@@ -33,13 +33,13 @@ description: 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、
 
 在 `Physics`（物理）选项卡中勾选 `Show Colliders`（显示碰撞体）后，刚体的形状会显示在视口中。如果头发或服装穿入身体，请检查碰撞体的大小和位置。
 
-![物理选项卡中的 Show Colliders 复选框](/maya_mmd_tools/blume-assets/content/_/2620fb2dac32bf58.png)
+![物理选项卡中的 Show Colliders 复选框](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/physics-show-colliders.png)
 
 ## 编辑刚体和关节的数值 [#剛体とジョイントの値を編集する]
 
 在 `Physics`（物理）选项卡中，可以通过参照 PMX Editor 的项目来编辑刚体和关节的数值。
 
-![物理选项卡中的刚体列表和刚体数值。图中 1 为 Shape，2 为 Physics Mode，3 为 Related Bone，4 为 Collision Group，5 为 Non-collision Groups，6 为 Mass](/maya_mmd_tools/blume-assets/content/_/ecb956e3ffc039c8.png)
+![物理选项卡中的刚体列表和刚体数值。图中 1 为 Shape，2 为 Physics Mode，3 为 Related Bone，4 为 Collision Group，5 为 Non-collision Groups，6 为 Mass](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/physics-rigid-body-values.png)
 
 1. 在左侧的 `Rigid Bodies`（刚体）或 `Joints`（关节）选项卡中选择项目。可以使用下方的 `Search rigid bodies...`（搜索刚体...）或 `Search joints...`（搜索关节...）按名称筛选。
 2. 在右侧的表单中修改数值。
@@ -47,13 +47,15 @@ description: 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、
 
 对于刚体，可以编辑 `Shape`（形状）（图中 1）、`Physics Mode`（物理模式）（图中 2：`Bone`（跟随骨骼）、`Physics`（物理模拟）、`Physics + Bone`（物理模拟 + 骨骼））、`Related Bone`（关联骨骼）（图中 3）、`Collision Group`（碰撞组）（图中 4）、`Non-collision Groups`（非碰撞组）（图中 5）、`Mass`（质量）（图中 6）、`Linear Damping`（移动衰减）、`Angular Damping`（旋转衰减）、`Restitution`（反弹力）、`Friction`（摩擦力）等。对于关节，可以编辑 `Joint Type`（关节类型）、所连接的 `Rigid Body A`（刚体 A）和 `Rigid Body B`（刚体 B）、移动和旋转的上下限，以及弹簧的数值。
 
+![物理选项卡中的关节列表和关节数值。图中 1 为 Joint Type，2 为 Rigid Body A，3 为 Rigid Body B](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/physics-joint-values.png)
+
 已应用的更改可以通过 Maya 的撤销功能还原。
 
 ## 烘焙物理 [#物理をベイクする]
 
 如果想将物理模拟的结果保存为关键帧，请在导入 VMD 时进行烘焙。
 
-![动画页面中的烘焙设置和导入按钮。图中 1 为 Bake Motion，2 为 Bake Physics，3 为 Import Animation](/maya_mmd_tools/blume-assets/content/_/434bb9f40d5e75ba.png)
+![动画页面中的烘焙设置和导入按钮。图中 1 为 Bake Motion，2 为 Bake Physics，3 为 Import Animation](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/physics-bake.png)
 
 1. 打开 `Import`（导入）选项卡的 `Animation`（动画）页面。
 2. 勾选 `Bake Motion`（烘焙动作）（图中 1）和 `Bake Physics`（烘焙物理）（图中 2）。
