@@ -1880,6 +1880,13 @@ class MayaSceneMetadataBackend:
                 transaction["mutated"] = True
         try:
             if transaction["chunk_open"]:
+                if "mutated" not in transaction:
+                    # Maya drops an empty chunk, so undo would consume the
+                    # user's previous operation when a preflight rejected the
+                    # edit.  A marker keeps the owned chunk undoable.
+                    self._call_adapter(
+                        "create_node", "network", name="mmdRollbackMarker", skipSelect=True
+                    )
                 self._call_adapter("undo_info", closeChunk=True)
                 transaction["chunk_open"] = False
             if transaction.get("mutated", True):

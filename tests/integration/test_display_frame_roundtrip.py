@@ -11,6 +11,9 @@ from maya import cmds
 
 from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.adapters.maya_model_authoring_coordinator import (
+    MayaModelAuthoringCoordinatorError,
+)
 from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
 from mmd_tools.converters.export_scene_collector import ExportSceneCollector
 from mmd_tools.core.constants import ATTR_MMD_DISPLAY_FRAMES_JSON
@@ -114,6 +117,13 @@ class TestMorphAuthoringDisplayFrames(MayaTestBase):
         cmds.undo()
         self.assertEqual(self._facial_names(), ["a", "b"])
         cmds.redo()
+        self.assertEqual(self._facial_names(), ["a", "b", "c"])
+
+    def test_rejected_create_keeps_the_previous_user_operation(self):
+        cmds.createNode("transform", name="userNode")
+        with self.assertRaises(MayaModelAuthoringCoordinatorError):
+            self.coordinator.create_morph(self.root, MmdMorphSpec("impulse", morph_type="impulse"))
+        self.assertTrue(cmds.objExists("userNode"))
         self.assertEqual(self._facial_names(), ["a", "b", "c"])
 
     def test_delete_and_reindex_keep_the_same_morphs(self):
