@@ -1,15 +1,23 @@
-"""Evaluate IK/append-driven VMD bone frames for models without a live MMD rig."""
+"""Convert IK/append-driven VMD bone frames for models without a live MMD rig."""
 
 from __future__ import annotations
 
 import io
+import math
 import struct
-from typing import Any, Dict, List, Mapping
+from typing import Any, Callable, Dict, List, Mapping, Sequence
 
 import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
-from ..core.constants import ATTR_MMD_BONE_FLAGS, ATTR_MMD_BONE_NAME, ATTR_MMD_FIXED_AXIS
+from ..core.constants import (
+    ATTR_MMD_BONE_FLAGS,
+    ATTR_MMD_BONE_INDEX,
+    ATTR_MMD_BONE_NAME,
+    ATTR_MMD_FIXED_AXIS,
+    ATTR_MMD_GRANT_PARENT_INDEX,
+    ATTR_MMD_GRANT_RATE,
+)
 from ..core.model_dag_descriptor import ModelDagDescriptorSet, build_model_descriptors_from_dag
 from ..core.native.mmd_anim_runtime import MmdRuntimeClip, MmdRuntimeInstance, MmdRuntimeModel
 from ..core.pmx_data.bone import PmxBone, PmxBoneFlag
@@ -180,3 +188,84 @@ def evaluate_unrigged_bone_frames(
                 continue
             frames.append(RegisteredSparseBoneFrame(names[index], index, frame, *sample, _LINEAR))
     return result
+
+
+def collect_unrigged_appends(joints: Sequence[str]) -> Dict[str, tuple]:
+    """Return ``{target: (source, ratio, flags)}`` by long name, empty for a live rig."""
+    grant_mask = int(PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.GRANT_PARENT_MOVE)
+    by_index = {}
+    targets = {}
+    for joint in cmds.ls(joints, long=True) or [] if joints else []:
+        if not cmds.attributeQuery(ATTR_MMD_BONE_INDEX, node=joint, exists=True):
+            continue
+        by_index[int(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_INDEX}"))] = joint
+        if cmds.attributeQuery(ATTR_MMD_BONE_FLAGS, node=joint, exists=True):
+            flags = int(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_FLAGS}"))
+            if flags & grant_mask and cmds.attributeQuery(ATTR_MMD_GRANT_PARENT_INDEX, node=joint, exists=True):
+                targets[joint] = flags
+    if not targets or has_live_mmd_rig(list(joints)):
+        return {}
+    result = {}
+    for joint, flags in targets.items():
+        source = by_index.get(int(cmds.getAttr(f"{joint}.{ATTR_MMD_GRANT_PARENT_INDEX}")))
+        if source is not None:
+            result[joint] = (source, float(cmds.getAttr(f"{joint}.{ATTR_MMD_GRANT_RATE}")), flags)
+    return result
+
+
+def _scaled_append_rotation(rotation: om.MQuaternion, ratio: float) -> om.MQuaternion:
+    """Scale a source rotation as mmd-anim's append primitive does."""
+    x, y, z, w = rotation
+    # Same quaternion sign as D3DXQuaternionRotationMatrix.
+    if (w if w * w >= 0.25 else max((x, y, z), key=abs)) < 0.0:
+        x, y, z, w = -x, -y, -z, -w
+    angle = math.acos(max(-1.0, min(1.0, w)))
+    if w < 0.0:
+        # MMD subtracts 3.14 here, not pi.
+        angle -= 3.14
+    length = math.sqrt(x * x + y * y + z * z)
+    if length < 1.0e-7:
+        return om.MQuaternion()
+    scale = math.sin(angle * ratio) / length
+    return om.MQuaternion(x * scale, y * scale, z * scale, math.cos(angle * ratio))
+
+
+def remove_append(
+    joint: str,
+    appends: Mapping[str, tuple],
+    read_pose: Callable[[str], tuple],
+    visited: tuple = (),
+) -> tuple:
+    """Split a final VMD-space pose into ``(own pose, append position)``.
+
+    MMD applies the append again on playback, so a VMD key holds only the
+    bone's own motion.
+    """
+    source, ratio, flags = appends[joint]
+    position, rotation = read_pose(joint)
+    source_position, source_rotation = read_pose(source)
+    if source in appends and source != joint and source not in visited:
+        source_own, source_append_position = remove_append(source, appends, read_pose, (*visited, joint))
+        if flags & int(PmxBoneFlag.LOCAL):
+            source_position, source_rotation = source_own
+        else:
+            source_position = source_append_position
+    append_position = (0.0, 0.0, 0.0)
+    if flags & int(PmxBoneFlag.GRANT_PARENT_MOVE):
+        append_position = tuple(value * ratio for value in source_position)
+        position = tuple(a - b for a, b in zip(position, append_position))
+    if flags & int(PmxBoneFlag.GRANT_PARENT_ROTATE):
+        append_rotation = _scaled_append_rotation(om.MQuaternion(source_rotation), ratio)
+        rotation = tuple(append_rotation.inverse() * om.MQuaternion(rotation))
+    own = (tuple(position), tuple(rotation))
+    rest_pose = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))
+    return (rest_pose if _same_pose(own, rest_pose) else own), append_position
+
+
+def interpolate_pose(first: tuple, second: tuple, weight: float) -> tuple:
+    """Interpolate two VMD-space poses along the shorter rotation."""
+    start, end = om.MQuaternion(first[1]), om.MQuaternion(second[1])
+    if sum(a * b for a, b in zip(start, end)) < 0.0:
+        end.negateIt()
+    position = tuple(a + (b - a) * weight for a, b in zip(first[0], second[0]))
+    return position, tuple(om.MQuaternion.slerp(start, end, weight))

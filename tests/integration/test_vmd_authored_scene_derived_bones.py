@@ -9,6 +9,7 @@ import maya.cmds as cmds
 from mmd_tools.actions.export_model_action import ExportModelAction, ExportModelRequest
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
 from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
+from mmd_tools.adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.core.vmd_data.ik_show_hide_frame import VmdIKShowHideFrame
@@ -151,3 +152,29 @@ class TestVmdAuthoredSceneDerivedBones(MayaTestBase):
                 head_only = self._vmd("head", [("頭", (0, 0, 0), (20, 0))])
                 self._import(head_only, **options)
                 self.assertEqual(self._key_count("左足D"), 0)
+
+    def test_exported_vmd_reproduces_the_scene(self):
+        for ik_enabled in (False, True):
+            with self.subTest(ik_enabled=ik_enabled):
+                self._import(self._leg_motion(ik_enabled), clear_existing_motion=True)
+                # 付与とは別に D 骨自身を動かした分も、書き出しに残す。
+                rotate = f"{self._joint('左ひざD')}.rotateY"
+                for frame in FRAMES:
+                    cmds.currentTime(frame)
+                    cmds.setKeyframe(rotate, time=frame, value=cmds.getAttr(rotate) + frame)
+                exported = str(self.directory / f"exported_{ik_enabled}.vmd")
+                result = create_maya_bake_timeline_vmd_action().execute_one_shot(
+                    {
+                        "file_path": exported,
+                        "options": {
+                            "target_model": self.root,
+                            "current_model_root": self.root,
+                            "frame_range": (FRAMES[0], FRAMES[-1]),
+                            "export_strategy": "bake_timeline",
+                        },
+                    },
+                    acknowledge_warnings=True,
+                    write_report=False,
+                )
+                self.assertTrue(result.succeeded, result.status_message)
+                self._assert_matches_runtime(exported)
