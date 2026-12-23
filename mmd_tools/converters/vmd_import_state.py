@@ -634,9 +634,8 @@ def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
 
 
 def _pmx_rest_position(node: str) -> Optional[Tuple[float, float, float]]:
-    if not cmds.attributeQuery(ATTR_MMD_PMX_REST_POSITION, node=node, exists=True):
-        return None
-    return cmds.getAttr(f"{node}.{ATTR_MMD_PMX_REST_POSITION}")[0]
+    plug = f"{node}.{ATTR_MMD_PMX_REST_POSITION}"
+    return cmds.getAttr(plug)[0] if cmds.objExists(plug) else None
 
 
 def node_matches_target_namespace(node: str, target_namespace: Optional[str]) -> bool:
