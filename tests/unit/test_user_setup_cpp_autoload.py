@@ -205,8 +205,10 @@ class TestUserSetupCppAutoload(unittest.TestCase):
 
     def test_schedule_uses_pyside2_and_skips_batch(self):
         timer = MagicMock()
+        qt_core = ModuleType("PySide2.QtCore")
+        qt_core.QTimer = timer
         qt = {"PySide6": None, "PySide6.QtCore": None, "PySide2": ModuleType("PySide2"),
-              "PySide2.QtCore": SimpleNamespace(QTimer=timer)}
+              "PySide2.QtCore": qt_core}
         for batch, calls in ((True, 0), (False, 1)):
             with self.subTest(batch=batch), patch.dict(sys.modules, qt):
                 self.cmds.about.return_value = batch
