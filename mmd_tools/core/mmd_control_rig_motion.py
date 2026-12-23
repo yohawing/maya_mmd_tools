@@ -3580,6 +3580,12 @@ def _plug_reaches_control(
 
     if _canonical_plug(cmds, plug) == _canonical_plug(cmds, control):
         return True
+    parent, axis = control[:-1], control[-1:].lower()
+    output = str(plug).rsplit(".", 1)[-1]
+    # A baseline sum takes the whole compound; its output axis selects the channel.
+    from_compound = parent.endswith((".translate", ".rotate")) and output[:-1] == "output3D"
+    if from_compound and output[-1] != axis:
+        return False
     visited = _visited if _visited is not None else set()
     node = str(plug).split(".", 1)[0]
     if node in visited or not cmds.objExists(node):
@@ -3591,6 +3597,11 @@ def _plug_reaches_control(
         ) or []
     except Exception:
         return False
+    if from_compound and any(
+        _canonical_plug(cmds, str(source)) == _canonical_plug(cmds, parent)
+        for source in upstream
+    ):
+        return True
     return any(
         _plug_reaches_control(cmds, str(source), control, _visited=visited)
         for source in upstream
