@@ -92,6 +92,18 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
         cmds.undo()
         self.assertEqual(self._read(), self.first)
 
+    def test_cleared_target_can_be_sculpted(self):
+        """空にしたモーフをスカルプトしても、Maya が落ちずに編集を読み戻せる。"""
+        self.coordinator.replace_morph_offsets(self.root, 0, [])
+        controller = cmds.listConnections(f"{self.root}.mmd_morph_controller")[0]
+        plug = cmds.listConnections(f"{controller}.outputWeight[0]", plugs=True, source=False)[0]
+        blend = plug.split(".", 1)[0]
+        mesh = cmds.blendShape(blend, query=True, geometry=True)[0]
+        cmds.sculptTarget(blend, edit=True, target=0)
+        cmds.move(0.25, 0.0, 0.0, f"{mesh}.vtx[2]", relative=True)
+        cmds.sculptTarget(blend, edit=True, target=-1)
+        self.assertEqual(len(self._read()), 1)
+
     def test_value_edit_across_two_meshes(self):
         changed = _offsets([(1, (7, 2, 3)), (9, (0, 0.25, 0))])
         self.coordinator.replace_morph_offsets(self.root, 0, changed)
