@@ -392,9 +392,6 @@ class TestExportScope(unittest.TestCase):
             def getConnectedShaders(self, _instance):
                 return ["sg1"], []
 
-            def getPolygonVertices(self, _polygon_id):
-                return [0, 1, 2]
-
         class FakeDependencyNode:
             def setObject(self, obj):
                 self.obj = obj
@@ -421,6 +418,7 @@ class TestExportScope(unittest.TestCase):
             materials, faces = export_scene_collector_module._collect_materials_per_face(
                 "meshShape",
                 FakeMesh(),
+                [[0, 1, 2]],
             )
 
         self.assertEqual(faces, [[2, 1, 0]])
@@ -434,9 +432,6 @@ class TestExportScope(unittest.TestCase):
 
             def getConnectedShaders(self, _instance):
                 return ["sg_a", "sg_b"], poly_shader_indices
-
-            def getPolygonVertices(self, polygon_id):
-                return [[0, 1, 2], [3, 4, 5]][polygon_id]
 
         class FakeDependencyNode:
             def setObject(self, obj):
@@ -482,6 +477,7 @@ class TestExportScope(unittest.TestCase):
             return export_scene_collector_module._collect_materials_per_face(
                 "meshShape",
                 FakeMesh(),
+                [[0, 1, 2], [3, 4, 5]],
             )
 
     def _collect_mock_model_root(self, mesh_data_by_shape):
@@ -1177,6 +1173,9 @@ class TestExportScope(unittest.TestCase):
             def numUVs(self):
                 return 0
 
+            def getVertices(self):
+                return [3], [0, 1, 2]
+
         selection = mock.Mock()
         selection.getDagPath.return_value = object()
         material = {
@@ -1202,7 +1201,7 @@ class TestExportScope(unittest.TestCase):
             mock.patch.object(export_scene_collector_module, "_find_skin_cluster", return_value=None),
             mock.patch.object(
                 export_scene_collector_module,
-                "_authored_vertex_normals",
+                "_authored_corner_normals",
                 return_value=[FakePoint(), FakePoint(), FakePoint()],
             ),
             mock.patch.object(

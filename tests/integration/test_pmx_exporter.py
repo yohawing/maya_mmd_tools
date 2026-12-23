@@ -23,6 +23,7 @@ from mmd_tools.converters.material_shader_parameters import (
 )
 from mmd_tools.core.constants import (
     ATTR_MMD_ADDITIONAL_UVS_JSON,
+    ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON,
     ATTR_MMD_BONE_INDEX,
     ATTR_MMD_BONE_OFFSET,
     ATTR_MMD_BONE_FLAGS,
@@ -62,6 +63,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_MODEL_NAME_EN,
     ATTR_MMD_SHARED_TOON_FLAG,
     ATTR_MMD_SHININESS,
+    ATTR_MMD_SOURCE_TO_LOCAL_INDICES,
     ATTR_MMD_SPHERE_MODE,
     ATTR_MMD_SPHERE_PATH,
     ATTR_MMD_SPHERE_TEXTURE_INDEX,
@@ -496,6 +498,105 @@ class TestPmxExporter(MayaTestBase):
                 for vertex in vertices:
                     for actual, value in zip(vertex["normal"], (0.6, 0.0, -0.8)):
                         self.assertAlmostEqual(actual, value, places=5)
+
+    def _make_folded_quads(self, name: str):
+        """Create two quads folded along a shared edge (vertices 1 and 4)."""
+        transform = cmds.polyPlane(name=name, width=2, height=1, subdivisionsX=2, subdivisionsY=1)[0]
+        cmds.move(0.0, 1.0, 0.0, f"{transform}.vtx[2]", f"{transform}.vtx[5]", relative=True)
+        cmds.polySoftEdge(transform, angle=180, constructionHistory=False)
+        cmds.delete(transform, constructionHistory=True)
+        self._assign_shader(transform, shader_name=f"{name}_Mat")
+        shape = cmds.listRelatives(transform, shapes=True, fullPath=True)[0]
+        selection = om.MSelectionList()
+        selection.add(shape)
+        return transform, om.MFnMesh(selection.getDagPath(0))
+
+    def _assert_face_corners_match(self, mesh_fn, model_data, positions):
+        """Every exported face corner keeps its Maya position, UV and normal."""
+        for face_id, face in enumerate(model_data["faces"]):
+            vertex_ids = list(mesh_fn.getPolygonVertices(face_id))
+            self.assertEqual(len(face), len(vertex_ids))
+            for corner, output_index in enumerate(reversed(face)):
+                vertex = model_data["vertices"][output_index]
+                u, v = mesh_fn.getPolygonUV(face_id, corner)
+                normal = mesh_fn.getFaceVertexNormal(face_id, vertex_ids[corner])
+                self.assertEqual(vertex["position"], positions[vertex_ids[corner]])
+                self.assertListAlmostEqual(vertex["uv"], [u, 1.0 - v], places=5)
+                self.assertListAlmostEqual(vertex["normal"], [normal.x, normal.y, -normal.z], places=5)
+
+    def test_collect_splits_uv_seam_vertices_with_weights_and_morphs(self):
+        """Seam corners become separate PMX vertices that share weights and offsets."""
+        transform, mesh_fn = self._make_folded_quads("uv_seam")
+        original = ExportSceneCollector().collect_from_mesh(transform)
+        self.assertEqual(len(original["vertices"]), 6)
+        positions = [vertex["position"] for vertex in original["vertices"]]
+
+        mesh_fn.clearUVs()
+        mesh_fn.setUVs(
+            [0.0, 0.4, 0.4, 0.0, 0.6, 1.0, 1.0, 0.6],
+            [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0],
+        )
+        mesh_fn.assignUVs([4, 4], list(range(8)))
+        target = cmds.duplicate(transform)[0]
+        cmds.move(0.0, 0.5, 0.0, f"{target}.vtx[1]", relative=True)
+        blend_shape = cmds.blendShape(target, transform, name="seam_blend")[0]
+        cmds.addAttr(blend_shape, longName=ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON, dataType="string")
+        cmds.setAttr(
+            f"{blend_shape}.{ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON}",
+            json.dumps({"0": {"name": "up", "index": 0}}),
+            type="string",
+        )
+        cmds.delete(target)
+        cmds.select(clear=True)
+        joints = [cmds.joint(name=f"seam_joint{i}", position=[i, 0.0, 0.0]) for i in range(2)]
+        skin = cmds.skinCluster(joints, transform, toSelectedBones=True)[0]
+        cmds.skinPercent(skin, f"{transform}.vtx[1]", transformValue=[(joints[0], 0.25), (joints[1], 0.75)])
+        root = cmds.group(transform, name="seam_root")
+        maya_attribute_utils.add_typed_attribute(transform, ATTR_MMD_SOURCE_TO_LOCAL_INDICES, "longArray")
+        maya_attribute_utils.set_attribute(
+            transform, ATTR_MMD_SOURCE_TO_LOCAL_INDICES, [0, 1, 2, 3, 4, 5, 1, 4], "longArray"
+        )
+        uv_morph = {
+            "type": "uv",
+            "name": "uv",
+            "name_english": "uv",
+            "panel": 4,
+            "index": 1,
+            "offsets": [
+                {"vertex_index": 1, "uv_offset": [0.1, 0.0, 0.0, 0.0]},
+                {"vertex_index": 6, "uv_offset": [0.1, 0.0, 0.0, 0.0]},
+            ],
+        }
+
+        collector = ExportSceneCollector()
+        with patch.object(MorphConverter, "collect_morphs_from_scene_for_export", return_value=[uv_morph]):
+            payloads = [collector.collect_from_mesh(transform), collector.collect_from_model_root(root)]
+        for model_data in payloads:
+            vertices = model_data["vertices"]
+            self.assertEqual(len(vertices), 8)
+            self._assert_face_corners_match(mesh_fn, model_data, positions)
+            seam = [index for index, vertex in enumerate(vertices) if vertex["position"] == positions[1]]
+            self.assertEqual(len(seam), 2)
+            for index in seam:
+                self.assertEqual(vertices[index]["bone_indices"], vertices[1]["bone_indices"])
+                self.assertListAlmostEqual(vertices[index]["bone_weights"], [0.75, 0.25])
+            for morph in model_data["morphs"]:
+                self.assertEqual([offset["vertex_index"] for offset in morph["offsets"]], seam)
+        self.assertEqual([morph["type"] for morph in payloads[1]["morphs"]], ["vertex", "uv"])
+
+    def test_collect_splits_hard_edge_normals_only(self):
+        """Hard-edge corners keep per-face normals; soft edges stay one vertex."""
+        transform, mesh_fn = self._make_folded_quads("hard_edge")
+        soft = ExportSceneCollector().collect_from_mesh(transform)
+        self.assertEqual(len(soft["vertices"]), 6)
+        positions = [vertex["position"] for vertex in soft["vertices"]]
+        self._assert_face_corners_match(mesh_fn, soft, positions)
+
+        cmds.polySoftEdge(transform, angle=0, constructionHistory=False)
+        hard = ExportSceneCollector().collect_from_mesh(transform)
+
+        self.assertEqual(len(hard["vertices"]), 8)
+        self._assert_face_corners_match(mesh_fn, hard, positions)
 
     def test_roundtrip_converts_geometry_to_mmd_basis(self):
         """Maya-space geometry is exported with MMD Z basis and reversed winding."""

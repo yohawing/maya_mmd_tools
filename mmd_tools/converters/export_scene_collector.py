@@ -578,27 +578,83 @@ def _find_skin_cluster(shape: str) -> str | None:
     return None
 
 
-def _authored_vertex_normals(mesh_fn: om.MFnMesh, space: int) -> list[om.MVector]:
-    """Return one normal per vertex from the normals Maya actually displays.
+def _authored_corner_normals(mesh_fn: om.MFnMesh, space: int) -> list[om.MVector]:
+    """Return one normal per face corner from the normals Maya actually displays.
 
     ``getVertexNormals`` recomputes geometric averages and drops locked custom
-    normals. PMX stores one normal per vertex, so differing face-vertex normals
-    (hard edges) are averaged.
+    normals. Corners follow the flat ``MFnMesh.getVertices`` order.
     """
-    normals = mesh_fn.getNormals(space)
+    normals = [om.MVector(normal) for normal in mesh_fn.getNormals(space)]
     _, normal_ids = mesh_fn.getNormalIds()
-    _, vertex_ids = mesh_fn.getVertices()
-    totals = [om.MVector() for _ in range(mesh_fn.numVertices)]
-    for vertex_id, normal_id in zip(vertex_ids, normal_ids):
-        totals[vertex_id] += om.MVector(normals[normal_id])
-    if any(total.length() < 1e-6 for total in totals):
-        # Isolated vertices and cancelling hard edges have no usable average.
+    corner_normals = [normals[normal_id] for normal_id in normal_ids]
+    if any(normal.length() < 1e-6 for normal in normals):
         geometric = mesh_fn.getVertexNormals(False, space)
-        totals = [
-            total if total.length() >= 1e-6 else om.MVector(geometric[index])
-            for index, total in enumerate(totals)
+        _, vertex_ids = mesh_fn.getVertices()
+        corner_normals = [
+            normal if normal.length() >= 1e-6 else om.MVector(geometric[vertex_id])
+            for vertex_id, normal in zip(vertex_ids, corner_normals)
         ]
-    return [total.normal() for total in totals]
+    return [normal.normal() for normal in corner_normals]
+
+
+def _corner_uvs(mesh_fn: om.MFnMesh, corner_count: int) -> list[tuple[float, float]]:
+    """Return one PMX UV per face corner, using the origin for unmapped faces.
+
+    PMX puts the V origin at the top, so invert the flip applied by the importer.
+    """
+    if mesh_fn.numUVs() == 0:
+        return [(0.0, 0.0)] * corner_count
+    uvs = [(float(u), 1.0 - float(v)) for u, v in zip(*mesh_fn.getUVs())]
+    uv_counts, uv_ids = mesh_fn.getAssignedUVs()
+    face_vertex_counts, _ = mesh_fn.getVertices()
+    corner_uvs = []
+    uv_offset = 0
+    for vertex_count, uv_count in zip(face_vertex_counts, uv_counts):
+        if uv_count:
+            corner_uvs.extend(uvs[uv_id] for uv_id in uv_ids[uv_offset:uv_offset + uv_count])
+        else:
+            corner_uvs.extend([(0.0, 0.0)] * vertex_count)
+        uv_offset += uv_count
+    return corner_uvs
+
+
+def _split_vertices_by_corner(
+    vertex_count: int,
+    vertex_ids: list[int],
+    corner_uvs: list[tuple[float, float]],
+    corner_normals: list[om.MVector],
+) -> tuple[list[int], list[int], list[tuple[float, float]], list[om.MVector]]:
+    """Assign one PMX vertex to every distinct UV/normal of each Maya vertex.
+
+    PMX stores one UV and one normal per vertex. The first variant keeps the
+    Maya vertex index; additional variants are appended after all of them.
+
+    Returns:
+        ``(corner_outputs, output_sources, uvs, normals)``: the PMX vertex per
+        corner, then the Maya vertex, UV and normal per PMX vertex.
+    """
+    output_sources = list(range(vertex_count))
+    uvs = [(0.0, 0.0)] * vertex_count
+    normals = [om.MVector(0.0, 0.0, 0.0)] * vertex_count
+    variants = [[] for _ in range(vertex_count)]
+    corner_outputs = []
+    for vertex_id, uv, normal in zip(vertex_ids, corner_uvs, corner_normals):
+        for output_index in variants[vertex_id]:
+            if uvs[output_index] == uv and normals[output_index].isEquivalent(normal, 1e-4):
+                break
+        else:
+            output_index = vertex_id
+            if variants[vertex_id]:
+                output_index = len(output_sources)
+                output_sources.append(vertex_id)
+                uvs.append(uv)
+                normals.append(normal)
+            else:
+                uvs[output_index] = uv
+                normals[output_index] = normal
+            variants[vertex_id].append(output_index)
+        corner_outputs.append(output_index)
+    return corner_outputs, output_sources, uvs, normals
 
 
 def _skin_input_geometry(
@@ -606,7 +662,7 @@ def _skin_input_geometry(
     output_path: om.MDagPath,
     output_fn: om.MFnMesh,
 ) -> tuple[list[om.MPoint], list[om.MVector]]:
-    """Return world-space points and normals feeding one skinCluster output.
+    """Return world-space points and corner normals feeding one skinCluster output.
 
     PMX vertices describe the model's rest geometry. Reading the visible
     output shape would instead bake the current joint pose into those vertices
@@ -654,7 +710,7 @@ def _skin_input_geometry(
     ]
     normals = [
         (om.MVector(normal) * normal_matrix).normal()
-        for normal in _authored_vertex_normals(input_fn, om.MSpace.kObject)
+        for normal in _authored_corner_normals(input_fn, om.MSpace.kObject)
     ]
     return points, normals
 
@@ -2058,7 +2114,7 @@ def _material_face_groups(
     return groups
 
 
-def _collect_materials_per_face(shape: str, fn) -> tuple:
+def _collect_materials_per_face(shape: str, fn, polygons: list[list[int]]) -> tuple:
     """Return ``(materials, faces)`` with polygons grouped by per-face material.
 
     Uses ``MFnMesh.getConnectedShaders`` to obtain the per-polygon shading-group
@@ -2068,13 +2124,12 @@ def _collect_materials_per_face(shape: str, fn) -> tuple:
     by that source provenance.  Each material dict has ``face_count`` set to the
     fan-triangulated index count for its polygon group.
 
-    Limitation: vertex indices are not remapped; all materials reference the
-    same global vertex array.  Vertex deduplication or per-material re-indexing
-    is out of scope for this minimum collector slice.
+    All materials reference the same global vertex array.
 
     Args:
         shape: Mesh shape node name.
         fn: ``MFnMesh`` handle for *shape*.
+        polygons: Output vertex indices of every polygon, in polygon order.
 
     Returns:
         Tuple ``(materials, faces)`` where *faces* is a flat list of polygon
@@ -2087,7 +2142,7 @@ def _collect_materials_per_face(shape: str, fn) -> tuple:
 
     if len(shading_groups_obj) == 0:
         # No shaders on this mesh — return one default material for all faces.
-        faces = [list(reversed(fn.getPolygonVertices(i))) for i in range(num_polys)]
+        faces = [list(reversed(polygon)) for polygon in polygons]
         mat = _make_material_dict("Default")
         mat["face_count"] = sum(max(0, len(f) - 2) * 3 for f in faces)
         return [mat], faces
@@ -2120,7 +2175,7 @@ def _collect_materials_per_face(shape: str, fn) -> tuple:
     material_groups = []
     for sg_key in mat_order:
         poly_ids = poly_by_sg[sg_key]
-        group_faces = [list(fn.getPolygonVertices(i)) for i in poly_ids]
+        group_faces = [polygons[i] for i in poly_ids]
         mat = (
             _make_material_dict("Default")
             if sg_key == "__unassigned__"
@@ -2148,7 +2203,7 @@ class ExportSceneCollector:
     """Collect minimum PMX-compatible data from Maya polygon meshes.
 
     This is a *minimum* collector: it captures per-vertex positions, normals,
-    UVs (first-occurrence per vertex), polygon connectivity, per-face
+    UVs (splitting vertices at UV seams and hard edges), polygon connectivity, per-face
     material assignment, skinCluster weights, vertex blendShape morphs, and
     root-level bone/material morph metadata.  It converts positions, normals,
     and face winding back to MMD basis.  Spatial scene values are already stored
@@ -2241,25 +2296,23 @@ class ExportSceneCollector:
             skin_weights = _collect_vertex_skin_weights(skin_cluster, shape, vertex_count, export_index_by_joint)
 
         if skin_cluster:
-            points, vertex_normals = _skin_input_geometry(skin_cluster, dag, fn)
+            points, corner_normals = _skin_input_geometry(skin_cluster, dag, fn)
         else:
             points = fn.getPoints(om.MSpace.kWorld)
-            vertex_normals = _authored_vertex_normals(fn, om.MSpace.kWorld)
+            corner_normals = _authored_corner_normals(fn, om.MSpace.kWorld)
 
-        # Per-vertex UV: first polygon-corner occurrence wins.  PMX puts the V
-        # origin at the top, so invert the flip applied by the PMX importer.
-        vertex_uvs = [(0.0, 0.0)] * vertex_count
-        if fn.numUVs() > 0:
-            u_arr, v_arr = fn.getUVs()
-            for face_id in range(fn.numPolygons):
-                poly_verts = fn.getPolygonVertices(face_id)
-                for local_idx, vtx_id in enumerate(poly_verts):
-                    try:
-                        uv_id = fn.getPolygonUVid(face_id, local_idx)
-                        if uv_id >= 0:
-                            vertex_uvs[vtx_id] = (float(u_arr[uv_id]), 1.0 - float(v_arr[uv_id]))
-                    except Exception:
-                        pass
+        face_vertex_counts, vertex_ids = fn.getVertices()
+        corner_outputs, output_sources, uvs, normals = _split_vertices_by_corner(
+            vertex_count,
+            vertex_ids,
+            _corner_uvs(fn, len(vertex_ids)),
+            corner_normals,
+        )
+        polygons = []
+        corner_offset = 0
+        for corner_count in face_vertex_counts:
+            polygons.append(corner_outputs[corner_offset:corner_offset + corner_count])
+            corner_offset += corner_count
 
         additional_uv_values, additional_uv_error = _read_additional_uv_storage(
             transform,
@@ -2268,10 +2321,8 @@ class ExportSceneCollector:
             expected_additional_uv_count,
         )
         vertices = []
-        for i in range(vertex_count):
+        for i, uv, n in zip(output_sources, uvs, normals):
             p = points[i]
-            n = vertex_normals[i]
-            uv = vertex_uvs[i]
             vertex_data = {
                 "position": _maya_to_mmd_vector([p.x, p.y, p.z]),
                 "normal": _maya_to_mmd_vector([n.x, n.y, n.z]),
@@ -2287,7 +2338,20 @@ class ExportSceneCollector:
             vertices.append(vertex_data)
 
         # Collect per-face material assignments and group faces contiguously.
-        materials, faces = _collect_materials_per_face(shape, fn)
+        materials, faces = _collect_materials_per_face(shape, fn, polygons)
+
+        morphs = _collect_vertex_morphs(shape)
+        split_outputs: dict[int, list[int]] = {}
+        for output_index in range(vertex_count, len(output_sources)):
+            split_outputs.setdefault(output_sources[output_index], []).append(output_index)
+        for morph in morphs:
+            morph["offsets"].extend(
+                [
+                    {**offset, "vertex_index": output_index}
+                    for offset in morph["offsets"]
+                    for output_index in split_outputs.get(offset["vertex_index"], ())
+                ]
+            )
 
         model_data = {
             "model_name": model_name,
@@ -2296,19 +2360,13 @@ class ExportSceneCollector:
             "materials": materials,
             # None → exporters auto-create a default root bone at origin
             "bones": bones,
-            "morphs": _collect_vertex_morphs(shape),
+            "morphs": morphs,
         }
         if _preserve_material_bindings:
-            model_data["_source_vertex_indices"] = _mesh_source_vertex_indices(
-                transform,
-                shape,
-                vertex_count,
-            )
-            model_data["_source_vertex_aliases"] = _mesh_source_vertex_aliases(
-                transform,
-                shape,
-                vertex_count,
-            )
+            source_vertex_indices = _mesh_source_vertex_indices(transform, shape, vertex_count)
+            source_vertex_aliases = _mesh_source_vertex_aliases(transform, shape, vertex_count)
+            model_data["_source_vertex_indices"] = [source_vertex_indices[i] for i in output_sources]
+            model_data["_source_vertex_aliases"] = [source_vertex_aliases[i] for i in output_sources]
         soft_body_payload = _read_soft_body_payload(transform, shape)
         if soft_body_payload is not None:
             model_data["soft_bodies"] = soft_body_payload
