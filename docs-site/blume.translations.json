@@ -1,0 +1,140 @@
+{
+  "files": {
+    "../docs/getting-started/first-animation.md": {
+      "en": "4d827776e69d9170",
+      "zh-CN": "4d827776e69d9170",
+      "zh-TW": "4d827776e69d9170"
+    },
+    "../docs/getting-started/first-model.md": {
+      "en": "cf6bb70ec0d5d4b4",
+      "zh-CN": "cf6bb70ec0d5d4b4",
+      "zh-TW": "cf6bb70ec0d5d4b4"
+    },
+    "../docs/getting-started/index.md": {
+      "en": "e5fa6e8261a7ccd5",
+      "zh-CN": "e5fa6e8261a7ccd5",
+      "zh-TW": "e5fa6e8261a7ccd5"
+    },
+    "../docs/getting-started/installation.md": {
+      "en": "c97aef72f2e1a85a",
+      "zh-CN": "c97aef72f2e1a85a",
+      "zh-TW": "c97aef72f2e1a85a"
+    },
+    "../docs/getting-started/meta.ts": {
+      "en": "cab6230e57326f0e",
+      "zh-CN": "cab6230e57326f0e",
+      "zh-TW": "cab6230e57326f0e"
+    },
+    "../docs/guides/animation.md": {
+      "en": "f6948ac50c6b9d04",
+      "zh-CN": "f6948ac50c6b9d04",
+      "zh-TW": "f6948ac50c6b9d04"
+    },
+    "../docs/guides/animator-toolset.md": {
+      "en": "b2f8b396800ee299",
+      "zh-CN": "b2f8b396800ee299",
+      "zh-TW": "b2f8b396800ee299"
+    },
+    "../docs/guides/control-rig.md": {
+      "en": "390da662c159af3e",
+      "zh-CN": "390da662c159af3e",
+      "zh-TW": "390da662c159af3e"
+    },
+    "../docs/guides/editing.md": {
+      "en": "488ebb4d7e98f025",
+      "zh-CN": "488ebb4d7e98f025",
+      "zh-TW": "488ebb4d7e98f025"
+    },
+    "../docs/guides/export.md": {
+      "en": "3fbdd5887a1fd4d4",
+      "zh-CN": "3fbdd5887a1fd4d4",
+      "zh-TW": "3fbdd5887a1fd4d4"
+    },
+    "../docs/guides/humanik.md": {
+      "en": "ffb4df47550edd7c",
+      "zh-CN": "ffb4df47550edd7c",
+      "zh-TW": "ffb4df47550edd7c"
+    },
+    "../docs/guides/import-model.md": {
+      "en": "39f219e8e37507b1",
+      "zh-CN": "39f219e8e37507b1",
+      "zh-TW": "39f219e8e37507b1"
+    },
+    "../docs/guides/index.md": {
+      "en": "f58ab44b444342e9",
+      "zh-CN": "f58ab44b444342e9",
+      "zh-TW": "f58ab44b444342e9"
+    },
+    "../docs/guides/meta.ts": {
+      "en": "93a4af1e4fb27ae8",
+      "zh-CN": "93a4af1e4fb27ae8",
+      "zh-TW": "93a4af1e4fb27ae8"
+    },
+    "../docs/guides/physics.md": {
+      "en": "ebffe5f993b29012",
+      "zh-CN": "ebffe5f993b29012",
+      "zh-TW": "ebffe5f993b29012"
+    },
+    "../docs/guides/rendering.md": {
+      "en": "a1e99bee809e27a2",
+      "zh-CN": "a1e99bee809e27a2",
+      "zh-TW": "a1e99bee809e27a2"
+    },
+    "../docs/index.md": {
+      "en": "a987fdebb81708ba",
+      "zh-CN": "a987fdebb81708ba",
+      "zh-TW": "a987fdebb81708ba"
+    },
+    "../docs/project/contributing.md": {
+      "en": "16fe09193edd5700",
+      "zh-CN": "16fe09193edd5700",
+      "zh-TW": "16fe09193edd5700"
+    },
+    "../docs/project/development.md": {
+      "en": "c752beb86fe59e62",
+      "zh-CN": "c752beb86fe59e62",
+      "zh-TW": "c752beb86fe59e62"
+    },
+    "../docs/project/index.md": {
+      "en": "0a508c8c1ab02ec6",
+      "zh-CN": "0a508c8c1ab02ec6",
+      "zh-TW": "0a508c8c1ab02ec6"
+    },
+    "../docs/project/meta.ts": {
+      "en": "ac8cb4b16944fa47",
+      "zh-CN": "ac8cb4b16944fa47",
+      "zh-TW": "ac8cb4b16944fa47"
+    },
+    "../docs/reference/compatibility.md": {
+      "en": "2d389dd3f5ce0b3d",
+      "zh-CN": "2d389dd3f5ce0b3d",
+      "zh-TW": "2d389dd3f5ce0b3d"
+    },
+    "../docs/reference/features.md": {
+      "en": "c5c5ee3ea281879d",
+      "zh-CN": "c5c5ee3ea281879d",
+      "zh-TW": "c5c5ee3ea281879d"
+    },
+    "../docs/reference/glossary.md": {
+      "en": "fbc823df6b147500",
+      "zh-CN": "fbc823df6b147500",
+      "zh-TW": "fbc823df6b147500"
+    },
+    "../docs/reference/index.md": {
+      "en": "ce40e45d6df75b8b",
+      "zh-CN": "ce40e45d6df75b8b",
+      "zh-TW": "ce40e45d6df75b8b"
+    },
+    "../docs/reference/meta.ts": {
+      "en": "b8b07d6473180ff4",
+      "zh-CN": "b8b07d6473180ff4",
+      "zh-TW": "b8b07d6473180ff4"
+    },
+    "../docs/reference/troubleshooting.md": {
+      "en": "5146c7c041420e67",
+      "zh-CN": "5146c7c041420e67",
+      "zh-TW": "5146c7c041420e67"
+    }
+  },
+  "version": 1
+}
