@@ -1005,6 +1005,24 @@ class TestBonePresenterHeadless(unittest.TestCase):
         coordinator.apply_bone_value_patch.assert_called_once()
         self.assertIn("3:Center", item.text())
 
+    def test_untouched_axis_keeps_stored_precision(self):
+        presenter, view, _app_state, _adapter = _make_presenter()
+        stored = (0.99903, 0.0, 0.04396)
+        existing = MmdBoneSpec(
+            index=0, name="b", flags=int(PmxBoneFlag.AXIS_FIXED), fixed_axis=stored
+        )
+        for name, value in zip("xyz", (0.999, 0.0, 0.044)):
+            getattr(view, f"fixed_axis_{name}_spin").setValue(value)
+        presenter.bone_data = {"fixed_axis": (0.999, 0.0, 0.044)}
+        self.assertEqual(
+            presenter._axis_fields_from_view(existing.flags, existing)["fixed_axis"], stored
+        )
+        view.fixed_axis_x_spin.setValue(0.5)
+        self.assertEqual(
+            presenter._axis_fields_from_view(existing.flags, existing)["fixed_axis"],
+            (0.5, 0.0, 0.044),
+        )
+
     def test_apply_changes_structural_edit_keeps_full_route(self):
         coordinator = Mock()
         existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
