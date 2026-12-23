@@ -36,6 +36,7 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core import maya_mesh_utils, maya_name_utils
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.display_frame_metadata import is_facial_frame
 from mmd_tools.core.model_authoring_spec import MmdModelAuthoringSpec, MmdMorphSpec
 from mmd_tools.core.morph_binding_resolver import (
     MorphBinding,
@@ -375,6 +376,7 @@ def apply_morph_create(
     new_index = len(records)
     candidate = replace(morph, index=new_index)
     entries = _root_morph_entries(adapter, root, records)
+    display_frames = _capture_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, required=False)
     controller = _resolve_controller(adapter, root, allow_missing=True)
     if controller is not None:
         _preflight_new_controller_slot(adapter, controller, new_index)
@@ -413,6 +415,10 @@ def apply_morph_create(
     if entries is not None:
         entries.append(_morph_entry(bound))
         _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, entries)
+    if display_frames is not None:
+        _sync_display_frame_morphs(
+            adapter, root, display_frames, {index: index for index in existing_indices}, (new_index,)
+        )
     return bound
 
 
@@ -596,6 +602,8 @@ def _capture_json_attr(adapter: Any, node: str, attr: str, *, required: bool) ->
             _fail(f"{node}.{attr} is required")
         return None
     raw = _call(adapter, "get_attr", f"{node}.{attr}")
+    if not required and (raw is None or raw == ""):
+        return None
     if not isinstance(raw, str):
         _fail(f"{node}.{attr} must contain JSON text")
     try:
@@ -657,6 +665,32 @@ def _remap_display_frames_json(value: Any, swap: Mapping[int, int]) -> Any:
             if element_type == 1:
                 element["index"] = swap.get(element_index, element_index)
     return result
+
+
+def _sync_display_frame_morphs(
+    adapter: Any,
+    root: str,
+    frames: Any,
+    index_map: Mapping[int, int],
+    created: Sequence[int],
+) -> None:
+    """Renumber morph elements, drop deleted morphs, and list new ones in the facial frame.
+
+    MMD shows only morphs listed in the 表情 frame in its facial panel.
+    """
+    result = _remap_display_frames_json(frames, index_map)
+    for frame, source in zip(result, frames):
+        if "elements" in frame:
+            frame["elements"] = [
+                element
+                for element, original in zip(frame["elements"], source["elements"])
+                if element["type"] != 1 or original["index"] in index_map
+            ]
+    facial = next((frame for frame in result if is_facial_frame(frame)), None)
+    if facial is not None:
+        facial.setdefault("elements", []).extend({"type": 1, "index": index} for index in created)
+    if result != frames:
+        _write_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, result)
 
 
 def _strict_index(value: Any, field: str) -> int:
@@ -888,6 +922,7 @@ def apply_morph_spec_change(
     _validate_non_morph_sections(old_spec, new_spec)
     _reject_policy_edits(old_spec, new_spec)
     entries = _root_morph_entries(adapter, root)
+    display_frames = _capture_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, required=False)
 
     registry = registry_api.ensure_model_registry(root)
     owned = {_canonical_node(adapter, str(node)) for node in registry_api.list_model_registry_members(root, REGISTRY_CATEGORY_MORPH)}
@@ -965,6 +1000,11 @@ def apply_morph_spec_change(
             _call(adapter, "delete", node)
     if entries is not None:
         _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, [_morph_entry(m) for m in bound_morphs])
+    if display_frames is not None:
+        index_map = {
+            old_by_binding[binding].index: morph.index for binding, morph in new_by_old_binding.items()
+        }
+        _sync_display_frame_morphs(adapter, root, display_frames, index_map, sorted(created_nodes))
     for morph_type in sorted(rebuild_types):
         try:
             result = rebuilders[morph_type](root)
