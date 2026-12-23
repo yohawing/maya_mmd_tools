@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-23
+
+### Changed
+
+- Speed up VMD import, key reduction and export, including curve fitting and bulk key insertion.
+- Reduce the time spent baking Time Editor clips and resolving channels in scenes with existing clips.
+- Reuse Viewport 2.0 geometry buffers and draw plans in MMD Render to reduce work during playback.
+- Expand the Japanese, English and Chinese guides with screenshots and an Animator Toolset walkthrough.
+
 ## [0.9.1] - Unreleased
 
 ### Changed
