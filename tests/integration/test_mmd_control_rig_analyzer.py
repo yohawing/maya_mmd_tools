@@ -538,7 +538,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             ("right_leg", "right_knee"),
         ):
             control = rig.controls[role]
-            shapes = cmds.listRelatives(control, shapes=True, fullPath=True) or []
+            shapes = cmds.listRelatives(control, shapes=True, noIntermediate=True, fullPath=True) or []
             joint_position = world_position(joints[role])
             child_direction = (world_position(joints[child_role]) - joint_position).normal()
             pivot = om.MVector(
@@ -879,11 +879,11 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(len(control_source), 1)
         baseline_node = control_source[0].split(".", 1)[0]
         self.assertEqual(cmds.nodeType(baseline_node), "plusMinusAverage")
-        self.assertTrue(control_source[0].endswith(".output1D"))
+        self.assertTrue(control_source[0].endswith(".output3Dx"))
         self.assertTrue(
             cmds.isConnected(
-                f"{control}.translateX",
-                f"{baseline_node}.input1D[0]",
+                f"{control}.translate",
+                f"{baseline_node}.input3D[0]",
             )
         )
         self.assertEqual(
@@ -1065,14 +1065,16 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         arm_roles = tuple(
             f"{side}_{role}"
             for side in ("left", "right")
-            for role in ("shoulder", "arm", "arm_twist", "elbow", "wrist_twist", "wrist")
+            for role in ("shoulder_p", "shoulder", "arm", "arm_twist", "elbow", "wrist_twist", "wrist")
             if f"{side}_{role}" in result.controls
         )
         knee_roles = tuple(
             role for role in ("left_knee", "right_knee") if role in result.controls
         )
         follow_roles = finger_roots + arm_roles + knee_roles
-        self.assertEqual(len(metadata.get("helperNodes", [])), len(follow_roles))
+        helpers = [cmds.ls(uid, long=True)[0] for uid in metadata["helperNodes"]]
+        self.assertEqual(sum(cmds.nodeType(n) == "parentConstraint" for n in helpers), len(follow_roles))
+        self.assertEqual(sum(cmds.nodeType(n) == "transformGeometry" for n in helpers), 6)
         for role in follow_roles:
             zero = result.zero_groups[role]
             self.assertEqual(
@@ -1163,8 +1165,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(set(reopened.controls), set(result.controls))
         reopened_metadata = read_mmd_control_rig_metadata(reopened_root)
         self.assertEqual(
-            len(reopened_metadata.get("helperNodes", [])),
-            len(follow_roles),
+            set(reopened_metadata["helperNodes"]),
+            set(metadata["helperNodes"]),
         )
         helper_uuids = tuple(reopened_metadata["helperNodes"])
 
@@ -1759,6 +1761,28 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertAlmostEqual(cmds.getAttr(target, time=6), 0.2, places=6)
         self.assertAlmostEqual(cmds.getAttr(target, time=11), 0.8, places=6)
 
+    def test_unkeyed_master_move_does_not_survive_scrub_on_skeleton(self):
+        """A walking Z curve must not leave the previous X edit on the rig (#207)."""
+        root = self._import_fixture()
+        rig = build_mmd_control_rig(root)
+        metadata = enter_mmd_control_rig_edit(root)
+        master = rig.controls["master"]
+        foot = rig.controls["left_foot_ik"]
+        joint = cmds.ls(metadata["bindings"]["master"]["jointUuid"], long=True)[0]
+        for frame, z in ((0, 0), (40, 15)):
+            for axis, value in zip("XYZ", (0, 0, z)):
+                cmds.setKeyframe(master + ".translate" + axis, time=frame, value=value)
+        cmds.currentTime(0, update=True)
+        start = cmds.getAttr(joint + ".translateX")
+        cmds.move(7.5, 0, 0, master, relative=True, objectSpace=True, worldSpaceDistance=True)
+        self.assertAlmostEqual(cmds.getAttr(joint + ".translateX"), start + 7.5, places=5)
+        cmds.currentTime(1, update=True)
+        cmds.currentTime(0, update=True)
+        cmds.move(0, 1, 0, foot, relative=True, objectSpace=True)
+        cmds.dgdirty(joint + ".translateX")
+        self.assertAlmostEqual(cmds.getAttr(master + ".translateX"), 0.0, places=5)
+        self.assertAlmostEqual(cmds.getAttr(joint + ".translateX"), start, places=5)
+
     def test_translate_controls_use_zero_baseline_and_restore_target_on_reset(self):
         """Translate-authorable controls expose deltas without moving rest pose."""
         root = self._import_fixture()
@@ -2089,8 +2113,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             self.assertEqual(restored_source[0], row["translateBaselineOutput"])
             self.assertTrue(
                 cmds.isConnected(
-                    row["control"],
-                    f"{row['translateBaselineOutput'].split('.', 1)[0]}.input1D[0]",
+                    row["control"][:-1],
+                    f"{row['translateBaselineOutput'].split('.', 1)[0]}.input3D[0]",
                 )
             )
         else:
@@ -2793,8 +2817,8 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                     self.assertEqual(cmds.nodeType(baseline_node), "plusMinusAverage")
                     self.assertTrue(
                         cmds.isConnected(
-                            control_plug,
-                            f"{baseline_node}.input1D[0]",
+                            control_plug[:-1],
+                            f"{baseline_node}.input3D[0]",
                         )
                     )
                 else:

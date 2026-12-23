@@ -57,7 +57,7 @@ def measure_rotation(key_count):
     from maya import cmds
     import maya.api.OpenMaya as om
     from mmd_tools.converters import vmd_joint_rotation as rotation
-    from mmd_tools.converters.vmd_bone_animation import _sparse_rotation_samples
+    from mmd_tools.converters.vmd_bone_animation import _sparse_rotation_by_time
 
     cmds.file(new=True, force=True)
     joint = cmds.createNode("joint")
@@ -74,11 +74,14 @@ def measure_rotation(key_count):
     for variant in ("reference", "native", "native", "reference", "reference", "native"):
         context.convert_vmd_quats_to_joint_rotates = partial(rotation.convert_vmd_quats_to_joint_rotates, converter) if variant == "native" else None
         start = time.perf_counter()
-        values = _sparse_rotation_samples(context, joint, frames, route)
+        values = _sparse_rotation_by_time(context, joint, frames, route)
         result[variant].append(time.perf_counter()-start)
         if reference is None:
             reference = values
-        result["max_error"] = max(result["max_error"], max(abs(x-y) for (_,a),(_,b) in zip(reference, values) for x,y in zip(a,b)))
+        assert reference.keys() == values.keys()
+        result["max_error"] = max(result["max_error"], max(
+            abs(x-y) for t, angles in reference.items() for x,y in zip(angles, values[t])
+        ))
     assert result["max_error"] < 1e-7, result
     result["median_seconds"] = {name: statistics.median(result[name]) for name in ("reference", "native")}
     return result

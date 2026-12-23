@@ -82,17 +82,10 @@ def mmd_matrix_to_maya(mmd_matrix: Sequence[float]) -> list[float]:
     if len(mmd_matrix) != 16:
         raise ValueError("mmd_matrix must contain 16 values")
 
-    signs = (1.0, 1.0, -1.0)
-    maya_matrix = [float(v) for v in mmd_matrix]
-
-    for row in range(3):
-        for col in range(3):
-            idx = row * 4 + col
-            maya_matrix[idx] = float(mmd_matrix[idx]) * signs[row] * signs[col]
-
-    for col in range(3):
-        maya_matrix[12 + col] = float(mmd_matrix[12 + col]) * signs[col]
-
+    maya_matrix = list(map(float, mmd_matrix))
+    # Z reflection flips XZ, YZ, ZX, ZY and the Z translation. ZZ keeps its sign.
+    for index in (2, 6, 8, 9, 14):
+        maya_matrix[index] *= -1.0
     return maya_matrix
 
 

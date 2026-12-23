@@ -109,6 +109,9 @@ def probe_steps(config):
                       probeSha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                       mayaVersion=cmds.about(version=True), device=cmds.ogs(deviceInformation=True))
         cmds.loadPlugin(str(ROOT / "plug-ins/mmd_tools_plugin.py"), quiet=True)
+        if config.get("vp2Streams") is not None:
+            cmds.evaluator(name="cache", enable=False)
+            assert not cmds.evaluator(name="cache", query=True, enable=True)
         root = import_mmd_file(config["model"], options={
             "use_cpp_fast_load": True, "use_cpp_vp2_ownership": True,
             "import_morphs": False, "import_physics": False,
@@ -177,6 +180,30 @@ def probe_steps(config):
         report["cameraMatrix"] = cmds.xform(camera, query=True, matrix=True, worldSpace=True)
         camera_x = cmds.getAttr(camera + ".translateX")
         baseline = read_png_rgb(capture_view(cmds, out / "baseline.png", panel, 640, 480))
+        if config.get("vp2Streams") and len(shapes) == 1:
+            # VP2 retains selection and wire items after their geometry goes
+            # away. A matching image alone cannot distinguish CPU fallback.
+            def check_streams(stage):
+                before = json.loads(cmds.mmdOrderedRenderWitness())
+                cmds.refresh(force=True)
+                after = json.loads(cmds.mmdOrderedRenderWitness())
+                assert after["vp2Streams"] and after["vp2StreamFrames"] > before["vp2StreamFrames"], (stage, after)
+                assert after["geometryUploads"] == before["geometryUploads"], (stage, after)
+                report.setdefault("streamRecovery", []).append(stage)
+
+            for overlay in ("selection", "wireframeOnShaded"):
+                if overlay == "selection":
+                    cmds.select(meshes[0], replace=True)
+                else:
+                    cmds.modelEditor(panel, edit=True, wireframeOnShaded=True)
+                cmds.refresh(force=True)
+                yield
+                check_streams(overlay)
+                cmds.select(clear=True)
+                cmds.modelEditor(panel, edit=True, wireframeOnShaded=False)
+                cmds.refresh(force=True)
+                yield
+                check_streams(overlay + " cleared")
         cmds.setAttr(handle + ".translateX", amplitude)
         cmds.refresh(force=True)
         report["deformedGeometry"] = geometry_summary(meshes)
@@ -255,9 +282,20 @@ def probe_steps(config):
                         cmds.profiler(sampling=False)
                     after = json.loads(cmds.mmdOrderedRenderWitness())
                     uploads = after["geometryUploads"] - before["geometryUploads"]
+                    stream_frames = after.get("vp2StreamFrames", 0) - before.get("vp2StreamFrames", 0)
                     if enabled:
                         assert not after["error"] and after["drawCount"] > 0, after
-                        if scenario != "material":
+                        streaming = after.get("vp2Streams", False)
+                        if len(shapes) > 1 or config.get("vp2Streams") is False:
+                            assert not streaming and not stream_frames, after
+                        elif config.get("vp2Streams"):
+                            assert streaming, after
+                        if streaming:
+                            assert stream_frames == config["frames"], after
+                            if scenario != "material":
+                                assert uploads == 0, uploads
+                        elif scenario != "material":
+                            assert not stream_frames, after
                             assert uploads == (config["frames"] if scenario == "deform" else 0), uploads
                     assert [view.portWidth(), view.portHeight()] == report["viewportSize"]
                     label = f"{repeat}-{scenario}-{'on' if enabled else 'off'}"
@@ -274,7 +312,7 @@ def probe_steps(config):
                     report["cases"].append({"repeat": repeat, "scenario": scenario,
                         "enabled": enabled, "frameMs": durations,
                         "medianMs": statistics.median(durations), "events": events,
-                        "geometryUploads": uploads, "drawCount": after["drawCount"],
+                        "vp2StreamFrames": stream_frames, "geometryUploads": uploads, "drawCount": after["drawCount"],
                         "casterDrawCount": after["casterDrawCount"]})
         cmds.setAttr(camera + ".translateX", camera_x)
         cmds.setAttr(handle + ".translateX", 0)
@@ -307,6 +345,12 @@ def main():
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--warmup", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=3)
+    streams = parser.add_mutually_exclusive_group()
+    streams.add_argument("--vp2-streams", dest="vp2_streams", action="store_true",
+                         help="Check default DX11 streaming on a compatible unified mesh and fallback on multiple shapes")
+    streams.add_argument("--no-vp2-streams", dest="vp2_streams", action="store_false",
+                         help="Force the CPU path for comparison")
+    parser.set_defaults(vp2_streams=None)
     parser.add_argument("--split-materials", action="store_true")
     parser.add_argument("--material-edits", action="store_true",
                         help="Also measure color-only edits to a visible material")
@@ -338,7 +382,7 @@ def main():
             "deformedGeometry", "cameraMatrix", "viewportSize", "amplitude")}
     config.write_text(json.dumps({"model": str(args.model.resolve()), "plugin": str(plugin),
         "output": str(out), "frames": args.frames, "warmup": args.warmup,
-        "repeats": args.repeats, "splitMaterials": args.split_materials,
+        "vp2Streams": args.vp2_streams, "repeats": args.repeats, "splitMaterials": args.split_materials,
         "deformation": args.deformation, "reference": reference,
         "inspectNormals": args.inspect_normals, "materialEdits": args.material_edits,
         "materialIndex": args.material_index if args.material_index is not None else 0}), encoding="utf-8")
@@ -350,6 +394,7 @@ def main():
         marker=MARKER, send_label="mmd-render-profile",
         stale_paths=(out / "probe.log", out / "report.json"),
         env_overrides={"MAYA_VP2_DEVICE_OVERRIDE": "VirtualDeviceDx11",
+                       **({"MMD_TOOLS_VP2_STREAMS": "0"} if args.vp2_streams is False else {}),
                        "MAYA_SKIP_USERSETUP_PY": "1", "MMD_TOOLS_CPP_PLUGIN": str(plugin),
                        "PATH": str(plugin.parent) + os.pathsep + os.environ.get("PATH", "")},
     )

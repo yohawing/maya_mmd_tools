@@ -78,6 +78,8 @@ class MmdPhysicsSolverNode(om.MPxNode):
     def __init__(self):
         super().__init__()
         self._world = None
+        self._world_descriptors = None
+        self._pose_read_stepping = None
         self._model = None
         self._instance = None
         self._bone_count = 0
@@ -108,6 +110,14 @@ class MmdPhysicsSolverNode(om.MPxNode):
             self.aOutSolved,
         ):
             return None
+
+        # A fallback joint can depend on our own bone driver. Never advance
+        # Bullet recursively while Maya resolves that joint. Drivers use their
+        # animated pre-physics channels on reset and the last solve on steps.
+        if self._pose_read_stepping is not None:
+            solved = self._pose_read_stepping and self._cached_flat is not None
+            self._write_outputs(data, solved=solved, status="cached" if solved else "pre-physics")
+            return
 
         world_settings_version = data.inputValue(
             self.aInWorldSettingsVersion
@@ -146,6 +156,25 @@ class MmdPhysicsSolverNode(om.MPxNode):
 
         if descriptor_changed:
             self._free_handles()
+        elif (
+            self._last_time is not None
+            and current_time < self._last_time - _TIME_EPSILON
+            and self._world_descriptors is not None
+        ):
+            # Resetting transforms alone leaves contact/constraint history in
+            # the native world. Reuse validated descriptors, never the old solve.
+            from mmd_tools.core.native.mmd_anim_runtime_handles import MmdRuntimePhysicsWorld
+
+            desc = self._world_descriptors
+            fresh = MmdRuntimePhysicsWorld.from_descriptors(desc.rigid_bodies, desc.joints)
+            if fresh is None:
+                self._free_handles()
+                self._write_failure(data, status="physics rewind failed")
+                return
+            self._world.free()
+            self._world = fresh
+            self._last_gravity = None
+            self._last_tick_config = None
 
         if (
             not self._initialized
@@ -271,7 +300,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
             # Re-evaluating them here applies append twice and moves colliders
             # away from the skinned Maya pose. Native REST evaluation above
             # and post-physics evaluation below retain their own boundaries.
-            if not self._inject_kinematic_poses(data):
+            if not self._inject_kinematic_poses(data, stepping=True):
                 return False
         if self._world.step_runtime(self._instance, dt) is None:
             return False
@@ -472,6 +501,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                     reason="MmdRuntimePhysicsWorld.from_descriptors returned None",
                 )
             self._world = world
+            self._world_descriptors = world_descriptors
 
             stage = "create runtime model"
             model = MmdRuntimeModel.from_descriptors(model_descriptors)
@@ -646,7 +676,14 @@ class MmdPhysicsSolverNode(om.MPxNode):
             pass
         return all_indices, kinematic_indices - dynamic_indices
 
-    def _read_kinematic_pose_inputs(self, data):
+    def _read_kinematic_pose_inputs(self, data, *, stepping=False):
+        self._pose_read_stepping = stepping
+        try:
+            return self._collect_kinematic_pose_inputs(data)
+        finally:
+            self._pose_read_stepping = None
+
+    def _collect_kinematic_pose_inputs(self, data):
         """Read effective kinematic matrices and return an exact signature.
 
         The connected matrix array is authoritative when an element exists.
@@ -705,10 +742,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                     source = "joint"
 
                 corrected = correction_inv * maya_mat
-                corrected_flat = [
-                    corrected.getElement(r, c) for r in range(4) for c in range(4)
-                ]
-                corrected_mmd = tuple(float(v) for v in maya_matrix_to_mmd(corrected_flat))
+                corrected_mmd = tuple(maya_matrix_to_mmd(corrected))
                 offset = bone_idx * 16
                 flat[offset : offset + 16] = corrected_mmd
                 mask[bone_idx] = 1
@@ -730,14 +764,14 @@ class MmdPhysicsSolverNode(om.MPxNode):
         self._last_kinematic_pose_signature = signature
         return True
 
-    def _inject_kinematic_poses(self, data) -> bool:
+    def _inject_kinematic_poses(self, data, *, stepping=False) -> bool:
         """Read and inject kinematic matrices from the Maya pose sources.
 
         ``_read_kinematic_pose_inputs`` performs the ``cmds.getAttr`` fallback
         for ``worldMatrix[0]`` and the ``maya_matrix_to_mmd`` conversion; this
         wrapper applies the result through ``apply_physics_world_matrices``.
         """
-        pose_input = self._read_kinematic_pose_inputs(data)
+        pose_input = self._read_kinematic_pose_inputs(data, stepping=stepping)
         if pose_input is None:
             self._last_kinematic_pose_signature = None
             return False
@@ -898,7 +932,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
         data.outputValue(self.aOutBoneCount).setInt(self._bone_count)
 
         mat_handle = data.outputValue(self.aOutBoneMatrices)
-        if self._cached_flat:
+        if solved and self._cached_flat:
             fn = om.MFnDoubleArrayData()
             arr = om.MDoubleArray(self._cached_flat)
             mat_handle.setMObject(fn.create(arr))
@@ -931,6 +965,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
         self._initialized = False
         self._bone_joints = []
         self._kinematic_corrections = {}
+        self._world_descriptors = None
         self._kinematic_bone_indices = set()
         self._last_gravity = None
         self._last_tick_config = None

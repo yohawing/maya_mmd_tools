@@ -952,6 +952,18 @@ bool MmdRenderShape::setMaterialSplitGeometry(
     return true;
 }
 
+void MmdRenderShape::updateDirtyMaterials()
+{
+    if (materialInputsDirty_) {
+        // Clear before evaluation so callbacks raised by a read remain pending.
+        materialInputsDirty_ = false;
+        const bool alphaReady = updateEvaluatedMaterialAlpha();
+        const bool valuesReady = updateEvaluatedMaterialValues();
+        const bool settingsReady = updateEvaluatedMaterialSettings();
+        if (!alphaReady || !valuesReady || !settingsReady) materialInputsDirty_ = true;
+    }
+}
+
 void MmdRenderShape::updateEvaluatedData()
 {
     MProfilingScope profile(mmdRenderProfileCategory(), MProfiler::kColorE_L1,
@@ -962,14 +974,7 @@ void MmdRenderShape::updateEvaluatedData()
             return;
         }
     }
-    if (materialInputsDirty_) {
-        // Clear before evaluation so callbacks raised by a read remain pending.
-        materialInputsDirty_ = false;
-        const bool alphaReady = updateEvaluatedMaterialAlpha();
-        const bool valuesReady = updateEvaluatedMaterialValues();
-        const bool settingsReady = updateEvaluatedMaterialSettings();
-        if (!alphaReady || !valuesReady || !settingsReady) materialInputsDirty_ = true;
-    }
+    updateDirtyMaterials();
 
     if (!consumeMeshInputDirty()) {
         return;

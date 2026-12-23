@@ -137,6 +137,16 @@
     "window": "animator_toolset"
   },
   {
+    "name": "animator-toolset-finger",
+    "window": "animator_toolset",
+    "page": "Finger"
+  },
+  {
+    "name": "animator-toolset-display",
+    "window": "animator_toolset",
+    "page": "Display"
+  },
+  {
     "name": "editing-current-model",
     "window": "editor",
     "page": "InfoTab",
@@ -426,6 +436,93 @@
     ]
   },
   {
+    "name": "export-animation",
+    "window": "editor",
+    "page": "ExportTab/motion",
+    "marks": [
+      "Format",
+      "Use frame range",
+      "Browse...",
+      "Export Animation"
+    ],
+    "crop": [
+      "Format",
+      "End",
+      "Browse...",
+      "Export Animation"
+    ]
+  },
+  {
+    "name": "export-camera",
+    "window": "editor",
+    "page": "ExportTab/camera",
+    "marks": [
+      "Export Strategy",
+      "Light",
+      "Browse...",
+      "Export Camera"
+    ],
+    "crop": [
+      "Export Strategy",
+      "End",
+      "Browse...",
+      "Export Camera"
+    ]
+  },
+  {
+    "name": "rendering-material-flags",
+    "window": "editor",
+    "page": "MaterialTab",
+    "scroll_to": "Edge Properties",
+    "marks": [
+      "Double Sided",
+      "Edge Drawing",
+      "Edge Color",
+      "Edge Size"
+    ],
+    "crop": [
+      "Rendering Flags",
+      "Edge Properties"
+    ]
+  },
+  {
+    "name": "import-model-create-dialog",
+    "window": "create_model_dialog"
+  },
+  {
+    "name": "import-model-translate-names",
+    "window": "translate_names_dialog"
+  },
+  {
+    "name": "import-model-repair-textures",
+    "window": "texture_issue_dialog",
+    "marks": [
+      "Fix all"
+    ]
+  },
+  {
+    "name": "rendering-self-shadow",
+    "window": "render_settings"
+  },
+  {
+    "name": "animation-time-editor-clip",
+    "window": "time_editor_clip"
+  },
+  {
+    "name": "animation-time-editor-prompt",
+    "window": "time_editor_prompt"
+  },
+  {
+    "name": "control-rig-bake-dialog",
+    "window": "rig_bake_dialog",
+    "mode": "bake_control"
+  },
+  {
+    "name": "control-rig-limb-bake",
+    "window": "rig_bake_dialog",
+    "mode": "to_ik"
+  },
+  {
     "name": "animation-bake-options",
     "window": "editor",
     "page": "ImportExportTab/animation",
@@ -438,5 +535,33 @@
       "Reduce Quality",
       "Clear Existing Motion"
     ]
+  },
+  {
+    "name": "control-rig-arm-ik-picker",
+    "window": "animator_toolset_rig"
+  },
+  {
+    "name": "physics-joint-values",
+    "window": "editor",
+    "page": "PhysicsTab",
+    "model": "tests/data/physics/test_hair_physics.pmx",
+    "click_before": [
+      "Joints"
+    ],
+    "marks": [
+      "Joint Type",
+      "Rigid Body A",
+      "Rigid Body B"
+    ],
+    "crop": [
+      "Physics Objects",
+      "Joint Values"
+    ]
+  },
+  {
+    "name": "animator-toolset-morph",
+    "window": "animator_toolset",
+    "page": "Morph",
+    "model": "tests/data/physics/test_hair_physics.pmx"
   }
 ]

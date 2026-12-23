@@ -975,6 +975,18 @@ def public_api_smoke(session: nox.Session) -> None:
 
 
 @nox.session(venv_backend="none")
+def docs_check(session: nox.Session) -> None:
+    """Check docs site Markdown files for terminology and orthography drift."""
+    _run_python_module(
+        session,
+        module="tools.docs_terminology_check",
+        posargs=session.posargs,
+        python_executable=sys.executable,
+        environment=dict(os.environ),
+    )
+
+
+@nox.session(venv_backend="none")
 def docs_screenshots(session: nox.Session) -> None:
     """Retake the docs site UI screenshots in an isolated Maya GUI."""
     _run_python_module(
@@ -1138,6 +1150,25 @@ def native_export_smoke(session: nox.Session) -> None:
         without_option=_without_option,
         resolve_existing_or_repo_path=_resolve_existing_or_repo_path,
     )
+
+
+@nox.session(venv_backend="none")
+def build_macos(session: nox.Session) -> None:
+    """Build universal Maya binaries over SSH and retrieve them."""
+    from tools.nox.release_build import build
+
+    build(session, ROOT, windows=False)
+
+
+@nox.session(venv_backend="none")
+def prepare_release(session: nox.Session) -> None:
+    """Build both platforms, run the quick gate and package without publishing."""
+    from tools.nox.release_build import build
+
+    if platform.system() != "Windows":
+        session.error("Run prepare_release on the Windows build host")
+    build(session, ROOT, windows=True)
+    session.notify("release_gate", posargs=["--quick"])
 
 
 @nox.session(venv_backend="none")

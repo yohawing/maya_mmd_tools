@@ -22,7 +22,7 @@ import maya.cmds as cmds
 
 from ..core.exceptions import MMDImportException
 from ..core.logger import get_logger
-from ..core.native.native_pmx_parser import parse_pmx_native
+from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
@@ -134,6 +134,7 @@ from .vmd_runtime_scene_apply import (
 )
 from .vmd_runtime_sources import (
     resolve_runtime_bake_sources,
+    resolve_runtime_pmx_bytes,
     resolve_runtime_pmx_bytes_and_morph_names,
     scale_vmd_bone_translation_bytes,
     should_use_mmd_runtime_bake,
@@ -162,10 +163,7 @@ try:
         MmdRuntimePhysicsWorld,
         get_runtime_feature_flags,
     )
-    from ..core.native.mmd_anim_runtime_local_channels import (
-        compute_maya_local_channels,
-        compute_maya_local_channels_batch,
-    )
+    from ..core.native.mmd_anim_runtime_local_channels import get_local_channel_solver
     HAS_MMD_RUNTIME = True
 except Exception:
     HAS_MMD_RUNTIME = False
@@ -182,8 +180,9 @@ except Exception:
         return 0
 
     MmdRuntimeModel = MmdRuntimeClip = MmdRuntimeInstance = MmdRuntimePhysicsWorld = None  # type: ignore
-    compute_maya_local_channels = None  # type: ignore
-    compute_maya_local_channels_batch = None  # type: ignore
+
+    def get_local_channel_solver(*, batch=False):
+        return None
 
 
 # ``HumanIkImportLock.blocked`` value -> ``MMDImportException.reason_code`` for
@@ -338,6 +337,7 @@ class VmdConverter:
             "_bone_rotate_orders",
             "_runtime_bind_world_matrices",
             "_runtime_no_orient_bind_world_matrices",
+            "_runtime_bind_corrections",
         ):
             if not hasattr(self, attr_name):
                 setattr(self, attr_name, {})
@@ -351,6 +351,7 @@ class VmdConverter:
             bone_rotate_orders=self._bone_rotate_orders,
             runtime_bind_world_matrices=self._runtime_bind_world_matrices,
             runtime_no_orient_bind_world_matrices=self._runtime_no_orient_bind_world_matrices,
+            bind_corrections=self._runtime_bind_corrections,
             native_local_decompose_cache={
                 "inputs": getattr(self, "_native_local_decompose_inputs", None),
             },
@@ -393,6 +394,7 @@ class VmdConverter:
             runtime_batch_world_matrices_for_frame=self._runtime_batch_world_matrices_for_frame,
             compute_all_bone_locals=self._compute_all_bone_locals,
             append_bone_locals_to_channel_arrays=self._append_bone_locals_to_channel_arrays,
+            static_tolerances=(self._static_eps_translate, self._static_eps_rotate),
         )
 
     def _runtime_scene_apply_context(self) -> VmdRuntimeSceneApplyContext:
@@ -736,14 +738,12 @@ class VmdConverter:
             # Runtime final-pose bake writes absolute joint channels.  Additive
             # animation layers can turn held rotation samples back into base
             # values after the last VMD key, so bake mode keys the base attrs.
-            # Control Rig motion is authored on controller base attributes.  A
-            # VMD_Motion animLayer would introduce animBlendNode ownership and
-            # break the two-representation single-writer contract (layer
-            # support is deferred until the bidirectional bake slice).
+            # Stacked Control Rig imports key the resolved controller plugs
+            # on a new layer. Explicit replacement retains the base-key path.
             use_animation_layers_for_import = (
                 self.use_animation_layers
                 and not import_context.bake_mode
-                and not import_context.create_mmd_control_rig
+                and not (import_context.create_mmd_control_rig and import_context.clear_existing_motion)
             )
 
             # アニメーションレイヤーの作成
@@ -761,6 +761,8 @@ class VmdConverter:
                             override=False,
                             weight=1.0,
                         )
+                        if control_rig_transaction is not None:
+                            control_rig_transaction["created_anim_layer"] = self.anim_layer
                         self._restore_cleared_anim_layer_position(self.anim_layer)
             else:
                 self.anim_layer = None
@@ -1280,6 +1282,18 @@ class VmdConverter:
         return channels
 
     @classmethod
+    def _active_vmd_bone_names(cls, frames, allowed_names=None) -> set:
+        """One non-identity sample activates the entire named track."""
+        active = set()
+        for frame in frames:
+            name = str(frame.bone_name if hasattr(frame, "bone_name") else frame.get("bone_name", ""))
+            if not name or name in active or (allowed_names is not None and name not in allowed_names):
+                continue
+            if not cls._vmd_bone_frame_is_identity(frame):
+                active.add(name)
+        return active
+
+    @classmethod
     def _control_rig_bone_frames_for_import(cls, frames, mapped_names=None) -> list:
         """Filter Control Rig frames to active roles present on the target.
 
@@ -1288,19 +1302,10 @@ class VmdConverter:
         mapping are also removed before key conversion so the legacy converter
         cannot report them as failed bones.
         """
-        frames = frames if isinstance(frames, RegisteredSparseFrames) else list(frames or [])
+        if not isinstance(frames, (list, tuple)):
+            frames = list(frames or ())
         allowed_names = None if mapped_names is None else {str(name) for name in mapped_names}
-        active_names = set()
-        for frame in frames:
-            name = str(
-                frame.bone_name if hasattr(frame, "bone_name") else frame.get("bone_name", "")
-            )
-            if (
-                name
-                and not cls._vmd_bone_frame_is_identity(frame)
-                and (allowed_names is None or name in allowed_names)
-            ):
-                active_names.add(name)
+        active_names = cls._active_vmd_bone_names(frames, allowed_names)
         if isinstance(frames, RegisteredSparseFrames):
             return frames.for_names(active_names)
         return [
@@ -1714,12 +1719,7 @@ class VmdConverter:
 
         requested_vmd_names = set()
         if vmd_data is not None and getattr(vmd_data, "bone_frames", None):
-            requested_vmd_names = {
-                str(frame.bone_name if hasattr(frame, "bone_name") else frame.get("bone_name", ""))
-                for frame in vmd_data.bone_frames
-                if not self._vmd_bone_frame_is_identity(frame)
-            }
-            requested_vmd_names.discard("")
+            requested_vmd_names = self._active_vmd_bone_names(vmd_data.bone_frames)
             # This read-only mapping preflight must happen before creating or
             # entering a control rig, so optional VMD roles can be classified
             # before any transient scene mutation.
@@ -1949,6 +1949,10 @@ class VmdConverter:
                     if not cmds.objExists(plug):
                         continue
                     channel = capture_animation_channel_snapshot(cmds, plug)
+                    # Static locked channels and compound-driven children cannot
+                    # be written by the importer or restored with setAttr.
+                    if not channel.get("incoming") and not cmds.getAttr(plug, settable=True):
+                        continue
                 except Exception:
                     continue
                 snapshot.append(
@@ -2380,6 +2384,13 @@ class VmdConverter:
 
         root = transaction["root"]
         errors = []
+        layer = transaction.get("created_anim_layer")
+        if layer:
+            try:
+                if cmds.objExists(layer):
+                    cmds.delete(layer)
+            except Exception as exc:
+                errors.append(f"remove imported animation layer failed: {exc}")
         if transaction.get("entered_here"):
             try:
                 restore_mmd_control_rig_attached(root)
@@ -2680,12 +2691,7 @@ class VmdConverter:
         authority. Raw VMD names and interpolation bytes are not consulted for
         authored values. Export derives values and interpolation from Maya curves.
         """
-        resolved_pmx_bytes, _ = resolve_runtime_pmx_bytes_and_morph_names(
-            pmx_bytes,
-            pmx_path,
-            self.logger,
-            parse_pmx_native,
-        )
+        resolved_pmx_bytes = resolve_runtime_pmx_bytes(pmx_bytes, pmx_path, self.logger)
 
         def fail(reason_code: str, message: str):
             self._record_profile_warning(
@@ -2916,7 +2922,7 @@ class VmdConverter:
             pmx_bytes,
             pmx_path,
             self.logger,
-            parse_pmx_native,
+            parse_pmx_morph_names_native,
         )
         if not resolved_pmx_bytes:
             self.logger.error("Could not get PMX data required for runtime bake")
@@ -3278,7 +3284,7 @@ class VmdConverter:
         """
         context = self._runtime_local_decompose_context()
         try:
-            return compute_all_bone_locals(context, world_matrices, compute_maya_local_channels)
+            return compute_all_bone_locals(context, world_matrices, get_local_channel_solver())
         finally:
             self._sync_runtime_local_decompose_context(context)
 
@@ -3289,7 +3295,7 @@ class VmdConverter:
         """Use mmd-anim FFI to decompose runtime world matrices when available."""
         context = self._runtime_local_decompose_context()
         try:
-            return compute_all_bone_locals_native(context, world_matrices, compute_maya_local_channels)
+            return compute_all_bone_locals_native(context, world_matrices, get_local_channel_solver())
         finally:
             self._sync_runtime_local_decompose_context(context)
 
@@ -3297,7 +3303,7 @@ class VmdConverter:
         """Compute native local channels for an entire runtime batch when possible."""
         context = self._runtime_local_decompose_context()
         try:
-            return compute_native_local_channel_batch(context, batch_result, compute_maya_local_channels_batch)
+            return compute_native_local_channel_batch(context, batch_result, get_local_channel_solver(batch=True))
         finally:
             self._sync_runtime_local_decompose_context(context)
 

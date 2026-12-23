@@ -10,7 +10,7 @@ Development uses the following tools:
 
 - Maya 2024–2027 (tests run in `mayapy`)
 - [uv](https://docs.astral.sh/uv/) (tasks run with `uvx nox`)
-- CMake and the Maya devkit (to build the C++ plug-in)
+- CMake and the Maya devkit (to build the C++ plugin)
 - Rust and Cargo (to build the native library for `mmd-anim`)
 
 The repository uses Git LFS and submodules. After cloning, initialize the submodule:
@@ -29,8 +29,8 @@ To find the Maya installation, the tools check the `MAYA_LOCATION_<version>` env
 | Path | Contents |
 | --- | --- |
 | `mmd_tools/` | The main Python package, organized into `core`, `io`, `converters`, `ui`, and other modules. |
-| `plug-ins/` | The Maya plug-in entry point `mmd_tools_plugin.py` and the C++ plug-ins for each Maya version. |
-| `cpp/` | Source code for the C++ plug-in `mmd_tools_cpp`. |
+| `plug-ins/` | The Maya plugin entry point `mmd_tools_plugin.py` and the C++ plugins for each Maya version. |
+| `cpp/` | Source code for the C++ plugin `mmd_tools_cpp`. |
 | `external/mmd-anim/` | Submodule for [mmd-anim](https://github.com/yohawing/mmd-anim), the MMD animation evaluation library. |
 | `tests/` | Unit, integration, and GUI test cases and fixtures. |
 | `tools/` | Development tools, such as the Nox task implementations and verification scripts. |
@@ -104,6 +104,16 @@ npm run build
 ```
 
 `npm run dev` starts the development server, `npm run check` checks the site, and `npm run build` generates the static site.
+
+Japanese (directly under `docs/`) is the source of truth, and the English (`docs/en/`), Simplified Chinese (`docs/zh-CN/`), and Traditional Chinese (`docs/zh-TW/`) translations are managed with Blume. After updating the Japanese pages, check and update the translations with the following commands.
+
+```sh
+cd docs-site
+npm run translate:check
+npm run translate
+```
+
+After `npm run translate` finishes, `translation-assets.mjs` runs automatically to fix image paths inside the translated pages.
 
 ## Documentation screenshots [#ドキュメント用スクリーンショット]
 

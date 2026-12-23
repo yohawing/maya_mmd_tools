@@ -106,6 +106,16 @@ npm run build
 
 `npm run dev`で開発サーバーを起動し、`npm run check`でサイトを検査し、`npm run build`で静的サイトを生成します。
 
+日本語（`docs/`直下）を正本とし、英語（`docs/en/`）・簡体字（`docs/zh-CN/`）・繁体字（`docs/zh-TW/`）の翻訳はBlumeで管理しています。日本語の本文を更新した後は、次のコマンドで翻訳の差分を確認して更新します。
+
+```sh
+cd docs-site
+npm run translate:check
+npm run translate
+```
+
+`npm run translate`の実行後には`translation-assets.mjs`が自動で走り、翻訳ページ内の画像パスを補正します。
+
 ## ドキュメント用スクリーンショット
 
 UIを変更したときは、Mayaをバックグラウンド起動してUIスクリーンショットを`docs/assets/screenshots/ui/`へ一括で撮り直せます。

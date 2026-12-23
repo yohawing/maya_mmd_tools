@@ -32,6 +32,8 @@ Self-shadow settings are shared across the scene and are stored on the `mmd_ligh
 1. In the panel menu, open `Renderer` and click the option box next to `MMD Render`.
 2. In the `MMD Render` window, choose a mode under `Self Shadow`.
 
+![MMD Render options window showing the self-shadow mode, saved shadow distance, and reload button](../../assets/screenshots/ui/rendering-self-shadow.png)
+
 If the scene has no MMD light, the window shows a `Create MMD Light` button. Click it to create a light and enable the settings. If the scene has more than one MMD light, the settings cannot be changed; reduce them to a single light in the scene, then click `Reload`.
 
 The self-shadow mode and distance from a VMD are also loaded together with the light motion.
@@ -55,6 +57,8 @@ Drawing settings for each material are changed on the `Material` tab of `MMD > M
 For `Sphere Mode` (3 in the figure), you can choose `Disabled`, `Multiply (SPH)`, `Additive (SPA)`, or `Subtexture`. When you select `Toon Sharing` (4 in the figure), the material uses one of the shared toon textures, `toon01.bmp` through `toon10.bmp`.
 
 To display outlines, select `Edge Drawing` and set `Edge Color` and `Edge Size`. The `Shader Outline` setting in `Edge Properties` applies only to the legacy DX11 shader, so use `Edge Drawing` with MMD Render. For materials whose back faces should also be visible, select `Double Sided`.
+
+![Rendering Flags and Edge Properties at the bottom of the Material tab. 1 is Double Sided, 2 is Edge Drawing, 3 is Edge Color, and 4 is Edge Size](../../assets/screenshots/ui/rendering-material-flags.png)
 
 ## Fix overlapping semi-transparent parts [#半透明の重なりを調整する]
 

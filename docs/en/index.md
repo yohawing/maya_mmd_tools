@@ -36,6 +36,7 @@ For detailed installation steps, see [Getting started](/getting-started).
 | --- | --- |
 | Install the tools and load your first model and motion | [Getting started](/getting-started) |
 | Load motions, poses, or cameras | [Animation](/guides/animation) |
+| Quickly adjust poses, expressions, and viewport visibility with pickers | [Animator Toolset](/guides/animator-toolset) |
 | Animate hair and clothing with physics | [Physics](/guides/physics) |
 | Display models in the viewport with an MMD-like look | [Rendering](/guides/rendering) |
 | Edit materials, bones, morphs, and display frames | [Editing models](/guides/editing) |

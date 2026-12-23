@@ -32,6 +32,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_SOURCE_VERTEX_INDICES,
     ATTR_MMD_DISPLAY_FRAMES_JSON,
     ATTR_MMD_MODEL_REGISTRY,
+    ATTR_MMD_MORPH_DATA,
 )
 from mmd_tools.core import maya_mesh_utils, maya_name_utils
 from mmd_tools.core.logger import get_logger
@@ -42,6 +43,7 @@ from mmd_tools.core.morph_binding_resolver import (
     MorphBindingResolutionError,
 )
 from mmd_tools.core.morph_authoring import MorphReindexResult, classify_morph_change
+from mmd_tools.core.morph_metadata_reader import PMX_MORPH_TYPE_NAMES
 from mmd_tools.core.morph_topology import (
     TOPOLOGY_VERSION,
     compute_group_topology,
@@ -148,6 +150,11 @@ def apply_morph_value_patch(
             old_morph,
             controller_slot=old_morph.index,
         )
+    if {"name", "name_english", "panel"} & changed:
+        entries = _root_morph_entries(adapter, root)
+        if entries is not None and new_morph.index < len(entries):
+            entries[new_morph.index].update(_morph_entry(new_morph))
+            _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, entries)
     _write_morph_values(adapter, canonical, old_morph, new_morph, changed)
     if "name" in changed:
         controller = controller or _resolve_controller(adapter, root, allow_missing=False)
@@ -215,6 +222,7 @@ def apply_morph_reindex(
     if index not in by_index or new_position not in by_index:
         _fail("morph adjacent swap index is not registry-owned")
     swap = {index: new_position, new_position: index}
+    entries = _root_morph_entries(adapter, root, records)
 
     controller = _resolve_controller(adapter, root, allow_missing=False)
     if controller is None:
@@ -251,6 +259,11 @@ def apply_morph_reindex(
     if display_frames is not None:
         _write_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, remapped_display)
     _apply_runtime_reindex_state(adapter, runtime_state, swap)
+    if entries is not None:
+        entries[index], entries[new_position] = entries[new_position], entries[index]
+        for position in swap:
+            entries[position]["index"] = position
+        _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, entries)
 
     bindings = tuple(
         sorted(
@@ -268,6 +281,51 @@ def apply_morph_reindex(
         swapped_indices=(index, new_position),
         bindings=bindings,
     )
+
+
+_PMX_TYPE_IDS = {name: index for index, name in PMX_MORPH_TYPE_NAMES.items()}
+
+
+def _morph_entry(morph: MmdMorphSpec) -> dict[str, Any]:
+    return {
+        "index": morph.index, "name_jp": morph.name, "name_en": morph.name_english,
+        "panel": morph.panel, "type": _PMX_TYPE_IDS[morph.morph_type],
+    }
+
+
+def _root_morph_entries(
+    adapter: Any, root: str, records: Sequence[Mapping[str, Any]] | None = None,
+) -> list[dict[str, Any]] | None:
+    """Preserve legacy roots and recover missing trailing entries from owned bindings."""
+    if not _has_attr(adapter, root, ATTR_MMD_MORPH_DATA):
+        return None
+    raw = _call(adapter, "get_attr", f"{root}.{ATTR_MMD_MORPH_DATA}")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    try:
+        entries = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        _fail(f"{root}.{ATTR_MMD_MORPH_DATA} contains invalid JSON: {exc}")
+    if isinstance(entries, dict):
+        return None
+    if not isinstance(entries, list) or any(
+        not isinstance(entry, dict) or type(entry.get("index")) is not int or entry["index"] != i
+        for i, entry in enumerate(entries)
+    ):
+        _fail(f"{root}.{ATTR_MMD_MORPH_DATA} must contain contiguous morph indices")
+    if records is not None and len(entries) != len(records):
+        if len(entries) > len(records):
+            _fail("source morph count exceeds registry size")
+        for record in sorted(records, key=lambda item: item["index"])[len(entries):]:
+            node = record["binding"]
+            entries.append({
+                "index": record["index"],
+                "name_jp": _read_string(adapter, node, "mmd_morph_name"),
+                "name_en": _read_string(adapter, node, "mmd_morph_name_en"),
+                "panel": _read_int(adapter, node, "mmd_morph_panel"),
+                "type": _PMX_TYPE_IDS[record["morph_type"]],
+            })
+    return entries
 
 
 def apply_morph_create(
@@ -316,6 +374,7 @@ def apply_morph_create(
         _fail("morph indices must be a contiguous registry-owned range")
     new_index = len(records)
     candidate = replace(morph, index=new_index)
+    entries = _root_morph_entries(adapter, root, records)
     controller = _resolve_controller(adapter, root, allow_missing=True)
     if controller is not None:
         _preflight_new_controller_slot(adapter, controller, new_index)
@@ -351,6 +410,9 @@ def apply_morph_create(
         )
     if vertex_plan:
         _apply_new_vertex_targets(adapter, controller, vertex_plan[0])
+    if entries is not None:
+        entries.append(_morph_entry(bound))
+        _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, entries)
     return bound
 
 
@@ -825,6 +887,7 @@ def apply_morph_spec_change(
     _require_model_spec(new_spec, "new_spec")
     _validate_non_morph_sections(old_spec, new_spec)
     _reject_policy_edits(old_spec, new_spec)
+    entries = _root_morph_entries(adapter, root)
 
     registry = registry_api.ensure_model_registry(root)
     owned = {_canonical_node(adapter, str(node)) for node in registry_api.list_model_registry_members(root, REGISTRY_CATEGORY_MORPH)}
@@ -900,6 +963,8 @@ def apply_morph_spec_change(
         registry_api.unregister_model_members(registry, REGISTRY_CATEGORY_MORPH, deleted_nodes)
         for node in deleted_nodes:
             _call(adapter, "delete", node)
+    if entries is not None:
+        _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, [_morph_entry(m) for m in bound_morphs])
     for morph_type in sorted(rebuild_types):
         try:
             result = rebuilders[morph_type](root)

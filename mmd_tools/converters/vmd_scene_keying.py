@@ -44,9 +44,24 @@ def _base_ui_value_at_frame(node_name: str, attr: str, frame: float) -> float:
 
 
 def _layer_base_ui_value(node_name: str, attr: str) -> float:
-    """Return the current base value in Maya UI units for additive layer deltas."""
+    """Read the additive stack's base without sampling earlier VMD layers."""
+    plug = f"{node_name}.{attr}"
+    visited = set()
+    while plug not in visited:
+        visited.add(plug)
+        source = cmds.connectionInfo(plug, sourceFromDestination=True)
+        if not source:
+            break
+        blend, _, output = source.partition(".")
+        kind = cmds.nodeType(blend)
+        if kind == "animBlendNodeAdditiveRotation" and output in ("outputX", "outputY", "outputZ"):
+            plug = f"{blend}.inputA{output[-1]}"
+        elif kind in ("animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF"):
+            plug = f"{blend}.inputA"
+        else:
+            break
     try:
-        value = cmds.getAttr(f"{node_name}.{attr}")
+        value = cmds.getAttr(plug)
         if isinstance(value, (list, tuple)):
             value = value[0]
         if isinstance(value, (list, tuple)):
@@ -189,26 +204,22 @@ def _find_layer_anim_curve(node_name: str, attr: str, animation_layer: str) -> O
     return _anim_layer_curve_for_plug(f"{node_name}.{attr}", animation_layer)
 
 
-def _ensure_layer_anim_curve(
+def _seed_layer_anim_curve(
     context: VmdKeyingContext,
     node_name: str,
     attr: str,
     samples: List[Tuple[float, float]],
     animation_layer: str,
-) -> Optional[oma.MFnAnimCurve]:
-    """Ensure Maya has built the animLayer blend network, then return its curve."""
+) -> None:
+    """Register the plug and seed a key only if Maya has not created its curve."""
     plug = f"{node_name}.{attr}"
     try:
         cmds.animLayer(animation_layer, edit=True, attribute=plug)
     except Exception as exc:
         context.logger.debug(f"animLayer attribute registration failed for {plug}: {exc}")
 
-    curve = _find_layer_anim_curve(node_name, attr, animation_layer)
-    if curve is not None:
-        return curve
-
-    if not samples:
-        return None
+    if not samples or _find_layer_anim_curve(node_name, attr, animation_layer) is not None:
+        return
 
     try:
         seed_frame = float(samples[0][0])
@@ -221,12 +232,6 @@ def _ensure_layer_anim_curve(
             )
     except Exception as exc:
         context.logger.debug(f"animLayer seed key failed for {plug}: {exc}")
-        return None
-
-    curve = _find_layer_anim_curve(node_name, attr, animation_layer)
-    if curve is None:
-        context.logger.debug(f"Could not locate animLayer curve for {plug} on {animation_layer}")
-    return curve
 
 
 def _create_scalar_channel_curves(
@@ -260,15 +265,12 @@ def _create_scalar_channel_curves(
     curves: Dict[str, oma.MFnAnimCurve] = {}
     with vmd_profile.scope("animLayer_curve_setup", count=len(attrs)):
         for attr in attrs:
-            curve = _ensure_layer_anim_curve(context, node_name, attr, channel_samples[attr], animation_layer)
-            if curve is not None:
-                curves[attr] = curve
-        refreshed_curves: Dict[str, oma.MFnAnimCurve] = {}
+            _seed_layer_anim_curve(context, node_name, attr, channel_samples[attr], animation_layer)
+        # Resolve after all registrations because sibling axes can change the blend network.
         for attr in attrs:
             curve = _find_layer_anim_curve(node_name, attr, animation_layer)
             if curve is not None:
-                refreshed_curves[attr] = curve
-        curves = refreshed_curves
+                curves[attr] = curve
         cleared = set()
         for attr, curve in curves.items():
             curve_name = curve.name()
@@ -281,6 +283,18 @@ def _create_scalar_channel_curves(
             except Exception as exc:
                 context.logger.debug(f"Failed to clear animLayer seed keys for {node_name}.{attr}: {exc}")
     return curves
+
+
+def _sample_times(samples, previous):
+    """Reuse the previous channel's Maya times only for the same ordered frames."""
+    frames = [frame for frame, _ in samples]
+    if previous is not None and frames == previous[0]:
+        return previous
+    # MTimeArray elements are writable references, each in the current UI unit.
+    times = om.MTimeArray(len(frames), om.MTime(0.0, om.MTime.uiUnit()))
+    for time, frame in zip(times, frames):
+        time.value = float(frame)
+    return frames, times
 
 
 def batch_create_and_key_curves(
@@ -309,36 +323,19 @@ def batch_create_and_key_curves(
 
     tangent = oma.MFnAnimCurve.kTangentLinear
     shared_times = None
-    if channel_samples:
-        first_samples = next((samples for samples in channel_samples.values() if samples), None)
-        if first_samples:
-            try:
-                shared_times = om.MTimeArray()
-                for frame, _ in first_samples:
-                    shared_times.append(om.MTime(float(frame), om.MTime.uiUnit()))
-            except Exception:
-                shared_times = None
-
     success_any = False
     for attr, samples in channel_samples.items():
         if not samples:
             continue
-        used_api = False
         if attr in curves:
             curve = curves[attr]
             try:
-                times = shared_times
-                vals = om.MDoubleArray()
-                for frame, val in samples:
-                    value = _as_layer_delta(joint_name, attr, val) if animation_layer else float(val)
-                    vals.append(value)
-                if times is None or len(times) != len(vals):
-                    times = om.MTimeArray()
-                    for frame, _ in samples:
-                        times.append(om.MTime(float(frame), om.MTime.uiUnit()))
+                shared_times = _sample_times(samples, shared_times)
+                # The plug cannot change while assembling one addKeys payload.
+                base = _layer_base_value(joint_name, attr) if animation_layer else 0.0
+                vals = om.MDoubleArray([float(val) - base for _, val in samples])
                 with vmd_profile.scope("addKeys", count=len(samples)):
-                    curve.addKeys(times, vals, tangent, tangent, False)
-                used_api = True
+                    curve.addKeys(shared_times[1], vals, tangent, tangent, False)
                 success_any = True
                 continue
             except Exception as e:
@@ -361,8 +358,7 @@ def batch_create_and_key_curves(
                 success_any = True
             except Exception:
                 pass
-        if not used_api:
-            context.logger.debug(f"Used opt-in cmds.setKeyframe fallback for {joint_name}.{attr}")
+        context.logger.debug(f"Used opt-in cmds.setKeyframe fallback for {joint_name}.{attr}")
     return success_any
 
 
@@ -388,7 +384,7 @@ def batch_create_and_key_curve_arrays(
             if state.get("first") is not None:
                 if animation_layer:
                     layer_static_values[attr] = om.MDoubleArray(
-                        [_as_layer_delta(joint_name, attr, float(state["first"]))] * len(times)
+                        len(times), _as_layer_delta(joint_name, attr, float(state["first"]))
                     )
                     dynamic_attrs.append(attr)
                 else:
@@ -428,13 +424,14 @@ def batch_create_and_key_curve_arrays(
         curve = curves.get(attr)
         if curve:
             try:
+                values_to_key = values
                 if animation_layer and attr not in layer_static_values:
-                    layer_values = om.MDoubleArray()
-                    for index in range(len(values)):
-                        layer_values.append(_as_layer_delta(joint_name, attr, values[index]))
-                    values_to_key = layer_values
-                else:
-                    values_to_key = values
+                    base = _layer_base_value(joint_name, attr)
+                    # Subtracting positive zero leaves even signed zero samples unchanged.
+                    if base != 0.0 or math.copysign(1.0, base) < 0.0:
+                        values_to_key = om.MDoubleArray()
+                        for value in values:
+                            values_to_key.append(value - base)
                 with vmd_profile.scope("addKeys", count=len(values_to_key)):
                     curve.addKeys(times, values_to_key, tangent, tangent, False)
                 keyed += 1
@@ -501,20 +498,20 @@ def batch_key_scalar_channels(
         create_error = exc
 
     tangent = oma.MFnAnimCurve.kTangentLinear
+    shared_times = None
     success_any = False
     for attr in attrs:
         samples = channel_samples[attr]
         curve = curves.get(attr)
         if curve:
             try:
-                times = om.MTimeArray()
+                shared_times = _sample_times(samples, shared_times)
                 values = om.MDoubleArray()
-                for frame, value in samples:
-                    times.append(om.MTime(float(frame), om.MTime.uiUnit()))
-                    api_value = math.radians(float(value)) if "rotate" in attr.lower() else float(value)
-                    values.append(api_value)
+                rotate = "rotate" in attr.lower()
+                for _, value in samples:
+                    values.append(math.radians(float(value)) if rotate else float(value))
                 with vmd_profile.scope("addKeys", count=len(samples)):
-                    curve.addKeys(times, values, tangent, tangent, False)
+                    curve.addKeys(shared_times[1], values, tangent, tangent, False)
                 success_any = True
                 continue
             except Exception as exc:

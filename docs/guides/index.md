@@ -9,6 +9,7 @@ description: モデルの読み込みから編集、物理、描画、書き出�
 | --- | --- |
 | PMX・PMDモデルの読み込み設定や、名前・テクスチャパスの扱いを知る | [モデルのインポート](/guides/import-model) |
 | VMD・VPDを読み込む、Time Editorでモーションをつなぐ | [アニメーション](/guides/animation) |
+| ピッカーでボーン・指・モーフを選び、ポーズや表情を調整する | [アニメーターツールセット](/guides/animator-toolset) |
 | 髪やスカートを物理演算で動かす、ベイクする | [物理](/guides/physics) |
 | MMDに近い見た目でビューポートに表示する | [レンダリング](/guides/rendering) |
 | マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/guides/editing) |

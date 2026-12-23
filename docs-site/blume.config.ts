@@ -44,7 +44,6 @@ export default defineConfig({
       "**/_*",
       "**/.*",
       "README_ja.md",
-      "control-rig-arm-ik.md", // README_ja.mdから参照するGitHub用の資料
       "RELEASE.md",
       "plugin-api.md",
       "plans/**",

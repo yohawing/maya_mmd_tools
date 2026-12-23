@@ -15,6 +15,7 @@ Candidate plugin paths follow the same layout as
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -40,7 +41,7 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core import cpp_plugin_locator, maya_name_utils
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.native.native_pmx_parser import parse_pmx_native
+from mmd_tools.core.native.native_pmx_parser import parse_pmx_native, strip_repeated_vertex_faces
 from mmd_tools.converters.material_shader_parameters import (
     ATTR_MMD_DIFFUSE_ALPHA,
     ATTR_MMD_EDGE_ALPHA,
@@ -160,6 +161,28 @@ def _require_dx11_for_vp2_ownership(cmds) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _load_checked_geometry(cmds, pmx, command_args):
+    """Use the existing native index buffers when the loaded plug-in supports it."""
+    try:
+        help_text = cmds.help("mmdFastLoad")
+    except (AttributeError, RuntimeError):
+        help_text = ""
+    if "-checkRepeatedFaces" in (help_text or ""):
+        result = cmds.mmdFastLoad(checkRepeatedFaces=True, **command_args)
+        if result != "repeatedVertexFaces":
+            return result
+    # Older plug-ins silently ignore unknown flags. Check before creating any DAG nodes.
+    original_count = len(pmx.faces)
+    repaired = strip_repeated_vertex_faces(pmx, Path(command_args["f"]))
+    if repaired is None:
+        return cmds.mmdFastLoad(**command_args)
+    logger.warning("Skipping %d PMX triangles with repeated vertex indices", original_count - len(pmx.faces))
+    with tempfile.TemporaryDirectory(prefix="mmd_geometry_") as directory:
+        geometry = Path(directory) / "mesh.pmx"
+        geometry.write_bytes(repaired)
+        return cmds.mmdFastLoad(**{**command_args, "f": str(geometry)})
+
+
 def _fast_import_full_model(
     filepath, base_name, scale, include_morphs, vp2_ownership, options, progress_callback, cmds
 ) -> Optional[str]:
@@ -196,7 +219,7 @@ def _fast_import_full_model(
     # but have no geometry for MFnMesh to create.
     if pmx.vertices or pmx.faces:
         try:
-            native_mesh = cmds.mmdFastLoad(**command_args)
+            native_mesh = _load_checked_geometry(cmds, pmx, command_args)
         except RuntimeError as exc:
             if vp2_ownership:
                 raise

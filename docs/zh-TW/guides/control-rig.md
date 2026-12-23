@@ -18,7 +18,7 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ![MMD 控制骨架管理視窗中的 Setup 按鈕](../../assets/screenshots/ui/control-rig-setup.png)
 
-1. 選擇 `MMD > Manage Control Rig`。若從[動畫師工具組](/guides/animation#ポーズを手で調整する)開啟，請點選右下角的 `Manage rig`（骨架管理）。
+1. 選擇 `MMD > Manage Control Rig`。若從[動畫師工具組](/guides/animator-toolset)開啟，請點選右下角的 `Manage rig`（骨架管理）。
 2. 在上方的下拉式選單中選擇目標角色。如果清單中沒有，請點選 `Refresh`（重新整理）。
 3. 點選 `Setup`（設定）。
 
@@ -31,6 +31,8 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 1. 點選動畫師工具組右下角的 `Bake…`（烘焙…）。
 2. 若要用控制器編輯，請選擇「MMD → 控制骨架」；若要將編輯結果寫回骨骼，請選擇「控制骨架 → MMD」。
 3. 確認目標模型與開始、結束影格後，按下「烘焙」。
+
+![在整合烘焙對話框中選擇 MMD → Control Rig 的畫面](../../assets/screenshots/ui/control-rig-bake-dialog.png)
 
 骨架會以整個模型為單位切換。若要轉移整段動作，請指定從動作開頭到結尾的範圍。
 
@@ -52,13 +54,17 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ### 以 IK/FK 切換手臂 [#腕をikfkで切り替える]
 
-1. 在 `Animator Toolset` 的身體選取器中，按下左臂或右臂的「IK」按鈕。
-2. 會在維持目前姿勢的狀態下選取手腕控制器。移動、旋轉手腕；若要改變手肘方向，請點選選取器上的上臂並旋轉。
-3. 再次按下「IK」即可回到 FK，目前的姿勢會記錄為該影格的 FK 關鍵影格。手臂 IK 與 FK 的切換本身無法設定關鍵影格。
+![啟用控制骨架時的 Animator Toolset，左右手臂旁顯示 IK 按鈕，右下角顯示 Manage rig 與 Bake… 按鈕](../../assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
-如果手臂伸成一直線無法彎曲，請先稍微旋轉上臂，再移動手腕。
+1. 在 `Animator Toolset` 的身體選取器中，按下左臂或右臂的「IK」按鈕。
+2. 會在維持目前姿勢的狀態下選取手腕控制器，同時啟用手臂 IK 一側的肩 P（Shoulder P）控制器會暫時隱藏。移動、旋轉手腕；若要改變手肘方向，請點選選取器上的上臂並旋轉。
+3. 再次按下「IK」即可回到 FK，肩 P 控制器會恢復顯示，目前的姿勢會記錄為該影格的 FK 關鍵影格。手臂 IK 與 FK 的切換本身無法設定關鍵影格。
+
+如果手臂伸成一直線無法彎曲，請先稍微旋轉上臂，再移動手腕。此外，上臂與大腿的控制器也會跟隨 IK 姿勢。
 
 ### 對手臂或腿部進行範圍烘焙 [#腕や脚を範囲ベイクする]
+
+![在整合烘焙對話框中選擇 FK → IK 的畫面，用於指定要轉換的手臂／腿部與開始、結束影格](../../assets/screenshots/ui/control-rig-limb-bake.png)
 
 1. 開啟「烘焙…」，選擇模型以及「FK → IK」或「IK → FK」。
 2. 選擇要轉換的手臂或腿部，可以一次選擇多個部位。腿部會讓足 IK 與腳尖 IK 的開關狀態一致。

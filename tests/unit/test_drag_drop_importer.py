@@ -65,6 +65,12 @@ class _RecordingReadmeAdapter:
 
 
 class TestDragDropImporter(unittest.TestCase):
+    def test_repeated_texture_warnings_are_counted_without_hiding_other_codes(self):
+        warnings = [{"reason": "non_ascii_path"}] * 25 + [{"code": "missing_texture"}]
+        message = drag_drop_importer._partial_import_warning("model", "model.pmx", warnings)
+        self.assertIn("non_ascii_path (x25), missing_texture", message)
+        self.assertEqual(message.count("non_ascii_path"), 1)
+
     def test_path_from_drop_url_decodes_file_url(self):
         if os.name == "nt":
             url = "file:///F:/MMD/%E3%83%A2%E3%83%87%E3%83%AB/model.pmx"

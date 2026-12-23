@@ -21,13 +21,14 @@ VMD_EXPORT_STRATEGIES = frozenset(
 # malformed multi-million-frame file must not turn validation itself into a
 # second unbounded allocation.
 _STREAM_MAX_ISSUES = 100
+# Skip interpolation bytes and camera FOV, which have no streaming checks.
 _STREAM_SECTIONS = (
-    ("bone_frames", 111),
-    ("morph_frames", 23),
-    ("camera_frames", 61),
-    ("light_frames", 28),
-    ("shadow_frames", 9),
-    ("ik_show_hide_frames", 9),
+    ("bone_frames", struct.Struct("<15sI7f64x")),
+    ("morph_frames", struct.Struct("<15sIf")),
+    ("camera_frames", struct.Struct("<I7f28xB")),
+    ("light_frames", struct.Struct("<I6f")),
+    ("shadow_frames", struct.Struct("<IBf")),
+    ("ik_show_hide_frames", struct.Struct("<IBI")),
 )
 _STREAM_METADATA_NAMES = {
     "bone_frames": "bones",
@@ -483,7 +484,7 @@ def _stream_finite(
     issues: List[ExportValidationIssue],
 ) -> None:
     """Validate already-unpacked f32 values without retaining their record."""
-    if not all(math.isfinite(value) for value in values):
+    if not all(map(math.isfinite, values)):
         _stream_issue(
             issues,
             "OUTPUT_VERIFY_FAILED",
@@ -494,19 +495,17 @@ def _stream_finite(
 
 def _stream_check_fixed_record(
     section: str,
-    raw: bytes,
+    record: tuple,
     path: str,
     issues: List[ExportValidationIssue],
 ) -> int:
     """Validate a fixed-length VMD record and return its frame number."""
     if section == "bone_frames":
-        _stream_name(raw[:15], path + ".bone_name", issues)
-        frame_number = struct.unpack_from("<I", raw, 15)[0]
-        position = struct.unpack_from("<fff", raw, 19)
-        rotation = struct.unpack_from("<ffff", raw, 31)
-        _stream_finite(position, path + ".position", issues)
-        _stream_finite(rotation, path + ".rotation", issues)
-        norm = math.sqrt(sum(value * value for value in rotation))
+        name, frame_number, x, y, z, qx, qy, qz, qw = record
+        _stream_name(name, path + ".bone_name", issues)
+        _stream_finite((x, y, z), path + ".position", issues)
+        _stream_finite((qx, qy, qz, qw), path + ".rotation", issues)
+        norm = math.sqrt(sum((qx * qx, qy * qy, qz * qz, qw * qw)))
         if not math.isfinite(norm) or norm <= 1.0e-12:
             _stream_issue(
                 issues,
@@ -515,18 +514,14 @@ def _stream_check_fixed_record(
                 "VMD quaternion must not be zero",
             )
     elif section == "morph_frames":
-        _stream_name(raw[:15], path + ".morph_name", issues)
-        frame_number = struct.unpack_from("<I", raw, 15)[0]
-        _stream_finite((struct.unpack_from("<f", raw, 19)[0],), path + ".value", issues)
+        name, frame_number, weight = record
+        _stream_name(name, path + ".morph_name", issues)
+        _stream_finite((weight,), path + ".value", issues)
     elif section == "camera_frames":
-        frame_number = struct.unpack_from("<I", raw, 0)[0]
-        distance = struct.unpack_from("<f", raw, 4)[0]
-        position = struct.unpack_from("<fff", raw, 8)
-        rotation = struct.unpack_from("<fff", raw, 20)
+        frame_number, distance, x, y, z, rx, ry, rz, perspective = record
         _stream_finite((distance,), path + ".distance", issues)
-        _stream_finite(position, path + ".position", issues)
-        _stream_finite(rotation, path + ".rotation", issues)
-        perspective = raw[60]
+        _stream_finite((x, y, z), path + ".position", issues)
+        _stream_finite((rx, ry, rz), path + ".rotation", issues)
         if perspective not in (0, 1):
             _stream_issue(
                 issues,
@@ -535,19 +530,19 @@ def _stream_check_fixed_record(
                 "VMD perspective must be 0 or 1",
             )
     elif section == "light_frames":
-        frame_number = struct.unpack_from("<I", raw, 0)[0]
-        _stream_finite(struct.unpack_from("<fff", raw, 4), path + ".color", issues)
-        _stream_finite(struct.unpack_from("<fff", raw, 16), path + ".position", issues)
+        frame_number, r, g, b, x, y, z = record
+        _stream_finite((r, g, b), path + ".color", issues)
+        _stream_finite((x, y, z), path + ".position", issues)
     else:
-        frame_number = struct.unpack_from("<I", raw, 0)[0]
-        if raw[4] not in (0, 1, 2):
+        frame_number, mode, distance = record
+        if mode not in (0, 1, 2):
             _stream_issue(
                 issues,
                 "OUTPUT_VERIFY_FAILED",
                 path + ".mode",
                 "VMD shadow mode must be 0, 1, or 2",
             )
-        _stream_finite((struct.unpack_from("<f", raw, 5)[0],), path + ".distance", issues)
+        _stream_finite((distance,), path + ".distance", issues)
     return frame_number
 
 
@@ -634,7 +629,7 @@ def verify_vmd_output_streaming(
     expected_size: Optional[int] = None,
     expected_frame_range: Optional[Tuple[int, int]] = None,
 ) -> ExportValidationReport:
-    """Verify a VMD file one wire record at a time.
+    """Verify a VMD file in bounded batches of wire records.
 
     Unlike :func:`verify_vmd_output`, this verifier never constructs
     ``VmdData`` or retains frame/name objects.  It accepts the optional tail
@@ -695,6 +690,24 @@ def verify_vmd_output_streaming(
             )
             return None
         return data
+
+    def read_records(handle, section, layout, count):
+        # IK headers are interleaved with variable-length state lists.
+        batch = 1 if section == "ik_show_hide_frames" else 256
+        for first in range(0, count, batch):
+            size = min(batch, count - first) * layout.size
+            data = read_bytes(handle, size)
+            if len(data) < size:
+                complete, tail = divmod(len(data), layout.size)
+                yield from layout.iter_unpack(data[:complete * layout.size])
+                _stream_issue(
+                    issues,
+                    "OUTPUT_VERIFY_FAILED",
+                    f"output.{section}[{first + complete}]",
+                    f"VMD output is truncated (expected {layout.size} bytes, got {tail})",
+                )
+                return
+            yield from layout.iter_unpack(data)
 
     def record_frame(section: str, frame_number: int, path: str) -> None:
         counts[section] += 1
@@ -769,7 +782,7 @@ def verify_vmd_output_streaming(
                         )
 
                     stopped = False
-                    for section_index, (section, record_size) in enumerate(_STREAM_SECTIONS):
+                    for section_index, (section, layout) in enumerate(_STREAM_SECTIONS):
                         count_data = read_bytes(handle, 4)
                         if not count_data:
                             # Camera and later sections were historically
@@ -794,14 +807,11 @@ def verify_vmd_output_streaming(
                             stopped = True
                             break
                         (section_count,) = struct.unpack("<I", count_data)
-                        for index in range(section_count):
-                            path = "output.{}[{}]".format(section, index)
+                        records = read_records(handle, section, layout, section_count)
+                        for index, record in enumerate(records):
+                            path = f"output.{section}[{index}]"
                             if section == "ik_show_hide_frames":
-                                fixed = read_exact(handle, record_size, path)
-                                if fixed is None:
-                                    stopped = True
-                                    break
-                                frame_number, visible, ik_count = struct.unpack("<IBI", fixed)
+                                frame_number, visible, ik_count = record
                                 record_frame(section, frame_number, path)
                                 if visible not in (0, 1):
                                     _stream_issue(
@@ -828,13 +838,10 @@ def verify_vmd_output_streaming(
                                     break
                                 continue
 
-                            raw = read_exact(handle, record_size, path)
-                            if raw is None:
-                                stopped = True
-                                break
-                            frame_number = _stream_check_fixed_record(section, raw, path, issues)
+                            frame_number = _stream_check_fixed_record(section, record, path, issues)
                             record_frame(section, frame_number, path)
-                        if stopped:
+                        if stopped or counts[section] != section_count:
+                            stopped = True
                             consume_remaining(handle)
                             break
                     if not stopped:

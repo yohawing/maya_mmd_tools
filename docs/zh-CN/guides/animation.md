@@ -25,7 +25,7 @@ VMD导入到哪里，取决于其中包含的数据类型。
 3. 点击`VMD File`（VMD文件）旁边的`Browse...`（浏览...）（图中1），选择VMD文件。
 4. 检查左侧的设置，然后点击`Import Animation`（导入动画）（图中2）。
 
-也可以将VMD文件直接拖放到Maya窗口中导入。应用目标按以下顺序确定：同时拖入的PMX/PMD模型、Maya中当前选中的MMD模型、场景中唯一的MMD模型。如果场景中有多个模型且一个都没选，会显示警告，并且不会导入。
+也可以将VMD文件直接拖放到Maya窗口中导入。应用目标按以下顺序确定：同时拖入的PMX/PMD模型、Maya中当前选中的MMD模型、场景中唯一的MMD模型。如果场景中有多个模型且一个都没选，会显示警告并且不会导入；不过，若场景中存在由Time Editor片段驱动的模型，则会弹出确认对话框供你选择目标。
 
 导入历史显示在`File History`（文件历史）（图中3）中。双击某一项，即可将其路径填入输入框。
 
@@ -62,6 +62,8 @@ VMD导入到哪里，取决于其中包含的数据类型。
 2. 如果是模型动作，在`Target`（目标）中选择目标模型，然后点击`Import`（导入）。只含相机数据的VMD会自动导入到MMD相机。
 3. 如需添加表情，按相同步骤导入只含表情的VMD。它会与身体片段同时播放。
 
+![Time Editor Clip 对话框，选择目标模型后点击 Import](../../assets/screenshots/ui/animation-time-editor-clip.png)
+
 连续导入驱动同一组骨骼的VMD时，后一个片段会接在前一个片段的末尾。灯光动作不会包含在片段中。
 
 ### 将现有关键帧转换为片段 [#既存のキーをクリップへ変換する]
@@ -72,11 +74,21 @@ VMD导入到哪里，取决于其中包含的数据类型。
 
 转换后，目标关键帧会移入片段。Time Editor中出现片段后，播放时间轴检查动作。
 
+### 向由片段驱动的模型追加VMD [#クリップで動いているモデルへvmdを追加する]
+
+当场景中存在由Time Editor片段驱动的模型或MMD相机时，从MMD Editor的`Import Animation`或通过拖放导入VMD，都会弹出确认对话框（`Time Editor is active`／正在使用 Time Editor）。
+
+![向由 Time Editor 驱动的模型导入 VMD 时显示的确认对话框](../../assets/screenshots/ui/animation-time-editor-prompt.png)
+
+- 在`Target`（目标）中选择由Time Editor驱动的模型或`MMD Camera`，然后点击`Add as Clip`（添加为剪辑），即可作为新片段添加。
+- 如果场景中有多个模型，也可以将目标切换为普通模型并选择`Import Normally`（正常导入）。
+- 只有一个目标时，勾选`Automatically add clips when there is only one target`（只有一个目标时自动添加为剪辑），下次即可跳过对话框直接作为片段添加。
+
 ### 无法添加片段时 [#クリップを追加できないとき]
 
 动画层上的动作无法直接转换为片段。请保留原场景，在另一个场景中导入模型，再通过`Import VMD as Clip...`添加VMD。
 
-已由片段驱动的模型或MMD相机，无法用常规方式导入VMD。要追加VMD，同样请使用`Import VMD as Clip...`。
+如果从脚本等处直接调用常规VMD导入，则无法向由片段驱动的模型或MMD相机导入。请使用菜单中的`Import VMD as Clip...`或通过UI进行交互式导入。
 
 ## IK的开/关 [#ikのオンオフ]
 
@@ -102,13 +114,7 @@ VPD文件通过拖放到Maya窗口中来应用。
 
 ## 手动调整姿势 [#ポーズを手で調整する]
 
-打开`MMD > Animator Toolset`，可以从拾取器中选择骨骼或表情来调整姿势。
-
-![Animator Toolset窗口全貌](../../assets/screenshots/ui/animator-toolset.png)
-
-- 切换`Body`（身体）、`Finger`（手指）、`Morph`（表情）、`Display`（显示框）选项卡，可以选择骨骼或调整表情数值。
-- 在`Body`或`Finger`选项卡中，可以用底部的图标按钮执行`Reset Pose`（重置姿势：恢复初始姿势）和`Mirror`（镜像：左右翻转姿势）。
-- 顶部`Visibility`（显示）旁边的图标按钮用于切换`Mesh`（网格）、`Joints`（骨骼）、`Colliders`（碰撞体）、`Control Rig`（控制绑定）的显示状态。
+打开`MMD > Animator Toolset`，可以通过`Body`、`Finger`、`Morph`、`Display`选项卡从拾取器中选择骨骼或表情来调整姿势与表情。关于显示状态切换、多选、表情同步编辑与设关键帧、姿势重置和镜像等详细操作，请参阅[动画师工具集](/guides/animator-toolset)。
 
 ## 限制事项 [#制限事項]
 

@@ -34,6 +34,8 @@ description: 說明 PMX・PMD 模型的匯入設定、從範本新建模型，�
 2. 在 `Template`（範本）中選擇 `1ボーン1Cube` 或 `準標準ボーン`。
 3. 輸入 `Model Name (JP)`（模型名稱 (JP)）與 `Model Name (EN)`（模型名稱 (EN)），然後點選 `OK`。
 
+![New MMD Model 對話框，用於選擇範本並輸入日文與英文模型名稱](../../assets/screenshots/ui/import-model-create-dialog.png)
+
 建立的模型會被設為 `Current Model`（目前模型）。接著可依照[編輯模型](/guides/editing)的步驟編輯材質、骨骼、表情（Morph）等。
 
 ## 名稱轉換 [#名前の変換]
@@ -41,6 +43,8 @@ description: 說明 PMX・PMD 模型的匯入設定、從範本新建模型，�
 Maya 的節點名稱無法使用日文等字元。因此，骨骼、材質、表情等名稱在匯入時會透過字典轉換為英文名稱；字典中沒有的名稱，則會轉換為使用雜湊值的安全名稱。原本的 PMX 名稱會與節點名稱分開保存，可在 MMD Editor 的各分頁中以 `Japanese Name`（日文名稱）與 `English Name`（英文名稱）確認與編輯。
 
 若想在匯入後重新批次設定英文名稱，請使用 `MMD > Tools > Translate MMD Names`。
+
+![在 Translate MMD Names 對話框中使用標準名稱字典顯示轉換預覽的畫面](../../assets/screenshots/ui/import-model-translate-names.png)
 
 1. 若場景中有多個 MMD 模型，請在 Maya 中選取目標模型（場景中只有一個模型時會自動選取）。
 2. 選擇 `MMD > Tools > Translate MMD Names`。
@@ -55,6 +59,8 @@ Maya 的節點名稱無法使用日文等字元。因此，骨骼、材質、表
 包含日文等字元的材質貼圖路徑，可能會導致 Maya 無法讀取而不顯示材質貼圖。啟用 `Auto-resolve textures`（自動修復材質貼圖）時，匯入過程會將相關材質貼圖複製為英數字名稱的檔案，並重新指定給材質。原始檔案不會被變更。
 
 若有無法自動修復的材質貼圖，匯入後會開啟 `Some textures can't be displayed`（有無法顯示的材質貼圖）對話框。
+
+![列出無法顯示的材質貼圖的對話框，紅框處為 Fix all 按鈕](../../assets/screenshots/ui/import-model-repair-textures.png)
 
 1. 在清單中確認有問題的材質貼圖及原因。選取某一列即可顯示完整路徑。
 2. 點選 `Fix all`（全部修復）。各檔案會以英數字名稱複製到目前 Maya 專案的 `sourceimages` 資料夾，並重新指定。

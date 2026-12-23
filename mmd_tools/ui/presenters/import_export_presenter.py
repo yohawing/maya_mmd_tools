@@ -624,6 +624,8 @@ class ImportExportPresenter(QObject):
 
         try:
             if is_vmd:
+                if not create_new_scene and self._handle_time_editor_vmd(file_path, import_options):
+                    return
                 request = ImportVmdRequest(
                     file_path=file_path,
                     options=import_options,
@@ -716,6 +718,21 @@ class ImportExportPresenter(QObject):
             cause = cause.__cause__
         return tr_message_format("vmd_import_error", error=str(error))
 
+    def _handle_time_editor_vmd(self, path, options):
+        from ..vmd_clip_prompt import route_vmd
+
+        route = route_vmd(path, options)
+        if route == "normal":
+            return False
+        if route == "clip":
+            self.view.add_vmd_path_to_history(path)
+            self.app_state.emit_progress(100)
+            self.app_state.emit_status(tr_message("clip_added"))
+        else:
+            self.app_state.emit_progress(0)
+            self.app_state.emit_status(tr_message("clip_cancelled"))
+        return True
+
     def import_vmd_file(self):
         file_path = self.view.vmd_path_edit.text().strip()
         if not file_path:
@@ -734,6 +751,8 @@ class ImportExportPresenter(QObject):
         # アニメーション設定を収集
         animation_options = self._build_vmd_import_options(target_model)
         try:
+            if self._handle_time_editor_vmd(file_path, animation_options):
+                return
             request = ImportVmdRequest(
                 file_path=file_path,
                 options=animation_options,

@@ -5,7 +5,7 @@ import unittest
 
 from tools.maya_gui.docs_screenshots import SHOTS, WINDOW_SIZES
 
-KEYS = {"name", "window", "page", "marks", "crop", "steps"}
+KEYS = {"name", "window", "page", "marks", "crop", "steps", "click_before", "scroll_to", "mode", "model"}
 
 
 class TestDocsScreenshotList(unittest.TestCase):
@@ -19,7 +19,7 @@ class TestDocsScreenshotList(unittest.TestCase):
         for shot in SHOTS:
             self.assertLessEqual(set(shot), KEYS, shot["name"])
             self.assertIn(shot["window"], WINDOW_SIZES, shot["name"])
-            for key in ("marks", "crop", "steps"):
+            for key in ("marks", "crop", "steps", "click_before"):
                 self.assertIsInstance(shot.get(key, []), list, shot["name"])
 
 

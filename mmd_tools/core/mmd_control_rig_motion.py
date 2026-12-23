@@ -721,6 +721,7 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
     claimed_targets = set()
     display_reference_time = float(metadata["displayReferenceTime"])
     offset_controls = set()
+    translate_nodes = {}
     transaction_plugs = _entry_transaction_plugs(cmds, metadata, controls)
     try:
         layer_journal = capture_mmd_control_rig_anim_layers(
@@ -834,7 +835,7 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                             )
                         value = float(cmds.getAttr(target))
                         if translate_authorable:
-                            control_source, baseline_node, baseline_target = (
+                            control_source, baseline_output, baseline_target = (
                                 _connect_layer_translate_baseline(
                                     cmds,
                                     layer_route,
@@ -842,6 +843,7 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                                     float(baseline),
                                     operations,
                                     created_curve_nodes,
+                                    translate_nodes,
                                     existing_control_source=_existing_control_curve(
                                         cmds,
                                         curve_representations,
@@ -881,11 +883,8 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                         if translate_authorable:
                             row["translateBaseline"] = float(baseline)
                             row["translateReferenceTime"] = float(display_reference_time)
-                            row["translateBaselineOutput"] = f"{baseline_node}.output1D"
-                            row["translateBaselineOutputRef"] = {
-                                "nodeUuid": str((cmds.ls(baseline_node, uuid=True) or [""])[0]),
-                                "attribute": "output1D",
-                            }
+                            row["translateBaselineOutput"] = baseline_output
+                            row["translateBaselineOutputRef"] = _plug_reference(cmds, baseline_output)
                             row["translateBaselineTarget"] = baseline_target
                             row["translateBaselineTargetRef"] = _plug_reference(
                                 cmds,
@@ -984,21 +983,19 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                     if baseline is not None:
                         if control_source is None:
                             cmds.setAttr(control_plug, 0.0)
-                        baseline_node = _connect_translate_baseline(
+                        baseline_output = _connect_translate_baseline(
                             cmds,
                             control_plug,
                             target,
                             baseline,
                             operations,
+                            created_curve_nodes,
+                            translate_nodes,
                         )
-                        created_curve_nodes.append(baseline_node)
                         row["translateBaseline"] = baseline
                         row["translateReferenceTime"] = float(display_reference_time)
-                        row["translateBaselineOutput"] = f"{baseline_node}.output1D"
-                        row["translateBaselineOutputRef"] = {
-                            "nodeUuid": str((cmds.ls(baseline_node, uuid=True) or [""])[0]),
-                            "attribute": "output1D",
-                        }
+                        row["translateBaselineOutput"] = baseline_output
+                        row["translateBaselineOutputRef"] = _plug_reference(cmds, baseline_output)
                     else:
                         cmds.connectAttr(control_plug, target, force=False)
                         operations.append(("disconnect", control_plug, target))
@@ -2540,33 +2537,31 @@ def _connect_translate_baseline(
     target: str,
     baseline: float,
     operations: List[Tuple[str, str, str]],
+    created_curve_nodes: List[str],
+    translate_nodes: Dict[str, str],
 ) -> str:
-    """Route a delta-valued control channel through an owned additive helper."""
-
-    node = None
-    try:
-        node = str(
-            cmds.createNode(
-                "plusMinusAverage",
-                name=f"{control_plug.split('.', 1)[0].rsplit('|', 1)[-1]}_TRANSLATE_BASELINE",
-            )
+    """Keep all three axes in one evaluation path, even for constant curves."""
+    control, channel = control_plug.rsplit(".", 1)
+    axis = channel[-1].lower()
+    node = translate_nodes.get(control)
+    if node is None:
+        # In parallel evaluation an isolated scalar sum can retain an unkeyed
+        # edit after scrubbing, even though the controller has reset (#207).
+        node = cmds.createNode(
+            "plusMinusAverage",
+            name=f"{control.rsplit('|', 1)[-1]}_TRANSLATE_BASELINE",
         )
-        cmds.setAttr(f"{node}.operation", 1)
-        cmds.setAttr(f"{node}.input1D[1]", float(baseline))
-        input_plug = f"{node}.input1D[0]"
-        output_plug = f"{node}.output1D"
-        cmds.connectAttr(control_plug, input_plug, force=False)
-        operations.append(("disconnect", control_plug, input_plug))
-        cmds.connectAttr(output_plug, target, force=False)
-        operations.append(("disconnect", output_plug, target))
-        return node
-    except Exception:
-        if node and cmds.objExists(node):
-            try:
-                cmds.delete(node)
-            except Exception:
-                pass
-        raise
+        created_curve_nodes.append(node)
+        translate_nodes[control] = node
+        source = f"{control}.translate"
+        destination = f"{node}.input3D[0]"
+        cmds.connectAttr(source, destination)
+        operations.append(("disconnect", source, destination))
+    cmds.setAttr(f"{node}.input3D[1].input3D{axis}", float(baseline))
+    output = f"{node}.output3D{axis}"
+    cmds.connectAttr(output, target)
+    operations.append(("disconnect", output, target))
+    return output
 
 
 def _connect_layer_translate_baseline(
@@ -2576,6 +2571,7 @@ def _connect_layer_translate_baseline(
     baseline: float,
     operations: List[Tuple[str, str, str]],
     created_curve_nodes: List[str],
+    translate_nodes: Dict[str, str],
     existing_control_source: Optional[str] = None,
 ) -> Tuple[str, str, str]:
     """Route a duplicated layer curve as a controller delta.
@@ -2636,15 +2632,16 @@ def _connect_layer_translate_baseline(
     operations.append(("connect", curve, blend))
     cmds.connectAttr(control_source, control_plug, force=False)
     operations.append(("disconnect", control_source, control_plug))
-    baseline_node = _connect_translate_baseline(
+    baseline_output = _connect_translate_baseline(
         cmds,
         control_plug,
         blend,
         baseline,
         operations,
+        created_curve_nodes,
+        translate_nodes,
     )
-    created_curve_nodes.append(baseline_node)
-    return str(control_source), str(baseline_node), str(blend)
+    return str(control_source), baseline_output, str(blend)
 
 
 def _offset_animation_curve_values(cmds, source: str, offset: float) -> None:

@@ -1,5 +1,6 @@
 """Tests for compiled registered sparse-key adaptation and fail-closed preflight."""
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch, Mock
@@ -126,6 +127,22 @@ class TestRegisteredSparseAdapter(TestCase):
             )
 
 
+class TestRuntimePmxSources(TestCase):
+    def test_bake_still_resolves_morph_names_with_supplied_bytes(self):
+        parse = Mock(return_value=["blink"])
+        result = converter_module.resolve_runtime_pmx_bytes_and_morph_names(b"pmx", __file__, Mock(), parse)
+        self.assertEqual(result, (b"pmx", ["blink"]))
+        parse.assert_called_once_with(__file__)
+
+    def test_read_error_stops_before_morph_lookup(self):
+        logger, parse = Mock(), Mock()
+        with patch("builtins.open", side_effect=OSError("unreadable")):
+            result = converter_module.resolve_runtime_pmx_bytes_and_morph_names(b"", __file__, logger, parse)
+        self.assertEqual(result, (None, []))
+        logger.error.assert_called_once()
+        parse.assert_not_called()
+
+
 class TestRegisteredSparsePreflight(TestCase):
     def setUp(self):
         self.converter = VmdConverter()
@@ -137,11 +154,7 @@ class TestRegisteredSparsePreflight(TestCase):
         model = SimpleNamespace(free=lambda: None)
         clip = SimpleNamespace(bone_tracks=lambda: (_track(),), free=lambda: None)
         profile = {}
-        with patch.object(
-            converter_module,
-            "resolve_runtime_pmx_bytes_and_morph_names",
-            return_value=(b"pmx", []),
-        ), patch.object(
+        with patch.object(converter_module, "parse_pmx_morph_names_native") as parse, patch.object(
             converter_module.MmdRuntimeModel,
             "from_pmx_bytes",
             return_value=model,
@@ -153,10 +166,11 @@ class TestRegisteredSparsePreflight(TestCase):
             frames, registration = self.converter._compiled_registered_sparse_frames(
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
-                pmx_path="model.pmx",
+                pmx_path=__file__,
                 profile=profile,
             )
 
+        parse.assert_not_called()
         model_create.assert_called_once_with(b"pmx")
         clip_create.assert_called_once_with(model, b"vmd")
         self.assertEqual(len(frames), 2)
@@ -164,18 +178,23 @@ class TestRegisteredSparsePreflight(TestCase):
         self.assertEqual(registration["evaluation_mode"], "authored_sparse_keys")
         self.assertEqual(profile["vmd_converter"]["registered_sparse"]["fallback"], "none")
 
+    def test_missing_model_source_fails_before_native_registration(self):
+        with patch.object(converter_module.MmdRuntimeModel, "from_pmx_bytes") as model_create:
+            with self.assertRaises(MMDImportException) as raised:
+                self.converter._compiled_registered_sparse_frames(
+                    vmd_bytes=b"vmd", pmx_bytes=b"", pmx_path="", profile={},
+                )
+        self.assertEqual(raised.exception.reason_code, "registered_sparse_source_unavailable")
+        model_create.assert_not_called()
+
     def test_missing_introspection_fails_without_raw_fallback(self):
         model = SimpleNamespace(free=lambda: None)
         clip = SimpleNamespace(bone_tracks=lambda: None, free=lambda: None)
-        with patch.object(
-            converter_module,
-            "resolve_runtime_pmx_bytes_and_morph_names",
-            return_value=(b"pmx", []),
-        ), patch.object(
+        with patch.object(converter_module, "parse_pmx_morph_names_native") as parse, patch.object(
             converter_module.MmdRuntimeModel,
             "from_pmx_bytes",
             return_value=model,
-        ), patch.object(
+        ) as model_create, patch.object(
             converter_module.MmdRuntimeClip,
             "from_vmd_bytes_for_model",
             return_value=clip,
@@ -183,11 +202,13 @@ class TestRegisteredSparsePreflight(TestCase):
             with self.assertRaises(MMDImportException) as raised:
                 self.converter._compiled_registered_sparse_frames(
                     vmd_bytes=b"vmd",
-                    pmx_bytes=b"pmx",
-                    pmx_path="model.pmx",
+                    pmx_bytes=b"",
+                    pmx_path=__file__,
                     profile={},
                 )
 
+        parse.assert_not_called()
+        model_create.assert_called_once_with(Path(__file__).read_bytes())
         self.assertEqual(raised.exception.reason_code, "registered_sparse_introspection_unavailable")
 
 

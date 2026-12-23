@@ -20,7 +20,7 @@ To create the rig after import, follow these steps.
 
 ![The Setup button in the MMD Control Rig management window](../../assets/screenshots/ui/control-rig-setup.png)
 
-1. Choose `MMD > Manage Control Rig`. If you are in the [Animator Toolset](/guides/animation#ポーズを手で調整する), click `Manage rig` in the lower-right corner.
+1. Choose `MMD > Manage Control Rig`. If you are in the [Animator Toolset](/guides/animator-toolset), click `Manage rig` in the lower-right corner.
 2. Select the target character from the drop-down menu at the top. If it isn't listed, click `Refresh`.
 3. Click `Setup`.
 
@@ -33,6 +33,8 @@ To edit motion on the MMD bones with the controllers, or to send your edits back
 1. Click `Bake…` in the lower-right corner of the Animator Toolset.
 2. To edit with the controllers, choose "MMD → Control Rig". To send your edits back to the bones, choose "Control Rig → MMD".
 3. Check the target model and the start and end frames, then click "Bake".
+
+![Unified bake dialog with MMD → Control Rig selected](../../assets/screenshots/ui/control-rig-bake-dialog.png)
 
 The rig switches for the whole model. To transfer the entire motion, set the range from the first frame to the last frame of the motion.
 
@@ -54,13 +56,17 @@ These features are available in v0.9.0 and later. FK means posing the arm by rot
 
 ### Switch an arm between IK and FK [#腕をikfkで切り替える]
 
-1. In the body picker of the `Animator Toolset`, click the "IK" button for the left or right arm.
-2. The wrist controller is selected and the arm keeps its current pose. Move and rotate the wrist. To change the elbow direction, click the upper arm in the picker and rotate it.
-3. Click "IK" again to return to FK. The current pose is recorded as an FK key on that frame. You can't key the IK/FK switch for arms.
+![Animator Toolset with a control rig active, showing the arm IK buttons beside the arms and Manage rig and Bake… at the bottom right](../../assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
-If the arm is fully straight and won't bend, rotate the upper arm slightly before you move the wrist.
+1. In the body picker of the `Animator Toolset`, click the "IK" button for the left or right arm.
+2. The wrist controller is selected while keeping the current pose, and the shoulder P controller on the active arm IK side is temporarily hidden. Move and rotate the wrist. To change the elbow direction, click the upper arm in the picker and rotate it.
+3. Click "IK" again to return to FK. The shoulder P controller is restored, and the current pose is recorded as an FK key on that frame. You can't key the IK/FK switch for arms.
+
+If the arm is fully straight and won't bend, rotate the upper arm slightly before you move the wrist. The upper-arm and thigh controllers also follow the IK pose.
 
 ### Bake a range for arms and legs [#腕や脚を範囲ベイクする]
+
+![Unified bake dialog with FK → IK selected for choosing limbs and start and end frames](../../assets/screenshots/ui/control-rig-limb-bake.png)
 
 1. Open "Bake…", then choose the model and either "FK → IK" or "IK → FK".
 2. Select the arms or legs to convert. You can select more than one at a time. For legs, the foot IK and toe IK are switched on or off together.

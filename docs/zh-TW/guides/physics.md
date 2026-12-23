@@ -47,6 +47,8 @@ description: 以 Bullet 驅動 PMX 的剛體與關節，進行即時播放、碰
 
 剛體可以編輯 `Shape`（形狀）（圖中 1）、`Physics Mode`（物理模式）（圖中 2：`Bone`（追隨骨骼）・`Physics`（物理運算）・`Physics + Bone`（物理運算 + 骨骼））、`Related Bone`（關聯骨骼）（圖中 3）、`Collision Group`（碰撞群組）（圖中 4）、`Non-collision Groups`（非碰撞群組）（圖中 5）、`Mass`（質量）（圖中 6）、`Linear Damping`（移動阻尼）、`Angular Damping`（旋轉阻尼）、`Restitution`（反彈力）、`Friction`（摩擦力）等。關節可以編輯 `Joint Type`（關節類型）、連接的 `Rigid Body A`（剛體 A）・`Rigid Body B`（剛體 B）、移動與旋轉的上下限，以及彈簧的數值。
 
+![物理運算分頁的關節清單與關節數值。圖中 1 為 Joint Type、2 為 Rigid Body A、3 為 Rigid Body B](../../assets/screenshots/ui/physics-joint-values.png)
+
 套用的變更可以用 Maya 的復原功能還原。
 
 ## 烘焙物理 [#物理をベイクする]

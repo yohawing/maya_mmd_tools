@@ -557,6 +557,23 @@ class TestFastImportMetadata(unittest.TestCase):
         return cmds
 
 
+    def test_native_face_check_only_rescans_invalid_or_legacy_meshes(self):
+        for supported, invalid in ((True, False), (True, True), (False, True), (False, False)):
+            with self.subTest(supported=supported, invalid=invalid):
+                cmds = MagicMock()
+                cmds.help.return_value = "-checkRepeatedFaces" if supported else "-file"
+                expected = ["root", "mesh"]
+                cmds.mmdFastLoad.side_effect = (
+                    ["repeatedVertexFaces", expected] if supported and invalid else [expected]
+                )
+                pmx = SimpleNamespace(faces=[object()])
+                with patch.object(cpp_fast_importer, "strip_repeated_vertex_faces",
+                                  return_value=b"fixed" if invalid else None) as repair:
+                    result = cpp_fast_importer._load_checked_geometry(cmds, pmx, {"f": "model.pmx"})
+                self.assertEqual(result, expected)
+                self.assertEqual(repair.call_count, int(invalid or not supported))
+                self.assertEqual(cmds.mmdFastLoad.call_args.kwargs["f"] != "model.pmx", invalid)
+
     def test_full_fast_import_shares_options_and_scale_with_pmx_pipeline(self):
         """Native geometry retains ordinary physics, morph and scale options."""
         plugin_path = Path("fake_plugin_dir") / "mmd_tools_cpp.mll"
@@ -2036,6 +2053,21 @@ class TestCppFastImporterDebugLogging(unittest.TestCase):
 class TestCppPluginLocatorIntegration(unittest.TestCase):
     """Version-specific native overrides use the shared locator contract."""
 
+    @patch("sys.platform", "darwin")
+    @patch.dict("os.environ", clear=True)
+    def test_macos_selects_bundle_from_combined_package(self):
+        locator = cpp_fast_importer.cpp_plugin_locator
+        with tempfile.TemporaryDirectory() as directory:
+            release = Path(directory) / "plug-ins" / "2026" / "Release"
+            release.mkdir(parents=True)
+            (release / "mmd_tools_cpp.mll").touch()
+            candidates = locator.plugin_candidate_paths([directory], "2026")
+            self.assertIsNone(locator.find_plugin_path(candidates))
+            bundle = release / "mmd_tools_cpp.bundle"
+            bundle.touch()
+            self.assertEqual(locator.find_plugin_path(candidates), bundle)
+
+    @patch("sys.platform", "win32")
     def test_version_specific_config_precedes_generic_config(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

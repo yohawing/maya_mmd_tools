@@ -9,14 +9,14 @@ description: 支持的 Maya、操作系统和 Python 版本，DirectX 11 要求�
 | 项目 | 支持范围 |
 | --- | --- |
 | Maya | 2024～2027 |
-| 操作系统 | Windows 11 |
+| 操作系统 | Windows 11 / macOS |
 | Python | 3.10 及以上（随 Maya 2024～2027 附带） |
 
-发布版的 Windows 二进制文件针对 Maya 2024～2027 构建。macOS 二进制文件暂不重新构建，当前发布版未对其进行验证。
+发布版包含适用于 Maya 2024～2027 的 Windows 二进制文件以及支持 Apple Silicon 和 Intel 的 macOS 通用二进制文件。macOS 版 Maya 中的实机验证尚未完成。
 
 ## 视口的渲染方式 [#ビューポートの描画方式]
 
-使用 MMD 着色器进行渲染（MMD Render）仅支持 DirectX 11，且为实验性功能。如果 Viewport 2.0 的渲染引擎为 OpenGL，模型仍可导入，但不会以 MMD Render 显示，而是使用标准视口显示。
+使用 MMD 着色器进行渲染（MMD Render）仅支持 Windows 上的 DirectX 11，且为实验性功能。如果 Viewport 2.0 的渲染引擎为 OpenGL，模型仍可导入，但不会以 MMD Render 显示，而是使用标准视口显示。
 
 如需让在 OpenGL 下导入的模型以 MMD Render 显示，请将渲染引擎切换为 DirectX 11 并重启 Maya，然后在新场景中重新导入模型。设置步骤请参阅[安装](/getting-started/installation)。
 

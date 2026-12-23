@@ -63,7 +63,7 @@ Drag the `Apply Rate` slider under `Preview` (4) to see the morph's effect in th
 
 You edit material morph values on a temporary work material, so you can check how they look as you go.
 
-1. Select a material morph, then choose the target to edit from the dropdown.
+1. Select a material morph, then choose the target to edit from the drop-down.
 2. Click `Create Work Material` to create a work material.
 3. Adjust the values of the work material.
 4. Click `Apply Work Material` to apply the values to the morph.

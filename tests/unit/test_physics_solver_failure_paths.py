@@ -8,7 +8,7 @@ import json
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tests.common.maya_stub import install_maya_stub
+from tests.common.maya_stub import install_maya_stub, install_om_double_array_stub
 
 install_maya_stub(profile="minimal")
 _om = sys.modules["maya.api.OpenMaya"]
@@ -21,7 +21,7 @@ class _DoubleArrayData:
 _om.MPxNode = _MPxNode
 _om.MTypeId = _MTypeId
 _om.MFnDoubleArrayData = _DoubleArrayData
-_om.MDoubleArray = list
+install_om_double_array_stub()
 
 from mmd_tools.nodes import mmd_physics_solver_node as solver
 for _name, _value in {
@@ -313,7 +313,59 @@ def _compute(node, data):
     )
 
 
+class TestRewind(unittest.TestCase):
+    def test_recursive_joint_pull_does_not_reenter_physics(self):
+        node, data = _prepare_node(world=_World(), instance=_Instance(), last_time=2.0)
+        node._reset_world = Mock()
+        node._collect_kinematic_pose_inputs = lambda data: _compute(node, data)
+        self.assertEqual(node._read_kinematic_pose_inputs(data)[:2], (False, "pre-physics"))
+        self.assertEqual(node._read_kinematic_pose_inputs(data, stepping=True),
+                         (True, "cached", [42.0]))
+        node._reset_world.assert_not_called()
+        self.assertEqual(node._last_time, 2.0)
+        node._collect_kinematic_pose_inputs = Mock(side_effect=RuntimeError)
+        with self.assertRaises(RuntimeError):
+            node._read_kinematic_pose_inputs(data)
+        self.assertIsNone(node._pose_read_stepping)
+
+    def test_backward_only_rebuilds_world_and_reapplies_settings(self):
+        old, fresh = Mock(), Mock()
+        node, data = _prepare_node(world=old, instance=_Instance(), time=0.5, last_time=2.0)
+        node._world_descriptors = SimpleNamespace(rigid_bodies=["body"], joints=["joint"])
+        node._last_gravity = node._read_world_gravity()
+        factory = Mock()
+        factory.from_descriptors.return_value = fresh
+        with patch.dict(sys.modules, _runtime_modules(factory, None, None, None)):
+            self.assertEqual(_compute(node, data)[:2], (True, "reset"))
+            self.assertEqual(_compute(node, data)[:2], (True, "cached"))
+        factory.from_descriptors.assert_called_once_with(["body"], ["joint"])
+        old.free.assert_called_once_with()
+        fresh.set_gravity.assert_called_once_with(node._read_world_gravity())
+        fresh.reset.assert_called_once_with(node._instance)
+
+    def test_failed_rewind_drops_stale_world(self):
+        old = Mock()
+        node, data = _prepare_node(world=old, instance=_Instance(), last_time=2.0)
+        node._world_descriptors = SimpleNamespace(rigid_bodies=[], joints=[])
+        factory = Mock()
+        factory.from_descriptors.return_value = None
+        with patch.dict(sys.modules, _runtime_modules(factory, None, None, None)):
+            self.assertEqual(_compute(node, data), (False, "physics rewind failed", []))
+        old.free.assert_called_once_with()
+        self.assertFalse(node._initialized)
+
+
 class TestEvaluationFailures(unittest.TestCase):
+    def test_disabled_after_playback_does_not_publish_previous_matrices(self):
+        for disable_world in (True, False):
+            with self.subTest(disable_world=disable_world):
+                node, data = _prepare_node(world=_World(), instance=_Instance(), last_time=1.0, time=2.0)
+                if disable_world:
+                    node._read_world_settings = lambda: (False, 1)
+                else:
+                    data.inputs[solver.MmdPhysicsSolverNode.aEnable] = False
+                self.assertEqual(_compute(node, data), (False, "disabled", []))
+
     def test_world_off_short_circuits_initialization_and_preserves_versions(self):
         node = solver.MmdPhysicsSolverNode()
         node._read_world_settings = Mock(return_value=(False, 7))

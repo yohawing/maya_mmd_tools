@@ -299,6 +299,11 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             "readOutsideJoints": ["|left_leg_ik"],
             "writes": ["|hips.rotateX"],
         }
+        index = "legD.sourceMmdLinkIndex"
+        cmds.existing_nodes.update({"legD", index})
+        cmds.values[index] = 1
+        cmds.connections["legD.sourceMmdLinkQuaternions"] = ["left_leg_ik_mmdCcdIk.outputMmdLinkQuaternions"]
+        grant = {"node": "legD", "nodeType": "mmdAppend", "classification": "keep_post"}
         clean_post = {
             "rows": [
                 {
@@ -311,10 +316,11 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
 
         def fake_create(character, mel_module=None):
             self.assertEqual(cmds.connections["|hips.rotateX"], [])
+            self.assertEqual(cmds.values[index], -1)
             mel.has_control_rig = True
             return True
 
-        with _patch_classify({"rows": [safe_row]}, clean_post), patch(
+        with _patch_classify({"rows": [safe_row, grant]}, clean_post), patch(
             "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
@@ -335,6 +341,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
         self.assertEqual(transaction.isolated_feedback_nodes, ["left_leg_ik_mmdCcdIk"])
         stop_humanik_control_rig(transaction, cmds, mel)
         self.assertEqual(cmds.connections["|hips.rotateX"], [source])
+        self.assertEqual(cmds.values[index], 1)
 
     def test_importer_foot_feedback_without_assignments_remains_blocked(self):
         cmds, mel = FakeCmds(), FakeMel()

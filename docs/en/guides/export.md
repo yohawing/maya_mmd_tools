@@ -21,10 +21,12 @@ Exports reflect the state of the Maya scene at the time of export. Keys from the
 
 ## Export a VMD motion [#vmdモーションを書き出す]
 
+![The Animation page of the Export tab. 1 is Format, 2 is Use frame range, 3 is Browse..., and 4 is Export Animation](../../assets/screenshots/ui/export-animation.png)
+
 1. Choose the model to export from `Current Model`.
-2. On the `Animation` page of the `Export` tab, set `Format` to `VMD`.
-3. To export only part of the animation, select `Use frame range` and set `Start` and `End`.
-4. Choose where to save the file in `File Path`, then click `Export Animation`.
+2. On the `Animation` page of the `Export` tab, set `Format` (1) to `VMD`.
+3. To export only part of the animation, select `Use frame range` (2) and set `Start` and `End`.
+4. Click `Browse...` (3) next to `File Path` to choose where to save the file, then click `Export Animation` (4).
 
 VMD export bakes the current timeline. If you set a frame range, only that range is exported.
 
@@ -40,16 +42,18 @@ The model's pose as evaluated at the current frame is exported.
 
 You can export a camera VMD even when no model is selected. If the scene has an MMD camera, that camera is exported. Otherwise, the single camera selected in Maya is exported.
 
+![The Camera page of the Export tab. 1 is Export Strategy, 2 is Light, 3 is Browse..., and 4 is Export Camera](../../assets/screenshots/ui/export-camera.png)
+
 1. Open the `Camera` page of the `Export` tab.
-2. Choose an `Export Strategy`.
+2. Choose an `Export Strategy` (1).
 
     | Strategy | Description |
     | --- | --- |
     | `Bake Timeline` | Bakes the timeline and exports it. You can set a range with `Use frame range`. |
     | `Preserve Keys` | Exports the camera while keeping its keys. You cannot set a frame range. |
 
-3. To also export the light motion, select `Light`.
-4. Choose where to save the file in `File Path`, then click `Export Camera`.
+3. To also export the light motion, select `Light` (2).
+4. Click `Browse...` (3) next to `File Path` to choose where to save the file, then click `Export Camera` (4).
 
 ## Check pre-export validation [#書き出し前の検証を確認する]
 

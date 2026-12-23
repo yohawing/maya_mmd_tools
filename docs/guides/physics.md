@@ -48,6 +48,8 @@ PMXモデルの剛体とジョイントをBulletで計算し、髪や衣装を�
 
 剛体では`Shape`（形状）（図の1）、`Physics Mode`（物理モード）（図の2：`Bone`（ボーン追従）・`Physics`（物理演算）・`Physics + Bone`（物理演算 + ボーン））、`Related Bone`（関連ボーン）（図の3）、`Collision Group`（衝突グループ）（図の4）、`Non-collision Groups`（非衝突グループ）（図の5）、`Mass`（質量）（図の6）、`Linear Damping`（移動減衰）、`Angular Damping`（回転減衰）、`Restitution`（反発力）、`Friction`（摩擦力）などを編集できます。ジョイントでは`Joint Type`（ジョイント種別）、接続する`Rigid Body A`（剛体 A）・`Rigid Body B`（剛体 B）、移動・回転の上下限、ばねの値を編集できます。
 
+![物理演算タブのジョイント一覧とジョイントの値。図の1がJoint Type、図の2がRigid Body A、図の3がRigid Body Bです](../assets/screenshots/ui/physics-joint-values.png)
+
 適用した変更はMayaのアンドゥで元に戻せます。
 
 ## 物理をベイクする

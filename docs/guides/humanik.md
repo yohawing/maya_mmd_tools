@@ -31,7 +31,7 @@ MayaのHumanIKを使い、あるMMDモデルのモーションを体格の違う
 
 ソースとターゲットが接続され、タイムラインを再生するとターゲットがソースのモーションで動きます。`SOURCE`で`(none)`（(なし)）を選ぶと接続を外します。
 
-`SOURCE`には、シーン内で既にキャラクタ定義されたHumanIKキャラクターも指定できます。
+`SOURCE`には、シーン内で既にキャラクター定義されたHumanIKキャラクターも指定できます。
 
 ## モーションをベイクする
 
@@ -55,7 +55,7 @@ MMDリグへベイクしたモーションは、[エクスポート](/guides/exp
 
 ![HumanIK (Experimental)ウィンドウのRestore MMD Rigボタン](../assets/screenshots/ui/humanik-restore.png)
 
-HumanIKでの作業が終わったら、`Restore MMD Rig`（MMDリグを復元）をクリックします。HumanIKのコントロールリグやターゲットのプレビューが終了し、一時的に外していたMMDの足IK、付与、制約の接続が元に戻ります。HumanIKのキャラクタ定義は残ります。
+HumanIKでの作業が終わったら、`Restore MMD Rig`（MMDリグを復元）をクリックします。HumanIKのコントロールリグやターゲットのプレビューが終了し、一時的に外していたMMDの足IK、付与、制約の接続が元に戻ります。HumanIKのキャラクター定義は残ります。
 
 > **注意**：HumanIKが使用しているノードを、アウトライナーなどから直接削除しないでください。状態の解除は必ず`Restore MMD Rig`を使います。
 

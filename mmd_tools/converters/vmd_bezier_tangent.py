@@ -66,9 +66,9 @@ def _anim_curve_for_plug(converter, plug: str) -> Optional[oma.MFnAnimCurve]:
     return None
 
 
-def _time_key_index(curve: oma.MFnAnimCurve, frame_time: float) -> Optional[int]:
+def _time_key_index(curve: oma.MFnAnimCurve, time: om.MTime) -> Optional[int]:
     try:
-        index = curve.find(om.MTime(float(frame_time), om.MTime.uiUnit()))
+        index = curve.find(time)
     except Exception:
         return None
     if index is None or int(index) < 0:
@@ -88,7 +88,6 @@ def _apply_api_tangent(
     *,
     in_tangent: bool,
 ) -> None:
-    curve.setIsWeighted(True)
     curve.setTangentsLocked(key_index, False)
     curve.setWeightsLocked(key_index, False)
     if in_tangent:
@@ -174,31 +173,31 @@ def apply_vmd_bezier_tangents(
     if len(frames) < 2:
         return
 
-    if isinstance(attrs, dict):
-        attr_targets = attrs
-        source_attrs = list(attrs.keys())
-    else:
-        attr_targets = {attr: (joint, attr) for attr in attrs}
-        source_attrs = list(attrs)
+    targets = []
+    for source_attr in attrs:
+        channel = channel_interp_map.get(source_attr)
+        if not channel:
+            continue
+        node, attr = attrs[source_attr] if isinstance(attrs, dict) else (joint, source_attr)
+        plug = f"{node}.{attr}"
+        targets.append((channel, plug, _anim_curve_for_plug(converter, plug), _uses_degree_tangent_units(attr)))
+    if not targets:
+        return
 
-    curves_by_attr: Dict[str, Optional[oma.MFnAnimCurve]] = {}
-    for source_attr in source_attrs:
-        target_node, target_attr = attr_targets.get(source_attr, (joint, source_attr))
-        curves_by_attr[source_attr] = _anim_curve_for_plug(converter, f"{target_node}.{target_attr}")
-
-    for frame_index in range(len(frames) - 1):
-        frame = frames[frame_index]
-        next_frame = frames[frame_index + 1]
-        frame_number = get_frame_number(frame)
+    parse_interpolation = interpolation_parser or converter._parse_vmd_interpolation
+    time_unit = om.MTime.uiUnit()
+    frame_iter = iter(frames)
+    next_frame_number = get_frame_number(next(frame_iter))
+    next_frame_time = converter.vmd_frame_to_maya_time(next_frame_number)
+    for next_frame in frame_iter:
+        frame_number, frame_time = next_frame_number, next_frame_time
         next_frame_number = get_frame_number(next_frame)
-        frame_time = converter.vmd_frame_to_maya_time(frame_number)
         next_frame_time = converter.vmd_frame_to_maya_time(next_frame_number)
         dt = next_frame_time - frame_time
         if dt <= 0.0:
             continue
 
         # VMD interpolation bytes are stored on the arriving key.
-        parse_interpolation = interpolation_parser or converter._parse_vmd_interpolation
         interpolation_source = get_frame_interpolation(next_frame)
         interpolation = (
             interpolation_source
@@ -208,24 +207,25 @@ def apply_vmd_bezier_tangents(
         if not interpolation:
             continue
 
-        for source_attr in source_attrs:
-            channel_name = channel_interp_map.get(source_attr)
-            if not channel_name:
-                continue
+        # Share the segment endpoints across channels, but skip them for linear keys.
+        start_time = end_time = None
+        for channel_name, plug, curve, use_degrees in targets:
             points: Optional[Tuple[float, float, float, float]] = interpolation.get(channel_name)
             if not points or is_linear_vmd_interp(points):
                 continue
 
-            target_node, target_attr = attr_targets.get(source_attr, (joint, source_attr))
-            plug = f"{target_node}.{target_attr}"
-            curve = curves_by_attr.get(source_attr)
-            key_index = _time_key_index(curve, frame_time) if curve is not None else None
-            next_key_index = _time_key_index(curve, next_frame_time) if curve is not None else None
+            key_index = next_key_index = None
+            if curve is not None:
+                if start_time is None:
+                    start_time = om.MTime(frame_time, time_unit)
+                    end_time = om.MTime(next_frame_time, time_unit)
+                key_index = _time_key_index(curve, start_time)
+                next_key_index = _time_key_index(curve, end_time)
             if curve is not None and key_index is not None and next_key_index is not None:
                 try:
                     value = float(curve.value(key_index))
                     next_value = float(curve.value(next_key_index))
-                    if _uses_degree_tangent_units(target_attr):
+                    if use_degrees:
                         value = math.degrees(value)
                         next_value = math.degrees(next_value)
                 except Exception:
@@ -250,6 +250,7 @@ def apply_vmd_bezier_tangents(
 
             if curve is not None and key_index is not None and next_key_index is not None:
                 try:
+                    curve.setIsWeighted(True)
                     _apply_api_tangent(curve, key_index, out_angle, out_weight, in_tangent=False)
                     _apply_api_tangent(curve, next_key_index, in_angle, in_weight, in_tangent=True)
                     vmd_profile.add_count("api_tangent_segments")

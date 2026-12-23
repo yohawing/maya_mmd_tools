@@ -10,7 +10,7 @@ import maya.cmds as cmds
 from . import vmd_profile
 from .vmd_context import VmdBoneAnimationContext
 from .vmd_registered_sparse import RegisteredSparseFrames
-from .vmd_scene_keying import VmdKeyingError, _ensure_fallback_allowed
+from .vmd_scene_keying import VmdKeyingError, _base_ui_value_at_frame, _ensure_fallback_allowed
 
 
 def _euler_degrees_to_quaternion(values, rotate_order=0):
@@ -30,25 +30,24 @@ def _quaternion_to_euler_degrees(quaternion, rotate_order=0):
     return tuple(math.degrees(value) for value in (euler.x, euler.y, euler.z))
 
 
-def _sparse_rotation_samples(
+def _sparse_rotation_by_time(
     context: VmdBoneAnimationContext,
     joint: str,
     frames: List,
     key_route: Optional[dict] = None,
-) -> List[tuple]:
-    """Convert only authored VMD rotation keys for editable rig curves."""
+) -> Dict[float, tuple]:
+    """Index authored rotations by Maya time, keeping the last key at each time."""
+    samples_by_time = {}
     batch = getattr(context, "convert_vmd_quats_to_joint_rotates", None)
     if batch is not None and len(frames) >= 32:
         quaternions = [frame.rotation if hasattr(frame, "rotation") else frame.get("rotation", [0,0,0,1])
                        for frame in frames]
         rotations = batch(joint, quaternions, key_route)
         if rotations is not None:
-            samples = {}
             for frame, rotation in zip(frames, rotations):
                 time = frame.frame_number if hasattr(frame, "frame_number") else frame.get("frame_number", 0)
-                samples[float(context.vmd_frame_to_maya_time(time))] = rotation
-            return sorted(samples.items())
-    samples_by_time = {}
+                samples_by_time[float(context.vmd_frame_to_maya_time(time))] = rotation
+            return samples_by_time
     basis = (key_route or {}).get("authoring_basis")
     if basis and frames:
         from ..core.mmd_control_rig_basis import bone_to_control
@@ -73,7 +72,7 @@ def _sparse_rotation_samples(
                 control_quaternion, control_order
             )
         samples_by_time[float(maya_time)] = tuple(float(value) for value in rotation)
-    return sorted(samples_by_time.items())
+    return samples_by_time
 
 
 def _apply_quaternion_interpolation(
@@ -411,9 +410,16 @@ def _set_bone_keyframes_impl(
         keyed_attrs_by_node.setdefault(target_node, []).append(target_attr)
 
     use_layer = context.use_animation_layers and context.anim_layer is not None
+    static_inputs = {}
     if use_layer:
         cmds.animLayer(context.anim_layer, edit=True, selected=True)
         for target_node, target_attrs in keyed_attrs_by_node.items():
+            # Check before layer membership inserts blend nodes on otherwise static plugs.
+            if key_route.get("secondary_control_channels"):
+                for attr in target_attrs:
+                    plug = f"{target_node}.{attr}"
+                    if not cmds.connectionInfo(plug, isDestination=True):
+                        static_inputs[target_node, attr] = cmds.getAttr(plug)
             context.add_attrs_to_anim_layer(target_node, target_attrs)
 
     bind_pos = context.bone_bind_poses.get(
@@ -423,12 +429,11 @@ def _set_bone_keyframes_impl(
     control_owned_channels = set(key_route.get("control_owned_channels", ()))
     needs_rotation_samples = not skip_rotate or bool(key_route.get("ik_solver_rotate"))
     with vmd_profile.scope("rotation_sample_build", count=len(frames) if needs_rotation_samples else 0):
-        rotation_samples = (
-            _sparse_rotation_samples(context, joint, frames, key_route)
+        rotation_by_time = (
+            _sparse_rotation_by_time(context, joint, frames, key_route)
             if needs_rotation_samples
-            else []
+            else {}
         )
-    rotation_by_time = dict(rotation_samples)
 
     batch_simple_bone = (
         not attr_targets
@@ -437,20 +442,13 @@ def _set_bone_keyframes_impl(
     )
     if batch_simple_bone:
         channel_samples = {attr: [] for attr in attrs}
+        channels = [channel_samples[attr] for attr in attrs]
         with vmd_profile.scope("channel_sample_build", count=len(frames)):
             for frame in frames:
                 maya_time, tx, ty, tz = _frame_translate_sample(context, frame, bind_pos)
                 rx, ry, rz = rotation_by_time[maya_time]
-                values = {
-                    "translateX": tx,
-                    "translateY": ty,
-                    "translateZ": tz,
-                    "rotateX": rx,
-                    "rotateY": ry,
-                    "rotateZ": rz,
-                }
-                for attr, value in values.items():
-                    channel_samples[attr].append((maya_time, float(value)))
+                for samples, value in zip(channels, (tx, ty, tz, rx, ry, rz)):
+                    samples.append((maya_time, float(value)))
 
         animation_layer = context.anim_layer if use_layer else None
         if animation_layer:
@@ -479,49 +477,42 @@ def _set_bone_keyframes_impl(
         context.logger.debug(f"legacy bone batch keying produced no keys for {joint}; using setKeyframe fallback")
 
     routed_samples: Dict[str, Dict[str, List[tuple]]] = {}
+    # Resolve each source channel once. Aliased destinations share their sample list.
+    destinations = []
+    offsets = []
+    if frames:
+        for attr in (attrs[:3] if skip_rotate else attrs):
+            node, target = attr_targets.get(attr, (joint, attr))
+            destinations.append(routed_samples.setdefault(node, {}).setdefault(target, []))
+        # Control Rig EDIT adds the bind pose back. Other routes need absolute translations.
+        offsets = [(i, float(bind_pos[i])) for i, attr in enumerate(attrs[:3]) if attr in control_owned_channels]
     with vmd_profile.scope("channel_sample_build", count=len(frames)):
         for frame in frames:
             maya_time, tx, ty, tz = _frame_translate_sample(context, frame, bind_pos)
-
-            values = {
-                "translateX": tx,
-                "translateY": ty,
-                "translateZ": tz,
-            }
-            # Control Rig EDIT owns an additive translate baseline between
-            # each controller and the joint.  Controller keys are therefore
-            # motion deltas; writing the ordinary joint-space ``bind + VMD``
-            # value here would apply the bind translation twice.  Append and
-            # other legacy routes are intentionally left absolute.
-            for index, attr in enumerate(("translateX", "translateY", "translateZ")):
-                if attr in control_owned_channels:
-                    values[attr] -= float(bind_pos[index])
+            values = [tx, ty, tz]
+            for index, offset in offsets:
+                values[index] -= offset
             if not skip_rotate:
                 rx, ry, rz = rotation_by_time[maya_time]
-                rotation_values = {
-                    "rotateX": rx,
-                    "rotateY": ry,
-                    "rotateZ": rz,
-                }
-                values.update(
-                    {
-                        attr: rotation_values[attr]
-                        for attr in rotation_attrs
-                    }
-                )
-
-            for attr, value in values.items():
-                target_node, target_attr = attr_targets.get(attr, (joint, attr))
-                routed_samples.setdefault(target_node, {}).setdefault(target_attr, []).append((maya_time, float(value)))
+                values.extend((rx, ry, rz))
+            for samples, value in zip(destinations, values):
+                samples.append((maya_time, float(value)))
 
     animation_layer = context.anim_layer if use_layer else None
     routed_success = False
     for target_node, target_samples in routed_samples.items():
-        keyed_samples = (
-            context.samples_as_anim_layer_deltas(target_node, target_samples)
-            if animation_layer
-            else target_samples
-        )
+        keyed_samples = target_samples
+        if animation_layer and key_route.get("secondary_control_channels"):
+            # Secondary controls author absolute pre-physics inputs over the existing pose.
+            keyed_samples = {}
+            for attr, samples in target_samples.items():
+                base = static_inputs.get((target_node, attr))
+                keyed_samples[attr] = [
+                    (frame, value - (base if base is not None else _base_ui_value_at_frame(target_node, attr, frame)))
+                    for frame, value in samples
+                ]
+        elif animation_layer:
+            keyed_samples = context.samples_as_anim_layer_deltas(target_node, target_samples)
         if context.batch_key_scalar_channels(target_node, keyed_samples, animation_layer=animation_layer):
             routed_success = True
             continue
@@ -568,7 +559,8 @@ def _set_bone_keyframes_impl(
                     attribute=f"{solver_node}.{attr}",
                 )
         solver_samples = {attr: [] for attr in ir_attrs}
-        for maya_time, rotation in rotation_samples:
+        for maya_time in sorted(rotation_by_time):
+            rotation = rotation_by_time[maya_time]
             for attr, value in zip(ir_attrs, rotation):
                 solver_samples[attr].append((maya_time, float(value)))
         keyed_solver_samples = (

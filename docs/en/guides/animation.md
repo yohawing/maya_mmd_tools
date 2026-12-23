@@ -27,7 +27,7 @@ You can load camera-only or light-only VMDs without selecting a model. Before lo
 3. Click `Browse...` (1) next to `VMD File` and choose a VMD file.
 4. Check the settings on the left, then click `Import Animation` (2).
 
-You can also load a VMD file by dragging and dropping it onto the Maya window. The target is chosen in this order: a PMX or PMD model dropped at the same time, the MMD model selected in Maya, or the only MMD model in the scene. If there are multiple models and none is selected, a warning appears and the file is not loaded.
+You can also load a VMD file by dragging and dropping it onto the Maya window. The target is chosen in this order: a PMX or PMD model dropped at the same time, the MMD model selected in Maya, or the only MMD model in the scene. If there are multiple models and none is selected, a warning appears and the file is not loaded; however, if any model in the scene is driven by Time Editor clips, a confirmation dialog lets you choose the target.
 
 Your import history appears in `File History` (3). Double-click an entry to put its path in the input field.
 
@@ -64,6 +64,8 @@ To animate a model, [load the model](/guides/import-model) first.
 2. For a model motion, select the target model in `Target` and click `Import`. Camera-only VMDs are loaded into the MMD camera automatically.
 3. To add facial expressions, load a morph-only VMD using the same steps. It plays in parallel with the body clip.
 
+![Time Editor Clip dialog for choosing the target model and clicking Import](../../assets/screenshots/ui/animation-time-editor-clip.png)
+
 If you load VMDs that animate the same bones one after another, each new clip is appended to the end of the previous one. Light motion is not included in clips.
 
 ### Convert existing keys to a clip [#既存のキーをクリップへ変換する]
@@ -74,11 +76,21 @@ If you load VMDs that animate the same bones one after another, each new clip is
 
 After conversion, the target keys move into the clip. When the clip appears in the Time Editor, play the timeline to check the motion.
 
+### Add a VMD to a clip-driven model [#クリップで動いているモデルへvmdを追加する]
+
+If a model or the MMD camera in the scene is driven by Time Editor clips, importing a VMD from `Import Animation` in the MMD Editor or by dragging and dropping opens a confirmation dialog (`Time Editor is active`).
+
+![Confirmation dialog shown when importing a VMD onto a Time Editor-driven model](../../assets/screenshots/ui/animation-time-editor-prompt.png)
+
+- Choose a clip-driven model or `MMD Camera` in `Target` and click `Add as Clip` to add the VMD as a new clip.
+- If the scene has multiple models, you can also switch `Target` to a standard model and click `Import Normally`.
+- When there is only one target, check `Automatically add clips when there is only one target` to skip the dialog and add clips directly next time.
+
 ### When you cannot add a clip [#クリップを追加できないとき]
 
 Motion on animation layers cannot be converted directly to a clip. Keep the original scene, load the model into a separate scene, and add the VMD with `Import VMD as Clip...`.
 
-You cannot load a VMD the usual way onto a model or MMD camera that is driven by clips. Load additional VMDs with `Import VMD as Clip...` as well.
+Scripted calls to the normal VMD importer cannot write directly to a model or MMD camera driven by clips. Use `Import VMD as Clip...` from the menu or import interactively through the UI.
 
 ## IK on/off [#ikのオンオフ]
 
@@ -104,13 +116,7 @@ The pose is applied and a key is set on the current frame. If the scene has mult
 
 ## Adjust poses by hand [#ポーズを手で調整する]
 
-Open `MMD > Animator Toolset` to adjust poses by selecting bones and morphs from a picker.
-
-![The full Animator Toolset window](../../assets/screenshots/ui/animator-toolset.png)
-
-- Switch between the `Body`, `Finger`, `Morph`, and `Display` tabs to select bones and adjust morph values.
-- On the `Body` or `Finger` tab, use the icon buttons at the bottom to run `Reset Pose` (return to the initial pose) and `Mirror` (flip the pose left to right).
-- Use the icon buttons next to `Visibility` at the top to toggle the visibility of `Mesh`, `Joints`, `Colliders`, and `Control Rig`.
+Open `MMD > Animator Toolset` to select bones and morphs from the `Body`, `Finger`, `Morph`, and `Display` tabs and adjust poses and expressions. For visibility toggles, multi-selection, synchronized morph editing and keying, and pose reset/mirror tools, see [Animator Toolset](/guides/animator-toolset).
 
 ## Limitations [#制限事項]
 

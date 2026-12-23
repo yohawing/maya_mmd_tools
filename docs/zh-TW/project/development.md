@@ -22,7 +22,7 @@ git lfs pull
 git submodule update --init external/mmd-anim
 ```
 
-Maya 的安裝位置會依序參照環境變數 `MAYA_LOCATION_<バージョン>`（例如：`MAYA_LOCATION_2024`）與 `MAYA_LOCATION`；若皆未設定，則使用各作業系統的標準安裝位置。
+Maya 的安裝位置會依序參照環境變數 `MAYA_LOCATION_<版本>`（例如：`MAYA_LOCATION_2024`）與 `MAYA_LOCATION`；若皆未設定，則使用各作業系統的標準安裝位置。
 
 ## 儲存庫結構 [#リポジトリの構成]
 
@@ -104,6 +104,16 @@ npm run build
 ```
 
 `npm run dev` 會啟動開發伺服器，`npm run check` 會檢查網站，`npm run build` 會產生靜態網站。
+
+文件以日文（`docs/` 根目錄下）為正本，英文（`docs/en/`）、簡體中文（`docs/zh-CN/`）與繁體中文（`docs/zh-TW/`）的翻譯由 Blume 管理。更新日文內文後，請執行下列指令檢查差異並更新翻譯。
+
+```sh
+cd docs-site
+npm run translate:check
+npm run translate
+```
+
+執行 `npm run translate` 後會自動執行 `translation-assets.mjs`，修正翻譯頁面中的圖片路徑。
 
 ## 文件用螢幕截圖 [#ドキュメント用スクリーンショット]
 

@@ -129,6 +129,7 @@ class _VmdPartsSink:
     def __init__(self, model_name: str) -> None:
         self._section_index = 0
         self._model_name, self._model_name_bytes = self._name(model_name, 20, "model_name")
+        self._last_track = None
         self._bone_names: list[dict[str, Any]] = []
         self._morph_names: list[dict[str, Any]] = []
         self._bone_name_by_bytes: dict[bytes, int] = {}
@@ -164,6 +165,9 @@ class _VmdPartsSink:
             raise VmdSiblingStageError(f"{label} must be a string or bytes-like value")
         if b"\x00" in encoded:
             raise VmdSiblingStageError(f"{label} raw bytes contain NUL")
+        # Only truncation can split a CP932 character after validation above.
+        if len(encoded) <= width:
+            return display, encoded
         result = encoded[:width]
         while result:
             try:
@@ -206,6 +210,11 @@ class _VmdPartsSink:
         self._maximums[section] = frame if previous_maximum is None else max(previous_maximum, frame)
 
     def _name_index(self, value: Any, bone: bool) -> int:
+        # Reuse successive immutable names while keeping the CP932 bytes authoritative.
+        if type(value) is str and self._last_track is not None:
+            previous_bone, previous_name, index = self._last_track
+            if previous_bone == bone and previous_name == value:
+                return index
         name, raw = self._name(value, 15, "bone_name" if bone else "morph_name")
         table = self._bone_names if bone else self._morph_names
         lookup = self._bone_name_by_bytes if bone else self._morph_name_by_bytes
@@ -214,6 +223,8 @@ class _VmdPartsSink:
             index = len(table)
             table.append({"name": name, "nameBytes": list(raw)})
             lookup[raw] = index
+        if type(value) is str:
+            self._last_track = (bone, value, index)
         return index
 
     def write_frame(self, section: str, frame: Any) -> None:
@@ -225,7 +236,7 @@ class _VmdPartsSink:
             self._bone_frames.append(number)
             self._bone_translations.extend(_vector(_field(frame, ("position", "translation"), (0.0, 0.0, 0.0)), 3, "position"))
             self._bone_rotations.extend(_vector(_field(frame, ("rotation",), (0.0, 0.0, 0.0, 1.0)), 4, "rotation"))
-            self._bone_interpolations.extend(_fixed_bytes(_field(frame, ("interpolation",), DEFAULT_BONE_INTERPOLATION), 64, "interpolation"))
+            self._bone_interpolations.frombytes(_fixed_bytes(_field(frame, ("interpolation",), DEFAULT_BONE_INTERPOLATION), 64, "interpolation"))
         elif section == "morphs":
             number = _u32(_field(frame, ("frame_number", "frame"), 0), "frame_number")
             self._record(section, number)

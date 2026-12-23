@@ -46,6 +46,15 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         self.converter._sync_runtime_local_decompose_context(context)
         self.assertEqual(self.converter._native_local_decompose_inputs, {"ordered_bone_indices": (1,)})
 
+    def test_matrix_reflection_preserves_homogeneous_column_and_signed_zero(self):
+        convert = self.converter._convert_mmd_world_matrix_to_maya
+        source = (1, 2, -0.0, 0, 5, 6, 7, 0, 9, 10, -0.0, 0, 13, 14, 15, 1)
+        reflected = convert(source)
+        self.assertEqual(reflected, [1, 2, 0, 0, 5, 6, -7, 0, -9, -10, 0, 0, 13, 14, -15, 1])
+        self.assertEqual(math.copysign(1, reflected[2]), 1)
+        self.assertEqual(math.copysign(1, reflected[10]), -1)
+        self.assertEqual([v.hex() for v in convert(reflected)], [float(v).hex() for v in source])
+
     def test_runtime_matrix_coordinate_conversion_identity_and_translation(self):
         """runtime world matrix の座標変換で identity を壊さず Z translation だけ反転する"""
         identity = [
@@ -231,6 +240,27 @@ class TestVmdRuntimeMatrix(MayaTestBase):
 
         cmds.delete(parent, child)
 
+    def test_missing_local_solver_skips_matrix_packing(self):
+        joint = cmds.joint(name="test_missing_local_solver")
+        self.converter.bone_index_to_joint = {0: joint}
+        self.converter._runtime_bind_world_matrices = {0: om.MMatrix()}
+        self.converter._runtime_no_orient_bind_world_matrices = {0: om.MMatrix()}
+        matrix = list(om.MMatrix())
+        matrix[14] = 2.0
+        batch = SimpleNamespace(bone_count=1, frame_count=1, world_matrices=matrix)
+        with patch(
+            "mmd_tools.core.native.mmd_anim_runtime_local_channels._resolve_library", return_value=object()
+        ), patch("mmd_tools.converters.vmd_runtime_local_decompose.get_native_local_decompose_static_inputs") as pack:
+            self.assertIsNone(self.converter._compute_all_bone_locals_native([matrix]))
+            self.assertIsNone(self.converter._compute_native_local_channel_batch(batch))
+            self.assertEqual(self.converter._compute_all_bone_locals([matrix])[0][2], -2.0)
+        pack.assert_not_called()
+        cmds.delete(joint)
+
+    @patch(
+        "mmd_tools.core.native.mmd_anim_runtime_local_channels._resolve_library",
+        new=lambda: SimpleNamespace(mmd_runtime_compute_maya_local_channels=True),
+    )
     def test_compute_bone_locals_uses_native_local_channel_abi_when_available(self):
         """native local decomposition ABI がある場合は Maya API 分解をスキップする。"""
         parent = cmds.joint(name="test_native_local_parent")
@@ -247,7 +277,7 @@ class TestVmdRuntimeMatrix(MayaTestBase):
                        0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]] * 2
 
         with patch(
-            "mmd_tools.converters.vmd_converter.compute_maya_local_channels",
+            "mmd_tools.core.native.mmd_anim_runtime_local_channels.compute_maya_local_channels",
             return_value=[
                 (1.0, 2.0, 3.0, 10.0, 20.0, 30.0),
                 (4.0, 5.0, 6.0, 40.0, 50.0, 60.0),
@@ -261,6 +291,10 @@ class TestVmdRuntimeMatrix(MayaTestBase):
 
         cmds.delete(parent)
 
+    @patch(
+        "mmd_tools.core.native.mmd_anim_runtime_local_channels._resolve_library",
+        new=lambda: SimpleNamespace(mmd_runtime_compute_maya_local_channels_batch=True),
+    )
     def test_compute_native_local_channel_batch_uses_runtime_bone_order(self):
         """batch local decomposition は dict 挿入順ではなく runtime bone index 順で入力を作る。"""
         parent = cmds.joint(name="test_native_batch_parent")
@@ -288,7 +322,7 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         )
 
         with patch(
-            "mmd_tools.converters.vmd_converter.compute_maya_local_channels_batch",
+            "mmd_tools.core.native.mmd_anim_runtime_local_channels.compute_maya_local_channels_batch",
             return_value=native_result,
         ) as compute_mock:
             result = self.converter._compute_native_local_channel_batch(batch_result)
@@ -297,6 +331,39 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         self.assertEqual(compute_mock.call_args.args[3], [-1, 0])
 
         cmds.delete(parent)
+
+    @patch("mmd_tools.converters.vmd_converter.get_local_channel_solver", return_value=None)
+    def test_maya_command_decomposes_complete_frames_without_runtime_solver(self, _solver):
+        command = getattr(cmds, "mmdVmdLocalChannels", None)
+        if not command:
+            self.skipTest("Requires mmdVmdLocalChannels")
+        for invalid in ("g0", "0/"):
+            with self.assertRaises(RuntimeError):
+                command(1, -1, *om.MMatrix(), 0.0, 0.0, 0.0, 1.0, "00" * 63 + invalid)
+        parent = cmds.joint(name="block_parent")
+        child = cmds.joint(name="block_child")
+        cmds.setAttr(child + ".jointOrient", 10.0, -20.0, 35.0)
+        self.converter.bone_index_to_joint = {1: child, 0: parent}
+        self.converter._bone_parent_map = {1: 0, 0: None}
+        self.converter._build_runtime_bind_world_maps()
+        raw = []
+        for t in range(5):
+            for angle in (0.2 * t, -0.1 * t):
+                matrix = om.MEulerRotation(angle, -angle, angle).asMatrix()
+                matrix[14] = t + angle
+                raw.extend(matrix)
+        data = (ctypes.c_float * len(raw))(*raw)
+        batch = SimpleNamespace(frame_count=5, bone_count=2, world_matrices=data)
+        result = self.converter._compute_native_local_channel_batch(batch)
+        self.assertIsNotNone(result)
+        for frame in range(5):
+            worlds = self.converter._runtime_batch_world_matrices_for_frame(batch, frame)
+            expected = self.converter._compute_all_bone_locals(worlds)
+            self.assertEqual(self.converter._native_local_channel_batch_for_frame(result, frame), expected)
+        with patch.object(cmds, "mmdVmdLocalChannels", side_effect=RuntimeError("unavailable")):
+            self.assertIsNone(self.converter._compute_native_local_channel_batch(batch))
+        batch.frame_count += 1
+        self.assertIsNone(self.converter._compute_native_local_channel_batch(batch))
 
     def test_compute_native_local_channel_batch_matches_bind_space_with_joint_orient(self):
         """batch local decomposition は JO 付き bind 補正後の skinning matrix と一致する。"""
@@ -459,6 +526,28 @@ class TestVmdRuntimeMatrix(MayaTestBase):
         for i in range(16):
             self.assertAlmostEqual(actual_skinning[i], expected_skinning[i], places=5)
 
+        cmds.delete(joint)
+
+    @patch("mmd_tools.converters.vmd_converter.get_local_channel_solver", return_value=None)
+    def test_rebuilding_bind_maps_invalidates_cached_corrections(self, _solver):
+        joint = cmds.joint(name="runtime_bind_bake")
+        self.converter.bone_index_to_joint = {0: joint}
+        self.converter._bone_parent_map = {0: None}
+        matrix = list(om.MMatrix())
+        self.converter._build_runtime_bind_world_maps()
+        collect = self.converter._runtime_cache_collect_context()
+        initial = collect.compute_all_bone_locals([matrix])
+        self.assertEqual(initial[0][5], 0.0)
+        self.assertEqual(collect.compute_all_bone_locals([[]]), {})
+        matrix[12] = 3.0
+        self.assertEqual(collect.compute_all_bone_locals([matrix])[0][0], 3.0)
+
+        cmds.setAttr(f"{joint}.jointOrientZ", 45.0)
+        self.converter._joint_orient_cache.clear()
+        self.converter._build_runtime_bind_world_maps()
+        actual = collect.compute_all_bone_locals([matrix])
+        self.assertEqual(actual, self.converter._compute_all_bone_locals([matrix]))
+        self.assertAlmostEqual(actual[0][5], 0.0, places=6)
         cmds.delete(joint)
 
     def test_runtime_bind_world_maps_use_recorded_bind_pose_not_current_pose(self):

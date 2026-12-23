@@ -47,6 +47,8 @@ description: 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、
 
 对于刚体，可以编辑 `Shape`（形状）（图中 1）、`Physics Mode`（物理模式）（图中 2：`Bone`（跟随骨骼）、`Physics`（物理模拟）、`Physics + Bone`（物理模拟 + 骨骼））、`Related Bone`（关联骨骼）（图中 3）、`Collision Group`（碰撞组）（图中 4）、`Non-collision Groups`（非碰撞组）（图中 5）、`Mass`（质量）（图中 6）、`Linear Damping`（移动衰减）、`Angular Damping`（旋转衰减）、`Restitution`（反弹力）、`Friction`（摩擦力）等。对于关节，可以编辑 `Joint Type`（关节类型）、所连接的 `Rigid Body A`（刚体 A）和 `Rigid Body B`（刚体 B）、移动和旋转的上下限，以及弹簧的数值。
 
+![物理选项卡中的关节列表和关节数值。图中 1 为 Joint Type，2 为 Rigid Body A，3 为 Rigid Body B](../../assets/screenshots/ui/physics-joint-values.png)
+
 已应用的更改可以通过 Maya 的撤销功能还原。
 
 ## 烘焙物理 [#物理をベイクする]

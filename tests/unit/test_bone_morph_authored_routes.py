@@ -60,6 +60,10 @@ class _AccumulatorCmds:
         )
 
     def getAttr(self, plug, **_kwargs):
+        if plug == "solver.outputRotate" and _kwargs.get("multiIndices"):
+            return [0]
+        if plug == "solver.chainJson":
+            return '{"links":[{"bone_slot":3}]}'
         if plug.endswith(".mmd_bone_morph_accum"):
             return self.marker
         if plug.endswith(".mmd_target_joint"):
@@ -74,6 +78,8 @@ class _AccumulatorCmds:
         return sources[0] if sources else ""
 
     def listConnections(self, plug, s=False, d=False, p=False, **_kwargs):
+        if (d or _kwargs.get("destination")) and not s:
+            return [dest for dest, sources in self.outputs.items() if plug in sources]
         return list(self.outputs.get(plug, []))
 
 
@@ -127,6 +133,38 @@ def test_resolver_requires_marker_target_and_both_owned_outputs() -> None:
         assert resolution.blocked["|model|bone"][1] == (
             "bone_morph_accumulator_output_unowned"
         )
+
+
+def test_foreign_accumulator_does_not_probe_unrelated_control_rig_fingers() -> None:
+    cmds = _AccumulatorCmds()
+    finger = "|second|thumb2_L"
+    cmds.nodes.update({finger: "joint", "basis": "decomposeMatrix"})
+    cmds.outputs[f"{finger}.rotate"] = ["basis.outputRotate"]
+    with mock.patch.object(bone_morph_runtime, "cmds", cmds):
+        result = bone_morph_runtime.resolve_owned_bone_morph_base_routes([finger])
+    assert not result.routes and not result.blocked
+
+
+def test_stale_accumulator_still_blocks_append_and_ik_inputs() -> None:
+    for kind, target, output in (
+        ("mmdAppend", "baseRotate", "outputRotate"),
+        ("mmdCcdIk", "inputRotate[3]", "outputRotate[0]"),
+    ):
+        cmds = _AccumulatorCmds()
+        cmds.nodes["solver"] = kind
+        cmds.target = "|missing|bone"
+        cmds.outputs = {
+            f"solver.{target}": ["accum.outputRotate"],
+            "|model|bone.rotate": [f"solver.{output}"],
+        }
+        if kind == "mmdCcdIk":
+            cmds.outputs.update({
+                f"|model|bone.rotate{axis}": [f"solver.{output}.outputRotateElement{axis}"]
+                for axis in "XYZ"
+            })
+        with mock.patch.object(bone_morph_runtime, "cmds", cmds):
+            result = bone_morph_runtime.resolve_owned_bone_morph_base_routes(["|model|bone"])
+        assert "|model|bone" in result.blocked
 
 
 def test_resolver_rejects_duplicate_owned_accumulators() -> None:

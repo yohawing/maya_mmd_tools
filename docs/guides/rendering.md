@@ -31,6 +31,8 @@ MMD Renderで描画できない状態になると、自動的に標準のビュ�
 1. パネルメニューの`レンダラ`で、`MMD Render`の横にあるオプションボックスを開きます。
 2. `MMD Render`ウィンドウの`セルフ影`でモードを選びます。
 
+![MMD Renderウィンドウ。セルフ影のモードと影距離（保存値）、再読込ボタンが表示されます](../assets/screenshots/ui/rendering-self-shadow.png)
+
 シーンにMMDライトがない場合は、ウィンドウに`MMDライトを作成`ボタンが表示されます。クリックするとライトが作成され、設定を変更できるようになります。MMDライトが複数ある場合は設定を変更できないため、シーン内で1つに整理してから`再読込`をクリックします。
 
 VMDのセルフシャドウのモードと距離も、ライトのモーションと一緒に読み込まれます。
@@ -54,6 +56,8 @@ VMDのセルフシャドウのモードと距離も、ライトのモーショ�
 `Sphere Mode`（図の3）は`Disabled`（無効）、`Multiply (SPH)`（乗算(SPH)）、`Additive (SPA)`（加算(SPA)）、`Subtexture`（サブテクスチャ）から選べます。`Toon Sharing`（図の4）にチェックを入れると、`toon01.bmp`から`toon10.bmp`の共有トゥーンを使います。
 
 輪郭線を表示するには、`Edge Drawing`にチェックを入れ、`Edge Color`と`Edge Size`を設定します。`Edge Properties`にある`Shader Outline`（シェーダーアウトライン）は旧DX11シェーダー専用の設定のため、MMD Renderでは`Edge Drawing`を使います。裏面も表示したいマテリアルには`Double Sided`にチェックを入れます。
+
+![材質タブ下部のRendering FlagsとEdge Properties。図の1がDouble Sided、図の2がEdge Drawing、図の3がEdge Color、図の4がEdge Sizeです](../assets/screenshots/ui/rendering-material-flags.png)
 
 ## 半透明の重なりを調整する
 

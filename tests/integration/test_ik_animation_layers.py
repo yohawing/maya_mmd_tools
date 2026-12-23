@@ -1,5 +1,8 @@
 """Standard animation layers must preserve solver-driven MMD joint poses."""
 
+import math
+import struct
+import tempfile
 from pathlib import Path
 
 from maya import cmds
@@ -101,6 +104,56 @@ class TestIkAnimationLayers(MayaTestBase):
     def setUpClass(cls):
         super().setUpClass()
         cls.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
+
+    def test_control_rig_motion_layers_replay_independently(self):
+        from mmd_tools.io.mmd_importer import import_mmd_file
+
+        data = ROOT / "tests/data"
+        pmx = str(data / "yw_test_model.pmx")
+        original = (data / "yw_test_model_control_rig_vmd.vmd").read_bytes()
+        frames = (1, 6, 11, 16, 21)
+
+        def new_model():
+            cmds.file(new=True, force=True)
+            cmds.currentUnit(time="ntsc")
+            return import_mmd_file(pmx, options=dict(
+                setup_rig=True, setup_bone_orientation=True, import_physics=False,
+                create_mmd_control_rig=True,
+            ))
+
+        def load_motion(root, path):
+            self.assertTrue(import_mmd_file(str(path), options=dict(
+                target_model=root, pmx_path=pmx, bake_mode=False, create_mmd_control_rig=True,
+                clear_existing_motion=False, use_animation_layers=True, start_frame=1,
+            )))
+
+        with tempfile.TemporaryDirectory() as folder:
+            # Extend the foot IK fixture with different center translations and rotations.
+            first = Path(folder) / "first.vmd"
+            second = Path(folder) / "second.vmd"
+            count = struct.unpack_from("<I", original, 50)[0]
+            for path, scale in ((first, 1), (second, 2)):
+                rows = b"".join(
+                    struct.pack("<15sI7f", "センター".encode("cp932"), frame,
+                                value, 0, 0, 0, math.sin(value / 10), 0, math.cos(value / 10))
+                    + original[101:165]
+                    for frame, value in ((0, scale), (10, 2 * scale), (20, 3 * scale))
+                )
+                path.write_bytes(original[:50] + struct.pack("<I", count + 3) + rows + original[54:])
+            root = new_model()
+            load_motion(root, second)
+            expected_second = samples(root, frames)
+            root = new_model()
+            load_motion(root, first)
+            expected_first = samples(root, frames)
+            self.assertGreater(samples_delta(expected_first, expected_second), 0.01)
+            cmds.currentTime(11)
+            load_motion(root, second)
+            cmds.setAttr("VMD_Motion1.mute", True)
+            self.assertLess(samples_delta(expected_first, samples(root, frames)), 1e-5)
+            cmds.setAttr("VMD_Motion.mute", True)
+            cmds.setAttr("VMD_Motion1.mute", False)
+            self.assertLess(samples_delta(expected_second, samples(root, frames)), 1e-5)
 
     def test_additive_and_override_addition_preserve_creation_frame(self):
         for override in (False, True):

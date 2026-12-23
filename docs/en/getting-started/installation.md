@@ -9,10 +9,10 @@ Download the release ZIP, install it by dragging and dropping it into Maya, and 
 ## System requirements [#システム要件]
 
 - Maya: 2024–2027
-- OS: Windows 11
+- OS: Windows 11 / macOS
 - Python: 3.10 or later (bundled with Maya 2024–2027)
 
-The Windows binaries included in the release are built for Maya 2024–2027. macOS binaries are not tested in the current release. For details, see [Compatibility](/reference/compatibility).
+Each release includes Windows binaries and universal macOS binaries (Apple Silicon and Intel) for Maya 2024–2027. Validation in Maya on macOS is still pending. For details, see [Compatibility](/reference/compatibility).
 
 ## Download the files [#ファイルをダウンロードする]
 
@@ -33,7 +33,7 @@ The installer copies all Maya MMD Tools files to a `maya_mmd_tools` folder insid
 1. Start Maya. If it is already running, restart it.
 2. Open `Windows > Settings/Preferences > Plug-in Manager`.
 3. Find `mmd_tools_plugin.py`.
-4. Check `Loaded` (Loaded). To load the plugin automatically when Maya starts, also check `自動ロード` (Auto load).
+4. Check `Loaded`. To load the plugin automatically when Maya starts, also check `Auto load`.
 
 ## Verify the installation [#インストールを確かめる]
 
@@ -45,7 +45,7 @@ You can change the MMD Editor display language with `Language` (2 in the figure)
 
 ## Set the viewport to DirectX 11 [#ビューポートをdirectx-11にする]
 
-Drawing with MMD shaders (MMD Render) works only with DirectX 11. You can still load models with OpenGL, but they will not be displayed with MMD Render. To use MMD Render, apply the following setting before loading a model.
+Drawing with MMD shaders (MMD Render) works only with DirectX 11 on Windows. You can still load models with OpenGL, but they will not be displayed with MMD Render. To use MMD Render, apply the following setting before loading a model.
 
 1. Open Maya Preferences.
 2. Under `Display > Viewport 2.0`, set `Rendering engine` to `DirectX 11`.
@@ -61,7 +61,7 @@ Extract the ZIP for the new version, drag and drop `drag_drop_install.py` into t
 
 There is no dedicated uninstaller. Remove the plugin with the following steps.
 
-1. In the Plug-in Manager, uncheck `Loaded` (Loaded) and `自動ロード` (Auto load) for `mmd_tools_plugin.py`.
+1. In the Plug-in Manager, uncheck `Loaded` and `Auto load` for `mmd_tools_plugin.py`.
 2. Quit Maya.
 3. Delete the `maya_mmd_tools` folder and `maya_mmd_tools.mod` from your Maya user `modules` folder.
 

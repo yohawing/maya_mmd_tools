@@ -3,7 +3,7 @@ title: はじめに
 description: Maya MMD Toolsを導入し、最初のモデルとアニメーションを読み込むまでの手順です。
 ---
 
-インストールから、PMXモデルにVMDモーションを適用して再生するまでの最短の流れです。Windows 11上のMaya 2024〜2027を前提にしています。
+インストールから、PMXモデルにVMDモーションを適用して再生するまでの最短の流れです。Maya 2024〜2027（Windows 11、macOS向けバイナリも同梱）を前提にしています。MMD RenderはWindowsのDirectX 11専用です。
 
 1. [インストール](/getting-started/installation)：リリースZIPをダウンロードし、`drag_drop_install.py`で導入してプラグインを有効にします。
 2. [最初のモデルを読み込む](/getting-started/first-model)：MMD Editorの`インポート`タブからPMXまたはPMDモデルを読み込み、ビューポートで表示を確かめます。

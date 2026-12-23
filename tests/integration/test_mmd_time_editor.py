@@ -1,6 +1,6 @@
 """Maya contracts for adding VMD model motion as baked Time Editor clips."""
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from maya import cmds
 
@@ -210,6 +210,168 @@ class TestMmdTimeEditor(MayaTestBase):
         for frame in CAMERA_FRAMES:
             self.assertLess(pose_error(actual[frame + offset], base[frame]), 1e-3, str(frame + offset))
 
+    def test_bake_keeps_half_turn_and_unwraps_against_previous_result(self):
+        plug = cmds.createNode("transform") + ".rotateX"
+        for frame, angle in enumerate((0, 180, 550, -550)):
+            cmds.setKeyframe(plug, time=frame, value=angle)
+        te._bake_curves([plug], 0, 3)
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), [0., 1., 2., 3.])
+        for frame, expected in enumerate((0, 180, 190, 170)):
+            self.assertAlmostEqual(cmds.getAttr(plug, time=frame), expected)
+
+    def test_warp_range_spans_fractional_keys_in_scene_units(self):
+        left, right, empty = [cmds.createNode("animCurveTT") for _ in range(3)]
+        for frame in (-2.25, 1, 3):
+            cmds.setKeyframe(left, time=frame, value=frame)
+        cmds.setKeyframe(right, time=12, value=0)
+        self.assertEqual(te._warp_range([right, empty, left]), (-3, 12))
+        self.assertEqual(te._warp_range([left]), (-3, 3))
+        self.assertEqual(te._warp_range([right]), (12, 13))
+        with self.assertRaisesRegex(ValueError, "no keys"):
+            te._warp_range([empty])
+
+    def test_bake_uses_scene_frames_across_zero(self):
+        original = cmds.currentUnit(query=True, time=True)
+        self.addCleanup(cmds.currentUnit, time=original)
+        for unit in ("film", "ntsc", "ntscf"):
+            with self.subTest(unit=unit):
+                cmds.currentUnit(time=unit)
+                plug = cmds.createNode("transform") + ".translateX"
+                for t in (-3, 4):
+                    cmds.setKeyframe(plug, time=t, value=t, inTangentType="linear", outTangentType="linear")
+                te._bake_curves([plug], -3, 4)
+                frames = list(range(-3, 5))
+                self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), frames)
+                for t, value in zip(frames, cmds.keyframe(plug, query=True, valueChange=True)):
+                    self.assertAlmostEqual(value, t)
+
+    def test_bake_preserves_constant_and_cycling_time_warp_edges(self):
+        plug = cmds.createNode("transform") + ".rotateY"
+        for t in (0, 20):
+            cmds.setKeyframe(plug, time=t, value=t, inTangentType="linear", outTangentType="linear")
+        curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+        warp = cmds.createNode("animCurveTT")
+        for t in (3.5, 7.25):
+            cmds.setKeyframe(warp, time=t, value=t, inTangentType="linear", outTangentType="linear")
+        cmds.setAttr(warp + ".postInfinity", 3)  # cycle
+        cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+        expected = [cmds.getAttr(plug, time=t) for t in range(21)]
+        self.assertEqual(expected[0], expected[3])
+        self.assertNotEqual(expected[-1], expected[-2])
+        te._bake_curves([plug], 0, 20)
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), list(range(21)))
+        for frame, value in enumerate(expected):
+            self.assertAlmostEqual(cmds.getAttr(plug, time=frame), value)
+
+    def test_bake_pads_the_unwrapped_rotation_at_constant_warp_edges(self):
+        plug = cmds.createNode("transform") + ".rotateX"
+        warp = cmds.createNode("animCurveTT")
+        for t, angle in enumerate((0, 180, 550, -550)):
+            cmds.setKeyframe(plug, time=t, value=angle)
+            cmds.setKeyframe(warp, time=t, value=t)
+        curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+        cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+        te._bake_curves([plug], -4, 9)
+        values = cmds.keyframe(plug, query=True, valueChange=True)
+        self.assertEqual(len(values), 14)
+        for value, expected in zip(values, [0] * 5 + [180, 190] + [170] * 7):
+            self.assertAlmostEqual(value, expected)
+
+    def test_bake_fills_single_key_rotation_across_warp_and_padding(self):
+        plug = cmds.createNode("transform") + ".rotateZ"
+        cmds.setKeyframe(plug, time=3, value=-725.125)
+        curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+        warp = cmds.createNode("animCurveTT")
+        for t in (3, 6):
+            cmds.setKeyframe(warp, time=t, value=t)
+        cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+        expected = cmds.getAttr(plug, time=3)
+        te._bake_curves([plug], -2, 10)
+        self.assertFalse(cmds.objExists(warp))
+        self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), list(range(-2, 11)))
+        self.assertEqual(cmds.keyTangent(plug, query=True, outTangentType=True), ["linear"] * 13)
+        for value in cmds.keyframe(plug, query=True, valueChange=True):
+            self.assertAlmostEqual(value, expected)
+
+    def test_curve_drivers_resolve_aliased_inputs_in_distinct_namespaces(self):
+        curves = []
+        expected = {}
+        for ns in ("first", "second"):
+            cmds.namespace(add=ns)
+            warp = cmds.createNode("animCurveTT", name=ns + ":warp")
+            for axis in "XYZ":
+                curve = cmds.createNode("animCurveTA", name=ns + ":curve" + axis)
+                curves.append(curve)
+                cmds.aliasAttr("clockInput", curve + ".input")
+                if axis != "Z":
+                    cmds.connectAttr(warp + ".output", curve + ".input")
+                    expected[curve] = warp
+        self.assertEqual(te._curve_drivers(curves), expected)
+        self.assertEqual(te._curve_drivers([]), {})
+
+    def test_bake_validates_shared_rotation_warp_once(self):
+        targets = [cmds.createNode("transform") for _ in range(2)]
+        warps = [cmds.createNode("animCurveTT") for _ in targets]
+        for divisor, warp in enumerate(warps, 2):
+            for frame in (0, 10):
+                cmds.setKeyframe(warp, time=frame, value=frame / divisor)
+        # Interleave the two time maps so neither can be released after just one axis.
+        plugs = []
+        for axis in "XYZ":
+            for target, warp in zip(targets, warps):
+                plug = target + ".rotate" + axis
+                plugs.append(plug)
+                for frame in (0, 10):
+                    cmds.setKeyframe(plug, time=frame, value=frame * len(plugs))
+                curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+                cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+        expected = [cmds.getAttr(plug, time=10) for plug in plugs]
+        with patch.object(cmds, "nodeType", wraps=cmds.nodeType) as node_type, \
+                patch.object(te, "_anim_curve", wraps=te._anim_curve) as anim_curve:
+            te._bake_curves(plugs, 0, 10)
+        for warp in warps:
+            self.assertEqual(sum(args == (warp,) for args, _ in node_type.call_args_list), 1)
+            self.assertEqual(sum(args == (warp,) for args, _ in anim_curve.call_args_list), 1)
+            self.assertFalse(cmds.objExists(warp))
+        for plug, value in zip(plugs, expected):
+            self.assertAlmostEqual(cmds.getAttr(plug, time=10), value)
+
+    def test_native_rotation_bake_matches_python_and_failed_command(self):
+        native = getattr(cmds, "mmdVmdBakeWarp", None)
+        if not native:
+            self.skipTest("Requires mmdVmdBakeWarp")
+
+        def bake(command):
+            node = cmds.createNode("transform")
+            warp = cmds.createNode("animCurveTT")
+            for t in (3.5, 45.25):
+                cmds.setKeyframe(warp, time=t, value=t)
+            plugs = [node + ".rotate" + axis for axis in "XYZ"]
+            for i, plug in enumerate(plugs):
+                cmds.setKeyframe(plug, time=3, value=170 + i)
+                if i:
+                    cmds.setKeyframe(plug, time=4, value=-170 + i)
+                    cmds.setKeyframe(plug, time=46, value=20 * i)
+                curve = cmds.connectionInfo(plug, sourceFromDestination=True).split(".")[0]
+                cmds.connectAttr(warp + ".output", curve + ".input", force=True)
+            with patch.object(cmds, "mmdVmdBakeWarp", command):
+                te._bake_curves(plugs, -4, 53)
+            self.assertFalse(cmds.objExists(warp))
+            for plug in plugs:
+                self.assertEqual(cmds.keyframe(plug, query=True, timeChange=True), list(range(-4, 54)))
+            return [cmds.keyframe(plug, query=True, valueChange=True) for plug in plugs]
+
+        expected = bake(None)
+        created = []
+
+        def observed(*args):
+            created.extend(native(*args))
+            return created
+
+        self.assertEqual(bake(observed), expected)
+        self.assertEqual(len(created), 3)
+        self.assertEqual(bake(Mock(side_effect=RuntimeError("Sampling failed"))), expected)
+
     def test_bake_falls_back_for_mixed_drivers(self):
         target = cmds.createNode("transform")
         x, y = target + ".translateX", target + ".translateY"
@@ -396,9 +558,40 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertTrue(te.is_time_editor_driven(root))
         self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
 
+    def test_two_control_rigs_with_foreign_bone_morphs(self):
+        from mmd_tools.converters.vmd_converter import VmdConverter
+
+        paths = [MODEL.with_name(name) for name in
+                 ("yw_test_model_control_rig_bone_morph.pmx", "yw_test_model.pmx")]
+        motion = VMD.with_name("yw_test_model_control_rig_vmd.vmd")
+        roots = [import_mmd_file(str(path), options=dict(OPTIONS, create_mmd_control_rig=True))
+                 for path in paths]
+        self.assertTrue(cmds.ls(type="mmdBoneMorphAccum"))
+
+        def load(index):
+            options = dict(VMD_OPTIONS, pmx_path=str(paths[index]), create_mmd_control_rig=True)
+            te.import_vmd_clip(roots[index], VmdData().parse_file(str(motion)), str(motion), options)
+
+        load(0)
+        first = writers()
+        self.assertTrue(first)
+        with patch.object(VmdConverter, "_convert_bone_animation", side_effect=RuntimeError("forced failure")):
+            with self.assertRaisesRegex(MMDImportException, "forced failure") as error:
+                load(1)
+        self.assertNotIn("restore controller", str(error.exception))
+        self.assertEqual(writers(), first)
+        self.assertEqual(len(cmds.ls(type="timeEditorClip")), 1)
+        load(1)
+        self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
+        self.assertTrue(all(te.is_time_editor_driven(root) for root in roots))
+        self.assertTrue(set(first).issubset(writers()))
+
     def test_failure_after_import_leaves_scene_unchanged(self):
+        self.baseline()
         root, joints = import_model()
+        other, other_joints = import_model()
         add_clip(root)
+        add_clip(other)
         curves = set(cmds.ls(type="animCurve"))
         wired = writers()
         clips = cmds.ls(type="timeEditorClip")
@@ -415,6 +608,7 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertEqual(writers(), wired)
         self.assertEqual(cmds.ls(type="timeEditorClip"), clips)
         self.assert_matches(joints)
+        self.assert_matches(other_joints)
 
     def test_locked_channels_convert_and_clip_can_be_removed(self):
         """Control Rig twist axes are locked yet keyed; they must convert and leave a removable clip."""
@@ -441,9 +635,31 @@ class TestMmdTimeEditor(MayaTestBase):
         cmds.timeEditorClip(edit=True, removeClip=True, clipId=first["clipId"])
         self.assertFalse(cmds.ls(type="timeEditorClip"))
 
+    def test_failed_second_clip_restores_locked_interpolator_connection(self):
+        root, _ = import_model()
+        import_scene_vmd(root)
+        te.convert_scene_animation_to_clip(root)
+        plugs = cmds.listConnections(cmds.ls(type="timeEditorInterpolator"),
+                                     source=False, destination=True, plugs=True)
+        plug = next(p for p in plugs if p.endswith(".rotateX"))
+        source = cmds.connectionInfo(plug, sourceFromDestination=True)
+        cmds.setAttr(plug, lock=True)
+
+        def fail_load():
+            self.assertFalse(cmds.connectionInfo(plug, isDestination=True))
+            raise ValueError("motion load failed")
+
+        with self.assertRaisesRegex(ValueError, "motion load failed"):
+            te._convert_clip(root, "second", None, fail_load)
+        self.assertTrue(cmds.isConnected(source, plug))
+        self.assertFalse(cmds.getAttr(plug, lock=True))
+
     def test_layered_model_is_refused_up_front(self):
         root, _joints = import_model()
-        self.assertIsNone(te.clip_import_blocker(root))
+        with patch.object(cmds, "listHistory", wraps=cmds.listHistory) as history:
+            self.assertFalse(te.is_time_editor_driven(root))
+            self.assertIsNone(te.clip_import_blocker(root))
+        history.assert_not_called()
         assert import_mmd_file(str(VMD), options=dict(VMD_OPTIONS, target_model=root, use_animation_layers=True))
         curves = set(cmds.ls(type="animCurve"))
         self.assertIn("animation layer", te.clip_import_blocker(root))
@@ -530,6 +746,31 @@ class TestMmdTimeEditor(MayaTestBase):
         # A later dance still follows the body clip, not the morph track.
         dance = add_morph_clip(root, name="dance")
         self.assertEqual(dance["track"], body["track"])
+
+    def test_follow_track_checks_shared_source_once_but_uses_latest_clip_end(self):
+        root, _joints = import_morph_model()
+        body = add_morph_clip(root)
+        source = body["source"]
+        track = body["track"]
+        duration = cmds.timeEditorClip(body["clipId"], query=True, duration=True)
+        repeat = cmds.timeEditorClip("repeat", animSource=source, track=track, startTime=duration + 10)
+        plugs = cmds.timeEditorAnimSource(source, query=True, targets=True)
+        with patch.object(cmds, "timeEditorAnimSource", wraps=cmds.timeEditorAnimSource) as query:
+            with patch.object(cmds, "ls", wraps=cmds.ls) as resolve:
+                follow, end = te._follow_track(track.rsplit(":", 1)[0], plugs)
+                resolve.assert_not_called()
+        self.assertEqual(query.call_count, 1)
+        self.assertEqual(follow, track)
+        self.assertEqual(end, duration + 10 + cmds.timeEditorClip(repeat, query=True, duration=True))
+
+    def test_follow_track_matches_short_and_long_names_by_uuid(self):
+        root, _joints = import_model()
+        clip = add_clip(root)
+        tracks = clip["track"].rsplit(":", 1)[0]
+        targets = cmds.timeEditorAnimSource(clip["source"], query=True, targets=True)
+        plug = next(plug for plug in cmds.ls(targets, long=True) if plug not in targets)
+        follow, _end = te._follow_track(tracks, [plug])
+        self.assertEqual(follow, clip["track"])
 
     def test_clip_skips_muted_track(self):
         root, _joints = import_morph_model()

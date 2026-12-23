@@ -24,7 +24,7 @@ PMX・PMDモデルとVMD・VPDアニメーションについて、機能ごと�
 
 | 機能 | 状態 | 備考 |
 | --- | --- | --- |
-| [ボーンアニメーション](/guides/animation) | ℹ️ | 基本的なMMDリグに対応していますが、複雑なギミックには未対応です。ベイク処理には[mmd-anim](https://github.com/yohawing/mmd-anim)を使用します。 |
+| [ボーンアニメーション](/guides/animation) | ℹ️ | 基本的なMMDリグに対応していますが、複雑なギミックには未対応です。ベイク処理には[mmd-anim](https://github.com/yohawing/mmd-anim)を使用します。Time Editorのクリップとしての読み込みや表情クリップとの併用にも対応しています。 |
 | VPD | ✅ | ドラッグ＆ドロップでインポートできます。 |
 | モーフアニメーション | ℹ️ | UVモーフは未検証です。材質モーフは標準マテリアルのプレビュー（色・不透明度を近似表示）とMMD Renderに反映されます。 |
 | カメラアニメーション | ✅ | `mmd_camera`を作成してキーを設定します。ライトは`mmd_light`コントローラーを動かします。 |
@@ -42,8 +42,8 @@ PMX・PMDモデルとVMD・VPDアニメーションについて、機能ごと�
 | --- | --- |
 | `MMD Editor` | インポート、エクスポート、材質・ボーン・モーフ・表示枠・物理演算を編集するメインウィンドウを開きます。 |
 | `Repair Texture Paths` | 現在のモデルで表示できないテクスチャパスを修復します。 |
-| `Tools` | 追加ツールのサブメニューです。MMDの名前を辞書で変換する`Translate MMD Names`があります。 |
-| `Animator Toolset` | ポーズやモーフを調整するツールセットを開きます。 |
+| `Tools` | 追加ツールのサブメニューです。MMDの名前を辞書で変換する`Translate MMD Names`と、VMDをクリップとして扱う`Time Editor`（`Import VMD as Clip...`、`Convert Animation to Clip`）があります。 |
+| [`Animator Toolset`](/guides/animator-toolset) | ポーズやモーフを調整するツールセットを開きます。 |
 | `Manage Control Rig` | コントロールリグの管理ウィンドウを開きます（試験的）。 |
 | `HumanIK (Experimental)` | HumanIKによるリターゲット用のウィンドウを開きます（試験的）。 |
 

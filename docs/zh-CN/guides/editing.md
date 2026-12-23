@@ -1,6 +1,6 @@
 ---
 title: 编辑模型
-description: 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示枠。
+description: 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示框。
 ---
 导入的模型或由模板创建的模型，可以在 `MMD > MMD Editor` 的各个选项卡中编辑。选项卡的结构和项目名称参考了 PMX Editor。
 
@@ -10,7 +10,7 @@ description: 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息�
 
 ![MMD Editor 顶部的当前模型选择栏和选项卡栏](../../assets/screenshots/ui/editing-current-model.png)
 
-`Material`（材质）、`Bone`（骨骼）、`Morph`（变形）、`Display Pane`（显示枠）、`Physics`（物理）各选项卡均按以下流程操作。
+`Material`（材质）、`Bone`（骨骼）、`Morph`（变形）、`Display Pane`（显示框）、`Physics`（物理）各选项卡均按以下流程操作。
 
 1. 在左侧列表中选择项目。在 `Material`、`Bone`、`Morph`、`Physics` 中，可以通过下方的搜索栏按名称筛选。
 2. 在右侧修改数值。
@@ -69,18 +69,18 @@ description: 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息�
 
 > **注意**：创建顶点变形时，模型中至少需要有一个网格。无法创建 PMX 2.1 的翻转变形（Flip Morph）和冲量变形（Impulse Morph）。
 
-## 编辑显示枠 [#表示枠を編集する]
+## 编辑显示框 [#表示枠を編集する]
 
-在 `Display Pane`（显示枠）选项卡中，可以编辑 MMD 的显示枠及其所属元素。
+在 `Display Pane`（显示框）选项卡中，可以编辑 MMD 的显示框及其所属元素。
 
-![显示枠选项卡的编辑界面。图中 1 为 Frame Properties，图中 2 为 Contained Bones / Morphs，图中 3 为 Apply](../../assets/screenshots/ui/editing-display-pane.png)
+![显示框选项卡的编辑界面。图中 1 为 Frame Properties，图中 2 为 Contained Bones / Morphs，图中 3 为 Apply](../../assets/screenshots/ui/editing-display-pane.png)
 
-1. 在左侧的 `Display Frames`（显示枠）列表中选择显示枠。使用工具栏中的 `Add Frame`（添加枠）和 `Delete Frame`（删除枠）可以增减显示枠，使用 `Up`（上移）和 `Down`（下移）可以调整顺序。
-2. 在 `Frame Properties`（显示枠设置）（图中 1）中设置 `Japanese Name`（日文名）、`English Name`（英文名）和 `Special frame (Root / Facial)`（特殊枠（Root／表情））。
+1. 在左侧的 `Display Frames`（显示框）列表中选择显示框。使用工具栏中的 `Add Frame`（添加框）和 `Delete Frame`（删除框）可以增减显示框，使用 `Up`（上移）和 `Down`（下移）可以调整顺序。
+2. 在 `Frame Properties`（显示框设置）（图中 1）中设置 `Japanese Name`（日文名）、`English Name`（英文名）和 `Special frame (Root / Facial)`（特殊框（Root／表情））。
 3. 在 `Contained Bones / Morphs`（所属骨骼／变形）（图中 2）中点击 `Add Element`（添加元素），选择骨骼或变形进行添加。不需要的项目可以用 `Delete Item`（删除项目）移除。
 4. 点击 `Apply`（应用）（图中 3）。
 
-表情枠中只能添加变形。
+表情框中只能添加变形。
 
 ## 编辑刚体和关节 [#剛体とジョイントを編集する]
 

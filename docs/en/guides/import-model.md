@@ -36,6 +36,8 @@ You can create a new MMD model from a bundled template without importing a PMX f
 2. In `Template`, select `1ボーン1Cube` or `準標準ボーン`.
 3. Enter `Model Name (JP)` and `Model Name (EN)`, and then click `OK`.
 
+![New MMD Model dialog for selecting a template and entering Japanese and English model names](../../assets/screenshots/ui/import-model-create-dialog.png)
+
 The new model is selected as the `Current Model`. You can then edit its materials, bones, morphs, and more by following the steps in [Editing Models](/guides/editing).
 
 ## Name conversion [#名前の変換]
@@ -43,6 +45,8 @@ The new model is selected as the `Current Model`. You can then edit its material
 Maya node names cannot contain Japanese or other non-ASCII characters. For this reason, the names of bones, materials, morphs, and other elements are converted on import: to English names using a dictionary, or to safe hash-based names when no dictionary entry exists. The original PMX names are kept separately from the node names, and you can view and edit them as `Japanese Name` and `English Name` in each tab of the MMD Editor.
 
 To reassign English names in bulk after import, use `MMD > Tools > Translate MMD Names`.
+
+![Translate MMD Names dialog showing a preview with the bundled standard name dictionary](../../assets/screenshots/ui/import-model-translate-names.png)
 
 1. If the scene contains more than one MMD model, select the target model in Maya. If there is only one model in the scene, it is selected automatically.
 2. Choose `MMD > Tools > Translate MMD Names`.
@@ -57,6 +61,8 @@ When `Also rename Maya nodes` is enabled, node names in the Outliner are also ch
 Maya may fail to load textures whose paths contain Japanese or other non-ASCII characters, so the textures are not displayed. When `Auto-resolve textures` is enabled, the affected textures are copied to files with alphanumeric names during import and reassigned to the materials. The original files are not modified.
 
 If any textures cannot be repaired automatically, the `Some textures can't be displayed` dialog opens after import.
+
+![Dialog listing textures that cannot be displayed, with the Fix all button outlined in red](../../assets/screenshots/ui/import-model-repair-textures.png)
 
 1. Check the problem textures and the reasons in the list. Select a row to see the full path.
 2. Click `Fix all`. Each file is copied with an alphanumeric name to the `sourceimages` folder of the current Maya project and reassigned.

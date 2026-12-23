@@ -140,6 +140,7 @@ MSyntax MmdFastLoad::newSyntax()
     // Explicit opt-in to the custom DAG shape and VP2 geometry override.
     syntax.addFlag("-vo", "-vp2Ownership", MSyntax::kBoolean);
 
+    syntax.addFlag("-crf", "-checkRepeatedFaces", MSyntax::kBoolean);
     syntax.enableEdit(false);
 
     return syntax;
@@ -180,6 +181,7 @@ bool MmdFastLoad::parseArgs(const MArgList& args)
         enableSplit_ = argData.flagArgumentBool("-sp", 0);
     }
 
+    if (argData.isFlagSet("-crf")) checkRepeatedFaces_ = argData.flagArgumentBool("-crf", 0);
     if (argData.isFlagSet("-vo")) {
         enableVp2Ownership_ = argData.flagArgumentBool("-vo", 0);
     }
@@ -1308,8 +1310,25 @@ MStatus MmdFastLoad::doIt(const MArgList& args)
     return redoIt();
 }
 
+// A scalar result asks the importer to repair material ranges before retrying.
+// No Maya nodes have been created and this probe must not enter the undo queue.
+bool MmdFastLoad::needsFaceRepair(const std::vector<uint32_t>& indices)
+{
+    if (!checkRepeatedFaces_) return false;
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const auto a = indices[i], b = indices[i + 1], c = indices[i + 2];
+        if (a == b || b == c || c == a) {
+            needsRepair_ = true;
+            setResult(MString("repeatedVertexFaces"));
+            return true;
+        }
+    }
+    return false;
+}
+
 MStatus MmdFastLoad::redoIt()
 {
+    needsRepair_ = false;
     // Clear any stale undo state
     transformName_.clear();
     meshName_.clear();
@@ -1346,6 +1365,7 @@ MStatus MmdFastLoad::loadSingle(const std::string& safeName,
     std::vector<uint32_t> indices = bufferToU32AndFree(
         mmd_runtime_parse_pmx_indices_buffer(data, len));
 
+    if (needsFaceRepair(indices)) return MS::kSuccess;
     if (positions.empty() || indices.empty()) {
         MGlobal::displayError(
             "[mmdFastLoad] PMX parse returned no geometry.\n"
@@ -1434,6 +1454,12 @@ MStatus MmdFastLoad::loadSplit(const std::string& safeName,
         MGlobal::displayError("[mmdFastLoad] Incomplete material-split metadata.");
         return MS::kFailure;
     }
+    std::vector<std::vector<uint32_t>> materialIndices(meshCount);
+    for (size_t i = 0; i < meshCount; ++i) {
+        materialIndices[i] = bufferToU32AndFree(
+            mmd_runtime_pmx_material_split_indices_buffer(split.get(), i));
+        if (needsFaceRepair(materialIndices[i])) return MS::kSuccess;
+    }
     MmdUvSeamWeldGeometry geometry;
     if (!loadMmdUvSeamWeldGeometry(std::vector<uint8_t>(data, data + len), geometry)) {
         return MS::kFailure;
@@ -1472,8 +1498,7 @@ MStatus MmdFastLoad::loadSplit(const std::string& safeName,
                 mmd_runtime_pmx_material_split_normals_buffer(split.get(), i));
             const auto uvs = bufferToFloatsAndFree(
                 mmd_runtime_pmx_material_split_uvs_buffer(split.get(), i));
-            const auto indices = bufferToU32AndFree(
-                mmd_runtime_pmx_material_split_indices_buffer(split.get(), i));
+            const auto indices = std::move(materialIndices[i]);
             if (positions.empty() && indices.empty()) continue;
             size_t vertexCount = 0;
             if (!validateFastLoadGeometry("material-split geometry", positions, normals,
@@ -1618,6 +1643,10 @@ MStatus MmdFastLoad::loadVp2Ownership(const std::string& safeName,
         mmd_runtime_parse_pmx_uvs_buffer(data, len));
     std::vector<uint32_t> sourceIndices = bufferToU32AndFree(
         mmd_runtime_parse_pmx_indices_buffer(data, len));
+    if (needsFaceRepair(sourceIndices)) {
+        releaseSplit();
+        return MS::kSuccess;
+    }
     size_t sourceVertexCount = 0U;
     if (!validateFastLoadGeometry("whole-model geometry", sourcePositions,
                                   sourceNormals, sourceUvs, sourceIndices,
@@ -1959,5 +1988,5 @@ MStatus MmdFastLoad::undoIt()
 
 bool MmdFastLoad::isUndoable() const
 {
-    return true;
+    return !needsRepair_;
 }

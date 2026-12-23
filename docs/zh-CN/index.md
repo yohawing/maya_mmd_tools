@@ -34,6 +34,7 @@ description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 
 | --- | --- |
 | 安装并导入第一个模型和动作 | [入门](/getting-started) |
 | 导入动作、姿势或相机 | [动画](/guides/animation) |
+| 用拾取器快速调整姿势、表情与视口显示状态 | [动画师工具集](/guides/animator-toolset) |
 | 用物理模拟让头发和服装动起来 | [物理](/guides/physics) |
 | 在视口中以接近 MMD 的外观显示 | [渲染](/guides/rendering) |
 | 编辑材质、骨骼、表情、显示框 | [编辑模型](/guides/editing) |

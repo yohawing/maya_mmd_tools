@@ -4,6 +4,9 @@ from mmd_tools.core import utils
 
 
 DEFAULT_BONE_INTERPOLATION = b"\x14" * 64
+# Keep position and rotation separate so each vector must have the right length.
+_BONE_POSITION = struct.Struct("<15sI3f")
+_ROTATION = struct.Struct("<4f")
 
 
 class VmdBoneFrame:
@@ -41,39 +44,27 @@ class VmdBoneFrame:
         # ボーン名(15) + フレーム番号(4) + 位置(12) + 回転(16) + 補間データ(64)　合計 111
         return 15 + 4 + 12 + 16 + 64
 
-    def parse(self, data):
+    def parse(self, data, decode_name=None):
         """
         バイトデータからVMDボーンフレームデータを解析し、自身の属性に格納する。
 
         Args:
             data (bytes): ボーンフレームデータ。
         """
-        self.bone_name = utils.decodePMDString(data[:15])
+        self.bone_name = (decode_name or utils.decodePMDString)(data[:15])
         self.frame_number = struct.unpack_from("<I", data, 15)[0]
         self.position = struct.unpack_from("<fff", data, 19)
         self.rotation = struct.unpack_from("<ffff", data, 31)
         self.interpolation = data[47:111]
 
-    def write(self):
+    def write(self, encode_name=None):
         """
         VMDボーンフレームデータをバイトデータに変換する。
 
         Returns:
             bytes: ボーンフレームのバイナリデータ。
         """
-        data = b""
-        # ボーン名を15バイトの固定長でエンコード
-        data += utils.encodePMDString(self.bone_name, 15)
-        # フレーム番号を4バイトのunsigned intとしてパック
-        data += struct.pack("<I", self.frame_number)
-        # 位置を3つのfloatとしてパック
-        data += struct.pack("<fff", *self.position)
-        # 回転を4つのfloat（クォータニオン）としてパック
-        data += struct.pack("<ffff", *self.rotation)
-        # 補間データをそのまま追加（64バイト）
-        if len(self.interpolation) == 64:
-            data += self.interpolation
-        else:
-            # 補間データが不正な場合はデフォルト値で埋める
-            data += DEFAULT_BONE_INTERPOLATION
-        return data
+        name = (encode_name or utils.encodePMDString)(self.bone_name, 15)
+        data = _BONE_POSITION.pack(name, self.frame_number, *self.position)
+        data += _ROTATION.pack(*self.rotation)
+        return data + (self.interpolation if len(self.interpolation) == 64 else DEFAULT_BONE_INTERPOLATION)

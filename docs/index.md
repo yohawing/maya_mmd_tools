@@ -35,6 +35,7 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 | --- | --- |
 | インストールして最初のモデルとモーションを読み込む | [はじめに](/getting-started) |
 | モーションやポーズ、カメラを読み込む | [アニメーション](/guides/animation) |
+| ピッカーでポーズや表情、表示状態を手早く調整する | [アニメーターツールセット](/guides/animator-toolset) |
 | 髪や衣装を物理演算で動かす | [物理](/guides/physics) |
 | MMDに近い見た目でビューポートに表示する | [レンダリング](/guides/rendering) |
 | マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/guides/editing) |

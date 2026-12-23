@@ -30,6 +30,8 @@ MMD Render 的绘制数据在导入模型时生成。加载模型前，请在 Ma
 1. 在面板菜单的`Renderer`（渲染器）中，打开`MMD Render`旁边的选项框。
 2. 在`MMD Render`窗口的`Self Shadow`（自阴影）中选择模式。
 
+![MMD Render 选项窗口，显示自阴影模式、保存的阴影距离和重新加载按钮](../../assets/screenshots/ui/rendering-self-shadow.png)
+
 如果场景中没有 MMD 灯光，窗口中会显示`Create MMD Light`（创建 MMD 灯光）按钮。点击后会创建灯光，之后即可更改设置。如果存在多个 MMD 灯光，则无法更改设置，请先将场景中的灯光整理为一个，然后点击`Reload`（重新加载）。
 
 VMD 中自阴影的模式和距离也会与灯光动作一起加载。
@@ -53,6 +55,8 @@ VMD 中自阴影的模式和距离也会与灯光动作一起加载。
 `Sphere Mode`（图中 3）可从`Disabled`（禁用）、`Multiply (SPH)`（乘算 (SPH)）、`Additive (SPA)`（加算 (SPA)）、`Subtexture`（子纹理）中选择。勾选`Toon Sharing`（图中 4）后，将使用`toon01.bmp`到`toon10.bmp`的共享卡通贴图。
 
 要显示轮廓线，请勾选`Edge Drawing`，并设置`Edge Color`和`Edge Size`。`Edge Properties`中的`Shader Outline`（着色器轮廓）是旧版 DX11 着色器专用的设置，因此在 MMD Render 中请使用`Edge Drawing`。对于需要同时显示背面的材质，请勾选`Double Sided`。
+
+![材质选项卡下方的 Rendering Flags 和 Edge Properties。图中 1 为 Double Sided，2 为 Edge Drawing，3 为 Edge Color，4 为 Edge Size](../../assets/screenshots/ui/rendering-material-flags.png)
 
 ## 调整半透明部分的重叠 [#半透明の重なりを調整する]
 

@@ -1,16 +1,19 @@
 """VMD bone keying and quaternion conversion tests."""
 
+from array import array
+import ctypes
 import math
 from unittest.mock import MagicMock, patch
 
 import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
-from mmd_tools.converters.vmd_bone_animation import convert_bone_animation, _sparse_rotation_samples
+from mmd_tools.converters.vmd_bone_animation import convert_bone_animation, _sparse_rotation_by_time
 from mmd_tools.converters import vmd_joint_rotation
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_context import VmdBoneAnimationContext
 from mmd_tools.converters.vmd_registered_sparse import RegisteredSparseBoneFrame
+from mmd_tools.converters.vmd_runtime_channels import collect_native_channels
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME
 from tests.common.maya_test_base import MayaTestBase
@@ -31,6 +34,40 @@ class TestVmdBoneAnimation(MayaTestBase):
     def setUp(self):
         super().setUp()
         self.converter = VmdConverter()
+
+    def test_layer_adds_existing_channels_together_and_skips_empty_requests(self):
+        from mmd_tools.converters.vmd_anim_layer import add_existing_attrs_to_anim_layer
+
+        joint = cmds.createNode("joint")
+        layer = cmds.animLayer("motion")
+        with patch.object(cmds, "animLayer", wraps=cmds.animLayer) as edit:
+            add_existing_attrs_to_anim_layer(layer, joint, ["missing"])
+            add_existing_attrs_to_anim_layer(layer, joint, iter(["translateX", "missing", "rotateZ"]))
+            edit.assert_called_once()
+        self.assertEqual(cmds.animLayer(layer, query=True, attribute=True),
+                         [joint + ".translateX", joint + ".rotateZ"])
+
+    def test_secondary_layer_samples_only_connected_channels_at_each_key(self):
+        from mmd_tools.converters import vmd_bone_animation as animation
+
+        control = cmds.createNode("transform")
+        cmds.setAttr(control + ".translateY", 3.0)
+        for frame in (1, 5):
+            cmds.setKeyframe(control, attribute="translateX", time=frame, value=frame)
+        self.converter.anim_layer = cmds.animLayer("secondary", override=False)
+        self.converter._bone_bind_poses["bone"] = (0.0, 0.0, 0.0)
+        channels = ("translateX", "translateY", "translateZ")
+        frames = [_bone_frame("bone", frame, (4.0, 7.0, 0.0)) for frame in (1, 5)]
+        with patch.object(animation, "_base_ui_value_at_frame", wraps=animation._base_ui_value_at_frame) as read:
+            animation.set_bone_keyframes(self.converter._bone_animation_context(), control, frames, "bone", {
+                "attr_targets": {channel: (control, channel) for channel in channels},
+                "secondary_control_channels": channels,
+                "skip_rotate": True,
+            })
+        self.assertEqual([call.args[1] for call in read.call_args_list], ["translateX", "translateX"])
+        for frame in (1, 5):
+            self.assertAlmostEqual(cmds.getAttr(control + ".translateX", time=frame), 4.0)
+            self.assertAlmostEqual(cmds.getAttr(control + ".translateY", time=frame), 7.0)
 
     def test_secondary_unlock_preparation_failure_restores_prior_locks(self):
         from mmd_tools.converters.vmd_bone_animation import set_bone_keyframes
@@ -123,9 +160,22 @@ class TestVmdBoneAnimation(MayaTestBase):
         # Prime the existing JO cache so this count concerns only the basis conversion.
         self.converter._get_joint_orient_cache(joint)
         with patch.object(cmds, "getAttr", wraps=cmds.getAttr) as get_attr:
-            samples = _sparse_rotation_samples(context, joint, frames, route)
-        self.assertEqual(samples, [(float(i), (0., 0., 0.)) for i in range(5)])
+            samples = _sparse_rotation_by_time(context, joint, frames, route)
+        self.assertEqual(samples, {float(i): (0., 0., 0.) for i in range(5)})
         self.assertEqual(get_attr.call_count, 2)
+
+    def test_solver_rotation_orders_maya_times_and_keeps_last_duplicate(self):
+        from mmd_tools.converters.vmd_bone_animation import _set_bone_keyframes_impl
+
+        context = MagicMock(use_animation_layers=False, motion_scale=1.0, bone_bind_poses={})
+        context.vmd_frame_to_maya_time.side_effect = lambda t: t * 0.5
+        context.convert_vmd_quat_to_joint_rotate.side_effect = lambda joint, x, y, z, w: (x, y, z)
+        frames = [_bone_frame("bone", t, (0, 0, 0), (x, 0, 0, 1)) for t, x in [(4, 1), (2, 2), (4, 3)]]
+        route = {"skip_rotate": True, "ik_solver_rotate": {"solver": "ik", "slot": 0}}
+        _set_bone_keyframes_impl(context, "joint", frames, "bone", route)
+        node, samples = context.batch_key_scalar_channels.call_args.args
+        self.assertEqual(node, "ik")
+        self.assertEqual(samples["inputRotate[0].inputRotateElementX"], [(1., 2.), (2., 3.)])
 
     def test_legacy_vmd_layer_weight_zero_restores_preimport_joint_value(self):
         """An authored VMD layer must yield to the joint baseline at weight zero."""
@@ -294,6 +344,24 @@ class TestVmdBoneAnimation(MayaTestBase):
 
         cmds.delete(joint)
 
+    def test_split_translation_route_only_removes_the_control_owned_baseline(self):
+        joint = cmds.joint(name="split_joint")
+        control = cmds.createNode("transform", name="split_control")
+        self.converter.use_animation_layers = False
+        self.converter._bone_bind_poses["bone"] = (10.0, 20.0, 30.0)
+        route = {
+            "attr_targets": {"translateY": (control, "translateX")},
+            "control_owned_channels": ("translateY",),
+            "skip_rotate": True,
+        }
+        frames = [_bone_frame("bone", t, (t, t + 1, t + 2)) for t in (0, 10)]
+        self.converter._set_bone_keyframes(joint, frames, "bone", route)
+        for plug, expected in ((joint + ".translateX", [10, 20]), (control + ".translateX", [1, 11]),
+                               (joint + ".translateZ", [28, 18])):
+            self.assertEqual(cmds.keyframe(plug, query=True, valueChange=True), expected)
+        self.assertFalse(cmds.keyframe(joint + ".rotateX", query=True, keyframeCount=True))
+        cmds.delete(joint, control)
+
     def test_control_owned_translate_keys_motion_delta_without_bind_duplication(self):
         """Control Rig translate baseline と VMD keyer で bind 値を二重加算しない。"""
         joint = cmds.joint(name="control_owned_translate_joint")
@@ -412,6 +480,39 @@ class TestVmdBoneAnimation(MayaTestBase):
         self.assertAlmostEqual(static_state[joint]["rotateX"]["first"], math.radians(10.0), places=6)
 
         cmds.delete(joint)
+
+    def test_native_channel_columns_match_streaming_static_prefix(self):
+        joints = {i: cmds.joint(name="batch_{}".format(i)) for i in range(2)}
+        self.converter.bone_index_to_joint = joints
+        self.converter._static_eps_translate = 0.01
+        self.converter._static_eps_rotate = math.radians(0.01)
+        raw = []
+        for i in range(12):
+            delta = i * 0.001 if i != 9 else 2.0
+            raw.extend((delta, 4.0, i, -delta, -0.0, 30.0, i, 0.0, -i, i, 0.0, i))
+        data = (ctypes.c_float * len(raw))(*raw)
+        batch = dict(local_channels=data, bone_count=2, frame_count=12, ordered_bone_indices=(1, 0))
+        expected = self.converter._create_runtime_joint_channel_arrays()
+        states = self.converter._create_runtime_joint_channel_static_state()
+        for frame in range(12):
+            row = self.converter._native_local_channel_batch_for_frame(batch, frame)
+            self.converter._append_bone_locals_to_channel_arrays(row, expected, states)
+        actual = self.converter._create_runtime_joint_channel_arrays()
+        observed = self.converter._create_runtime_joint_channel_static_state()
+        eps = (0.01, math.radians(0.01))
+        self.assertFalse(collect_native_channels(batch, 12, {0: "same", 1: "same"}, eps, actual, observed))
+        for buffer in (data, array("d", data)):
+            batch["local_channels"] = buffer
+            actual = self.converter._create_runtime_joint_channel_arrays()
+            observed = self.converter._create_runtime_joint_channel_static_state()
+            self.assertTrue(collect_native_channels(batch, 12, joints, eps, actual, observed))
+            self.assertEqual(observed, states)
+            for joint, channels in expected.items():
+                for attr, values in channels.items():
+                    if values is None:
+                        self.assertIsNone(actual[joint][attr])
+                    else:
+                        self.assertEqual(list(actual[joint][attr]), list(values))
 
     def test_convert_vmd_quat_to_joint_rotate_keeps_rest_joint_orient(self):
         """Rig live 経路では VMD identity が JO 付き REST を壊さない。"""

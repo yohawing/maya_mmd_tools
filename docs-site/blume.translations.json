@@ -11,14 +11,14 @@
       "zh-TW": "cf6bb70ec0d5d4b4"
     },
     "../docs/getting-started/index.md": {
-      "en": "03ce892a559d9986",
-      "zh-CN": "03ce892a559d9986",
-      "zh-TW": "03ce892a559d9986"
+      "en": "e5fa6e8261a7ccd5",
+      "zh-CN": "e5fa6e8261a7ccd5",
+      "zh-TW": "e5fa6e8261a7ccd5"
     },
     "../docs/getting-started/installation.md": {
-      "en": "e8d67bd2654a490d",
-      "zh-CN": "e8d67bd2654a490d",
-      "zh-TW": "e8d67bd2654a490d"
+      "en": "c97aef72f2e1a85a",
+      "zh-CN": "c97aef72f2e1a85a",
+      "zh-TW": "c97aef72f2e1a85a"
     },
     "../docs/getting-started/meta.ts": {
       "en": "cab6230e57326f0e",
@@ -26,14 +26,19 @@
       "zh-TW": "cab6230e57326f0e"
     },
     "../docs/guides/animation.md": {
-      "en": "0e599589e153e2c4",
-      "zh-CN": "0e599589e153e2c4",
-      "zh-TW": "0e599589e153e2c4"
+      "en": "f6948ac50c6b9d04",
+      "zh-CN": "f6948ac50c6b9d04",
+      "zh-TW": "f6948ac50c6b9d04"
+    },
+    "../docs/guides/animator-toolset.md": {
+      "en": "b2f8b396800ee299",
+      "zh-CN": "b2f8b396800ee299",
+      "zh-TW": "b2f8b396800ee299"
     },
     "../docs/guides/control-rig.md": {
-      "en": "c03d060ab50d9a09",
-      "zh-CN": "c03d060ab50d9a09",
-      "zh-TW": "c03d060ab50d9a09"
+      "en": "390da662c159af3e",
+      "zh-CN": "390da662c159af3e",
+      "zh-TW": "390da662c159af3e"
     },
     "../docs/guides/editing.md": {
       "en": "488ebb4d7e98f025",
@@ -41,44 +46,44 @@
       "zh-TW": "488ebb4d7e98f025"
     },
     "../docs/guides/export.md": {
-      "en": "a28889a08a7260e8",
-      "zh-CN": "a28889a08a7260e8",
-      "zh-TW": "a28889a08a7260e8"
+      "en": "3fbdd5887a1fd4d4",
+      "zh-CN": "3fbdd5887a1fd4d4",
+      "zh-TW": "3fbdd5887a1fd4d4"
     },
     "../docs/guides/humanik.md": {
-      "en": "5616a8bd7e1e8a5b",
-      "zh-CN": "5616a8bd7e1e8a5b",
-      "zh-TW": "5616a8bd7e1e8a5b"
+      "en": "ffb4df47550edd7c",
+      "zh-CN": "ffb4df47550edd7c",
+      "zh-TW": "ffb4df47550edd7c"
     },
     "../docs/guides/import-model.md": {
-      "en": "1fbb1aab3853ae8f",
-      "zh-CN": "1fbb1aab3853ae8f",
-      "zh-TW": "1fbb1aab3853ae8f"
+      "en": "39f219e8e37507b1",
+      "zh-CN": "39f219e8e37507b1",
+      "zh-TW": "39f219e8e37507b1"
     },
     "../docs/guides/index.md": {
-      "en": "7801920d32dbce9c",
-      "zh-CN": "7801920d32dbce9c",
-      "zh-TW": "7801920d32dbce9c"
+      "en": "f58ab44b444342e9",
+      "zh-CN": "f58ab44b444342e9",
+      "zh-TW": "f58ab44b444342e9"
     },
     "../docs/guides/meta.ts": {
-      "en": "11268a99d423ec76",
-      "zh-CN": "11268a99d423ec76",
-      "zh-TW": "11268a99d423ec76"
+      "en": "93a4af1e4fb27ae8",
+      "zh-CN": "93a4af1e4fb27ae8",
+      "zh-TW": "93a4af1e4fb27ae8"
     },
     "../docs/guides/physics.md": {
-      "en": "705fbb281248d265",
-      "zh-CN": "705fbb281248d265",
-      "zh-TW": "705fbb281248d265"
+      "en": "ebffe5f993b29012",
+      "zh-CN": "ebffe5f993b29012",
+      "zh-TW": "ebffe5f993b29012"
     },
     "../docs/guides/rendering.md": {
-      "en": "b2fc83f6f330b558",
-      "zh-CN": "b2fc83f6f330b558",
-      "zh-TW": "b2fc83f6f330b558"
+      "en": "a1e99bee809e27a2",
+      "zh-CN": "a1e99bee809e27a2",
+      "zh-TW": "a1e99bee809e27a2"
     },
     "../docs/index.md": {
-      "en": "3fdce1506217e940",
-      "zh-CN": "3fdce1506217e940",
-      "zh-TW": "3fdce1506217e940"
+      "en": "a987fdebb81708ba",
+      "zh-CN": "a987fdebb81708ba",
+      "zh-TW": "a987fdebb81708ba"
     },
     "../docs/project/contributing.md": {
       "en": "16fe09193edd5700",
@@ -86,9 +91,9 @@
       "zh-TW": "16fe09193edd5700"
     },
     "../docs/project/development.md": {
-      "en": "95f90954207e1bce",
-      "zh-CN": "95f90954207e1bce",
-      "zh-TW": "95f90954207e1bce"
+      "en": "c752beb86fe59e62",
+      "zh-CN": "c752beb86fe59e62",
+      "zh-TW": "c752beb86fe59e62"
     },
     "../docs/project/index.md": {
       "en": "0a508c8c1ab02ec6",
@@ -101,14 +106,14 @@
       "zh-TW": "ac8cb4b16944fa47"
     },
     "../docs/reference/compatibility.md": {
-      "en": "892a54d70176ee9a",
-      "zh-CN": "892a54d70176ee9a",
-      "zh-TW": "892a54d70176ee9a"
+      "en": "2d389dd3f5ce0b3d",
+      "zh-CN": "2d389dd3f5ce0b3d",
+      "zh-TW": "2d389dd3f5ce0b3d"
     },
     "../docs/reference/features.md": {
-      "en": "dfb3648ff0e90f92",
-      "zh-CN": "dfb3648ff0e90f92",
-      "zh-TW": "dfb3648ff0e90f92"
+      "en": "c5c5ee3ea281879d",
+      "zh-CN": "c5c5ee3ea281879d",
+      "zh-TW": "c5c5ee3ea281879d"
     },
     "../docs/reference/glossary.md": {
       "en": "fbc823df6b147500",

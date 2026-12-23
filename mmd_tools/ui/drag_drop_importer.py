@@ -7,6 +7,7 @@ MMD files through the importer entry points used by the UI.
 from __future__ import annotations
 
 import os
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Iterable, List, Optional
 from urllib.parse import unquote, urlparse
@@ -126,7 +127,10 @@ def _partial_import_warning(asset_label: str, file_path: str, warnings: Iterable
             code = warning.get("code") or warning.get("reason") or warning.get("message")
             if code:
                 details.append(str(code))
-    suffix = ", ".join(details) if details else f"{len(warning_list)} warning(s)"
+    suffix = ", ".join(
+        code if count == 1 else f"{code} (x{count})"
+        for code, count in Counter(details).items()
+    ) or f"{len(warning_list)} warning(s)"
     return f"Maya MMD Tools: imported {asset_label} with warnings ({Path(file_path).name}: {suffix})."
 
 
@@ -214,15 +218,20 @@ def import_dropped_files(
     if model_import_failed:
         return False
 
+    from .vmd_clip_prompt import route_vmd
+
     for motion_path in motion_files:
         target_model = last_model_root or _selected_model_root(scene_model_service)
-        if not target_model:
-            _display_warning(_missing_target_warning(scene_model_service, "VMD motion"))
-            continue
         options = settings_service.build_vmd_import_options(target_model)
         if last_model_path:
             options["pmx_path"] = last_model_path
-        success = importer(motion_path, options=options)
+        route = route_vmd(motion_path, options)
+        if route == "cancel":
+            continue
+        if route == "normal" and not (target_model or options.get("target_model")):
+            _display_warning(_missing_target_warning(scene_model_service, "VMD motion"))
+            continue
+        success = route == "clip" or importer(motion_path, options=options)
         if success:
             imported_any = True
             warnings = warnings_from_options(options)

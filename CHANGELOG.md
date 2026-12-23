@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - Unreleased
+
+### Changed
+
+- Interactive VMD import now offers to add a clip for models driven by the Time Editor and lets you choose the target when multiple models are available (#215).
+- Reuse static control values during VMD import and check triangles for repeated vertex indices in the native mesh loader.
+
+### Fixed
+
+- Allow physics initialization with Control Rig arm IK by excluding its registered helper joints from skeleton validation (#213).
+- Keep separate VMD motions on their own animation layers when importing with MMD Control Rig and clearing existing motion is disabled. Earlier layers no longer offset the new motion. (#197)
+- Restore shoulder P controls in FK and hide them on the active arm IK side. Thigh and upper-arm controls now follow IK poses.
+- Clear unkeyed master-control offsets on playback so the skeleton stays aligned with the controls. (#207)
+- Let Animator Toolset paste IK poses onto an empty override layer without freezing the joint. Protect existing rotation keys. (#194)
+- Keep weighted leg bones in sync with HumanIK when a model uses native IK-driven rotation grants. (#199)
+- Reset physics on rewind, avoid stale poses when physics is disabled, and prevent evaluation cycles on affected IK chains. (#110, #202)
+- Handle PMX files with non-finite collider rotations, repeated vertex indices in triangles, zero-length fixed axes, or zero bone morph quaternions. Exclude zero-iteration IK chains from physics evaluation. (#203, #204, #205)
+
+## [0.9.0] - 2026-12-14
+
+### Added
+- Import VMD motion into Maya's Time Editor. Facial and lip clips can play alongside body motion.
+- Bake arm and leg poses between IK and FK with editable frame ranges. The unified bake dialog also covers rig transfer and physics.
+
+### Changed
+- Updated the bundled mmd-anim runtime to v0.5.8 for faster IK evaluation and VMD scanning.
+- Control Rig operations that would discard Time Editor motion now stop with a warning.
+- The Control Rig picker places the combined eye control on the face and hides arm IK controls while FK is active.
+
+### Fixed
+- Use the saved bind translation for VMD keys and preserve leg IK link rotations as quaternion tracks.
+- Resolve VMD proxy channels during Control Rig editing and direct VMD export, including IK enable keys on animation layers.
+- Keep model morph metadata in sync when editing morphs. Adding a morph could previously prevent physics initialization (#209). Adding or reordering morphs also restores missing trailing entries from registered nodes.
+
+### Compatibility
+- Restored universal macOS plug-ins and the mmd-anim runtime alongside Windows builds for Maya 2024 through 2027. Testing in Maya on macOS is pending.
+
 ## [0.8.5] - 2026-11-06
 
 ### Fixed

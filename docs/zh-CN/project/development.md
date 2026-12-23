@@ -105,6 +105,16 @@ npm run build
 
 `npm run dev` 用于启动开发服务器，`npm run check` 用于检查站点，`npm run build` 用于生成静态站点。
 
+文档以日语（`docs/` 根目录下）为正本，英语（`docs/en/`）、简体中文（`docs/zh-CN/`）和繁体中文（`docs/zh-TW/`）的翻译由 Blume 管理。更新日语正文后，请运行以下命令检查差异并更新翻译。
+
+```sh
+cd docs-site
+npm run translate:check
+npm run translate
+```
+
+执行 `npm run translate` 后会自动运行 `translation-assets.mjs`，修正翻译页面中的图片路径。
+
 ## 文档截图 [#ドキュメント用スクリーンショット]
 
 修改 UI 后，可以在后台启动 Maya，将 UI 截图批量重新拍摄到 `docs/assets/screenshots/ui/`。

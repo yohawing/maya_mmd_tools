@@ -293,6 +293,8 @@ def begin_humanik_target_preview(
     # HIK also drives previously unconnected TRS channels. Keep their values,
     # not just the destinations of writers that we temporarily disconnect.
     destinations = include_unconnected_hik_trs(cmds, hik_joint_set, destinations)
+    append_indices = native_append_link_indices(cmds, ownership_report, isolated_rows)
+    destinations.extend(append_indices)
     restore_state = capture_humanik_restore_state(
         ownership_id,
         target_character,
@@ -328,6 +330,9 @@ def begin_humanik_target_preview(
             cmds_module=cmds,
         )
         disconnect_reviewed_writers(cmds, isolated_rows, disconnected)
+        # Use the HIK-driven joint rotation until the transaction restores the link index.
+        for index in append_indices:
+            cmds.setAttr(index, -1)
         connect_humanik_source(
             target_character,
             source_character,
@@ -503,6 +508,27 @@ def disconnect_residual_muted_writers(cmds, rows, hik_joints: set[str]) -> None:
                 source = str(source)
                 if plug_node(source) == node:
                     cmds.disconnectAttr(source, destination)
+
+
+def native_append_link_indices(cmds, report, isolated_rows):
+    """Find post-IK grants that would still prefer the disconnected solver's quaternion."""
+    solvers = {row["node"] for row in isolated_rows if row.get("nodeType") == "mmdCcdIk"}
+    if not solvers:
+        return []
+    indices = []
+    for row in report.get("rows", ()):
+        if row.get("classification") != "keep_post" or row.get("nodeType") != "mmdAppend":
+            continue
+        node = row["node"]
+        index = f"{node}.sourceMmdLinkIndex"
+        if not cmds.objExists(index) or cmds.getAttr(index) < 0:
+            continue
+        sources = cmds.listConnections(
+            f"{node}.sourceMmdLinkQuaternions", source=True, destination=False, plugs=True
+        ) or []
+        if any(f"{solver}.outputMmdLinkQuaternions" in sources for solver in solvers):
+            indices.append(index)
+    return indices
 
 
 def disconnect_reviewed_writers(cmds, mute_rows, disconnected: List[Dict[str, str]]) -> None:

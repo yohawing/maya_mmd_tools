@@ -137,9 +137,11 @@ def record_bind_poses(converter_or_context: Union[Any, VmdImportStateContext]) -
 
     for vmd_bone_name, maya_joint in context.bone_name_mapping.items():
         try:
-            translate = get_stored_bind_translate(maya_joint) or cmds.getAttr(f"{maya_joint}.translate")[0]
+            translate = get_stored_bind_translate(maya_joint)
+            if translate is None:
+                translate = cmds.getAttr(f"{maya_joint}.translate")[0]
+                store_bind_translate(maya_joint, translate)
             context.bone_bind_poses[vmd_bone_name] = translate
-            store_bind_translate(maya_joint, translate)
         except Exception as exc:
             context.logger.warning("Failed to get bind pose for %s: %s", vmd_bone_name, exc)
 
@@ -214,12 +216,14 @@ def collect_clearable_authoring_attrs(
     return routed_attrs
 
 
-def _delete_layer_preserving_static_bases(layer_name: str) -> None:
+def _delete_layer_preserving_static_bases(
+    layer_name: str, proxy_plugs: Tuple[str, ...] = (),
+) -> None:
     """Remove VMD contribution without baking it into a surviving layer's base.
 
     Maya retains the deleted blend's evaluated output in a downstream static
-    inputA. Preserve its original static base instead; connected authored bases
-    are left to Maya's normal reconnection and are never reset here.
+    inputA or directly driven authoring proxy. Preserve the original static
+    base in both cases, leaving connected authored bases to Maya.
     """
     static_bases = {}
     scalar_types = {"animBlendNodeAdditiveDA", "animBlendNodeAdditiveDL", "animBlendNodeAdditiveF"}
@@ -241,7 +245,7 @@ def _delete_layer_preserving_static_bases(layer_name: str) -> None:
                 if (
                     cmds.nodeType(target) in scalar_types | {"animBlendNodeAdditiveRotation"}
                     and attribute in {"inputA", "inputAX", "inputAY", "inputAZ"}
-                ):
+                ) or destination in proxy_plugs:
                     static_bases[destination] = cmds.getAttr(base)
     cmds.delete(layer_name)
     for destination, value in static_bases.items():
@@ -312,11 +316,12 @@ def clear_existing_motion(
                     translate["XYZ".index(channel[-1])]
                     if channel.startswith("translate") else 0.0
                 )
-    for node, attrs in collect_clearable_authoring_attrs(
+    routed_attrs = collect_clearable_authoring_attrs(
         authored_routes,
         target_joints,
         context.logger,
-    ).items():
+    )
+    for node, attrs in routed_attrs.items():
         owned_motion_nodes.add(node)
         secondary_locks = {
             attr: bool(cmds.getAttr(f"{node}.{attr}", lock=True))
@@ -462,7 +467,15 @@ def clear_existing_motion(
     )
     if cmds.objExists(layer_name) and can_delete_layer and not retains_morph_controller:
         try:
-            _delete_layer_preserving_static_bases(layer_name)
+            # Match listConnections' shortest unique DAG names for the validated routes.
+            proxy_plugs = tuple(
+                f"{name}.{attr}"
+                for node, attrs in routed_attrs.items()
+                if cmds.nodeType(node) == "transform"
+                for name in (cmds.ls(node) or [])
+                for attr in attrs
+            )
+            _delete_layer_preserving_static_bases(layer_name, proxy_plugs)
             cleared += 1
         except Exception as exc:
             context.logger.debug(f"failed to delete existing animLayer {layer_name}: {exc}")
@@ -588,12 +601,13 @@ def store_bind_translate(
 
 def get_stored_bind_translate(joint: str) -> Optional[Tuple[float, float, float]]:
     """Read a persisted VMD bind translate from a joint when available."""
-    if not joint or not cmds.objExists(joint):
+    if not joint:
         return None
     try:
-        if not cmds.attributeQuery(_ATTR_VMD_BIND_TRANSLATE, node=joint, exists=True):
+        plug = f"{joint}.{_ATTR_VMD_BIND_TRANSLATE}"
+        if not cmds.objExists(plug):
             return None
-        raw_value = cmds.getAttr(f"{joint}.{_ATTR_VMD_BIND_TRANSLATE}")
+        raw_value = cmds.getAttr(plug)
         values = json.loads(raw_value)
         if not isinstance(values, list) or len(values) != 3:
             return None
@@ -661,10 +675,14 @@ def _anim_layer_is_exclusively_owned_by(layer_name: str, owned_nodes) -> bool:
     if not attributes:
         return True
     owned_long_names = _long_names(owned_nodes)
+    checked = set()
     for attribute in attributes:
         node = attribute.split(".", 1)[0]
+        if node in checked:
+            continue
         if not _nodes_are_exclusively_owned([node], owned_long_names):
             return False
+        checked.add(node)
     return True
 
 
@@ -672,13 +690,17 @@ def _anim_layer_targets_morph_controller(layer_name: str) -> bool:
     """Return whether deleting a layer would delete an MMD morph controller."""
     if not cmds.objExists(layer_name):
         return False
+    checked = set()
     for attribute in cmds.animLayer(layer_name, query=True, attribute=True) or []:
         node = str(attribute).split(".", 1)[0]
+        if node in checked:
+            continue
         try:
             if cmds.nodeType(node) == "mmdMorphController":
                 return True
         except Exception:
             continue
+        checked.add(node)
     return False
 
 
@@ -693,33 +715,23 @@ def cut_keyable_attrs(
     if not node or not cmds.objExists(node):
         return 0
 
+    aliases = None
     cleared = 0
     for attr in attrs:
         attr_name = attr.split("[", 1)[0]
         if not cmds.attributeQuery(attr_name, node=node, exists=True) and not cmds.objExists(f"{node}.{attr}"):
             continue
         try:
-            for target_attr in _key_cut_attrs(node, attr):
-                plug = f"{node}.{target_attr}"
-                curves = (
-                    cmds.listConnections(
-                        plug,
-                        source=True,
-                        destination=False,
-                        type="animCurve",
-                    )
-                    or []
-                )
+            if aliases is None:
+                aliases = cmds.aliasAttr(node, query=True) or []
+            for target_attr in _key_cut_attrs(attr, aliases):
                 if preserve_curve_nodes:
+                    plug = f"{node}.{target_attr}"
                     # Compound-array parents (for example inputRotate) can
                     # expose several directly connected child curves.  Clear
                     # every unique curve in place; falling back to cutKey here
                     # can tear down custom solver nodes and their graph.
-                    for curve in _animation_curve_nodes_for_plug(
-                        node,
-                        target_attr,
-                        direct_curves=curves,
-                    ):
+                    for curve in _animation_curve_nodes_for_plug(plug):
                         try:
                             selection = om.MSelectionList()
                             selection.add(curve)
@@ -761,12 +773,7 @@ def cut_keyable_attrs(
     return cleared
 
 
-def _animation_curve_nodes_for_plug(
-    node: str,
-    attribute: str,
-    *,
-    direct_curves=(),
-) -> Tuple[str, ...]:
+def _animation_curve_nodes_for_plug(plug: str) -> Tuple[str, ...]:
     """Return all animCurves in a plug's keyset, including animation layers.
 
     A layered attribute is often driven through an animBlend node, so a direct
@@ -775,8 +782,7 @@ def _animation_curve_nodes_for_plug(
     blend/layer graph; union it with direct connections for compound inputs and
     de-duplicate before callers clear each curve in place.
     """
-    curves = list(direct_curves or ())
-    plug = f"{node}.{attribute}"
+    curves = cmds.listConnections(plug, source=True, destination=False, type="animCurve") or []
     try:
         curves.extend(cmds.keyframe(plug, query=True, name=True) or ())
     except Exception as exc:
@@ -784,10 +790,9 @@ def _animation_curve_nodes_for_plug(
     return tuple(dict.fromkeys(str(curve) for curve in curves if curve))
 
 
-def _key_cut_attrs(node: str, attr: str) -> Tuple[str, ...]:
+def _key_cut_attrs(attr: str, aliases) -> Tuple[str, ...]:
     """Return attribute names that may carry keys for an attr or its alias."""
     attrs = [attr]
-    aliases = cmds.aliasAttr(node, query=True) or []
     for alias, plug in zip(aliases[0::2], aliases[1::2]):
         if plug == attr and alias not in attrs:
             attrs.append(alias)

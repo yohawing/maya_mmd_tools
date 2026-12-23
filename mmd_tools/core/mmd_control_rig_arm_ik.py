@@ -7,6 +7,7 @@ from .mmd_control_rig_builder import (
     MmdControlRigBuildError,
     _write_metadata,
     _create_control_curve,
+    _follow_solved_curve,
     _color_control,
     read_mmd_control_rig_metadata,
 )
@@ -198,7 +199,6 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         pole = _create_control_curve(cmds, side + "_upper_arm_IK", side + "_upper_arm_ik", size)
         _orient_shape_like_control(cmds, om, pole, controls[0], joints[0])
         pole = cmds.parent(pole, group)[0]
-        _color_control(cmds, pole, 6 if side == "left" else 13)
         cmds.sets([target, pole], add=_node(cmds, metadata["selectionSetUuid"]))
         for node in (target, pole):
             for axis_name in "XYZ":
@@ -301,6 +301,8 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         for control in controls:
             link_control_visibility(cmds, group, control)
         # The wrist and upper-arm IK inputs are hidden whenever the arm is back on FK.
+        _follow_solved_curve(cmds, pole, joints[0], converters)
+        _color_control(cmds, pole, 6 if side == "left" else 13)
         converters.append(link_ik_control_visibility(cmds, group, (target, pole), side))
         converters.extend(twist_nodes)
         inputs.extend(twist_inputs)

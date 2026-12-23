@@ -10,6 +10,7 @@ This page collects task-based guides for common operations after you load a mode
 | --- | --- |
 | Learn about PMX/PMD model import settings and how names and texture paths are handled | [Importing Models](/guides/import-model) |
 | Load VMD/VPD files or combine motions in the Time Editor | [Animation](/guides/animation) |
+| Pick bones, fingers, and morphs to adjust poses and expressions | [Animator Toolset](/guides/animator-toolset) |
 | Simulate hair and skirts with physics, and bake the results | [Physics](/guides/physics) |
 | Display models in the viewport with an MMD-like look | [Rendering](/guides/rendering) |
 | Edit materials, bones, morphs, and display frames | [Editing Models](/guides/editing) |

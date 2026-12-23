@@ -6,8 +6,12 @@ the UI changes. Images are overwritten in ``docs/assets/screenshots/ui``.
 The shot list lives in ``docs_shots.json`` next to this file. Each entry has:
 
 - ``name``: image file name without ``.png``
-- ``window``: ``editor``, ``animator_toolset``, ``control_rig_manager`` or ``humanik``
-- ``page`` (editor only): tab class name, optionally ``/<category>`` for Import pages
+- ``window``: window key in ``WINDOW_SIZES``
+- ``page`` (editor only): tab class name, optionally ``/<category>`` for Import/Export pages
+- ``click_before`` (optional): English UI texts clicked before grabbing (e.g. switch sub-tab)
+- ``scroll_to`` (optional): English UI text scrolled into view inside a ``QScrollArea``
+- ``mode`` (optional): mode itemData to select in ``rig_bake_dialog``
+- ``model`` (optional): repo-relative PMX path to import before grabbing this shot
 - ``marks`` (optional): English UI texts to outline with numbered badges 1, 2, 3...
 - ``crop`` (optional): English UI texts whose combined area is cut out of the window
 - ``steps`` (optional): English UI texts clicked in order; saves an animated
@@ -36,12 +40,20 @@ MARKER = "//-- DOCS_SCREENSHOTS_DONE --//"
 IMAGE_DIR = ROOT / "docs/assets/screenshots/ui"
 # Screenshots are shared by every docs language, so the UI is always captured in English.
 UI_LANGUAGE = "en"
-# Fixed capture size per window; windows not listed keep their own size.
+# Fixed capture size per window; ``None`` keeps the window's natural size.
 WINDOW_SIZES = {
     "editor": (1600, 800),
     "animator_toolset": (420, 720),
+    "animator_toolset_rig": (420, 720),
     "control_rig_manager": (720, 560),
     "humanik": (700, 420),
+    "create_model_dialog": (420, 180),
+    "translate_names_dialog": (560, 480),
+    "texture_issue_dialog": (760, 340),
+    "render_settings": None,
+    "time_editor_clip": None,
+    "time_editor_prompt": None,
+    "rig_bake_dialog": None,
 }
 
 SHOTS = json.loads(Path(__file__).with_name("docs_shots.json").read_text(encoding="utf-8"))
@@ -64,14 +76,34 @@ def _settle(seconds=0.5):
         time.sleep(0.02)
 
 
-def _open_window(kind):
+def _maya_window_widget(window_name):
+    """Wrap a Maya cmds window as a Qt QWidget."""
+    import maya.OpenMayaUI as mui
+    from mmd_tools.ui.qt_compat import QWidget, wrapInstance
+
+    ptr = mui.MQtUtil.findWindow(window_name)
+    if not ptr:
+        raise RuntimeError("Maya window not found: " + window_name)
+    return wrapInstance(int(ptr), QWidget)
+
+
+def _open_window(kind, *, root=None, windows=None):
     """Open a window the same way the MMD menu does and return its widget."""
+    from maya import cmds
     from mmd_tools import plugin_main
 
     if kind == "editor":
         window = plugin_main.open_main_window(dockable=False)
     elif kind == "animator_toolset":
         window = plugin_main.open_animator_toolset(dockable=False)
+    elif kind == "animator_toolset_rig":
+        manager = (windows or {}).get("control_rig_manager") or plugin_main.open_control_rig_manager()
+        _settle(0.5)
+        manager.perform_action("setup")
+        _settle(1.0)
+        window = (windows or {}).get("animator_toolset") or plugin_main.open_animator_toolset(dockable=False)
+        window.animation_presenter.refresh_for_scene_change()
+        _settle(0.8)
     elif kind == "control_rig_manager":
         window = plugin_main.open_control_rig_manager()
     elif kind == "humanik":
@@ -79,6 +111,119 @@ def _open_window(kind):
         from mmd_tools.ui import humanik_window
 
         window = humanik_window._window
+    elif kind == "create_model_dialog":
+        from mmd_tools.core.model_template import list_model_templates
+        from mmd_tools.ui.create_model_dialog import CreateModelDialog
+
+        window = CreateModelDialog(list_model_templates())
+        window.setModal(False)
+        window.show()
+    elif kind == "translate_names_dialog":
+        from mmd_tools.tools.translate_names import NameTranslationDialog
+
+        dialog = NameTranslationDialog(cmds_module=cmds)
+        dialog.show()
+        _settle(0.4)
+        dialog.preview()
+        window = dialog._dialog
+        window._controller = dialog
+    elif kind == "texture_issue_dialog":
+        from mmd_tools.ui.texture_issue_dialog import TextureIssueDialog
+
+        sample = [
+            {
+                "material_name": "face",
+                "reason": "non_ascii_path",
+                "original_path": "tex/顔.png",
+                "current_path": "C:/models/sample/tex/顔.png",
+                "resolvable": True,
+            },
+            {
+                "material_name": "hair",
+                "reason": "missing_file",
+                "original_path": "tex/missing.png",
+                "current_path": "C:/models/sample/tex/missing.png",
+                "resolvable": False,
+            },
+        ]
+        window = TextureIssueDialog(sample)
+        window.setModal(False)
+        window.show()
+        window.table.selectRow(0)
+    elif kind == "render_settings":
+        from mmd_tools.converters.light_converter import (
+            create_mmd_light_controller,
+            ensure_mmd_light_shadow_attrs,
+        )
+        from mmd_tools.ui import render_settings
+
+        lights = [
+            n for n in (cmds.ls("*.mmd_light", objectsOnly=True, long=True) or [])
+            if cmds.nodeType(n) == "transform" and cmds.getAttr(n + ".mmd_light")
+        ]
+        light = lights[0] if lights else create_mmd_light_controller()
+        ensure_mmd_light_shadow_attrs(light)
+        win_name = render_settings.show()
+        _settle(0.4)
+        window = _maya_window_widget(win_name)
+    elif kind == "time_editor_clip":
+        win_name = "mmdDocsTimeEditorClipWindow"
+        if cmds.window(win_name, exists=True):
+            cmds.deleteUI(win_name)
+        cmds.window(win_name, title="Time Editor Clip", widthHeight=(400, 120), sizeable=False)
+        form = cmds.formLayout()
+        column = cmds.columnLayout(adjustableColumn=True, rowSpacing=8)
+        cmds.formLayout(form, edit=True, width=380, attachForm=[
+            (column, side, 10) for side in ("top", "left", "right", "bottom")])
+        cmds.text(label="VMD: sample_dance.vmd", align="left")
+        cmds.optionMenu(label="Target")
+        cmds.menuItem(label=(cmds.ls(root) or ["MMD_Model"])[0] if root else "MMD_Model")
+        cmds.rowLayout(numberOfColumns=2)
+        cmds.button(label="Import", width=90)
+        cmds.button(label="Cancel", width=90)
+        cmds.window(win_name, edit=True, resizeToFitChildren=True)
+        cmds.showWindow(win_name)
+        _settle(0.4)
+        window = _maya_window_widget(win_name)
+    elif kind == "time_editor_prompt":
+        from mmd_tools.ui.presenters.list_presenter_helpers import tr_message as tr
+
+        win_name = "mmdDocsTimeEditorPromptWindow"
+        if cmds.window(win_name, exists=True):
+            cmds.deleteUI(win_name)
+        cmds.window(win_name, title=tr("clip_title"), widthHeight=(460, 160), sizeable=False)
+        form = cmds.formLayout()
+        column = cmds.columnLayout(adjustableColumn=True, rowSpacing=10)
+        cmds.formLayout(form, edit=True, width=440, attachForm=[
+            (column, side, 12) for side in ("top", "left", "right", "bottom")])
+        cmds.text(label="facial_lip.vmd", align="left")
+        cmds.optionMenu(label=tr("clip_target"))
+        cmds.menuItem(label=(cmds.ls(root) or ["MMD_Model"])[0] if root else "MMD_Model")
+        cmds.text(label=tr("clip_question"), align="left", wordWrap=True)
+        cmds.checkBox(label=tr("clip_auto"))
+        cmds.rowLayout(numberOfColumns=2)
+        cmds.button(label=tr("clip_add"), width=200)
+        cmds.button(label=tr("clip_cancel"), width=150)
+        cmds.window(win_name, edit=True, resizeToFitChildren=True)
+        cmds.showWindow(win_name)
+        _settle(0.4)
+        window = _maya_window_widget(win_name)
+    elif kind == "rig_bake_dialog":
+        from mmd_tools.ui.rig_bake_dialog import RigBakeDialog
+
+        toolset = (windows or {}).get("animator_toolset") or plugin_main.open_animator_toolset(dockable=False)
+        _settle(0.4)
+        model_label = (cmds.ls(root) or ["MMD_Model"])[0] if root else "MMD_Model"
+        all_limbs = ("left_arm", "right_arm", "left_leg", "right_leg")
+        window = RigBakeDialog(
+            toolset.animation_tab,
+            [(model_label, root or "MMD_Model")],
+            root or "MMD_Model",
+            (0.0, 120.0),
+            lambda _r: ("ATTACHED", {"to_ik": all_limbs, "to_fk": all_limbs}, True),
+        )
+        window.setModal(False)
+        window.show()
     else:
         raise ValueError("unknown window: " + kind)
     if window is None:
@@ -88,20 +233,30 @@ def _open_window(kind):
         window.resize(*size)
     elif size:
         # Docked panels are sized through their Maya workspaceControl.
-        from maya import cmds
-
         cmds.workspaceControl(window.WORKSPACE_CONTROL_NAME, edit=True,
                               resizeWidth=size[0], resizeHeight=size[1])
     return window
 
 
 def _show_page(window, page):
-    """Switch the MMD Editor to a tab (and Import sub-page) by class name."""
+    """Switch the MMD Editor or Animator Toolset to a named tab/sub-page."""
+    if hasattr(window, "animation_tab") and hasattr(window.animation_tab, "picker_tabs"):
+        mapping = {"body": 0, "finger": 1, "morph": 2, "display": 3}
+        key = page.lower()
+        window.animation_tab.picker_tabs.setCurrentIndex(mapping[key])
+        if key == "display":
+            tree = window.animation_tab.display_frame_tree
+            for index in range(min(2, tree.topLevelItemCount())):
+                tree.topLevelItem(index).setExpanded(True)
+        return
     tab_name, _, category = page.partition("/")
     tab = next(tab for tab in window.tabs if type(tab).__name__ == tab_name)
     window.tab_widget.setCurrentIndex(window.tab_widget.indexOf(tab))
     if category:
-        tab.import_category_stack.set_current_category(category)
+        stack = getattr(tab, "import_category_stack", None) or getattr(tab, "category_stack", None)
+        if stack is None:
+            raise LookupError("category stack not found on " + tab_name)
+        stack.set_current_category(category)
     # Select the first list row so the detail pane shows real model data.
     from mmd_tools.ui.qt_compat import QListWidget
 
@@ -109,6 +264,19 @@ def _show_page(window, page):
         if view.isVisible() and view.count() and view.currentRow() < 0:
             view.setCurrentRow(0)
             break
+
+
+def _scroll_to(window, text):
+    """Scroll the enclosing QScrollArea so the widget showing ``text`` is fully visible."""
+    from mmd_tools.ui.qt_compat import QScrollArea
+
+    widget = _find(window, text)[0]
+    parent = widget.parentWidget()
+    while parent is not None:
+        if isinstance(parent, QScrollArea):
+            parent.ensureWidgetVisible(widget, 20, 40)
+            return
+        parent = parent.parentWidget()
 
 
 def _clean(text):
@@ -263,24 +431,58 @@ def run_capture(config_path):
         from mmd_tools.core import settings_keys
         from mmd_tools.io.mmd_importer import import_mmd_file
         from mmd_tools.services.settings_service import SettingsService
+        from mmd_tools.ui.translations.translator import UITranslator
 
         SettingsService().set(settings_keys.UI_GENERAL_LANGUAGE, UI_LANGUAGE)
+        UITranslator.instance().set_language(UI_LANGUAGE)
         cmds.file(new=True, force=True)
         root = import_mmd_file(config["model"], scale=1.0)
         cmds.select(root, replace=True)
 
         IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+        only = set(config.get("only") or [])
+        shots = [shot for shot in SHOTS if not only or shot["name"] in only]
         windows = {}
-        for shot in SHOTS:
+        for shot in shots:
             name, kind = shot["name"], shot["window"]
             path = IMAGE_DIR / (name + ".png")
             try:
+                if shot.get("model"):
+                    cmds.file(new=True, force=True)
+                    root = import_mmd_file(str((ROOT / shot["model"]).resolve()), scale=1.0)
+                    cmds.select(root, replace=True)
+                    for open_win in windows.values():
+                        if hasattr(open_win, "app_state"):
+                            open_win.app_state.refresh_model_list()
+                            open_win.app_state.set_current_model(root)
+                        if hasattr(open_win, "animation_presenter"):
+                            open_win.animation_presenter.refresh_for_scene_change()
+                    _settle(0.8)
                 if kind not in windows:
-                    windows[kind] = _open_window(kind)
+                    windows[kind] = _open_window(kind, root=root, windows=windows)
                     _settle(1.0)
                 window = windows[kind]
                 if shot.get("page"):
                     _show_page(window, shot["page"])
+                    _settle(0.3)
+                for text in shot.get("click_before") or []:
+                    _click(window, text)
+                    _settle(0.4)
+                    # Select the first list row in newly opened sub-tabs (e.g. Physics Joints).
+                    from mmd_tools.ui.qt_compat import QListWidget
+
+                    for view in window.findChildren(QListWidget):
+                        if view.isVisible() and view.count() and view.currentRow() < 0:
+                            view.setCurrentRow(0)
+                if shot.get("mode") and hasattr(window, "mode"):
+                    idx = window.mode.findData(shot["mode"])
+                    if idx < 0:
+                        raise LookupError("mode not found: " + shot["mode"])
+                    window.mode.setCurrentIndex(idx)
+                    _settle(0.3)
+                if shot.get("scroll_to"):
+                    _scroll_to(window, shot["scroll_to"])
+                    _settle(0.3)
                 _settle()
                 if hasattr(window, "status_bar"):
                     window.status_bar.clearMessage()
@@ -332,11 +534,16 @@ def main():
     parser.add_argument("--model", default=str(ROOT / "tests/data/mmt_test_model.pmx"))
     parser.add_argument("--out", default=str(ROOT / "build/reports/docs-screenshots"))
     parser.add_argument("--timeout", type=float, default=600)
+    parser.add_argument("--only", action="append", default=[], help="Capture only the named shot(s), comma-separated or repeated.")
     args = parser.parse_args()
     output = Path(args.out).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    only = [name.strip() for item in args.only for name in item.split(",") if name.strip()]
     config = output / "config.json"
-    config.write_text(json.dumps({"model": str(Path(args.model).resolve()), "out": str(output)}, ensure_ascii=False), encoding="utf-8")
+    config.write_text(
+        json.dumps({"model": str(Path(args.model).resolve()), "out": str(output), "only": only}, ensure_ascii=False),
+        encoding="utf-8",
+    )
     command = "import sys\nsys.path.insert(0, {!r})\nfrom tools.maya_gui.docs_screenshots import run_capture\nrun_capture({!r})".format(str(ROOT), str(config))
     report = run_maya_e2e(
         project_root=ROOT, version=args.maya, out_dir=output, port=args.port,

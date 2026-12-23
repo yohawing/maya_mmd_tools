@@ -10,14 +10,14 @@ Maya MMD Toolsが動作する環境と、現在のバージョンで分かって
 | 項目 | 対応範囲 |
 | --- | --- |
 | Maya | 2024〜2027 |
-| OS | Windows 11 |
+| OS | Windows 11 / macOS |
 | Python | 3.10以降（Maya 2024〜2027に同梱） |
 
-リリースのWindows用バイナリはMaya 2024〜2027向けにビルドしています。macOS向けバイナリは再ビルドを見送っており、現在のリリースでは検証対象外です。
+リリースにはMaya 2024〜2027向けのWindows用バイナリと、Apple Silicon・Intel対応のmacOS用ユニバーサルバイナリを同梱しています。macOS版Mayaでの実機検証は未完了です。
 
 ## ビューポートの描画方式
 
-MMDシェーダーでの描画（MMD Render）はDirectX 11専用で、試験的な機能です。Viewport 2.0のレンダリングエンジンがOpenGLの場合、モデルは読み込めますがMMD Renderでは表示されず標準のビューポート表示になります。
+MMDシェーダーでの描画（MMD Render）はWindowsのDirectX 11専用で、試験的な機能です。Viewport 2.0のレンダリングエンジンがOpenGLの場合、モデルは読み込めますがMMD Renderでは表示されず標準のビューポート表示になります。
 
 OpenGLで読み込んだモデルを後からMMD Renderで表示するには、レンダリングエンジンをDirectX 11へ切り替えてMayaを再起動し、新しいシーンでモデルを読み込み直します。設定手順は[インストール](/getting-started/installation)を参照してください。
 

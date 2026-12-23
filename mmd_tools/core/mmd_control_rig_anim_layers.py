@@ -49,6 +49,7 @@ def capture_mmd_control_rig_anim_layers(
         if target_plugs is None
         else {_canonical_plug(cmds, plug) for plug in target_plugs if plug}
     )
+    scope_memo = {}
     layers = []
     routes: Dict[str, Dict[str, Any]] = {}
     for raw_layer in cmds.ls(type="animLayer") or []:
@@ -66,7 +67,7 @@ def capture_mmd_control_rig_anim_layers(
         scoped_attributes = tuple(
             plug
             for plug in attributes
-            if _under_target_scope(cmds, str(plug).split(".", 1)[0], root)
+            if _under_target_scope(cmds, str(plug).split(".", 1)[0], root, scope_memo)
         )
         shared_attributes = tuple(
             plug
@@ -407,7 +408,15 @@ def _under_target_scope(cmds, node, root, visited=None):
             memo[current] = False
             return False
         is_vmd_proxy = _is_target_owned_vmd_proxy(cmds, current, root)
-        if not node_type.startswith("mmd") and not is_vmd_proxy:
+        # Foot IK also drives the thigh display. Only traverse helpers owned
+        # by this rig and still check every downstream destination.
+        display_helper = False
+        if node_type in {"blendMatrix", "transformGeometry"}:
+            from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+
+            rig = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
+            display_helper = _node_uuid(cmds, current) in rig.get("helperNodes", ())
+        if not node_type.startswith("mmd") and not is_vmd_proxy and not display_helper:
             active.discard(current)
             memo[current] = False
             return False

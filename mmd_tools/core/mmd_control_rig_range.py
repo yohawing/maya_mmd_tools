@@ -160,7 +160,8 @@ def _to_control(cmds, root, metadata, span):
     for row, saved in zip(channels, result["journal"]["channels"]):
         if row["target"] in baselines and row.get("translateBaselineOutput"):
             baseline = baselines[row["target"]]
-            cmds.setAttr(row["translateBaselineOutput"].split(".")[0] + ".input1D[1]", baseline)
+            node, output = row["translateBaselineOutput"].split(".", 1)
+            cmds.setAttr(f"{node}.input3D[1].input3D{output[-1]}", baseline)
             saved["translateBaseline"] = row["translateBaseline"] = baseline
     for rep in result["curveRepresentations"]:
         rep.pop("rangeBaseline", None)

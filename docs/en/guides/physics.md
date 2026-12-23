@@ -49,6 +49,8 @@ On the `Physics` tab, you can edit rigid body and joint values using fields mode
 
 For rigid bodies, you can edit `Shape` (1 in the figure), `Physics Mode` (2 in the figure: `Bone`, `Physics`, or `Physics + Bone`), `Related Bone` (3 in the figure), `Collision Group` (4 in the figure), `Non-collision Groups` (5 in the figure), `Mass` (6 in the figure), `Linear Damping`, `Angular Damping`, `Restitution`, `Friction`, and more. For joints, you can edit `Joint Type`, the connected `Rigid Body A` and `Rigid Body B`, the translation and rotation limits, and the spring values.
 
+![The joint list and joint values on the Physics tab. 1 is Joint Type, 2 is Rigid Body A, and 3 is Rigid Body B](../../assets/screenshots/ui/physics-joint-values.png)
+
 You can revert applied changes with Maya's undo.
 
 ## Bake physics [#物理をベイクする]
