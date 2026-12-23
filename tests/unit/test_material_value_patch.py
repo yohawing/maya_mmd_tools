@@ -1570,6 +1570,23 @@ def test_presenter_absolute_main_texture_path_keeps_export_provenance() -> None:
     )
 
 
+def test_presenter_replaces_export_path_unless_relinking_missing_texture(tmp_path) -> None:
+    fixture = TestMaterialPresenter()
+    fixture.setUp()
+    presenter = fixture.presenter
+    current = tmp_path / "current.png"
+    chosen = str(tmp_path / "chosen.png")
+    presenter.view.texture_path_edit.text.return_value = chosen
+    presenter.material_data = {"original_pmx_texture_path": "tex/current.png"}
+    prior = MmdMaterialSpec(
+        "A", index=0, texture_path="tex/current.png", resolved_texture_path=str(current)
+    )
+
+    assert presenter._authoring_main_texture_paths(prior) == ("tex/current.png", chosen)
+    current.write_bytes(b"png")
+    assert presenter._authoring_main_texture_paths(prior) == (chosen, chosen)
+
+
 def test_presenter_rejects_only_changed_missing_texture_files(tmp_path) -> None:
     fixture = TestMaterialPresenter()
     fixture.setUp()

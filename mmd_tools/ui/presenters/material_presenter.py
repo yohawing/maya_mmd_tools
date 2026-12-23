@@ -1147,7 +1147,10 @@ class MaterialPresenter:
         if prior.resolved_texture_path and value == prior.resolved_texture_path:
             return source, prior.resolved_texture_path
         if _is_absolute_texture_path(value):
-            return source or value, value
+            # Relinking a missing file keeps the PMX path; picking another image
+            # over an existing one replaces what is exported.
+            replaces = prior.resolved_texture_path and os.path.isfile(prior.resolved_texture_path)
+            return (value if replaces else source or value), value
         # The editable field is the resolved Maya path when a file graph is
         # present.  Preserve source-relative PMX provenance separately.
         return source, value
