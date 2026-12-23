@@ -975,6 +975,30 @@ def public_api_smoke(session: nox.Session) -> None:
 
 
 @nox.session(venv_backend="none")
+def docs_check(session: nox.Session) -> None:
+    """Check docs site Markdown files for terminology and orthography drift."""
+    _run_python_module(
+        session,
+        module="tools.docs_terminology_check",
+        posargs=session.posargs,
+        python_executable=sys.executable,
+        environment=dict(os.environ),
+    )
+
+
+@nox.session(venv_backend="none")
+def docs_screenshots(session: nox.Session) -> None:
+    """Retake the docs site UI screenshots in an isolated Maya GUI."""
+    _run_python_module(
+        session,
+        module="tools.maya_gui.docs_screenshots",
+        posargs=session.posargs,
+        python_executable=sys.executable,
+        environment=dict(os.environ),
+    )
+
+
+@nox.session(venv_backend="none")
 def mmd_control_rig_gui_e2e(session: nox.Session) -> None:
     """Run GUI control-rig E2E followed by the mandatory mesh oracle gate.
 

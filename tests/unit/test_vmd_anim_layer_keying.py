@@ -358,6 +358,30 @@ class TestVmdAnimLayerKeying(MayaTestBase):
 
         cmds.delete(joint)
 
+    def test_equal_key_counts_do_not_share_different_channel_times(self):
+        samples = {
+            "translateX": [(0.0, 1.0), (3.0, 2.0), (10.0, 3.0)],
+            "translateY": [(0.0, 4.0), (7.5, 5.0), (10.0, 6.0)],
+            "translateZ": [(0.0, 7.0), (7.5, 8.0), (10.0, 9.0)],
+        }
+        for key in (self.converter._batch_create_and_key_curves, self.converter._batch_key_scalar_channels):
+            node = cmds.createNode("transform")
+            self.assertTrue(key(node, samples))
+            for attr, pairs in samples.items():
+                plug = f"{node}.{attr}"
+                self.assertEqual(cmds.keyframe(plug, q=True, tc=True), [t for t, _ in pairs])
+                self.assertEqual(cmds.keyframe(plug, q=True, vc=True), [v for _, v in pairs])
+
+    def test_sample_times_keep_fractional_ui_frames_and_reuse_only_matching_times(self):
+        samples = [(-2.5, 1), (0.25, 2), (7.75, 3)]
+        first = vmd_scene_keying._sample_times(samples, None)
+        same = vmd_scene_keying._sample_times([(frame, 0) for frame, _ in samples], first)
+        changed = vmd_scene_keying._sample_times([samples[0], (0.5, 2), samples[2]], first)
+        self.assertIs(same, first)
+        unit = om.MTime.uiUnit()
+        self.assertEqual([t.asUnits(unit) for t in first[1]], [-2.5, 0.25, 7.75])
+        self.assertEqual([t.asUnits(unit) for t in changed[1]], [-2.5, 0.5, 7.75])
+
     def test_runtime_array_keying_uses_anim_layer_deltas(self):
         """runtime bake の joint array keying は既存値を壊さず animLayer に差分値を入れる。"""
         joint = cmds.joint(name="test_runtime_layer_delta_joint")
@@ -388,10 +412,8 @@ class TestVmdAnimLayerKeying(MayaTestBase):
             "rotateX": om.MDoubleArray([math.radians(40.0), math.radians(50.0)]),
         }
 
-        with patch(
-            "mmd_tools.converters.vmd_scene_keying.maya_animation_utils.create_animation_curves",
-            side_effect=fake_create,
-        ):
+        with patch.object(vmd_scene_keying.maya_animation_utils, "create_animation_curves", fake_create), \
+                patch.object(vmd_scene_keying, "_layer_base_value", wraps=vmd_scene_keying._layer_base_value) as base:
             keyed, skipped = self.converter._batch_create_and_key_curve_arrays(
                 joint,
                 channel_values,
@@ -399,6 +421,14 @@ class TestVmdAnimLayerKeying(MayaTestBase):
                 times,
                 [1.0, 2.0],
             )
+            self.assertEqual(base.call_count, 2)
+            expected = captured.copy()
+            captured.clear()
+            base.reset_mock()
+            samples = {attr: list(zip([1.0, 2.0], values)) for attr, values in channel_values.items()}
+            self.assertTrue(self.converter._batch_create_and_key_curves(joint, samples))
+            self.assertEqual(base.call_count, 2)
+            self.assertEqual(captured, expected)
 
         self.assertEqual((keyed, skipped), (2, 0))
         self.assertEqual(create_calls[0][1], "runtime_delta_layer")
@@ -406,6 +436,31 @@ class TestVmdAnimLayerKeying(MayaTestBase):
         self.assertListAlmostEqual(captured["rotateX"], [math.radians(10.0), math.radians(20.0)], places=6)
         self.assertAlmostEqual(cmds.getAttr(f"{joint}.translateX"), 10.0, places=6)
         self.assertAlmostEqual(cmds.getAttr(f"{joint}.rotateX"), 30.0, places=6)
+
+        cmds.delete(joint)
+
+    def test_runtime_layer_reuses_positive_zero_base_samples_only(self):
+        joint = cmds.joint(name="zero_base_joint")
+        self.converter.use_animation_layers = True
+        self.converter.anim_layer = "delta_layer"
+        times = om.MTimeArray([om.MTime(t, om.MTime.uiUnit()) for t in (1, 2)])
+        samples = om.MDoubleArray([-0.0, 1.5])
+        received = []
+
+        class Curve:
+            def addKeys(self, _times, values, *_args):
+                received.append(values)
+
+        with patch.object(vmd_scene_keying.maya_animation_utils, "create_animation_curves",
+                          return_value={"translateX": Curve(), "translateY": Curve()}), \
+                patch.object(vmd_scene_keying, "_layer_base_value", side_effect=[0.0, -0.0]):
+            result = self.converter._batch_create_and_key_curve_arrays(
+                joint, {"translateX": samples, "translateY": samples}, {}, times, [1, 2]
+            )
+        self.assertEqual(result, (2, 0))
+        self.assertIs(received[0], samples)
+        self.assertEqual([math.copysign(1.0, values[0]) for values in received], [-1.0, 1.0])
+        self.assertEqual([values[1] for values in received], [1.5, 1.5])
 
         cmds.delete(joint)
 

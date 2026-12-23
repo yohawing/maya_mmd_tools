@@ -4,7 +4,9 @@ VMDエクスポート機能のユニットテスト
 """
 
 import os
+from unittest.mock import patch
 
+from mmd_tools.core import utils
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.core.vmd_data.morph_frame import VmdMorphFrame
@@ -19,6 +21,27 @@ from tests.common.vmd_mock import VmdMock
 
 class TestVmdExport(TestBase):
     """VMDエクスポート機能のテストクラス"""
+
+    def test_write_shares_track_name_encoding_only_within_one_file(self):
+        class CustomMorph(VmdMorphFrame):
+            def write(self):
+                return b"custom".ljust(23, b"\0")
+
+        data = VmdData()
+        bone = VmdBoneFrame()
+        morph = VmdMorphFrame()
+        bone.bone_name = morph.morph_name = "12345678901234\u3042"
+        data.bone_frames = [bone, bone]
+        data.morph_frames = [morph, CustomMorph()]
+        path = os.path.join(self.temp_dir, "names.vmd")
+        with patch.object(utils, "encodePMDString", wraps=utils.encodePMDString) as encode:
+            for _ in range(2):
+                data.write_file(path)
+            self.assertEqual([args for args, _ in encode.call_args_list if args[1] == 15],
+                             [(bone.bone_name, 15)] * 2)
+        parsed = VmdData().parse_file(path)
+        self.assertEqual([f.morph_name for f in parsed.morph_frames], ["12345678901234", "custom"])
+        self.assertEqual([f.bone_name for f in parsed.bone_frames], ["12345678901234"] * 2)
 
     def test_exporter_writes_vmd_data(self):
         """VmdExporter が既存の VmdData をそのまま書き出せることを確認する。"""

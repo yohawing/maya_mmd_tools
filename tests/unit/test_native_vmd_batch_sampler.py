@@ -409,9 +409,11 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
         track = samples.scalar_track("smile")
         self.assertEqual(track.frames, (0.0, 1.0, 2.0))
         self.assertEqual(list(track.values), [0.0, 1.0, 2.0])
+        subset = samples.scalar_track("smile", [0, 2])
         self.assertEqual(samples.diagnostics["python_scalar_unpack_count"], 0)
         samples.close()
-
+        self.assertEqual(subset.frames, (0.0, 2.0))
+        self.assertEqual(list(subset.values), [0.0, 2.0])
 
     def test_command_payload_and_logical_aliases_are_frame_major(self):
         cmds = _FakeCmds()
@@ -811,7 +813,9 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
                 self.closed = 0
 
             def value(self, _joint, _attr, _frame):
-                raise ValueError("sample read failed")
+                if _attr == "rotateY":
+                    raise ValueError("sample read failed")
+                return 0.0
 
             def close(self):
                 self.closed += 1
@@ -843,7 +847,7 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
             side_effect=lambda values, _bind, _scale: tuple(values),
         ):
             collector._mmd_bone_name = lambda joint: str(joint)
-            with self.assertRaisesRegex(RuntimeError, "Bake Timeline native bone value failed"):
+            with self.assertRaisesRegex(RuntimeError, r"native bone value failed for joint\.rotateY"):
                 collector.collect_bone_frames(
                     ["joint"],
                     input_routes={},
@@ -854,6 +858,7 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
                     bone_channel_sampler=native,
                 )
         self.assertEqual(native.samples.closed, 1)
+        self.assertEqual(collector.diagnostics["native_sampler"]["scalar_native_value_read_count"], 5)
 
     def test_collector_closes_native_samples_when_static_prepass_fails(self):
         class _Cmds:

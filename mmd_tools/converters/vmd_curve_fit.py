@@ -7,11 +7,15 @@ This is a numerical check, not a continuous mathematical bound.
 import math
 import struct
 from bisect import bisect_left, bisect_right
+from functools import lru_cache
+from heapq import merge
+from itertools import chain
 
 POSITION_TOLERANCE = 0.001
 ROTATION_TOLERANCE = math.radians(0.1)
 MORPH_TOLERANCE = 0.001
 LINEAR = (20, 20, 107, 107)
+_FIT_XS = tuple(i / 16. for i in range(1, 16))
 
 
 def validation_times(times, time_converter):
@@ -22,22 +26,40 @@ def validation_times(times, time_converter):
     rate = float(time_converter(1.)) - offset
     start = math.floor(float(time_converter(min(times))))
     end = math.ceil(float(time_converter(max(times))))
-    return sorted(set(times) | {(i/16. - offset)/rate for i in range(start*16, end*16+1)})
+    witnesses = set(times)
+    witnesses.update((i/16. - offset)/rate for i in range(start*16, end*16+1))
+    return sorted(witnesses)
+
+
+def _validated_times(times, error):
+    """Reject invalid event times before planning the grid or bisecting it."""
+    values = [float(t) for t in times]
+    if not all(0 <= t <= 4294967295 for t in values):
+        raise ValueError(error)
+    return values
+
+
+def _off_grid_events(times):
+    """Keep only source events that the 1/16-frame grid will not visit."""
+    return sorted({t for t in times if not (t * 16).is_integer()})
+
+
+def _witness_times(ticks, events):
+    """Merge ascending grid ticks and sorted, unique off-grid VMD times."""
+    grid = (i / 16.0 for i in ticks)
+    return merge(grid, events) if events else grid
 
 
 def fit_step_track(key_times, sample):
     """Validate an IK step track on the integer VMD grid and at source events."""
-    times = sorted(set(float(t) for t in key_times))
+    times = _validated_times(key_times, "VMD IK frame range is invalid")
     if not times:
         return []
-    start, end = math.floor(times[0]), math.ceil(times[-1])
-    if start < 0 or end > 4294967295:
-        raise ValueError("VMD IK frame range is invalid")
-    witnesses = {i/16. for i in range(start*16, end*16+1)}
-    witnesses.update(times)
+    start, end = math.floor(min(times)), math.ceil(max(times))
+    witnesses = _witness_times(range(start * 16, end * 16 + 1), _off_grid_events(times))
     current = None
     result = []
-    for t in sorted(witnesses):
+    for t in witnesses:
         states = tuple(sample(t))
         if t == math.floor(t):
             if current != states:
@@ -56,27 +78,50 @@ def _float32(value):
     return result
 
 
+def _dot(a, b):
+    # Keep sum's rounding behavior at the interpolation and tolerance thresholds.
+    return sum((a[0] * b[0], a[1] * b[1], a[2] * b[2], a[3] * b[3]))
+
+
 def _normalize(q):
-    length = math.sqrt(sum(v * v for v in q))
+    length = math.sqrt(_dot(q, q)) if len(q) == 4 else 0.0
     if not math.isfinite(length) or length < 1e-12:
         raise ValueError("VMD export encountered an invalid quaternion")
-    return tuple(v / length for v in q)
+    return q[0] / length, q[1] / length, q[2] / length, q[3] / length
 
 
 def _angle(a, b):
-    return 2 * math.acos(min(1., abs(sum(x * y for x, y in zip(_normalize(a), _normalize(b))))))
+    return 2 * math.acos(min(1., abs(_dot(_normalize(a), _normalize(b)))))
+
+
+def _prepare_slerp(a, b):
+    """Normalize endpoints and choose the shortest arc once per interval."""
+    a, b = _normalize(a), _normalize(b)
+    dot = _dot(a, b)
+    if dot < 0:
+        b, dot = tuple(-x for x in b), -dot
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    if dot > .9995:
+        dx, dy, dz, dw = bx - ax, by - ay, bz - az, bw - aw
+        return lambda t: _normalize((ax + dx * t, ay + dy * t, az + dz * t, aw + dw * t))
+    angle = math.acos(min(1., dot))
+    denominator = math.sin(angle)
+
+    def interpolate(t):
+        left, right = math.sin((1 - t) * angle), math.sin(t * angle)
+        return (
+            (left * ax + right * bx) / denominator,
+            (left * ay + right * by) / denominator,
+            (left * az + right * bz) / denominator,
+            (left * aw + right * bw) / denominator,
+        )
+
+    return interpolate
 
 
 def _slerp(a, b, t):
-    a, b = _normalize(a), _normalize(b)
-    dot = sum(x * y for x, y in zip(a, b))
-    if dot < 0:
-        b, dot = tuple(-x for x in b), -dot
-    if dot > .9995:
-        return _normalize(tuple(x + (y - x) * t for x, y in zip(a, b)))
-    angle = math.acos(min(1., dot))
-    left, right = math.sin((1 - t) * angle), math.sin(t * angle)
-    return tuple((left * x + right * y) / math.sin(angle) for x, y in zip(a, b))
+    return _prepare_slerp(a, b)(t)
 
 
 def _parameter(x, x1, x2):
@@ -93,46 +138,68 @@ def _parameter(x, x1, x2):
 
 def bezier_value(controls, x):
     """Evaluate the stored seven-bit controls, including the X inversion."""
-    x1, y1, x2, y2 = (v / 127. for v in controls)
+    x1, y1, x2, y2 = controls
     if x1 == y1 and x2 == y2:
         return x
-    t = _parameter(x, x1, x2)
-    return 3*(1-t)**2*t*y1 + 3*(1-t)*t*t*y2 + t**3
+    t = _parameter(x, x1 / 127., x2 / 127.)
+    return 3*(1-t)**2*t*(y1 / 127.) + 3*(1-t)*t*t*(y2 / 127.) + t**3
 
 
-def _fit_progress(xs, ys, *, exhaustive=False):
+def _fit_basis(x1, x2):
+    """Reuse the fixed grid across channels without retaining any scene samples."""
+    rows = []
+    for x in _FIT_XS:
+        t = _parameter(x, x1 / 127., x2 / 127.)
+        rows.append((3*(1-t)**2*t, 3*(1-t)*t*t, t**3))
+    return tuple(rows)
+
+
+_cached_fit_basis = lru_cache(maxsize=1024)(_fit_basis)
+
+
+def _fit_progress(ys, *, exhaustive=False):
     # Different X seeds can converge to different quantized minima. Refine
     # several seeds, and compare neighbouring Y integers after the LS solve.
-    cache = {}
+    basis_for = _fit_basis if exhaustive else _cached_fit_basis
 
-    def candidate(x1, x2):
-        if (x1, x2) in cache:
-            return cache[x1, x2]
-        basis = []
-        for x, y in zip(xs, ys):
-            t = _parameter(x, x1 / 127., x2 / 127.)
-            basis.append((3*(1-t)**2*t, 3*(1-t)*t*t, y - t**3))
+    def candidate(x1, x2, best=None):
+        basis = [(a, b, y - c) for (a, b, c), y in zip(basis_for(x1, x2), ys)]
         aa = sum(a*a for a, b, y in basis)
         ab = sum(a*b for a, b, y in basis)
         bb = sum(b*b for a, b, y in basis)
         ay = sum(a*y for a, b, y in basis)
         by = sum(b*y for a, b, y in basis)
         determinant = aa*bb - ab*ab
-        best = (float("inf"), (x1, 0, x2, 127))
+        if best is None:
+            best = (float("inf"), (x1, 0, x2, 127))
         if determinant > 1e-15:
             y1 = round(127*(ay*bb-by*ab)/determinant)
             y2 = round(127*(by*aa-ay*ab)/determinant)
             y1, y2 = max(0, min(127, y1)), max(0, min(127, y2))
             for a1 in range(max(0, y1-1), min(127, y1+1)+1):
                 for a2 in range(max(0, y2-1), min(127, y2+1)+1):
-                    error = max(abs(a*a1/127.+b*a2/127.-y) for a, b, y in basis)
-                    best = min(best, (error, (x1, a1, x2, a2)))
-        cache[x1, x2] = best
+                    error = 0.
+                    for a, b, y in basis:
+                        residual = abs(a*a1/127.+b*a2/127.-y)
+                        if residual > best[0]:  # Ties still compete on control order.
+                            break
+                        if residual > error:
+                            error = residual
+                    else:
+                        best = min(best, (error, (x1, a1, x2, a2)))
         return best
 
+    best = (max(abs(x-y) for x, y in zip(_FIT_XS, ys)), LINEAR)
+    # Exhaustive search visits every pair once, including all local seeds.
+    if exhaustive:
+        for x1 in range(128):
+            for x2 in range(128):
+                best = candidate(x1, x2, best)
+        return best[1]
+
+    candidate = lru_cache(maxsize=None)(candidate)
     seeds = sorted(candidate(x1, x2) for x1 in (0, 32, 64, 96, 127)
                    for x2 in (0, 32, 64, 96, 127))
-    best = (max(abs(x-y) for x, y in zip(xs, ys)), LINEAR)
     for seed in seeds:
         current = seed
         for step in (16, 8, 4, 2, 1):
@@ -142,10 +209,6 @@ def _fit_progress(xs, ys, *, exhaustive=False):
                     if 0 <= x1 <= 127 and 0 <= x2 <= 127:
                         current = min(current, candidate(x1, x2))
         best = min(best, current)
-    if exhaustive:
-        for x1 in range(128):
-            for x2 in range(128):
-                best = min(best, candidate(x1, x2))
     return best[1]
 
 
@@ -153,6 +216,9 @@ def _interpolation_bytes(controls):
     # VMD repeats the first 16-byte control block, shifted by each row.
     block = bytes(controls[channel][handle] for handle in range(4) for channel in range(4))
     return b"".join(block[row:] + bytes(row) for row in range(4))
+
+
+_LINEAR_INTERPOLATION = _interpolation_bytes((LINEAR,) * 4)
 
 
 def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None):
@@ -168,24 +234,28 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
 
     def sample(t):
         value = evaluate(t)
-        numbers = (value,) if morph else (*value[0], *value[1])
-        if not all(math.isfinite(float(v)) for v in numbers):
-            raise ValueError(f"VMD export encountered a non-finite value: {name}, frame {t}")
-        if not morph:
+        if morph:
+            weight = float(value)
+            if math.isfinite(weight):
+                return weight
+        elif all(math.isfinite(float(v)) for v in (*value[0], *value[1])):
             return tuple(value[0]), _normalize(value[1])
-        return float(value)
+        raise ValueError(f"VMD export encountered a non-finite value: {name}, frame {t}")
 
-    source_times = sorted(set(float(t) for t in key_times))
+    range_error = f"VMD frame range is invalid: {name}"
+    source_times = _validated_times(key_times, range_error)
     if not source_times:
         return []
-    if not all(math.isfinite(t) and 0 <= t <= 4294967295 for t in source_times):
-        raise ValueError(f"VMD frame range is invalid: {name}")
     # Dense sampling times are witnesses, not mandatory output keys. Keeping
     # every dense key would re-quantize one Bezier into many less accurate ones.
-    authored = source_times if authored_times is None else [float(t) for t in authored_times]
-    selected = [source_times[0], source_times[-1], *authored]
-    times = sorted({int(math.floor(t)) for t in selected} | {int(math.ceil(t)) for t in selected})
-    all_witnesses = sorted(set(source_times) | set(authored))
+    if authored_times is None:
+        selected = source_times
+        events = _off_grid_events(source_times)
+    else:
+        authored = _validated_times(authored_times, range_error)
+        selected = [min(source_times), max(source_times), *authored]
+        events = _off_grid_events(chain(source_times, authored))
+    times = sorted({math.floor(t) for t in selected} | {math.ceil(t) for t in selected})
 
     def endpoint(t):
         value = sample(t)
@@ -205,57 +275,80 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         if morph:
             return {"morph_name": name, "frame_number": t, "weight": value}
         return {"bone_name": name, "frame_number": t, "position": value[0], "rotation": value[1],
-                "interpolation": _interpolation_bytes(controls or (LINEAR,) * 4)}
+                "interpolation": _LINEAR_INTERPOLATION if controls is None else _interpolation_bytes(controls)}
 
     first = endpoint(times[0])
     result = [payload(times[0], first)]
 
-    def interval(start, end, left, right):
-        witnesses = {i/16. for i in range(start*16+1, end*16)}
-        witnesses.update(all_witnesses[bisect_right(all_witnesses, start):bisect_left(all_witnesses, end)])
-        witnesses = sorted(witnesses)
-        xs = [(t-start)/(end-start) for t in witnesses]
+    def fit_bone_interval(start, end, left, right, witnesses):
+        span = end - start
+        xs = [(t - start) / span for t in witnesses]
         values = [sample(t) for t in witnesses]
-        sample_values = dict(zip(witnesses, values))
-        fit_xs = [i/16. for i in range(1, 16)]
-        fit_values = [sample_values[start+(end-start)*x] for x in fit_xs]
-        controls = [LINEAR] * 4
+        origin = left[0]
+        deltas = tuple(right[0][i] - origin[i] for i in range(3))
+        interpolate = _prepare_slerp(left[1], right[1])
 
-        def errors():
-            if morph:
-                return max(abs(float(v) - (left+(right-left)*x)) / MORPH_TOLERANCE
-                           for x, v in zip(xs, values))
+        def errors(controls=None):
             worst = 0.
             for x, (p, q) in zip(xs, values):
-                predicted = [left[0][i] + (right[0][i]-left[0][i])*bezier_value(controls[i], x) for i in range(3)]
-                distance = math.sqrt(sum((a-b)**2 for a, b in zip(p, predicted)))
-                rotation = _slerp(left[1], right[1], bezier_value(controls[3], x))
+                if controls is None:
+                    tx = ty = tz = tr = x
+                else:
+                    tx = bezier_value(controls[0], x)
+                    ty = bezier_value(controls[1], x)
+                    tz = bezier_value(controls[2], x)
+                    tr = bezier_value(controls[3], x)
+                ex = p[0] - (origin[0] + deltas[0] * tx)
+                ey = p[1] - (origin[1] + deltas[1] * ty)
+                ez = p[2] - (origin[2] + deltas[2] * tz)
+                distance = math.sqrt(sum((ex**2, ey**2, ez**2)))
+                rotation = interpolate(tr)
                 worst = max(worst, distance / POSITION_TOLERANCE, _angle(q, rotation) / ROTATION_TOLERANCE)
             return worst
 
         error = errors()
-        if not morph and error > 1:
-            for axis in range(3):
-                delta = right[0][axis] - left[0][axis]
-                if abs(delta) > 1e-12:
-                    controls[axis] = _fit_progress(fit_xs, [(v[0][axis]-left[0][axis])/delta for v in fit_values])
-            angle = _angle(left[1], right[1])
-            if angle > 1e-12:
-                controls[3] = _fit_progress(fit_xs, [_angle(left[1], v[1])/angle for v in fit_values])
-            error = errors()
-        if error > 1 and not morph and end-start <= 1:
+        if error <= 1:
+            return error, None
+
+        # The 15 fit times are exact sixteenths of an integer span, already sampled.
+        controls = [LINEAR] * 4
+        fit_values = [values[bisect_left(witnesses, start + span * x)] for x in _FIT_XS]
+        for axis, delta in enumerate(deltas):
+            if abs(delta) > 1e-12:
+                controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values])
+        angle = _angle(left[1], right[1])
+        if angle > 1e-12:
+            controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
+        error = errors(controls)
+        if error > 1 and span <= 1:
             # Before rejecting an indivisible interval, search every seven-bit
             # X pair. Local minima must not reject a representable source curve.
-            for axis in range(3):
-                delta = right[0][axis] - left[0][axis]
-                axis_error = max(abs(v[0][axis] - (left[0][axis] + delta * bezier_value(controls[axis], x)))
+            for axis, delta in enumerate(deltas):
+                axis_error = max(abs(v[0][axis] - (origin[axis] + delta * bezier_value(controls[axis], x)))
                                  for x, v in zip(xs, values))
                 if abs(delta) > 1e-12 and axis_error > POSITION_TOLERANCE / math.sqrt(3):
-                    controls[axis] = _fit_progress(fit_xs, [(v[0][axis]-left[0][axis])/delta for v in fit_values], exhaustive=True)
-            angle = _angle(left[1], right[1])
+                    controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values], exhaustive=True)
             if angle > 1e-12:
-                controls[3] = _fit_progress(fit_xs, [_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
-            error = errors()
+                controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
+            error = errors(controls)
+        return error, controls
+
+    def interval(start, end, left, right):
+        interior = events[bisect_right(events, start):bisect_left(events, end)] if events else ()
+        witnesses = _witness_times(range(start * 16 + 1, end * 16), interior)
+        if morph:
+            # Linear morph interpolation needs only one pass over the samples.
+            delta = right - left
+            span = end - start
+            worst = 0.0
+            for t in witnesses:
+                difference = abs(sample(t) - (left + delta * ((t - start) / span)))
+                if difference > worst:
+                    worst = difference
+            error = worst / MORPH_TOLERANCE
+            controls = None
+        else:
+            error, controls = fit_bone_interval(start, end, left, right, list(witnesses))
         if not math.isfinite(error) or error > 1:
             if end-start <= 1:
                 raise ValueError(f"VMD curve tolerance exceeded: {name}, frames {start}..{end}, "

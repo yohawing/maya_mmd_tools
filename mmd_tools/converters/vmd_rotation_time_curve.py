@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from array import array
+from itertools import chain
 import json
 import math
 from typing import Any, Callable, Iterable, Mapping
@@ -45,45 +47,7 @@ def apply_vmd_rotation_time_curve(
         animation_layer=animation_layer,
         require_quaternion=True,
     )
-    existing_time_curves = set()
-    for curve in curves:
-        sources = cmds.listConnections(
-            f"{curve}.input", source=True, destination=False, plugs=True
-        ) or []
-        for source in sources:
-            node = str(source).split(".", 1)[0]
-            if (
-                cmds.objExists(node)
-                and cmds.nodeType(node) == "animCurveTT"
-                and cmds.attributeQuery(_MARKER_ATTR, node=node, exists=True)
-                and cmds.getAttr(f"{node}.{_MARKER_ATTR}")
-            ):
-                existing_time_curves.add(node)
-
-    if len(existing_time_curves) > 1:
-        raise RuntimeError(f"VMD rotation track has split time curves: {control}")
-    created_time_curve = not existing_time_curves
-    time_curve = (
-        next(iter(existing_time_curves))
-        if not created_time_curve
-        else cmds.createNode(
-            "animCurveTT",
-            name=f"{control.rsplit('|', 1)[-1]}_vmdRotationTime",
-        )
-    )
-    try:
-        return _author_vmd_rotation_time_curve(
-            ordered,
-            curves,
-            control,
-            time_curve,
-            vmd_bone_name,
-            time_converter,
-        )
-    except Exception:
-        if created_time_curve and cmds.objExists(time_curve):
-            detach_and_delete_vmd_rotation_time_curve(cmds, time_curve)
-        raise
+    return _apply_rotation_time_curve(ordered, curves, control, vmd_bone_name, time_converter)
 
 
 def apply_vmd_scalar_rotation_time_curve(
@@ -107,18 +71,24 @@ def apply_vmd_scalar_rotation_time_curve(
         require_quaternion=False,
         required_count=1,
     )
-    existing_time_curves = set()
-    for source in cmds.listConnections(
-        f"{curves[0]}.input", source=True, destination=False, plugs=True
-    ) or []:
-        node = str(source).split(".", 1)[0]
-        if (
-            cmds.objExists(node)
-            and cmds.nodeType(node) == "animCurveTT"
-            and cmds.attributeQuery(_MARKER_ATTR, node=node, exists=True)
-            and cmds.getAttr(f"{node}.{_MARKER_ATTR}")
-        ):
-            existing_time_curves.add(node)
+    return _apply_rotation_time_curve(ordered, curves, control, vmd_bone_name, time_converter)
+
+
+def _apply_rotation_time_curve(
+    ordered: list[Any],
+    curves: list[str],
+    control: str,
+    vmd_bone_name: str,
+    time_converter: Callable[[float], float],
+) -> dict[str, Any]:
+    """Reuse one marked time curve, rolling back only a newly created node."""
+    inputs = [f"{curve}.input" for curve in curves]
+    sources = cmds.listConnections(inputs, source=True, destination=False, type="animCurveTT", exactType=True) or []
+    existing_time_curves = {
+        node for node in set(sources)
+        if cmds.attributeQuery(_MARKER_ATTR, node=node, exists=True)
+        and cmds.getAttr(f"{node}.{_MARKER_ATTR}")
+    }
     if len(existing_time_curves) > 1:
         raise RuntimeError(f"VMD rotation track has split time curves: {control}")
     created = not existing_time_curves
@@ -137,6 +107,27 @@ def apply_vmd_scalar_rotation_time_curve(
         raise
 
 
+def _replace_time_keys_with_commands(time_curve: str, times: list[float]) -> None:
+    """Keep a reused TT and its connections alive when cutKey removes the last key."""
+    replace = cmds.keyframe(time_curve, query=True, keyframeCount=True)
+    protect = replace and not cmds.lockNode(time_curve, query=True, lockName=True)[0]
+    # Undo must not leave the temporary name lock on the user's curve.
+    cmds.undoInfo(openChunk=True, chunkName="Replace VMD time keys")
+    try:
+        if protect:
+            cmds.lockNode(time_curve, lockName=True)
+        try:
+            if replace:
+                cmds.cutKey(time_curve, clear=True)
+            for time in times:
+                cmds.setKeyframe(time_curve, time=time, value=time)
+        finally:
+            if protect:
+                cmds.lockNode(time_curve, lockName=False)
+    finally:
+        cmds.undoInfo(closeChunk=True)
+
+
 def _author_vmd_rotation_time_curve(
     ordered: list[Any],
     curves: list[str],
@@ -146,11 +137,7 @@ def _author_vmd_rotation_time_curve(
     time_converter: Callable[[float], float],
 ) -> dict[str, Any]:
     """Populate and connect a validated TT node."""
-    times = []
-    for frame in ordered:
-        vmd_frame = float(get_frame_number(frame))
-        time = float(time_converter(vmd_frame))
-        times.append(time)
+    times = [float(time_converter(get_frame_number(frame))) for frame in ordered]
     tangent_runs = []
     pending = None
 
@@ -162,14 +149,13 @@ def _author_vmd_rotation_time_curve(
             tangent_runs.append((first_start, last_start, first_end, last_end, *handles))
             pending = None
 
-    for previous, arriving in zip(ordered, ordered[1:]):
-        start = float(time_converter(float(get_frame_number(previous))))
-        end = float(time_converter(float(get_frame_number(arriving))))
+    for index in range(1, len(times)):
+        start, end = times[index - 1], times[index]
         dt = end - start
         if dt <= 0.0:
             flush_tangents()
             continue
-        interpolation_source = get_frame_interpolation(arriving)
+        interpolation_source = get_frame_interpolation(ordered[index])
         interpolation = (
             interpolation_source
             if isinstance(interpolation_source, Mapping)
@@ -189,22 +175,25 @@ def _author_vmd_rotation_time_curve(
     flush_tangents()
 
     native_keys = getattr(cmds, "mmdVmdTimeCurveKeys", None)
-    native_tangents = False
+    version = 0
     if callable(native_keys):
         try:
-            native_tangents = native_keys(version=True) >= 2
+            version = native_keys(version=True)
         except RuntimeError:
             # An older loaded plugin can still batch keys; retain its tangent path.
             pass
         payload = {"curve": time_curve, "times": times}
-        if native_tangents:
-            payload["tangent_runs"] = tangent_runs
-        native_keys(payload=json.dumps(payload, allow_nan=False))
+        if version >= 3 and len(tangent_runs) >= 32:
+            # Avoid formatting and reparsing eight decimal numbers per run.
+            runs = array("d", chain.from_iterable(tangent_runs))
+            native_keys(payload=json.dumps(payload, allow_nan=False), tangentHex=memoryview(runs).hex())
+        else:
+            if version >= 2:
+                payload["tangent_runs"] = tangent_runs
+            native_keys(payload=json.dumps(payload, allow_nan=False))
     else:
-        cmds.cutKey(time_curve, clear=True)
-        for time in times:
-            cmds.setKeyframe(time_curve, time=time, value=time)
-    if not native_tangents:
+        _replace_time_keys_with_commands(time_curve, times)
+    if version < 2:
         cmds.keyTangent(time_curve, edit=True, weightedTangents=True)
         for first_start, last_start, first_end, last_end, *handles in tangent_runs:
             _set_segment_tangents(time_curve, (first_start, last_start), (first_end, last_end), *handles)

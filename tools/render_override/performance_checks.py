@@ -57,23 +57,36 @@ def check_camera_updates(cmds, shape, panel, frames=12, capture=None):
             assert result["worldOrderedUploads"] == 0, result
         finally:
             cmds.setAttr(world_plug, original_world)
-        restored = capture("world_restored")["render"]
-        result["worldRestorePixels"] = _changed_pixels(before_world, restored)
+        world_restored = capture("world_restored")["render"]
+        result["worldRestorePixels"] = _changed_pixels(before_world, world_restored)
         assert result["worldRestorePixels"] < 100, result
 
-    # A real deformation must still invalidate the cached native geometry.
+    # A deformation must reach the renderer via CPU expansion or fresh VP2 streams.
     controllers = cmds.ls(type="mmdMorphController") or []
     if controllers:
         weight = f"{controllers[0]}.inputWeight[0]"
         value = cmds.getAttr(weight)
-        deformation_before = json.loads(cmds.mmdRenderWitness(node=shape, json=True))
+        streaming = ordered_after.get("vp2Streams", False)
+
+        def updates():
+            if streaming:
+                return json.loads(cmds.mmdOrderedRenderWitness())["vp2StreamFrames"]
+            return json.loads(cmds.mmdRenderWitness(node=shape, json=True))["geometryUpdates"]
+
+        deformation_before = updates()
         cmds.setAttr(weight, value + 1.0)
         cmds.refresh(force=True)
-        deformed = json.loads(cmds.mmdRenderWitness(node=shape, json=True))
+        # Stream copies also occur on static frames. Check the visible result.
+        if streaming and capture is not None:
+            morphed = capture("stream_morph")["render"]
+            assert _changed_pixels(world_restored, morphed) > 100
+        deformed = updates()
         cmds.undo()
         cmds.refresh(force=True)
-        restored = json.loads(cmds.mmdRenderWitness(node=shape, json=True))
-        result["deformationUpdates"] = deformed["geometryUpdates"] - deformation_before["geometryUpdates"]
-        result["undoUpdates"] = restored["geometryUpdates"] - deformed["geometryUpdates"]
+        if streaming and capture is not None:
+            assert capture("stream_undo")["render"] == world_restored
+        restored = updates()
+        result["deformationUpdates"] = deformed - deformation_before
+        result["undoUpdates"] = restored - deformed
         assert result["deformationUpdates"] > 0 and result["undoUpdates"] > 0, result
     return result

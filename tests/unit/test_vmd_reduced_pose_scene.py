@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from dataclasses import replace
 
 from mmd_tools.converters.vmd_reduced_pose_adapter import (
     ReducedPoseChannelPlanOutcome,
@@ -42,7 +43,8 @@ class _FakeTime:
 
 
 class _FakeMTimeArray(list):
-    pass
+    def __init__(self, count, initial):
+        super().__init__(_FakeTime(initial.value, None) for _ in range(count))
 
 
 class _FakeDoubleArray(list):
@@ -76,17 +78,12 @@ class _FakeAnimCurveFn:
         self.node = node
         return node
 
-    def addKeys(self, times, values, *_args):
+    def addKeys(self, times, values, in_type, out_type, keep_existing):
+        self.node.tangent_types = (in_type, out_type)
         self.node.keys = [(time.value, float(value)) for time, value in zip(times, values)]
 
     def setTangentsLocked(self, index, locked):
         self.node.tangents.append(("locked", index, locked))
-
-    def setInTangentType(self, index, tangent_type):
-        self.node.tangents.append(("in_type", index, tangent_type))
-
-    def setOutTangentType(self, index, tangent_type):
-        self.node.tangents.append(("out_type", index, tangent_type))
 
     def setTangent(self, index, x, slope, is_in, **kwargs):
         self.node.tangents.append(("slope", index, x, float(slope), is_in, kwargs.get("convertUnits")))
@@ -227,6 +224,9 @@ class ReducedPoseSceneAuthoringTest(unittest.TestCase):
         self.assertEqual(len(result.created_curves), 1)
         self.assertIsNotNone(target.connected)
         self.assertEqual(_FakeAnimCurveFn.nodes[0].curve_type, "TL")
+        self.assertEqual(_FakeAnimCurveFn.nodes[0].keys, [(10.0, 0.0), (12.0, 1.0)])
+        self.assertEqual(_FakeAnimCurveFn.nodes[0].tangent_types, ("fixed", "fixed"))
+        self.assertIn(("locked", 1, False), _FakeAnimCurveFn.nodes[0].tangents)
         self.assertIn(("slope", 1, 1.0, 0.5, True, True), _FakeAnimCurveFn.nodes[0].tangents)
 
     def test_angle_tangent_slope_is_converted_from_radians_for_ui_units(self):
@@ -245,6 +245,23 @@ class ReducedPoseSceneAuthoringTest(unittest.TestCase):
             ("slope", 1, 1.0, math.degrees(0.5), True, True),
             _FakeAnimCurveFn.nodes[0].tangents,
         )
+
+    def test_nonfinite_key_fields_are_rejected_before_curve_creation(self):
+        target = _FakePlug("joint.translateX", "TL")
+        plan = _curve("bone", 0, "translateX", target.name())
+        for field in ("maya_time", "value", "in_slope", "out_slope"):
+            with self.subTest(field=field):
+                bad_key = replace(plan.keys[1], **{field: math.nan})
+                result = author_reduced_pose_channel_plan(
+                    _plan(replace(plan, keys=(plan.keys[0], bad_key))),
+                    {(0, "translateX"): target},
+                    {},
+                    maya_api=_FakeMayaApi,
+                )
+                self.assertFalse(result.success)
+                self.assertIn("non-finite key data", result.failure_reason)
+                self.assertEqual(_FakeAnimCurveFn.nodes, [])
+                self.assertIsNone(target.connected)
 
     def test_existing_connection_is_explicit_unsupported_without_mutation(self):
         target = _FakePlug("joint.translateX", "TL", destination=True)

@@ -8,7 +8,7 @@ import json
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
-from tests.common.maya_stub import install_maya_stub
+from tests.common.maya_stub import install_maya_stub, install_om_double_array_stub
 
 install_maya_stub(profile="minimal")
 _om = sys.modules["maya.api.OpenMaya"]
@@ -21,7 +21,7 @@ class _DoubleArrayData:
 _om.MPxNode = _MPxNode
 _om.MTypeId = _MTypeId
 _om.MFnDoubleArrayData = _DoubleArrayData
-_om.MDoubleArray = list
+install_om_double_array_stub()
 
 from mmd_tools.nodes import mmd_physics_solver_node as solver
 for _name, _value in {

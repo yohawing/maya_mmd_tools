@@ -3,8 +3,8 @@
  * @brief Opt-in MMD ordered draw operation for the DX11 viewport.
  *
  * The operation deliberately owns only Maya object handles and its own GPU
- * resources.  Geometry is copied from an evaluated MmdRenderShape during
- * execute(), then discarded after the draw list has been uploaded.
+ * resources. The DX11 stream path copies VP2 positions and normals into
+ * owned buffers while the data server exposes them for the current draw.
  */
 
 #include "MmdOrderedRenderOverride.h"
@@ -41,6 +41,7 @@
 #define NOMINMAX
 #include <d3d11.h>
 #include <d3dcompiler.h>
+#include "MmdVp2Streams.h"
 #endif
 
 #include <algorithm>
@@ -331,6 +332,12 @@ public:
         if ((filter_ & MHWRender::MSceneRender::kRenderShadedItems) != 0) {
             excluded |= MHWRender::MFrameContext::kExcludeNurbsCurves;
         }
+        // The grid pass does not need joint draw lists. Keep meshes in
+        // VP2 so selection changes do not interrupt the data server.
+        // Leave the post-scene selection and component overlays untouched.
+        if (filter_ == MHWRender::MSceneRender::kRenderPreSceneUIItems) {
+            excluded |= MHWRender::MFrameContext::kExcludeJoints;
+        }
         return excluded;
     }
 
@@ -394,7 +401,7 @@ public:
 
     void resetFrame()
     {
-        framePlans_.clear();
+        streamsActive_ = false;
         framePrepared_ = false;
         framePreparationFailed_ = false;
         resetWitness();
@@ -448,7 +455,7 @@ public:
                 return fail("ordered shader bind failed");
             }
             int selfShadowMode = 0;
-            if (!bindMaterial(shader, plan.material,
+            if (!bindMaterial(shader, plan,
                               (style & MHWRender::MFrameContext::kTextured) != 0U) ||
                 (!plan.outline && !bindToonSampler(shader)) ||
                 !setBodyShadowParameters(shader, plan, selfShadowMode) ||
@@ -460,10 +467,7 @@ public:
                 return fail("ordered shader parameter update failed");
             }
 
-            const UINT stride = sizeof(NativeVertex);
-            const UINT offset = 0U;
-            context_->IASetInputLayout(inputLayout_);
-            context_->IASetVertexBuffers(0U, 1U, &vertexBuffer_, &stride, &offset);
+            bindVertices();
             context_->IASetIndexBuffer(indexBuffer_, DXGI_FORMAT_R32_UINT, 0U);
             context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             context_->DrawIndexed(plan.indexCount,
@@ -486,6 +490,41 @@ public:
 
     bool requiresResetDeviceStates() const override { return true; }
 
+#ifdef _WIN32
+    class StreamOp final : public MHWRender::MDataServerOperation {
+        OrderedRenderOperation& owner_;
+    public:
+        explicit StreamOp(OrderedRenderOperation& owner)
+            : MDataServerOperation("mmdOrderedStreams"), owner_(owner) {}
+
+        MStatus execute(const MHWRender::MDrawContext& ctx, const MViewportScene& scene) override
+        {
+            owner_.captureStreams(ctx, scene);
+            return MS::kSuccess;
+        }
+    };
+
+    void captureStreams(const MHWRender::MDrawContext& ctx,
+                        const MHWRender::MDataServerOperation::MViewportScene& scene)
+    {
+        streamsActive_ = false;
+        streams_.reason = "inactive";
+        if (records_.size() != 1 || !ensureResources(ctx)) return;
+        const auto& record = records_.front();
+        MDagPath source;
+        if (!record.handle.isValid() || !record.handle.isAlive() || !record.path.isValid() ||
+            !record.path.isVisible() || record.path.isTemplated() ||
+            !sourceMeshPath(record.path, source)) return;
+        MStatus status;
+        auto* shape = MmdRenderShape::fromMObject(record.handle.object(), &status);
+        if (!shape || !status) return;
+        shape->updateDirtyMaterials();
+        bool mappingChanged = false;
+        streamsActive_ = streams_.capture(scene, source, *shape, device_, context_, mappingChanged);
+        if (mappingChanged) cachedGeometryKey_.clear();
+    }
+#endif
+
     std::string diagnosticsJson(bool captureShadowDepth, bool missingRenderData) const
     {
         std::ostringstream result;
@@ -498,6 +537,11 @@ public:
                << ",\"missingRenderData\":" << (missingRenderData ? "true" : "false")
                << ",\"reasonCode\":\"" << (missingRenderData ? "missing_render_data" : "") << "\""
                << ",\"casterDrawCount\":" << casterDrawCount_
+               << ",\"vp2Streams\":" << (streamsActive_ ? "true" : "false")
+               << ",\"vp2StreamFrames\":" << streamFrames_
+#ifdef _WIN32
+               << ",\"vp2Fallback\":\"" << streams_.reason << "\""
+#endif
                << ",\"geometryUploads\":" << geometryUploadCount_
                << ",\"casterMaterialIndices\":[";
         for (std::size_t index = 0U; index < casterMaterialIndices_.size();
@@ -835,12 +879,9 @@ private:
                                     : "MMDNativeOpaque";
     }
 
-    const char* casterTechniqueFor(const DrawPlan& plan) const
+    static bool casterUsesAlpha(const DrawPlan& plan)
     {
-        return (plan.order.pass == mmd::MmdDrawPass::Cutout ||
-                plan.order.pass == mmd::MmdDrawPass::Transparent)
-                   ? "MMDNativeCasterCutout"
-                   : "MMDNativeCaster";
+        return plan.order.pass != mmd::MmdDrawPass::Opaque;
     }
 
     bool isCasterPlan(const DrawPlan& plan) const
@@ -945,6 +986,10 @@ private:
                     packet.normal[0] = geometry.normals[source];
                     packet.normal[1] = geometry.normals[source + 1U];
                     packet.normal[2] = geometry.normals[source + 2U];
+                    // The native shader uses the otherwise unused tangent
+                    // slot for the same zero-normal repair as the CPU path.
+                    if (streamsActive_)
+                        std::copy_n(shape->staticNormals().data() + source, 3, packet.tangent);
                     packet.texCoord0[0] = geometry.uvs[vertex * 2U];
                     packet.texCoord0[1] = geometry.uvs[vertex * 2U + 1U];
                     vertices.push_back(packet);
@@ -968,6 +1013,10 @@ private:
                 }
                 DrawPlan plan;
                 plan.material = queueGeometry.material;
+                if (plan.material.toonTexturePath.empty()) {
+                    plan.material.toonTexturePath =
+                        mmd::nativeMaterialSharedToonPath(plan.material.sharedToonIndex);
+                }
                 plan.order = queueGeometry.entry;
                 MStatus matrixStatus;
                 plan.world = record.path.inclusiveMatrix(&matrixStatus);
@@ -1031,6 +1080,18 @@ private:
 
     bool setCasterParameters(MShaderInstance* shader, const DrawPlan& plan)
     {
+        // CasterPS only writes depth. CasterCutoutPS also reads main alpha.
+        if (casterUsesAlpha(plan)) {
+            const auto& material = plan.material;
+            auto* texture = acquireTexture(material.mainTexturePath);
+            MHWRender::MTextureAssignment assignment{texture};
+            if ((texture && !shader->setParameter("MainTexture", assignment)) ||
+                !shader->setParameter("HasMainTexture", texture ? 1 : 0) ||
+                !shader->setParameter("MainTextureMultiply", material.mainTextureMultiply.data()) ||
+                !shader->setParameter("MainTextureAdd", material.mainTextureAdd.data()) ||
+                !shader->setParameter("DiffuseColorA", material.diffuseAlpha) ||
+                !shader->setParameter("Opacity", 1.0F)) return false;
+        }
         return shader->setParameter("World", plan.world) &&
                shader->setParameter("CasterLightViewProjection",
                                     frameResources_.lightViewProjection) &&
@@ -1072,7 +1133,7 @@ private:
 
     MShaderInstance* casterShaderFor(const DrawPlan& plan)
     {
-        const char* technique = casterTechniqueFor(plan);
+        const char* technique = casterUsesAlpha(plan) ? "MMDNativeCasterCutout" : "MMDNativeCaster";
         const std::string key = std::string("caster:") + technique;
         return shaderForTechnique(key, technique, false, "caster");
     }
@@ -1092,7 +1153,6 @@ private:
                 return false;
             }
             const bool parametersReady =
-                bindMaterial(shader, plan.material) &&
                 setCasterParameters(shader, plan);
             const bool parametersUpdated =
                 parametersReady &&
@@ -1134,7 +1194,6 @@ private:
                 return false;
             }
             const bool parametersReady =
-                bindMaterial(shader, plan.material) &&
                 setCasterParameters(shader, plan);
             const bool parametersUpdated =
                 parametersReady &&
@@ -1150,11 +1209,7 @@ private:
                 return false;
             }
 
-            const UINT stride = sizeof(NativeVertex);
-            const UINT offset = 0U;
-            context_->IASetInputLayout(inputLayout_);
-            context_->IASetVertexBuffers(0U, 1U, &vertexBuffer_, &stride,
-                                         &offset);
+            bindVertices();
             context_->IASetIndexBuffer(indexBuffer_, DXGI_FORMAT_R32_UINT, 0U);
             context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             context_->DrawIndexed(plan.indexCount, plan.firstIndex, 0);
@@ -1182,7 +1237,7 @@ private:
             return false;
         }
 
-        std::vector<DrawPlan> plans;
+        std::vector<DrawPlan> newPlans;
         std::vector<NativeVertex> vertices;
         std::vector<unsigned int> indices;
         MSelectionList visibleSelection;
@@ -1190,6 +1245,8 @@ private:
             framePreparationFailed_ = true;
             return false;
         }
+        if (!streamsActive_) streams_.invalidate();
+        if (streamsActive_) ++streamFrames_;
         std::vector<GeometryKey> key;
         bool keyValid = true;
         std::size_t vertexCount = 0U;
@@ -1198,7 +1255,7 @@ private:
             MStatus status;
             MmdRenderShape* shape = record.handle.isValid() && record.handle.isAlive()
                 ? MmdRenderShape::fromMObject(record.handle.object(), &status) : nullptr;
-            if (shape && status) {
+            if (shape && status && !streamsActive_) {
                 shape->updateEvaluatedData();
             }
             if (!shape || !status || !shape->hasValidGeometry() || !record.path.isValid()) {
@@ -1226,36 +1283,41 @@ private:
                 }
             }
         }
-        const bool reuseBuffers = keyValid && vertexBuffer_ && indexBuffer_ &&
+        const bool reuseBuffers = keyValid && streamsActive_ == streamedBuffers_ &&
+            vertexBuffer_ && indexBuffer_ &&
             key.size() == cachedGeometryKey_.size() &&
             std::equal(key.begin(), key.end(), cachedGeometryKey_.begin(),
                        [](const GeometryKey& left, const GeometryKey& right) {
                            return left.sameBuffers(right);
                        });
-        const bool reusePlans = reuseBuffers && key == cachedGeometryKey_;
+        const bool reusePlans = reuseBuffers && !key.empty() && key == cachedGeometryKey_;
         if (reusePlans) {
-            plans = cachedGeometryPlans_;
             for (std::size_t i = 0; i < key.size(); ++i) {
                 if (key[i].visible && !visibleSelection.add(records_[i].path)) {
                     return fail("ordered cached selection could not be built") == MS::kSuccess;
                 }
             }
-        } else if (!collectFrame(plans, vertices, indices, visibleSelection,
+        } else if (!collectFrame(newPlans, vertices, indices, visibleSelection,
                                  vertexCount, indexCount, !reuseBuffers)) {
             framePreparationFailed_ = true;
             return false;
         }
-        if (plans.empty()) {
-            framePlans_ = std::move(plans);
+        // Keep the last successfully packed plans in place across frames.
+        if (!reusePlans && newPlans.empty()) {
+            cachedGeometryKey_.clear();
+            framePlans_.clear();
             framePrepared_ = true;
             return true;
         }
+        if (!reuseBuffers && streamsActive_) streams_.remap(vertices, indices);
         if (!reuseBuffers && !uploadFrame(vertices, indices)) {
             framePreparationFailed_ = true;
             return false;
         }
+        streamedBuffers_ = streamsActive_;
         cachedGeometryKey_ = std::move(key);
-        cachedGeometryPlans_ = plans;
+        if (!reusePlans) framePlans_ = std::move(newPlans);
+        const auto& plans = framePlans_;
         MmdShadowResources* nativeCasterOwner =
             owner_ ? owner_->nativeCasterOwner_.get() : nullptr;
         if (!nativeCasterOwner) {
@@ -1303,7 +1365,6 @@ private:
             casterPreflightShadowMode_ = frameResources_.selfShadowMode;
             casterPreflightValid_ = true;
         }
-        framePlans_ = std::move(plans);
         framePrepared_ = true;
         return true;
     }
@@ -1357,6 +1418,15 @@ private:
         const HRESULT layoutStatus = device_->CreateInputLayout(
             kInputLayout, 8U, vertexShader->GetBufferPointer(),
             vertexShader->GetBufferSize(), &inputLayout_);
+        if (SUCCEEDED(layoutStatus) && MmdVp2Streams::enabled()) {
+            D3D11_INPUT_ELEMENT_DESC elements[8];
+            std::copy_n(kInputLayout, 8, elements);
+            elements[0].InputSlot = 1;
+            elements[5].InputSlot = 2;
+            elements[0].AlignedByteOffset = elements[5].AlignedByteOffset = 0;
+            device_->CreateInputLayout(elements, 8, vertexShader->GetBufferPointer(),
+                                       vertexShader->GetBufferSize(), streams_.layout.GetAddressOf());
+        }
         D3DRelease::release(errorBlob);
         D3DRelease::release(vertexShader);
         if (FAILED(layoutStatus)) {
@@ -1392,6 +1462,19 @@ private:
         return true;
     }
 
+    bool uploadBuffer(ID3D11Buffer*& buffer, UINT bindFlags, const void* data, UINT bytes)
+    {
+        if (!ensureDynamicBuffer(buffer, bytes, bindFlags)) return false;
+        D3D11_MAPPED_SUBRESOURCE mapped = {};
+        if (FAILED(context_->Map(buffer, 0U, D3D11_MAP_WRITE_DISCARD, 0U, &mapped))) {
+            fail(bindFlags == D3D11_BIND_INDEX_BUFFER ? "Map(index) failed" : "Map(vertex) failed");
+            return false;
+        }
+        std::memcpy(mapped.pData, data, bytes);
+        context_->Unmap(buffer, 0U);
+        return true;
+    }
+
     bool uploadFrame(const std::vector<NativeVertex>& vertices,
                      const std::vector<unsigned int>& indices)
     {
@@ -1405,25 +1488,13 @@ private:
             static_cast<UINT>(vertices.size() * sizeof(NativeVertex));
         const UINT indexBytes =
             static_cast<UINT>(indices.size() * sizeof(unsigned int));
-        if (!ensureDynamicBuffer(vertexBuffer_, vertexBytes,
-                                 D3D11_BIND_VERTEX_BUFFER) ||
-            !ensureDynamicBuffer(indexBuffer_, indexBytes,
-                                 D3D11_BIND_INDEX_BUFFER)) {
+        // Either allocation or WRITE_DISCARD can invalidate the old contents.
+        // prepareFrame publishes the new key only after both uploads succeed.
+        cachedGeometryKey_.clear();
+        if (!uploadBuffer(vertexBuffer_, D3D11_BIND_VERTEX_BUFFER, vertices.data(), vertexBytes) ||
+            !uploadBuffer(indexBuffer_, D3D11_BIND_INDEX_BUFFER, indices.data(), indexBytes)) {
             return false;
         }
-        D3D11_MAPPED_SUBRESOURCE mapped = {};
-        if (FAILED(context_->Map(vertexBuffer_, 0U, D3D11_MAP_WRITE_DISCARD, 0U,
-                                 &mapped))) {
-            return fail("Map(vertex) failed") == MStatus::kSuccess;
-        }
-        std::memcpy(mapped.pData, vertices.data(), vertexBytes);
-        context_->Unmap(vertexBuffer_, 0U);
-        if (FAILED(context_->Map(indexBuffer_, 0U, D3D11_MAP_WRITE_DISCARD, 0U,
-                                 &mapped))) {
-            return fail("Map(index) failed") == MStatus::kSuccess;
-        }
-        std::memcpy(mapped.pData, indices.data(), indexBytes);
-        context_->Unmap(indexBuffer_, 0U);
         ++geometryUploadCount_;
         return true;
     }
@@ -1500,13 +1571,17 @@ private:
     }
 
     bool bindMaterial(MShaderInstance* shader,
-                      const mmd::MmdRenderQueueInput& material,
-                      bool textured = true)
+                      const DrawPlan& plan,
+                      bool textured)
     {
-        const std::string toonPath = material.toonTexturePath.empty()
-                                         ? mmd::nativeMaterialSharedToonPath(
-                                               material.sharedToonIndex)
-                                         : material.toonTexturePath;
+        const auto& material = plan.material;
+        if (plan.outline) {
+            return shader->setParameter("EdgeColorRGB", material.edgeColor.data()) &&
+                   shader->setParameter("EdgeColorA", material.edgeAlpha) &&
+                   shader->setParameter("EdgeSize", material.edgeSize) &&
+                   shader->setParameter("NativeSrgbOutput", 1);
+        }
+        const auto& toonPath = material.toonTexturePath;
         MTexture* mainTexture = textured ? acquireTexture(material.mainTexturePath) : nullptr;
         MTexture* sphereTexture = textured ? acquireTexture(material.sphereTexturePath) : nullptr;
         MTexture* toonTexture = textured ? acquireTexture(toonPath) : nullptr;
@@ -1617,7 +1692,7 @@ private:
                 }
                 return false;
             }
-            if (!bindMaterial(shader, plan.material,
+            if (!bindMaterial(shader, plan,
                               (drawContext.getDisplayStyle() &
                                MHWRender::MFrameContext::kTextured) != 0U)) {
                 if (lastError_.empty()) {
@@ -1663,13 +1738,21 @@ private:
         return true;
     }
 
+    void bindVertices()
+    {
+        ID3D11Buffer* buffers[] = {vertexBuffer_, streams_.positions(), streams_.normals()};
+        const UINT strides[] = {sizeof(NativeVertex), 12, 12};
+        const UINT offsets[3]{};
+        context_->IASetInputLayout(streamsActive_ ? streams_.layout.Get() : inputLayout_);
+        context_->IASetVertexBuffers(0, streamsActive_ ? 3 : 1, buffers, strides, offsets);
+    }
+
     void resetInputAssembler()
     {
-        ID3D11Buffer* noBuffer = nullptr;
-        const UINT noStride = 0U;
-        const UINT noOffset = 0U;
+        ID3D11Buffer* empty[3]{};
+        const UINT zero[3]{};
         context_->IASetInputLayout(nullptr);
-        context_->IASetVertexBuffers(0U, 1U, &noBuffer, &noStride, &noOffset);
+        context_->IASetVertexBuffers(0, streamsActive_ ? 3 : 1, empty, zero, zero);
         context_->IASetIndexBuffer(nullptr, DXGI_FORMAT_R32_UINT, 0U);
     }
 
@@ -1711,7 +1794,9 @@ private:
     {
         invalidatePreflightCache();
         cachedGeometryKey_.clear();
-        cachedGeometryPlans_.clear();
+        framePlans_.clear();
+        streams_ = {};
+        streamsActive_ = false;
         if (!releaseShaderCache()) {
             return false;
         }
@@ -1751,6 +1836,8 @@ private:
     const MHWRender::MSamplerState* toonSampler_ = nullptr;
     ID3D11Device* device_ = nullptr;
     ID3D11DeviceContext* context_ = nullptr;
+    MmdVp2Streams streams_;
+    bool streamedBuffers_ = false;
     ID3D11InputLayout* inputLayout_ = nullptr;
     ID3D11Buffer* vertexBuffer_ = nullptr;
     ID3D11Buffer* indexBuffer_ = nullptr;
@@ -1769,13 +1856,14 @@ private:
 #endif
 
     MmdOrderedRenderOverride* owner_ = nullptr;
+    bool streamsActive_ = false;
+    unsigned long long streamFrames_ = 0;
     std::vector<ShapeRecord> records_;
     std::string shaderPath_;
     std::string destination_;
     unsigned int drawCount_ = 0U;
     unsigned int geometryUploadCount_ = 0U;
     std::vector<GeometryKey> cachedGeometryKey_;
-    std::vector<DrawPlan> cachedGeometryPlans_;
     std::vector<DrawPlan> bodyPreflightPlans_;
     std::vector<DrawPlan> casterPreflightPlans_;
     bool bodyPreflightValid_ = false;
@@ -1949,100 +2037,58 @@ MStatus MmdOrderedRenderOverride::setup(const MString& destination)
         operation_->setRecords(std::move(records));
     }
     OrderedRenderOperation* orderedOperation = operation_;
-    std::unique_ptr<OpaqueRenderOperation> opaqueOperation(
-        new OpaqueRenderOperation(orderedOperation));
-    std::unique_ptr<OrderedSceneRender> transparent(new OrderedSceneRender(
-        kNonMmdTransparentSceneName,
-        MHWRender::MSceneRender::kRenderTransparentShadedItems,
-        MHWRender::MClearOperation::kClearNone,
-        &nonMmdSelection));
-    std::unique_ptr<OrderedSceneRender> opaque(new OrderedSceneRender(
-        kOpaqueSceneName,
-        MHWRender::MSceneRender::kRenderOpaqueShadedItems,
-        // Pre-scene UI can populate depth even when no UI is visible (MSAA
-        // disabled). Start scene depth here, then retain ordinary-object
-        // occlusion for the ordered opaque and transparent operations.
-        MHWRender::MClearOperation::kClearDepth |
-            MHWRender::MClearOperation::kClearStencil,
-        &nonMmdSelection));
-    std::unique_ptr<OrderedSceneRender> postSceneUI(new OrderedSceneRender(
-        kPostSceneUIName,
-        MHWRender::MSceneRender::kRenderPostSceneUIItems,
-        MHWRender::MClearOperation::kClearNone));
-
-    if (mOperations.indexOf(MHWRender::MRenderOperation::kStandardSceneName) <
-            0 ||
-        !mOperations.insertAfter(
-            MHWRender::MRenderOperation::kStandardSceneName,
-            transparent.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert non-MMD transparent scene", true);
-        if (newOperation) {
-            operation_ = nullptr;
+    // The imported light and its control curve need no transparent pass. Keep
+    // both UI passes and conservatively retain both scene passes for any
+    // other object, including custom draw overrides.
+    bool needsTransparent = false;
+    for (unsigned i = 0; i < nonMmdSelection.length(); ++i) {
+        MDagPath path;
+        if (!nonMmdSelection.getDagPath(i, path) ||
+            (path.node().apiType() != MFn::kDirectionalLight &&
+             path.node().apiType() != MFn::kNurbsCurve)) {
+            needsTransparent = true;
+            break;
         }
-        return MRenderOverride::setup(destination);
     }
-    transparent.release();
-    if (!mOperations.replace(MHWRender::MRenderOperation::kStandardSceneName,
-                             opaque.get())) {
+    using Scene = MHWRender::MSceneRender;
+    using Clear = MHWRender::MClearOperation;
+    // Keep the standard operation as an insertion point until the owned
+    // passes are installed. Attach the reusable operation last.
+    const auto& standard = MHWRender::MRenderOperation::kStandardSceneName;
+    const auto add = [&](std::unique_ptr<MHWRender::MRenderOperation> op) {
+        if (!mOperations.insertBefore(standard, op.get())) return false;
+        op.release();
+        return true;
+    };
+    // Pre-scene UI can leave depth behind even when the grid is hidden.
+    constexpr unsigned depth = Clear::kClearDepth | Clear::kClearStencil;
+    if (!add(std::make_unique<OrderedSceneRender>(
+            kPreSceneUIName, Scene::kRenderPreSceneUIItems, depth)) ||
+        !add(std::make_unique<OrderedSceneRender>(
+            kOpaqueSceneName, Scene::kRenderOpaqueShadedItems, depth, &nonMmdSelection)) ||
+        !add(std::make_unique<OpaqueRenderOperation>(orderedOperation)) ||
+        (needsTransparent && !add(std::make_unique<OrderedSceneRender>(
+            kNonMmdTransparentSceneName, Scene::kRenderTransparentShadedItems,
+            Clear::kClearNone, &nonMmdSelection))) ||
+        !add(std::make_unique<OrderedSceneRender>(
+            kPostSceneUIName, Scene::kRenderPostSceneUIItems, Clear::kClearNone)) ||
+        !mOperations.remove(standard) ||
+        !mOperations.insertBefore(kPostSceneUIName, orderedOperation)) {
         mOperations.clear();
         renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not replace standard opaque scene", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    opaque.release();
-    if (!mOperations.insertAfter(kOpaqueSceneName, opaqueOperation.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert MMD ordered opaque operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    opaqueOperation.release();
-    std::unique_ptr<OrderedSceneRender> preSceneUI(new OrderedSceneRender(
-        kPreSceneUIName,
-        MHWRender::MSceneRender::kRenderPreSceneUIItems,
-        MHWRender::MClearOperation::kClearDepth |
-            MHWRender::MClearOperation::kClearStencil));
-    if (!mOperations.insertBefore(kOpaqueSceneName, preSceneUI.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert pre-scene UI operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    preSceneUI.release();
-    if (!mOperations.insertAfter(kNonMmdTransparentSceneName,
-                                 postSceneUI.get())) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert post-scene UI operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
-        return MRenderOverride::setup(destination);
-    }
-    postSceneUI.release();
-    if (!mOperations.insertAfter(kNonMmdTransparentSceneName, orderedOperation)) {
-        mOperations.clear();
-        renderer->getStandardViewportOperations(mOperations);
-        requestFallback("could not insert MMD ordered operation", true);
-        if (newOperation) {
-            operation_ = nullptr;
-        }
+        requestFallback("could not install ordered scene operations", true);
+        if (newOperation) operation_ = nullptr;
         return MRenderOverride::setup(destination);
     }
     if (newOperation) {
         newOperation.release();
     }
+#ifdef _WIN32
+    if (shapePaths.size() == 1 && MmdVp2Streams::enabled()) {
+        auto streams = std::make_unique<OrderedRenderOperation::StreamOp>(*orderedOperation);
+        if (mOperations.insertBefore(kOpaqueOperationName, streams.get())) streams.release();
+    }
+#endif
     operationsInstalled_ = true;
     FallbackState& completed = activeFallbackState();
     if (completed.retryPending) {

@@ -1,0 +1,160 @@
+{
+  "ja": [
+    {
+      "prefer": "コントローラー",
+      "avoid": ["コントローラ(?!ー)"],
+      "allow": ["物理 → コントローラ"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "キャラクター",
+      "avoid": ["キャラクタ(?!ー)"],
+      "allow": ["（キャラクタ）"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "インストーラー",
+      "avoid": ["インストーラ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "レンダラー",
+      "avoid": ["レンダラ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "フォルダ",
+      "avoid": ["フォルダー"],
+      "note": "長音なしに統一"
+    },
+    {
+      "prefer": "ユーザー",
+      "avoid": ["ユーザ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "シェーダー",
+      "avoid": ["シェーダ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "スライダー",
+      "avoid": ["スライダ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "コライダー",
+      "avoid": ["コライダ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "レイヤー",
+      "avoid": ["レイヤ(?!ー)"],
+      "note": "長音ありに統一"
+    },
+    {
+      "prefer": "ウィンドウ",
+      "avoid": ["ウインドウ"],
+      "note": "小書きィに統一"
+    },
+    {
+      "prefer": "ドラッグ＆ドロップ",
+      "avoid": ["ドラッグ&ドロップ", "ドラッグアンドドロップ"],
+      "note": "全角＆表記に統一"
+    },
+    {
+      "prefer": "オン／オフ",
+      "avoid": ["オン・オフ"],
+      "note": "区切りを全角スラッシュに統一"
+    },
+    {
+      "prefer": "IK/FK",
+      "avoid": ["IK／FK"],
+      "note": "半角スラッシュに統一"
+    },
+    {
+      "prefer": "〜",
+      "avoid": ["～"],
+      "note": "波ダッシュ(U+301C)に統一"
+    }
+  ],
+  "en": [
+    {
+      "prefer": "plugin",
+      "avoid": ["\\bplug-in(s)?\\b"],
+      "allow": ["Plug-in Manager"],
+      "note": "Use unhyphenated 'plugin' outside Maya's Plug-in Manager name"
+    },
+    {
+      "prefer": "drop-down",
+      "avoid": ["\\bdropdown(s)?\\b"],
+      "note": "Use hyphenated 'drop-down'"
+    },
+    {
+      "prefer": "keyframe",
+      "avoid": ["\\bkey frame(s)?\\b"],
+      "note": "Use single word 'keyframe'"
+    },
+    {
+      "prefer": "(translate Japanese text)",
+      "avoid": ["[\\u3041-\\u309F\\u30A1-\\u30FA]+"],
+      "note": "Untranslated Japanese kana in English doc"
+    }
+  ],
+  "zh-CN": [
+    {
+      "prefer": "框",
+      "avoid": ["枠"],
+      "note": "避免混入日语汉字「枠」，统一使用「框」"
+    },
+    {
+      "prefer": "相机",
+      "avoid": ["摄像机"],
+      "note": "统一使用「相机」"
+    },
+    {
+      "prefer": "～",
+      "avoid": ["〜"],
+      "note": "统一使用全角波浪号(U+FF5E)"
+    },
+    {
+      "prefer": "(翻译日语文本)",
+      "avoid": ["[\\u3041-\\u309F\\u30A1-\\u30FA]+"],
+      "allow": ["げのげ式ミク"],
+      "note": "简体中文文档中残留日语假名"
+    }
+  ],
+  "zh-TW": [
+    {
+      "prefer": "算繪",
+      "avoid": ["算圖"],
+      "note": "統一使用「算繪」"
+    },
+    {
+      "prefer": "視埠",
+      "avoid": ["檢視區", "\\bViewport\\b(?! 2\\.0)"],
+      "note": "統一使用「視埠」（Viewport 2.0 專有名詞除外）"
+    },
+    {
+      "prefer": "控制骨架",
+      "avoid": ["控制綁定"],
+      "note": "統一使用「控制骨架」"
+    },
+    {
+      "prefer": "對話框",
+      "avoid": ["對話方塊"],
+      "note": "統一使用「對話框」"
+    },
+    {
+      "prefer": "～",
+      "avoid": ["〜"],
+      "note": "統一使用全形波浪號(U+FF5E)"
+    },
+    {
+      "prefer": "(翻譯日文文字)",
+      "avoid": ["[\\u3041-\\u309F\\u30A1-\\u30FA]+"],
+      "allow": ["げのげ式ミク"],
+      "note": "繁體中文文件中殘留日文假名"
+    }
+  ]
+}

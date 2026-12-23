@@ -240,6 +240,12 @@ class TestModelDagDescriptor(MayaTestBase):
             [0.5, 0.0, 0.0],
         )
 
+    def test_missing_required_attribute_identifies_the_joint(self):
+        root = self._scene()
+        cmds.deleteAttr(f"bone_1.{ATTR_MMD_DEFORM_LAYER}")
+        with self.assertRaisesRegex(ModelDagDescriptorError, f"bone_1: missing required attribute {ATTR_MMD_DEFORM_LAYER}"):
+            build_model_descriptors_from_dag(root)
+
     def test_rejects_unindexed_joint(self):
         root = self._scene()
         cmds.createNode("joint", name="unindexed_helper", parent=root)

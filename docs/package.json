@@ -1,0 +1,17 @@
+{
+  "name": "maya-mmd-tools-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "blume dev",
+    "dev:host": "blume dev --host=0.0.0.0",
+    "build": "blume build",
+    "check": "blume check",
+    "translate": "blume translate --claude",
+    "posttranslate": "node translation-assets.mjs",
+    "translate:check": "blume translate --check"
+  },
+  "devDependencies": {
+    "blume": "^2.2.7"
+  }
+}

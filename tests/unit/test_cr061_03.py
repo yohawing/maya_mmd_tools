@@ -737,6 +737,18 @@ class TestControlRigImportPreflight(unittest.TestCase):
             {"translateX", "translateY", "translateZ"},
         )
 
+    def test_active_bone_only_needs_one_moving_sample_but_retains_the_entire_track(self):
+        still = {"bone_name": "leg", "position": [0, 0, 0], "rotation": [0, 0, 0, 1]}
+        moving = dict(still, position=[1, 0, 0])
+        unmapped = dict(moving, bone_name="sleeve")
+        frames = [still, unmapped, moving, still, moving]
+        self.assertEqual(VmdConverter._active_vmd_bone_names(frames), {"leg", "sleeve"})
+        with patch.object(VmdConverter, "_vmd_bone_frame_is_identity",
+                          wraps=VmdConverter._vmd_bone_frame_is_identity) as check:
+            kept = VmdConverter._control_rig_bone_frames_for_import(iter(frames), {"leg"})
+        self.assertEqual(kept, [still, moving, still, moving])
+        self.assertEqual([args[0] for args, _ in check.call_args_list], [still, moving])
+
     def test_active_unmapped_role_is_filtered_before_bone_conversion(self):
         frames = [
             {"bone_name": "右足", "position": [0, 0, 0], "rotation": [0, 0, 0, 1]},

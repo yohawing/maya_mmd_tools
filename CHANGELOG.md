@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-23
+
+### Changed
+
+- Reduce repeated calculations and copies during VMD import, key reduction and export. Performance varies by model and Maya version (#217).
+- Reduce the time spent baking Time Editor clips and resolving channels in scenes with existing clips.
+- On Windows with DirectX 11, MMD Render now transfers positions and normals on the GPU for supported single meshes. Set `MMD_TOOLS_VP2_STREAMS=0` before starting Maya to use the CPU path.
+- Expand the Japanese, English and Chinese guides with screenshots and an Animator Toolset walkthrough.
+
 ## [0.9.1] - Unreleased
 
 ### Changed

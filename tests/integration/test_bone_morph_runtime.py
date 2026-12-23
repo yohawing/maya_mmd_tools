@@ -276,6 +276,14 @@ class TestBoneMorphRuntime(MayaTestBase):
         finally:
             cmds.evaluationManager(mode=previous)
 
+    def test_morph_controller_writes_independent_sparse_output_elements(self):
+        controller = cmds.createNode("mmdMorphController")
+        cmds.setAttr(controller + ".inputWeight[2]", 0.25)
+        cmds.setAttr(controller + ".inputWeight[701]", 0.75)
+        for index, expected in ((701, 0.75), (2, 0.25), (701, 0.75)):
+            self.assertEqual(cmds.getAttr(f"{controller}.outputWeight[{index}]"), expected)
+        self.assertEqual(cmds.getAttr(controller + ".outputWeight", multiIndices=True), [2, 701])
+
     def test_morph_controller_local_dirty_does_not_create_unconnected_outputs(self):
         """Cached direct and Group targets are limited to existing output elements."""
         controller = cmds.createNode("mmdMorphController")

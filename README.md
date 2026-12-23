@@ -2,6 +2,8 @@
 
 [日本語ドキュメント](docs/README_ja.md)
 
+Documentation site: https://yohawing.github.io/maya_mmd_tools/
+
 Maya MMD Tools imports, edits, and exports MikuMikuDance (MMD) PMD/PMX/VMD data in Maya.
 
 ![feature](docs/assets/feature.png)
@@ -9,7 +11,7 @@ Maya MMD Tools imports, edits, and exports MikuMikuDance (MMD) PMD/PMX/VMD data 
 > Credits — Model: [Genoge miku](https://bowlroll.net/file/320915)
 
 > [!WARNING]
-> Maya MMD Tools is currently in alpha, and its UI and workflows may change. Comprehensive guides for individual features are not yet available. See the feature support matrix below for details.
+> Maya MMD Tools is currently in alpha, and its UI and workflows may change. See the [documentation site](https://yohawing.github.io/maya_mmd_tools/en/) for guides and the feature support matrix below for details.
 
 ## Feature Support Matrix
 
@@ -44,7 +46,6 @@ Legend: ✅ Supported · ℹ️ Partial / with caveats · 🧪 Experimental
 
 ## Known Limitations
 
-- **Detailed documentation is not written yet.** This is an alpha release, and development speed is prioritized over documentation maintenance.
 - **QDEF and SDEF are downgraded to BDEF4.** Their specialized deformation is not preserved, so meshes may appear thinner with some model and motion combinations.
 - **Leg rotations and bones that conflict with bone morphs work only under the Control Rig.** Bones may become immovable when their connections conflict with bone morphs.
 

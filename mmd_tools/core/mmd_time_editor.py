@@ -1,4 +1,5 @@
 """Import VMD motion normally and move its scene animation into the Time Editor."""
+from bisect import bisect_left, bisect_right
 import math
 from pathlib import Path
 import re
@@ -34,15 +35,22 @@ def _upstream(root, node_type):
         nodes = [top] + (cmds.listRelatives(top, allDescendents=True, fullPath=True) or [])
     if not nodes:
         return []
-    history = set(cmds.listHistory(nodes, pruneDagObjects=False) or []).union(nodes)
+    history = list(set(cmds.listHistory(nodes, pruneDagObjects=False) or []).union(nodes))
     # Maya history can stop at a controller or omit a camera transform's local keys.
-    inputs = cmds.listConnections(list(history), source=True, destination=False, type=node_type) or []
-    return set(cmds.ls(list(history), type=node_type) or []).union(inputs)
+    inputs = cmds.listConnections(history, source=True, destination=False, type=node_type) or []
+    return set(cmds.ls(history, type=node_type) or []).union(inputs)
+
+
+def _has_upstream(root, node_type):
+    """Skip rig traversal when there are no candidate nodes anywhere in the scene."""
+    if not cmds.namespace(query=True, relativeNames=True) and not cmds.ls(type=node_type, head=1):
+        return False
+    return bool(_upstream(root, node_type))
 
 
 def is_time_editor_driven(root=None):
     """Return whether a Time Editor interpolator drives the model or camera."""
-    return bool(_upstream(root, "timeEditorInterpolator"))
+    return _has_upstream(root, "timeEditorInterpolator")
 
 
 def require_direct_rig_edit(root):
@@ -56,7 +64,7 @@ def require_direct_rig_edit(root):
 
 def clip_import_blocker(root):
     """Return why ``root`` cannot get a Time Editor clip, or None when it can."""
-    if root and _upstream(root, "animBlendNodeBase"):
+    if root and _has_upstream(root, "animBlendNodeBase"):
         return ("This model's motion is on an animation layer, which a Time Editor clip cannot take. "
                 "Delete the layer, or re-import the VMD with Animation Layers turned off, then try again")
     return None
@@ -66,12 +74,6 @@ def _clip_name(name, vmd_path):
     """Make an ASCII Maya node name from the given name or the VMD file name."""
     raw = name or Path(str(vmd_path)).stem
     return re.sub(r"[^0-9A-Za-z_]+", "_", raw).strip("_") or "VMD_Motion"
-
-
-def _plug_key(plug):
-    node, _, attr = plug.partition(".")
-    uuids = cmds.ls(node, uuid=True) or [node]
-    return uuids[0], attr
 
 
 def _follow_track(tracks, plugs):
@@ -84,7 +86,18 @@ def _follow_track(tracks, plugs):
     None so the new clip goes on a fresh track there instead of being hidden.
     Returns (None, None) when nothing is shared.
     """
-    keys = {_plug_key(plug) for plug in plugs}
+    # Multiple channels share a node. Resolve its name only within this scene query.
+    node_ids = {}
+
+    def plug_key(plug):
+        node, _, attr = plug.partition(".")
+        if node not in node_ids:
+            node_ids[node] = (cmds.ls(node, uuid=True) or [node])[0]
+        return node_ids[node], attr
+
+    names = set(plugs)
+    keys = None
+    overlaps = {}
     best = (None, None)
     for track in cmds.timeEditorTracks(tracks, query=True, allTracksRecursive=True) or []:
         if cmds.timeEditorTracks(track, query=True, trackName=True) == MORPH_TRACK_NAME:
@@ -92,8 +105,17 @@ def _follow_track(tracks, plugs):
         muted = cmds.timeEditorTracks(track, query=True, trackMuted=True)
         for clip in cmds.timeEditorTracks(track, query=True, allClips=True) or []:
             source = cmds.timeEditorClip(clip, query=True, animSource=True)
-            targets = cmds.timeEditorAnimSource(source, query=True, targets=True) if source else None
-            if not targets or keys.isdisjoint(_plug_key(target) for target in targets):
+            if not source:
+                continue
+            if source not in overlaps:
+                targets = cmds.timeEditorAnimSource(source, query=True, targets=True) or []
+                # Exact names prove overlap. Different DAG paths may still refer to the same node.
+                overlaps[source] = not names.isdisjoint(targets)
+                if targets and not overlaps[source]:
+                    if keys is None:
+                        keys = {plug_key(plug) for plug in names}
+                    overlaps[source] = not keys.isdisjoint(plug_key(target) for target in targets)
+            if not overlaps[source]:
                 continue
             end = (cmds.timeEditorClip(clip, query=True, startTime=True)
                    + cmds.timeEditorClip(clip, query=True, duration=True))
@@ -108,25 +130,50 @@ def _restore_inputs(edges):
             cmds.connectAttr(source, plug, force=True)
 
 
+def _anim_curve(name):
+    selection = om.MSelectionList()
+    selection.add(name)
+    return oma.MFnAnimCurve(selection.getDependNode(0))
+
+
+def _warp_range(warps):
+    """Read only the outer keys of each sorted time curve in Maya's UI units."""
+    unit = om.MTime.uiUnit()
+    times = []
+    for name in warps:
+        curve = _anim_curve(name)
+        count = curve.numKeys
+        if count:
+            times.append(curve.input(0).asUnits(unit))
+            times.append(curve.input(count - 1).asUnits(unit))
+    if not times:
+        raise ValueError("The rotation time curves have no keys to bake")
+    start = math.floor(min(times))
+    return start, max(math.ceil(max(times)), start + 1)
+
+
 def _bake_curves(plugs, start, end):
     """Sample imported curves in Maya's internal units, sharing rotation time maps."""
     channels = []
+    # Revalidate after unlocking the plugs, once per distinct source plug.
+    drivers = {}
     for plug in plugs:
         source = cmds.connectionInfo(plug, sourceFromDestination=True)
         curve, _, attr = source.partition(".")
         if attr != "output" or cmds.nodeType(curve) not in _CURVE_TYPES:
             break
         driver = cmds.connectionInfo(curve + ".input", sourceFromDestination=True)
-        warp = None
-        if driver:
+        if driver and driver not in drivers:
             node, _, attr = driver.partition(".")
             kind = cmds.nodeType(node)
             if kind == "animCurveTT" and attr == "output" and not cmds.connectionInfo(
                     node + ".input", isDestination=True):
-                warp = node
-            elif kind != "time" or attr != "outTime":
+                drivers[driver] = node
+            elif kind == "time" and attr == "outTime":
+                drivers[driver] = None
+            else:
                 break
-        channels.append((plug, curve, warp))
+        channels.append((plug, curve, drivers.get(driver)))
 
     if len(channels) != len(plugs):
         cmds.bakeResults(plugs, time=(start, end), sampleBy=1, simulation=False,
@@ -134,38 +181,109 @@ def _bake_curves(plugs, start, end):
                          disableImplicitControl=False)
         return
 
-    def anim_curve(name):
-        selection = om.MSelectionList()
-        selection.add(name)
-        return oma.MFnAnimCurve(selection.getDependNode(0))
+    times = om.MTimeArray(end - start + 1, om.MTime(0.0, om.MTime.uiUnit()))
+    # Reuse references to the array elements when evaluating multiple time maps.
+    frames = list(times)
+    for frame, time in enumerate(frames, start):
+        time.value = float(frame)
 
-    frames = [om.MTime(i, om.MTime.uiUnit()) for i in range(start, end + 1)]
-    times = om.MTimeArray(frames)
-    warped = {}
-    originals = set()
-    replacements = []
-    for plug, name, warp in channels:
-        if warp and warp not in warped:
-            evaluate = anim_curve(warp).evaluate
-            warped[warp] = [evaluate(t) for t in frames]
-        inputs = warped.get(warp, frames)
-        curve = anim_curve(name)
-        values = ([curve.evaluate(inputs[0])] * len(frames) if curve.numKeys == 1
-                  else [curve.evaluate(t) for t in inputs])
+    native = getattr(cmds, "mmdVmdBakeWarp", None)
+    groups = {}
+    for i, (plug, name, warp) in enumerate(channels):
+        if warp:
+            groups.setdefault(warp, []).append(i)
+
+    def sample_warp(warp):
+        curve = _anim_curve(warp)
+        # Keep one sample beyond each constant edge, including fractional key times.
+        first, stop = 0, len(frames)
+        if curve.numKeys and curve.preInfinityType == curve.kConstant:
+            first = max(0, bisect_left(frames, curve.input(0)) - 1)
+        if curve.numKeys and curve.postInfinityType == curve.kConstant:
+            stop = min(stop, bisect_right(frames, curve.input(curve.numKeys - 1)) + 1)
+        indices = groups[warp]
+        count = stop - first
+        if native and count >= 32 and len(frames) <= 1000000 and len(indices) <= 3 and all(
+                channels[i][0].endswith((".rotateX", ".rotateY", ".rotateZ")) for i in indices):
+            try:
+                names = native(start, len(frames), first, stop, warp, *(channels[i][1] for i in indices))
+                return first, None, dict(zip(indices, names))
+            except RuntimeError:
+                pass  # Native failures roll back the temporary curves before returning.
+        return first, list(map(curve.evaluate, frames[first:stop])), {}
+
+    def sample_values(curve, first, inputs):
+        if curve.numKeys == 1:
+            return om.MDoubleArray(len(frames), curve.evaluate(inputs[0]))
+        values = list(map(curve.evaluate, inputs))
+        tail = len(frames) - first - len(values)
+        initial = values[0] if first else None
         if curve.animCurveType == oma.MFnAnimCurve.kAnimCurveTA:
             # Shift each angle by whole turns toward the previous key so linear tangents
             # never sweep the long way round; unlike an Euler filter this keeps every pose.
+            pi, tau = math.pi, math.tau
+            if first:
+                values[0] += 0.0  # Only the first output key keeps a negative zero.
+            raw_last = values[-1]
             for i in range(1, len(values)):
-                values[i] += 2 * math.pi * round((values[i - 1] - values[i]) / (2 * math.pi))
-        baked = oma.MFnAnimCurve()
-        baked.create(curve.animCurveType)
-        baked.addKeys(times, om.MDoubleArray(values), baked.kTangentLinear, baked.kTangentLinear)
-        replacements.append((baked.name(), plug))
+                delta = values[i - 1] - values[i]
+                values[i] += 0.0 if -pi <= delta <= pi else tau * round(delta / tau)
+            # Once the same raw angle produces the same adjusted angle, copy the rest.
+            while tail:
+                delta = values[-1] - raw_last
+                angle = raw_last + (0.0 if -pi <= delta <= pi else tau * round(delta / tau))
+                tail -= 1
+                values.append(angle)
+                if angle == values[-2]:
+                    break
+        if first:
+            values = [initial] + [values[0]] * (first - 1) + values
+        if tail:
+            values.extend([values[-1]] * tail)
+        return om.MDoubleArray(values)
+
+    # Preserve channel order, but release each time map after its last consumer.
+    warped = {}
+    originals = set()
+    replacements = []
+    for i, (plug, name, warp) in enumerate(channels):
+        if warp and warp not in warped:
+            warped[warp] = sample_warp(warp)
+        first, inputs, baked_names = warped.get(warp, (0, frames, {}))
+        if baked_names:
+            baked_name = baked_names[i]
+        else:
+            curve = _anim_curve(name)
+            values = sample_values(curve, first, inputs)
+            baked = oma.MFnAnimCurve()
+            baked.create(curve.animCurveType)
+            baked.addKeys(times, values, baked.kTangentLinear, baked.kTangentLinear)
+            baked_name = baked.name()
+        if warp and groups[warp][-1] == i:
+            del warped[warp]
+        replacements.append((baked_name, plug))
         originals.add(name)
     # Quaternion rotation curves depend on their siblings while being sampled.
     for name, plug in replacements:
         cmds.connectAttr(name + ".output", plug, force=True)
-    cmds.delete(list(originals.union(warped)))
+    cmds.delete(list(originals.union(groups)))
+
+
+def _target_plug(name):
+    """Resolve a clip target against the current graph before changing its connections."""
+    selection = om.MSelectionList()
+    selection.add(name)
+    return selection.getPlug(0)
+
+
+def _curve_drivers(curves):
+    """Read only the time inputs. Maya can return an alias instead of '.input'."""
+    if not curves:
+        return {}
+    pairs = cmds.listConnections([curve + ".input" for curve in curves], source=True, destination=False,
+                                 connections=True, plugs=True) or []
+    return {plug.partition(".")[0]: source.partition(".")[0]
+            for plug, source in zip(pairs[::2], pairs[1::2])}
 
 
 def _scene_source(root, name):
@@ -176,20 +294,29 @@ def _scene_source(root, name):
     drives a locked attribute is removed.
     """
     curves = _upstream(root, "animCurve")
+    if curves:
+        curves = cmds.ls(list(curves), exactType=_CURVE_TYPES) or []
+    drivers = _curve_drivers(curves)
     plugs = []
     warped = []
     warps = set()
+    target_types = {}
     for curve in sorted(curves):
-        if cmds.nodeType(curve) not in _CURVE_TYPES:
-            continue
-        driver = cmds.listConnections(curve + ".input", source=True, destination=False) or []
+        driver = drivers.get(curve)
         warp = None
-        if driver and cmds.nodeType(driver[0]) != "time":
-            warp = driver[0]
-            if cmds.nodeType(warp) != "animCurveTT" or cmds.connectionInfo(warp + ".input", isDestination=True):
+        if driver in warps:
+            warp = driver
+        elif driver:
+            kind = cmds.nodeType(driver)
+            if kind == "animCurveTT" and not cmds.connectionInfo(driver + ".input", isDestination=True):
+                warp = driver
+            elif kind != "time":
                 continue
-        for plug in cmds.listConnections(curve + ".output", plugs=True, source=False, destination=True) or []:
-            kind = cmds.nodeType(plug.split(".", 1)[0])
+        for plug in cmds.connectionInfo(curve + ".output", destinationFromSource=True) or []:
+            node = plug.partition(".")[0]
+            if node not in target_types:
+                target_types[node] = cmds.nodeType(node)
+            kind = target_types[node]
             if kind == "timeEditorAnimSource":
                 continue
             if kind.startswith("animBlendNode") or kind in ("pairBlend", "blendWeighted", "unitConversion"):
@@ -206,15 +333,14 @@ def _scene_source(root, name):
         raise ValueError("Nothing was selected, so the MMD camera was used, but it has no scene animation. "
                          "Select a model to convert its animation")
     for plug in plugs:
+        target = _target_plug(plug)
         # bakeResults and Time Editor sources skip non-keyable attributes (e.g. camera orthographicWidth).
-        if not cmds.getAttr(plug, keyable=True):
+        if not target.isKeyable:
             cmds.setAttr(plug, keyable=True)
-        if cmds.getAttr(plug, lock=True):
+        if target.isLocked:
             cmds.setAttr(plug, lock=False)
     if warped:
-        times = cmds.keyframe(list(warps), query=True, timeChange=True)
-        start, end = math.floor(min(times)), math.ceil(max(times))
-        _bake_curves(warped, start, max(end, start + 1))
+        _bake_curves(warped, *_warp_range(warps))
     source = cmds.timeEditorAnimSource(name + "_Source", attribute=plugs, removeSceneAnimation=True)
     return source, plugs
 
@@ -331,12 +457,15 @@ def _convert_clip(root, name, start, load_motion=None, morph_only=False):
         edges = []
         source_node = None
         try:
-            for node in cmds.ls(type="timeEditorInterpolator") or []:
-                pairs = cmds.listConnections(node, source=False, destination=True, connections=True, plugs=True) or []
+            interpolators = cmds.ls(type="timeEditorInterpolator")
+            if interpolators:
+                pairs = cmds.listConnections(
+                    interpolators, source=False, destination=True, connections=True, plugs=True
+                ) or []
                 for source, plug in zip(pairs[::2], pairs[1::2]):
                     if source.endswith(".message"):
                         continue
-                    if cmds.getAttr(plug, lock=True):
+                    if _target_plug(plug).isLocked:
                         cmds.setAttr(plug, lock=False)
                     cmds.disconnectAttr(source, plug)
                     edges.append((source, plug))

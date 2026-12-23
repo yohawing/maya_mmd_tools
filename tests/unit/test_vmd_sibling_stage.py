@@ -83,6 +83,22 @@ class VmdSiblingStageTests(unittest.TestCase):
         self.assertEqual(parsed.camera_frames[0].interpolation, camera_interpolation)
         self.assertEqual(parsed.ik_show_hide_frames[0].ik_states, [("足IK", 1)])
 
+    def test_track_indices_use_validated_bytes_across_repeated_names_and_sections(self):
+        sink = vmd_sibling_stage._VmdPartsSink("test")
+        long_name = "a" * 14 + "\u3042"
+        mutable = bytearray(b"other")
+        for i, name in enumerate((long_name, long_name, "a" * 14, mutable, long_name)):
+            sink.write_frame("bones", {"name": name, "frame": i, "interpolation": bytes([i]) * 64})
+        self.assertEqual(list(sink._bone_name_indices), [0, 0, 0, 1, 0])
+        self.assertEqual(sink._bone_interpolations.tobytes(), b"".join(bytes([i]) * 64 for i in range(5)))
+        sink.write_frame("bones", {"name": "other", "frame": 5})
+        sink.write_frame("morphs", {"name": "other", "frame": 0})
+        sink.write_frame("morphs", {"name": long_name, "frame": 1})
+        self.assertEqual(list(sink._morph_name_indices), [0, 1])
+        mutable[0] = 0
+        with self.assertRaisesRegex(VmdSiblingStageError, "NUL"):
+            sink.write_frame("morphs", {"name": mutable, "frame": 2})
+
     def test_native_stage_rejects_invalid_payload_before_writing(self):
         with tempfile.TemporaryDirectory() as directory:
             stage = VmdSiblingStageSession(
