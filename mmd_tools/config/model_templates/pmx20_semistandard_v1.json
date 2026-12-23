@@ -200,13 +200,13 @@
         "ik_links": [
           {
             "bone": 78,
-            "limit": true,
-            "min": [
+            "limit_enabled": true,
+            "lower_limit": [
               -3.14,
               0,
               0
             ],
-            "max": [
+            "upper_limit": [
               -0.01,
               0,
               0
@@ -214,7 +214,7 @@
           },
           {
             "bone": 77,
-            "limit": false
+            "limit_enabled": false
           }
         ],
         "binding_identity": null
@@ -250,7 +250,7 @@
         "ik_links": [
           {
             "bone": 79,
-            "limit": false
+            "limit_enabled": false
           }
         ],
         "binding_identity": null
@@ -313,13 +313,13 @@
         "ik_links": [
           {
             "bone": 87,
-            "limit": true,
-            "min": [
+            "limit_enabled": true,
+            "lower_limit": [
               -3.14,
               0,
               0
             ],
-            "max": [
+            "upper_limit": [
               -0.01,
               0,
               0
@@ -327,7 +327,7 @@
           },
           {
             "bone": 86,
-            "limit": false
+            "limit_enabled": false
           }
         ],
         "binding_identity": null
@@ -363,7 +363,7 @@
         "ik_links": [
           {
             "bone": 88,
-            "limit": false
+            "limit_enabled": false
           }
         ],
         "binding_identity": null
