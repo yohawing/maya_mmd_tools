@@ -34,7 +34,7 @@ To find the Maya installation, the tools check the `MAYA_LOCATION_<version>` env
 | `external/mmd-anim/` | Submodule for [mmd-anim](https://github.com/yohawing/mmd-anim), the MMD animation evaluation library. |
 | `tests/` | Unit, integration, and GUI test cases and fixtures. |
 | `tools/` | Development tools, such as the Nox task implementations and verification scripts. |
-| `docs/`, `docs-site/` | The content and site configuration for this documentation. |
+| `docs/` | The content and site configuration for this documentation. |
 | `noxfile.py` | The shared entry point for build and verification tasks. |
 
 ## Run tasks with Nox [#noxでタスクを実行する]
@@ -93,10 +93,10 @@ CI runs `ruff check --no-fix .`, which doesn't modify any files.
 
 ## Edit the documentation [#ドキュメントを編集する]
 
-The content is in `docs/`, and the site configuration is in `docs-site/blume.config.ts`. Install the dependencies in `docs-site`, then run the following commands.
+The content is in `docs/`, and the site configuration is in `docs/blume.config.ts`. Install the dependencies in `docs`, then run the following commands.
 
 ```sh
-cd docs-site
+cd docs
 npm ci
 npm run dev
 npm run check
@@ -108,7 +108,7 @@ npm run build
 Japanese (directly under `docs/`) is the source of truth, and the English (`docs/en/`), Simplified Chinese (`docs/zh-CN/`), and Traditional Chinese (`docs/zh-TW/`) translations are managed with Blume. After updating the Japanese pages, check and update the translations with the following commands.
 
 ```sh
-cd docs-site
+cd docs
 npm run translate:check
 npm run translate
 ```

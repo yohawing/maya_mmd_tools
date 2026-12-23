@@ -35,7 +35,7 @@ Mayaのインストール先は、環境変数`MAYA_LOCATION_<バージョン>`�
 | `external/mmd-anim/` | MMDアニメーション評価ライブラリ[mmd-anim](https://github.com/yohawing/mmd-anim)のサブモジュールです。 |
 | `tests/` | 単体・統合・GUIのテストケースとフィクスチャです。 |
 | `tools/` | Noxタスクの実装や検証用スクリプトなどの開発用ツールです。 |
-| `docs/`、`docs-site/` | このドキュメントの本文とサイト設定です。 |
+| `docs/` | このドキュメントの本文とサイト設定です。 |
 | `noxfile.py` | ビルドと検証のタスクの共通入口です。 |
 
 ## Noxでタスクを実行する
@@ -94,10 +94,10 @@ CIではファイルを書き換えない`ruff check --no-fix .`を実行しま�
 
 ## ドキュメントを編集する
 
-本文は`docs/`、サイト設定は`docs-site/blume.config.ts`にあります。`docs-site`で依存を導入してから、次のコマンドを実行します。
+本文は`docs/`、サイト設定は`docs/blume.config.ts`にあります。`docs`で依存を導入してから、次のコマンドを実行します。
 
 ```sh
-cd docs-site
+cd docs
 npm ci
 npm run dev
 npm run check
@@ -109,7 +109,7 @@ npm run build
 日本語（`docs/`直下）を正本とし、英語（`docs/en/`）・簡体字（`docs/zh-CN/`）・繁体字（`docs/zh-TW/`）の翻訳はBlumeで管理しています。日本語の本文を更新した後は、次のコマンドで翻訳の差分を確認して更新します。
 
 ```sh
-cd docs-site
+cd docs
 npm run translate:check
 npm run translate
 ```

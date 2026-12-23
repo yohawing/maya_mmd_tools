@@ -64,6 +64,8 @@ class TestDocsTerminologyCheck(unittest.TestCase):
         self.assertEqual(detect_locale(docs_dir / "zh-TW/index.md", docs_dir), "zh-TW")
         self.assertIsNone(detect_locale(docs_dir / "README_ja.md", docs_dir))
         self.assertIsNone(detect_locale(docs_dir / "plans/001.md", docs_dir))
+        for folder in ("node_modules", ".blume", "dist"):
+            self.assertIsNone(detect_locale(docs_dir / folder / "package/README.md", docs_dir))
 
 
 if __name__ == "__main__":

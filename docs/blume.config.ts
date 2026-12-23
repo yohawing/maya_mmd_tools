@@ -1,21 +1,6 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "blume";
 
-// 原稿フォルダ（docs-site の外）。dev サーバーで画像を配信できるよう Vite の許可リストに加える。
-// Blume は docs-site/package-lock.json をワークスペースのルートとみなすため、既定では許可されない。
-const contentDir = fileURLToPath(new URL("../docs", import.meta.url));
-
 export default defineConfig({
-  integrations: [
-    {
-      name: "allow-content-dir",
-      hooks: {
-        "astro:config:setup": ({ updateConfig }) => {
-          updateConfig({ vite: { server: { fs: { allow: [contentDir] } } } });
-        }
-      }
-    }
-  ],
   title: "Maya MMD Tools",
   description: "MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。",
   feedback: false,
@@ -39,8 +24,10 @@ export default defineConfig({
     ]
   },
   content: {
-    root: "../docs",
+    root: ".",
     exclude: [
+      "node_modules/**",
+      "dist/**",
       "**/_*",
       "**/.*",
       "README_ja.md",

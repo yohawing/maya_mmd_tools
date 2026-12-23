@@ -1,0 +1,10 @@
+node_modules/
+.blume/
+.blume-verify/
+.astro/
+
+# Local notes and prototypes
+/RELEASE.md
+/plugin-api.md
+/plans/
+/Maya MMDツール UIプロトタイプ/

@@ -58,18 +58,6 @@ docs-dev/
 /PLAN.md
 /tools/local_asset_manifest.py
 /tests/unit/test_local_asset_manifest.py
-docs/*
-!docs/README_ja.md
-!docs/humanik_ja.md
-!docs/assets
-!docs/index.md
-!docs/getting-started/
-!docs/guides/
-!docs/reference/
-!docs/project/
-!docs/en/
-!docs/zh-CN/
-!docs/zh-TW/
 
 # TestData
 /tests/data/*

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const docs = fileURLToPath(new URL("../docs/", import.meta.url));
+const docs = fileURLToPath(new URL("./", import.meta.url));
 
 // Blume copies relative image links verbatim into the deeper locale folders.
 for (const locale of ["en", "zh-CN", "zh-TW"]) {

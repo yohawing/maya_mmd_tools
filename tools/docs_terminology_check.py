@@ -19,7 +19,7 @@ DOCS_DIR = ROOT / "docs"
 DEFAULT_RULES_PATH = Path(__file__).with_name("docs_terminology.json")
 LOCALES = ("ja", "en", "zh-CN", "zh-TW")
 EXCLUDED_ROOT_FILES = {"README_ja.md", "RELEASE.md", "plugin-api.md"}
-EXCLUDED_DIRS = {"plans", "assets", "Maya MMDツール UIプロトタイプ"}
+EXCLUDED_DIRS = {"plans", "assets", "Maya MMDツール UIプロトタイプ", "node_modules", "dist"}
 
 _FENCE_RE = re.compile(r"```[\s\S]*?```")
 _INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
@@ -71,7 +71,7 @@ def detect_locale(path: Path, docs_dir: Path = DOCS_DIR) -> str | None:
         return None
     if parts[0] in ("en", "zh-CN", "zh-TW"):
         return parts[0]
-    if parts[0] in EXCLUDED_DIRS or (len(parts) == 1 and parts[0] in EXCLUDED_ROOT_FILES):
+    if parts[0].startswith(".") or parts[0] in EXCLUDED_DIRS or (len(parts) == 1 and parts[0] in EXCLUDED_ROOT_FILES):
         return None
     return "ja"
 
@@ -83,10 +83,13 @@ def iter_doc_files(
     """Collect tracked-style docs Markdown files paired with their locale."""
     wanted = set(locales)
     result: list[tuple[str, Path]] = []
-    for path in sorted(docs_dir.rglob("*.md")):
+    for path in sorted(docs_dir.iterdir()):
         locale = detect_locale(path, docs_dir)
         if locale and locale in wanted:
-            result.append((locale, path))
+            if path.is_dir():
+                result.extend((locale, page) for page in sorted(path.rglob("*.md")))
+            elif path.suffix == ".md":
+                result.append((locale, path))
     return result
 
 
