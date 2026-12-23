@@ -54,13 +54,17 @@ VMDの読み込み時に、IKや付与をリグに残すか、各フレームの
 
 ユーザーインターフェースはPython、MayaのノードはC++で実装しています。モーションの計算にはRust製の[mmd-anim](https://github.com/yohawing/mmd-anim)を使います。
 
-| 検証項目 | 確認方法 |
+uvをインストールし、リポジトリのルートで次のNoxコマンドを実行します。
+
+| 検証内容 | コマンド |
 | --- | --- |
-| PMXの入出力 | 書き出したモデルを読み直し、元のモデルと頂点数やボーン数を比較 |
-| モーションの再現性 | ボーンの姿勢、モーフのウェイト、頂点の位置を数値で比較 |
-| 配布モデルとモーション | 公開されているモデルにモーションを適用し、読み込みと再生を確認 |
-| ビューポートの描画 | 同じシーンを異なるバージョンのMayaで描画し、画像を比較 |
-| 回帰テスト | GitHub Actionsで単体テストを実行。Maya上で読み込みや書き出しを自動検証 |
+| Mayaを使わない単体テスト | `uvx nox -s ci_unit` |
+| モーションの計算結果と基準値の比較 | `uvx nox -s golden_oracle` |
+| Maya上の単体テスト | `uvx nox -s tests` |
+| Maya上の統合テスト | `uvx nox -s tests -- --type integration` |
+| テスト用モデルの読み込み、PMXへの書き出し、再読み込み | `uvx nox -s pmx_roundtrip -- --maya 2024` |
+
+リリース前には、配布モデルにモーションを適用して動きを確認し、Mayaのバージョン間で描画結果を比較します。
 
 [開発ガイド](https://yohawing.github.io/maya_mmd_tools/project/development/) · [既知の制限](https://yohawing.github.io/maya_mmd_tools/reference/compatibility/)
 

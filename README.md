@@ -50,13 +50,17 @@ Export, Control Rig, HumanIK, and MMD Render are experimental features. Physics 
 
 Maya MMD Tools uses Python, C++, and Rust ([mmd-anim](https://github.com/yohawing/mmd-anim)).
 
-| Check | What we verify |
+Install uv and run these Nox commands from the repository root.
+
+| Check | Command |
 | --- | --- |
-| File compatibility | Export and re-import PMX models, then compare supported fields with the originals. |
-| Motion accuracy | Compare bone transforms, morph weights, and mesh vertex positions numerically. |
-| Real-world assets | Test with publicly distributed MMD models and motions. |
-| Rendering | Compare rendered images across Maya versions. |
-| Regression testing | Run automated tests in GitHub Actions and in Maya. |
+| Unit tests without Maya | `uvx nox -s ci_unit` |
+| Compare motion calculations with reference values | `uvx nox -s golden_oracle` |
+| Unit tests in Maya | `uvx nox -s tests` |
+| Integration tests in Maya | `uvx nox -s tests -- --type integration` |
+| Import a test model, export it as PMX, and re-import it | `uvx nox -s pmx_roundtrip -- --maya 2024` |
+
+Before releases, we also test motions on publicly distributed models and compare rendered images across Maya versions.
 
 [Development guide](https://yohawing.github.io/maya_mmd_tools/en/project/development/) · [Known limitations](https://yohawing.github.io/maya_mmd_tools/en/reference/compatibility/)
 
