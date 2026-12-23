@@ -476,6 +476,27 @@ class TestPmxExporter(MayaTestBase):
             for actual, value in zip(vertices[vertex_id]["uv"], uv):
                 self.assertAlmostEqual(actual, value, places=5)
 
+    def test_collect_preserves_authored_vertex_normals(self):
+        """Locked custom normals reach PMX for plain and skinned meshes."""
+        authored = om.MVector(0.6, 0.0, 0.8)
+        plain, _ = self._make_triangle()
+        self._assign_shader(plain)
+        skinned, _, _ = self._make_skinned_triangle("authored_normal_tri")
+        for transform in (plain, skinned):
+            with self.subTest(transform=transform):
+                # Author on the skin input so the skinned case covers rest geometry.
+                shapes = cmds.listRelatives(transform, shapes=True, fullPath=True)
+                originals = [s for s in shapes if cmds.getAttr(f"{s}.intermediateObject")]
+                selection = om.MSelectionList()
+                selection.add((originals or shapes)[0])
+                om.MFnMesh(selection.getDagPath(0)).setVertexNormals([authored] * 3, [0, 1, 2])
+
+                vertices = ExportSceneCollector().collect_from_mesh(transform)["vertices"]
+
+                for vertex in vertices:
+                    for actual, value in zip(vertex["normal"], (0.6, 0.0, -0.8)):
+                        self.assertAlmostEqual(actual, value, places=5)
+
     def test_roundtrip_converts_geometry_to_mmd_basis(self):
         """Maya-space geometry is exported with MMD Z basis and reversed winding."""
         result = cmds.polyCreateFacet(

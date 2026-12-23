@@ -578,6 +578,29 @@ def _find_skin_cluster(shape: str) -> str | None:
     return None
 
 
+def _authored_vertex_normals(mesh_fn: om.MFnMesh, space: int) -> list[om.MVector]:
+    """Return one normal per vertex from the normals Maya actually displays.
+
+    ``getVertexNormals`` recomputes geometric averages and drops locked custom
+    normals. PMX stores one normal per vertex, so differing face-vertex normals
+    (hard edges) are averaged.
+    """
+    normals = mesh_fn.getNormals(space)
+    _, normal_ids = mesh_fn.getNormalIds()
+    _, vertex_ids = mesh_fn.getVertices()
+    totals = [om.MVector() for _ in range(mesh_fn.numVertices)]
+    for vertex_id, normal_id in zip(vertex_ids, normal_ids):
+        totals[vertex_id] += om.MVector(normals[normal_id])
+    if any(total.length() < 1e-6 for total in totals):
+        # Isolated vertices and cancelling hard edges have no usable average.
+        geometric = mesh_fn.getVertexNormals(False, space)
+        totals = [
+            total if total.length() >= 1e-6 else om.MVector(geometric[index])
+            for index, total in enumerate(totals)
+        ]
+    return [total.normal() for total in totals]
+
+
 def _skin_input_geometry(
     skin_cluster: str,
     output_path: om.MDagPath,
@@ -631,7 +654,7 @@ def _skin_input_geometry(
     ]
     normals = [
         (om.MVector(normal) * normal_matrix).normal()
-        for normal in input_fn.getVertexNormals(False, om.MSpace.kObject)
+        for normal in _authored_vertex_normals(input_fn, om.MSpace.kObject)
     ]
     return points, normals
 
@@ -2221,8 +2244,7 @@ class ExportSceneCollector:
             points, vertex_normals = _skin_input_geometry(skin_cluster, dag, fn)
         else:
             points = fn.getPoints(om.MSpace.kWorld)
-            # Angle-weighted=False gives evenly-weighted per-vertex normals.
-            vertex_normals = fn.getVertexNormals(False, om.MSpace.kWorld)
+            vertex_normals = _authored_vertex_normals(fn, om.MSpace.kWorld)
 
         # Per-vertex UV: first polygon-corner occurrence wins.  PMX puts the V
         # origin at the top, so invert the flip applied by the PMX importer.

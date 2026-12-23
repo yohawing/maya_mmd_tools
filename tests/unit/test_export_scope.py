@@ -1174,9 +1174,6 @@ class TestExportScope(unittest.TestCase):
             def getPoints(self, _space):
                 return [FakePoint(), FakePoint(), FakePoint()]
 
-            def getVertexNormals(self, _angle_weighted, _space):
-                return [FakePoint(), FakePoint(), FakePoint()]
-
             def numUVs(self):
                 return 0
 
@@ -1203,6 +1200,11 @@ class TestExportScope(unittest.TestCase):
             mock.patch.object(export_scene_collector_module.om, "MSelectionList", return_value=selection),
             mock.patch.object(export_scene_collector_module.om, "MFnMesh", return_value=FakeMesh()),
             mock.patch.object(export_scene_collector_module, "_find_skin_cluster", return_value=None),
+            mock.patch.object(
+                export_scene_collector_module,
+                "_authored_vertex_normals",
+                return_value=[FakePoint(), FakePoint(), FakePoint()],
+            ),
             mock.patch.object(
                 export_scene_collector_module,
                 "_collect_materials_per_face",
