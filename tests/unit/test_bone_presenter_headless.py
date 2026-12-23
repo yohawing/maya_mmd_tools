@@ -1023,6 +1023,53 @@ class TestBonePresenterHeadless(unittest.TestCase):
             (0.5, 0.0, 0.044),
         )
 
+    def test_rate_and_limit_edits_are_single_precision_and_untouched_values_stay(self):
+        coordinator = Mock()
+        existing = MmdBoneSpec(
+            "center",
+            index=0,
+            flags=int(PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.IK),
+            grant_parent_index=1,
+            grant_ratio=0.3333,
+            ik_target_index=1,
+            ik_limit_radian=1.0,
+            binding_identity=TEST_BONE,
+        )
+        coordinator.read_bone_value.return_value = existing
+        coordinator.read_spec.return_value = MmdModelAuthoringSpec(
+            model=MmdModelSpec("Model"),
+            bones=(existing, MmdBoneSpec("parent", index=1, binding_identity="parent_jnt")),
+        )
+        presenter, view, app_state, _adapter = _make_presenter(
+            adapter=_FakeMayaAdapter(), coordinator=coordinator
+        )
+        app_state.current_model_root = TEST_MODEL
+        presenter._model_root_valid = True
+        presenter.current_bone = TEST_BONE
+        presenter.current_bone_index = 0
+        view.rotation_grant_check.setChecked(True)
+        view.ik_enabled_check.setChecked(True)
+        view.grant_rate_spin.setValue(0.33)
+        view.ik_limit_angle_spin.setValue(57.3)
+        presenter.bone_data = {"structural": presenter._structural_ui_state()}
+
+        def apply():
+            with patch.object(presenter, "load_bones"), patch.object(
+                presenter, "_resolve_bone_reference", return_value=1
+            ):
+                presenter.apply_changes()
+            return coordinator.replace_bone_semantic.call_args.args[1]
+
+        view.ik_loop_spin.setValue(view.ik_loop_spin.value() + 1)
+        result = apply()
+        self.assertEqual((result.grant_ratio, result.ik_limit_radian), (0.3333, 1.0))
+
+        view.grant_rate_spin.setValue(0.3)
+        view.ik_limit_angle_spin.setValue(33.3)
+        result = apply()
+        self.assertEqual(result.grant_ratio, 0.30000001192092896)
+        self.assertEqual(result.ik_limit_radian, 0.5811946392059326)
+
     def test_apply_changes_structural_edit_keeps_full_route(self):
         coordinator = Mock()
         existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
