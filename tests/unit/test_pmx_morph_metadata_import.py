@@ -153,7 +153,9 @@ class TestPmxMorphMetadataImport(unittest.TestCase):
                 return True
 
             @staticmethod
-            def getAttr(*_args, **_kwargs):
+            def getAttr(*_args, **kwargs):
+                if kwargs.get("multiIndices"):
+                    return [0, 1]
                 # Local order is reversed relative to PMX global indices.
                 return json.dumps(
                     {

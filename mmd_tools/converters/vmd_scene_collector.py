@@ -48,7 +48,7 @@ from mmd_tools.core.mmd_control_rig_analyzer import (
 from mmd_tools.core.mmd_control_rig_motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
-from mmd_tools.core.morph_metadata_reader import parse_blendshape_morph_names
+from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_names
 from mmd_tools.core.secondary_bone_controls import secondary_control_input_route
 from mmd_tools.core.utils import copy_diagnostics
 from mmd_tools.converters.morph_scene_metadata import iter_morph_network_metadata
@@ -4035,6 +4035,16 @@ class VmdSceneCollector:
                         controller_channel_morph_types[(controller, attr)] = str(
                             getattr(entry, "morph_type", "") or ""
                         ).strip().casefold()
+                # One vertex morph drives a blendShape on every mesh it touches.
+                # The controller row already covers the targets it drives.
+                channels = [
+                    channel
+                    for channel in channels
+                    if channel[0] in controller_nodes
+                    or not _is_driven_by_exported_controller(
+                        f"{channel[0]}.{channel[1]}", controller, controller_channel_morph_types
+                    )
+                ]
 
         channels = [
             (
@@ -4993,9 +5003,8 @@ class VmdSceneCollector:
 
     def _blendshape_morph_names(self, blend_shape: str) -> dict[int, str]:
         stored = _read_blendshape_morph_names(blend_shape)
-        weight_count = int(cmds.blendShape(blend_shape, query=True, weightCount=True) or 0)
         result = {}
-        for weight_index in range(weight_count):
+        for weight_index in blendshape_weight_indices(cmds, blend_shape):
             alias = cmds.aliasAttr(f"{blend_shape}.weight[{weight_index}]", query=True)
             result[weight_index] = stored.get(weight_index) or alias or f"weight[{weight_index}]"
         return result
@@ -5010,6 +5019,19 @@ def _read_blendshape_morph_names(blend_shape: str) -> dict[int, str]:
     except (TypeError, ValueError):
         return {}
     return parse_blendshape_morph_names(parsed)
+
+
+def _is_driven_by_exported_controller(
+    weight_plug: str, controller: str, exported_channels: Mapping[tuple[str, str], str]
+) -> bool:
+    """Return whether an exported controller channel directly drives the weight."""
+    sources = cmds.listConnections(weight_plug, source=True, destination=False, plugs=True) or []
+    return any(
+        source.startswith(f"{controller}.outputWeight[")
+        and exported_channels.get((controller, source.rpartition(".")[2].replace("outputWeight", "inputWeight")))
+        == "vertex"
+        for source in sources
+    )
 
 
 def _morph_controller_for_model(target_model: str) -> Optional[str]:

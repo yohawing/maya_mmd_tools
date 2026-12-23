@@ -139,7 +139,9 @@ class FakeCmds:
     def attributeQuery(self, attr, node, exists=False):  # noqa: N802
         return exists and (node, attr) in self.attrs
 
-    def getAttr(self, plug, time=None):  # noqa: N802
+    def getAttr(self, plug, time=None, multiIndices=False):  # noqa: N802,N803
+        if multiIndices:
+            return list(range(self.blendshape_weights.get(plug.split(".", 1)[0], 0)))
         self.get_attr_calls.append((plug, time, self.current_time))
         node, attr = plug.split(".", 1)
         if attr == "worldMatrix[0]":
@@ -233,11 +235,6 @@ class FakeCmds:
         if query and timeChange:
             return list(self.keys.get((node, attr), {}))
         return []
-
-    def blendShape(self, node, query=False, weightCount=False):  # noqa: N802,N803
-        if query and weightCount:
-            return self.blendshape_weights.get(node, 0)
-        return None
 
     def aliasAttr(self, plug, query=False):  # noqa: N802
         return self.aliases.get(plug) if query else None

@@ -10,6 +10,9 @@ from mmd_tools.actions.export_model_action import ExportModelAction, ExportModel
 from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
 from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
+from mmd_tools.converters.vmd_converter import VmdConverter
+from mmd_tools.converters.vmd_morph_mapping import build_morph_mappings
+from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core.constants import ATTR_MMD_SOURCE_VERTEX_INDICES
 from mmd_tools.core.mmd_parser import parse_pmx_file
 from mmd_tools.core.model_authoring_spec import MmdMorphSpec
@@ -164,3 +167,35 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
             self.coordinator.replace_morph_offsets(self.root, 0, _offsets([(1, (1, 1, 1)), (99, (1, 0, 0))]))
         self.assertEqual(self._read(), self.first)
         self.assertTrue(cmds.objExists("userNode"))
+
+    def test_vmd_morph_keys_round_trip_when_weight_indices_do_not_start_at_zero(self):
+        """先頭のモーフが頂点モーフでなくても、2メッシュの頂点モーフを VMD で読み書きできる。"""
+        self.coordinator.create_morph(self.root, MmdMorphSpec("group", morph_type="group", panel=4))
+        self.coordinator.replace_morph_offsets(self.root, 1, _offsets([(2, (0, 1, 0)), (10, (0, 1, 0))]))
+        self.coordinator.move_morph(self.root, 2, 1)
+        self.coordinator.move_morph(self.root, 1, 0)
+        controller = cmds.listConnections(f"{self.root}.mmd_morph_controller")[0]
+        mapping = VmdConverter()
+        build_morph_mappings(mapping, self.root)
+        self.assertEqual(
+            [entry[:2] for entry in mapping.morph_name_mapping["a"]], [(controller, "inputWeight[1]")]
+        )
+
+        cmds.currentUnit(time="ntsc")
+        cmds.setKeyframe(f"{controller}.inputWeight[1]", time=0, value=0)
+        cmds.setKeyframe(f"{controller}.inputWeight[1]", time=1, value=1)
+        cmds.keyTangent(f"{controller}.inputWeight[1]", inTangentType="linear", outTangentType="linear")
+        blend_shapes = cmds.ls(type="blendShape")
+        self.assertGreater(len(blend_shapes), 1)
+        frames = VmdSceneCollector().collect_morph_frames(
+            blend_shapes, 0, 1, target_model=self.root, dense_sample=True, timeline_evaluation=True
+        )
+        self.assertEqual(
+            [(f["frame_number"], f["weight"]) for f in frames if f["morph_name"] == "a"], [(0, 0.0), (1, 1.0)]
+        )
+
+    def test_controller_survives_deleting_its_last_animation_curve(self):
+        controller = cmds.listConnections(f"{self.root}.mmd_morph_controller")[0]
+        cmds.setKeyframe(f"{controller}.inputWeight[0]", time=0, value=1)
+        cmds.cutKey(controller)
+        self.assertTrue(cmds.objExists(controller))

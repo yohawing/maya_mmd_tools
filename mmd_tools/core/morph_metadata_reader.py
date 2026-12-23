@@ -41,6 +41,15 @@ PMX_MORPH_TYPE_NAMES: Dict[int, str] = {
 }
 
 
+def blendshape_weight_indices(cmds_module: object, blend_shape: str) -> list:
+    """Return the logical weight indices of a blendShape.
+
+    Morphs authored in Maya use their model-wide morph index as the weight
+    index, so the indices need not start at zero.
+    """
+    return [int(index) for index in cmds_module.getAttr(f"{blend_shape}.weight", multiIndices=True) or []]
+
+
 def parse_blendshape_morph_entries(parsed: object) -> Dict[int, Dict[str, object]]:
     """Normalize new object and legacy string blendShape metadata schemas."""
     if not isinstance(parsed, dict):

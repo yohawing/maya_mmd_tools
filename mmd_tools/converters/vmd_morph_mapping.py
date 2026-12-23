@@ -5,6 +5,7 @@ from typing import List, Optional, Set, Tuple
 
 import maya.cmds as cmds
 
+from ..core.morph_metadata_reader import blendshape_weight_indices
 from ..core.morph_topology import MorphTopologyError, parse_group_topology
 
 from ..core.model_registry import (
@@ -209,8 +210,7 @@ def build_morph_mappings(converter, target_model: Optional[str] = None) -> None:
             continue
         stored_names = read_blendshape_morph_names(bs_node)
         stored_entries = read_blendshape_morph_entries(bs_node) if controller else {}
-        weight_count = cmds.blendShape(bs_node, query=True, weightCount=True) or 0
-        for i in range(weight_count):
+        for i in blendshape_weight_indices(cmds, bs_node):
             alias = cmds.aliasAttr(f"{bs_node}.weight[{i}]", query=True)
             global_index = stored_entries.get(i, {}).get("index")
             mapping = (
