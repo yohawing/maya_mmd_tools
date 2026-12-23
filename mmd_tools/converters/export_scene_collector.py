@@ -2224,7 +2224,8 @@ class ExportSceneCollector:
             # Angle-weighted=False gives evenly-weighted per-vertex normals.
             vertex_normals = fn.getVertexNormals(False, om.MSpace.kWorld)
 
-        # Per-vertex UV: first polygon-corner occurrence wins.
+        # Per-vertex UV: first polygon-corner occurrence wins.  PMX puts the V
+        # origin at the top, so invert the flip applied by the PMX importer.
         vertex_uvs = [(0.0, 0.0)] * vertex_count
         if fn.numUVs() > 0:
             u_arr, v_arr = fn.getUVs()
@@ -2234,7 +2235,7 @@ class ExportSceneCollector:
                     try:
                         uv_id = fn.getPolygonUVid(face_id, local_idx)
                         if uv_id >= 0:
-                            vertex_uvs[vtx_id] = (float(u_arr[uv_id]), float(v_arr[uv_id]))
+                            vertex_uvs[vtx_id] = (float(u_arr[uv_id]), 1.0 - float(v_arr[uv_id]))
                     except Exception:
                         pass
 

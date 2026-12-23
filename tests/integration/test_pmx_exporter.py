@@ -456,6 +456,26 @@ class TestPmxExporter(MayaTestBase):
 
         self.assertEqual(maya_data["materials"][0]["name"], shader)
 
+    def test_collect_converts_maya_uv_to_pmx_top_left_origin(self):
+        """Maya's bottom-left V origin is flipped, mirroring the PMX importer."""
+        transform, _ = self._make_triangle()
+        self._assign_shader(transform)
+        shape = cmds.listRelatives(transform, shapes=True, fullPath=True)[0]
+        selection = om.MSelectionList()
+        selection.add(shape)
+        mesh_fn = om.MFnMesh(selection.getDagPath(0))
+        mesh_fn.clearUVs()
+        mesh_fn.setUVs([0.1, 0.9, 0.3], [0.2, 0.4, 1.0])
+        mesh_fn.assignUVs([3], [0, 1, 2])
+
+        vertices = ExportSceneCollector().collect_from_mesh(transform)["vertices"]
+
+        order = mesh_fn.getPolygonVertices(0)
+        expected = {order[0]: (0.1, 0.8), order[1]: (0.9, 0.6), order[2]: (0.3, 0.0)}
+        for vertex_id, uv in expected.items():
+            for actual, value in zip(vertices[vertex_id]["uv"], uv):
+                self.assertAlmostEqual(actual, value, places=5)
+
     def test_roundtrip_converts_geometry_to_mmd_basis(self):
         """Maya-space geometry is exported with MMD Z basis and reversed winding."""
         result = cmds.polyCreateFacet(
