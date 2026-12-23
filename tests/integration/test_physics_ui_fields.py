@@ -264,6 +264,22 @@ class TestPhysicsUIFields(MayaTestBase):
         )
 
     @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
+    def test_structural_edits_recompile_live_solver_world(self):
+        root = _import_fixture(FIXTURE, "LiveStructure")
+        solver = _model_physics_solver(root)
+        joints = cmds.listRelatives(
+            root, allDescendents=True, type="mmdPhysicsJointShape", fullPath=True
+        )
+        presenter = _presenter(SimpleNamespace(), "joint", joints[0])
+        presenter.refresh_physics = lambda force=False: None
+
+        for action in (presenter.create_item, presenter.duplicate_item, presenter.delete_item):
+            with self.subTest(action=action.__name__):
+                version = cmds.getAttr(f"{solver}.inDescriptorVersion")
+                action()
+                self.assertNotEqual(cmds.getAttr(f"{solver}.inDescriptorVersion"), version)
+
+    @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
     def test_create_and_duplicate_physics_items_preserve_effective_values(self):
         root = _import_fixture(FIXTURE, "AuthoringScale", scale=1.5)
         presenter = object.__new__(PhysicsPresenter)
