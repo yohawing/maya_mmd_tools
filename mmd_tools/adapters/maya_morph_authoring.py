@@ -1558,6 +1558,7 @@ def _create_controller(adapter: Any, root: str) -> str:
     )
     _ensure_attr(adapter, root, "mmd_morph_controller", "message")
     _call(adapter, "connect_attr", f"{controller}.message", f"{root}.mmd_morph_controller")
+    _write_controller_topology(adapter, controller, ())
     return controller
 
 
@@ -1643,7 +1644,14 @@ def _apply_controller_plan(
         if morph.morph_type != "vertex":
             _call(adapter, "connect_attr", f"{controller}.outputWeight[{morph.index}]", f"{morph.binding_identity}.weight", force=True)
 
-    topology = compute_group_topology(spec.morphs)
+    _write_controller_topology(adapter, controller, spec.morphs)
+
+
+def _write_controller_topology(
+    adapter: Any, controller: str, morphs: Sequence[MmdMorphSpec]
+) -> None:
+    """Write the locked group topology that evaluation and export require."""
+    topology = compute_group_topology(morphs)
     _call(adapter, "set_attr", f"{controller}.topologyVersion", lock=False)
     _call(adapter, "set_attr", f"{controller}.topologyVersion", TOPOLOGY_VERSION, lock=True)
     _call(adapter, "set_attr", f"{controller}.groupTopology", lock=False)
