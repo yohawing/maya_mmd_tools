@@ -24,7 +24,6 @@ To display a model loaded under OpenGL with MMD Render, switch the rendering eng
 
 ## Known Limitations [#既知の制限]
 
-- This tool is in alpha. The UI and workflows may change.
 - QDEF and SDEF are converted to BDEF4 on import. Because their specific deformation methods are not preserved, meshes may look thinner with some combinations of models and motions.
 - Leg rotation, and bones whose connections conflict with bone morphs, only work under the control rig. When a bone morph's connection conflicts with a bone's, you may be unable to move the bone.
 - PMD is supported for import only. Models are exported as PMX 2.0.

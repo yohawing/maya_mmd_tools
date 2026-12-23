@@ -2,7 +2,7 @@
 title: 功能支援一覽
 description: 各項模型與動畫功能的支援狀況，以及 MMD 選單的構成。
 ---
-本頁彙整 PMX・PMD 模型與 VMD・VPD 動畫各項功能的支援狀況。本工具目前為 Alpha 版，支援範圍日後可能會有所變動。執行環境與已知限制請參閱[相容性](/reference/compatibility)。
+本頁彙整 PMX・PMD 模型與 VMD・VPD 動畫各項功能的支援狀況。執行環境與已知限制請參閱[相容性](/reference/compatibility)。
 
 圖例：✅ 支援 · ℹ️ 部分支援／有限制 · 🧪 實驗性
 
