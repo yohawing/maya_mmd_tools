@@ -584,6 +584,30 @@ class TestPmxExporter(MayaTestBase):
                 self.assertEqual([offset["vertex_index"] for offset in morph["offsets"]], seam)
         self.assertEqual([morph["type"] for morph in payloads[1]["morphs"]], ["vertex", "uv"])
 
+    def test_collect_ignores_active_vertex_morphs_in_base_geometry(self):
+        """An expression left on must not be baked into the PMX rest vertices."""
+        for skinned in (False, True):
+            with self.subTest(skinned=skinned):
+                cmds.file(new=True, force=True)
+                base = cmds.polyCube(name="face", constructionHistory=False)[0]
+                target = cmds.duplicate(base, name="open")[0]
+                cmds.move(0, 0.5, 0, target + ".vtx[2]", relative=True)
+                blend = cmds.blendShape(target, base, name="faceMorphs")[0]
+                cmds.delete(target)
+                if skinned:
+                    joint = cmds.joint(name="head")
+                    cmds.skinCluster(joint, base, toSelectedBones=True)
+                neutral = ExportSceneCollector().collect_from_mesh(base)
+
+                cmds.setAttr(blend + ".open", 1.0)
+                cmds.setAttr(blend + ".envelope", 0.8)
+                active = ExportSceneCollector().collect_from_mesh(base)
+
+                self.assertEqual(active["vertices"], neutral["vertices"])
+                self.assertEqual(active["morphs"], neutral["morphs"])
+                self.assertEqual(cmds.getAttr(blend + ".open"), 1.0)
+                self.assertAlmostEqual(cmds.getAttr(blend + ".envelope"), 0.8, places=6)
+
     def test_collect_splits_hard_edge_normals_only(self):
         """Hard-edge corners keep per-face normals; soft edges stay one vertex."""
         transform, mesh_fn = self._make_folded_quads("hard_edge")

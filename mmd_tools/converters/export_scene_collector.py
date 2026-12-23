@@ -11,6 +11,7 @@ stored in the scene are already in effective PMX units because import scale
 is applied at import boundaries.
 """
 
+from contextlib import contextmanager
 import json
 import math
 from pathlib import Path, PureWindowsPath
@@ -773,6 +774,40 @@ def _find_blend_shapes(shape: str) -> list[str]:
     """Return blendShape nodes in the mesh history."""
     history = cmds.listHistory(shape, pruneDagObjects=True) or []
     return [node for node in history if cmds.nodeType(node) == "blendShape"]
+
+
+@contextmanager
+def _neutral_blend_shapes(shape: str):
+    """Disable active blendShapes while the rest geometry of *shape* is read.
+
+    Their targets are exported as vertex morphs, so an expression left on in
+    the scene must not also be baked into the PMX rest vertices.
+    """
+    active = {
+        node: envelope
+        for node in _find_blend_shapes(shape)
+        if (envelope := cmds.getAttr(f"{node}.envelope"))
+        and any(
+            cmds.getAttr(f"{node}.weight[{index}]")
+            for index in cmds.getAttr(f"{node}.weight", multiIndices=True) or []
+        )
+    }
+    if not active:
+        yield
+        return
+    was_modified = cmds.file(query=True, modified=True)
+    disabled = []
+    cmds.undoInfo(stateWithoutFlush=False)
+    try:
+        for node in active:
+            cmds.setAttr(f"{node}.envelope", 0.0)
+            disabled.append(node)
+        yield
+    finally:
+        for node in disabled:
+            cmds.setAttr(f"{node}.envelope", active[node])
+        cmds.undoInfo(stateWithoutFlush=True)
+        cmds.file(modified=was_modified)
 
 
 def _joint_identity(joint: str) -> str:
@@ -2295,11 +2330,12 @@ class ExportSceneCollector:
             bones, export_index_by_joint = _collect_skin_bones(skin_cluster)
             skin_weights = _collect_vertex_skin_weights(skin_cluster, shape, vertex_count, export_index_by_joint)
 
-        if skin_cluster:
-            points, corner_normals = _skin_input_geometry(skin_cluster, dag, fn)
-        else:
-            points = fn.getPoints(om.MSpace.kWorld)
-            corner_normals = _authored_corner_normals(fn, om.MSpace.kWorld)
+        with _neutral_blend_shapes(shape):
+            if skin_cluster:
+                points, corner_normals = _skin_input_geometry(skin_cluster, dag, fn)
+            else:
+                points = fn.getPoints(om.MSpace.kWorld)
+                corner_normals = _authored_corner_normals(fn, om.MSpace.kWorld)
 
         face_vertex_counts, vertex_ids = fn.getVertices()
         corner_outputs, output_sources, uvs, normals = _split_vertices_by_corner(
