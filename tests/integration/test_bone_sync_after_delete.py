@@ -101,3 +101,18 @@ class TestBoneSyncAfterDelete(MayaTestBase):
 
         self.assertFalse(plan.is_valid)
         self.assertTrue(any(shape in blocker for blocker in plan.blockers), plan.blockers)
+
+    def test_renamed_joint_keeps_the_bone_order(self):
+        """Rows listed before a rename must not reorder the skeleton."""
+        parents = {bone.parent_index for bone in self.spec.bones}
+        renamed = next(bone for bone in self.spec.bones if bone.index in parents)
+        rows = tuple(bone.binding_identity for bone in self.spec.bones)
+        cmds.rename(renamed.binding_identity, "renamed_in_maya")
+
+        plan = self.coordinator.plan_bone_reset(self.root, requested_order=rows)
+
+        self.assertEqual(plan.blockers, ())
+        self.assertEqual(
+            [bone.name for bone in plan.target_spec.bones],
+            [bone.name for bone in self.spec.bones],
+        )

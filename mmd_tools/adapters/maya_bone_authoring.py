@@ -1412,23 +1412,25 @@ def plan_bone_reset(
                 derivation_warnings.append(
                     f"new bone {joint!r} has multiple direct children; derived tail offset (0.0, -1.0, 0.0)"
                 )
-        effective_order = requested_order
-        if effective_order is None:
-            # Maya's allDescendents order is not a semantic ordering (it is
-            # commonly child-first). Keep persisted bindings stable, then
-            # append newly discovered descendants before contiguous reindex.
-            effective_order = tuple(
-                bone.binding_identity
-                for bone in current_spec.bones
-                if bone.binding_identity in {item.binding_identity for item in descriptors}
-            )
-        else:
+        # Maya's allDescendents order is not a semantic ordering (it is
+        # commonly child-first). Keep persisted bindings stable, then
+        # append newly discovered descendants before contiguous reindex.
+        surviving = {item.binding_identity for item in descriptors}
+        persisted_order = tuple(
+            bone.binding_identity for bone in current_spec.bones if bone.binding_identity in surviving
+        )
+        effective_order = persisted_order
+        if requested_order is not None:
             # The Bone Tab may still list joints deleted since its last refresh.
-            effective_order = tuple(
+            listed = tuple(
                 binding
-                for binding in effective_order
+                for binding in requested_order
                 if binding in by_binding or _call(adapter, "object_exists", binding)
             )
+            # A rename or reparent in Maya leaves registered bones unlisted;
+            # such a stale list must not reorder the skeleton.
+            if set(persisted_order) <= set(listed):
+                effective_order = listed
         plan = make_bone_reset_plan(
             current_spec,
             descriptors,
