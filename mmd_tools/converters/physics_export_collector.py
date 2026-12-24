@@ -108,6 +108,7 @@ def _collect_rigid_body(
 def _collect_joint(
     shape: str,
     rb_transform_to_index: dict[str, int],
+    rb_pmx_index_to_index: dict[int, int],
 ) -> dict:
     def _resolve_rb_index(attr_msg: str, attr_fallback: str) -> int:
         target = _resolve_message_target(shape, attr_msg)
@@ -119,7 +120,9 @@ def _collect_joint(
             short_name = target.rsplit("|", 1)[-1]
             if short_name in rb_transform_to_index:
                 return rb_transform_to_index[short_name]
-        return int(_get_attr(shape, attr_fallback, -1))
+        # The stored value is a pmxIndex, not an export position: after a body
+        # was deleted in Maya it must not resolve to the body that moved up.
+        return rb_pmx_index_to_index.get(int(_get_attr(shape, attr_fallback, -1)), -1)
 
     return {
         "name": _get_attr(shape, "nameJp", "") or "",
@@ -158,6 +161,7 @@ def collect_physics_from_scene(
 
     rigid_bodies = []
     rb_transform_to_index: dict[str, int] = {}
+    rb_pmx_index_to_index: dict[int, int] = {}
 
     if rb_group:
         pairs = _find_shapes_of_type(rb_group, "mmdRigidBodyShape")
@@ -169,13 +173,16 @@ def collect_physics_from_scene(
             for name in cmds.ls(transform, long=True) or []:
                 rb_transform_to_index[name] = export_index
             rb_transform_to_index[transform.rsplit("|", 1)[-1]] = export_index
+            pmx_index = int(_get_attr(shape, "pmxIndex", -1))
+            if pmx_index >= 0:
+                rb_pmx_index_to_index[pmx_index] = export_index
 
     joints = []
     if jt_group:
         pairs = _find_shapes_of_type(jt_group, "mmdPhysicsJointShape")
         pairs.sort(key=lambda p: int(_get_attr(p[1], "pmxIndex", 9999)))
         for _transform, shape in pairs:
-            jt_dict = _collect_joint(shape, rb_transform_to_index)
+            jt_dict = _collect_joint(shape, rb_transform_to_index, rb_pmx_index_to_index)
             joints.append(jt_dict)
 
     return rigid_bodies, joints

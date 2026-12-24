@@ -1894,6 +1894,7 @@ def _validate_joints(
     issues: List[ExportValidationIssue],
 ) -> None:
     """Validate PMX joint references, byte fields, and vector payloads."""
+    unattached: List[str] = []
     for joint_index, joint in enumerate(joints):
         joint_path = _path_for_index("joints", joint_index)
         if not isinstance(joint, Mapping):
@@ -1919,6 +1920,8 @@ def _validate_joints(
                 range_code="REFERENCE_INVALID",
                 label=f"joint {field_name}",
             )
+        if -1 in (joint.get("rigid_body_a_index"), joint.get("rigid_body_b_index")):
+            unattached.append(f"{joint.get('name') or ''} (#{joint_index})")
         for field_name in (
             "position",
             "rotation",
@@ -1930,6 +1933,20 @@ def _validate_joints(
             "spring_rotation",
         ):
             _validate_vector_field(joint, field_name, 3, joint_path, issues)
+    if unattached:
+        # One issue lists every joint: per-joint warnings would be folded into a
+        # single displayed representative and hide the other names.
+        issues.append(
+            ExportValidationIssue(
+                "REFERENCE_INVALID",
+                "warning",
+                False,
+                "joints",
+                f"joints are missing rigid body A or B: {', '.join(unattached)}",
+                action="Assign both rigid bodies in the Physics tab, or delete the joints.",
+                details={"field": "joints", "reference_kind": "rigid_body"},
+            )
+        )
 
 
 def _validate_materials(
