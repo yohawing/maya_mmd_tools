@@ -195,7 +195,8 @@ class MayaModelTemplateInitializer:
         xform = getattr(self._cmds, "xform", None)
         if callable(xform):
             try:
-                xform(joint, worldSpace=True, translation=maya_position)
+                # A matrix takes internal units, so the size ignores the scene unit.
+                xform(joint, worldSpace=True, matrix=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *maya_position, 1))
                 return
             except Exception as exc:
                 raise MayaModelTemplateInitializerError(

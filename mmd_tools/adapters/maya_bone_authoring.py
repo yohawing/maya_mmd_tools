@@ -334,10 +334,13 @@ def _validate_reindex_specs(old_spec: MmdModelAuthoringSpec, new_spec: MmdModelA
 
 
 def capture_rest_position(root: str, joint: str, adapter: Any) -> tuple[float, float, float]:
-    """Capture world translation as PMX absolute rest coordinates."""
+    """Capture world translation as PMX absolute rest coordinates.
+
+    Matrices keep internal units, like the exported mesh, in any scene unit.
+    """
     _require_root_joint(adapter, root, joint)
     if hasattr(adapter, "xform"):
-        raw = _call(adapter, "xform", joint, query=True, worldSpace=True, translation=True)
+        raw = _call(adapter, "xform", joint, query=True, worldSpace=True, matrix=True)[12:15]
     else:
         raw = _get(adapter, joint, "worldMatrix[0]")
         if raw is None:
@@ -563,7 +566,7 @@ def prepare_selected_joint_registration(root: str, joint: str, adapter: Any) -> 
         index=max(indices, default=-1) + 1,
         parent_index=parent_index,
         tail_offset=(0.0, 0.0, 0.0),
-        rest_position=(0.0, 0.0, 0.0),
+        rest_position=capture_rest_position(root, joint, adapter),
         binding_identity=joint,
     )
 
