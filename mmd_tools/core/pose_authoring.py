@@ -105,7 +105,7 @@ def selected_pose_layer(cmds):
     preferred = [layer for layer in (selected or layers) if cmds.animLayer(layer, query=True, preferred=True)]
     candidates = preferred or selected
     if len(candidates) > 1:
-        raise RuntimeError("Paste Pose requires one selected animation layer")
+        raise RuntimeError("Select only one animation layer to key the pose")
     return candidates[0] if candidates else cmds.animLayer(query=True, root=True)
 
 
@@ -113,10 +113,10 @@ def validate_pose_input(cmds, plug):
     """Reject locked or non-animation drivers before creating any keys."""
     node = plug.split(".", 1)[0]
     if cmds.getAttr(plug, lock=True) or any(cmds.lockNode(node, query=True, lock=True) or []):
-        raise RuntimeError(f"Paste Pose input is locked: {plug}")
+        raise RuntimeError(f"Pose input is locked: {plug}")
     sources = cmds.listConnections(plug, source=True, destination=False, plugs=True) or []
     if len(sources) > 1:
-        raise RuntimeError(f"Paste Pose input has ambiguous writers: {plug}")
+        raise RuntimeError(f"Pose input has ambiguous writers: {plug}")
     for source in sources:
         node = source.split(".", 1)[0]
         # Maya's existing history query includes upstream layer inputs and
@@ -128,7 +128,7 @@ def validate_pose_input(cmds, plug):
                 continue
             if node_type.startswith("animBlendNode"):
                 continue
-            raise RuntimeError(f"Paste Pose input has an unsupported driver: {plug} ({node_type})")
+            raise RuntimeError(f"Pose input has an unsupported driver: {plug} ({node_type})")
 
 
 def resolve_model_pose_plugs(

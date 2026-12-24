@@ -1327,7 +1327,6 @@ class AnimationPresenter:
                     pending.append(parent)
         index_by_joint = {joint: index for index, joint in canonical.items()}
         parent_by_index = {}
-        bind_space_by_index = {}
         local_records = {}
         for index, joint in canonical.items():
             parents = cmds.listRelatives(joint, parent=True, fullPath=True) or []
@@ -1336,7 +1335,6 @@ class AnimationPresenter:
             if parent and str(cmds.nodeType(parent) or "") == "joint" and parent_index is None:
                 raise RuntimeError(f"MMD mirror parent context is unavailable: {joint}")
             parent_by_index[index] = parent_index
-            bind_space_by_index[index] = parent if parent_index is None else None
             try:
                 orient_values = tuple(
                     float(value) for value in cmds.getAttr(f"{joint}.jointOrient")[0]
@@ -1356,7 +1354,7 @@ class AnimationPresenter:
             transform.setRotation(orient)
             local_records[index] = (transform.asMatrix(), orient, translation)
 
-        return bind_world_contexts(canonical, parent_by_index, bind_space_by_index, local_records)
+        return bind_world_contexts(canonical, parent_by_index, local_records)
 
     @staticmethod
     def _mirror_control_bases(cmds, metadata) -> dict:
@@ -1453,14 +1451,14 @@ class AnimationPresenter:
                 continue
             joint_orient = (0.0, 0.0, 0.0, 1.0)
             bind_world_matrix = None
-            bind_space_node = None
+            bind_parent_matrix = None
             if owner == "MMD_OWNED" and cmds is not None:
                 joint_context = joint_contexts.get(joint)
                 if joint_context is None:
                     raise RuntimeError(f"MMD mirror joint context is unavailable: {joint}")
                 joint_orient = joint_context["joint_orient"]
                 bind_world_matrix = joint_context["bind_world_matrix"]
-                bind_space_node = joint_context["bind_space_node"]
+                bind_parent_matrix = joint_context["bind_parent_matrix"]
             if owner == "CONTROL_OWNED":
                 node = self._preferred_rig_control(joint)
                 if not node:
@@ -1487,7 +1485,7 @@ class AnimationPresenter:
                     "authoring_basis": authoring_basis,
                     "joint_orient": joint_orient,
                     "bind_world_matrix": bind_world_matrix,
-                    "bind_space_node": bind_space_node,
+                    "bind_parent_matrix": bind_parent_matrix,
                 }
             )
             seen.add(identity)
@@ -1544,7 +1542,7 @@ class AnimationPresenter:
                         entry,
                         joint_orient=context["joint_orient"],
                         bind_world_matrix=context["bind_world_matrix"],
-                        bind_space_node=context["bind_space_node"],
+                        bind_parent_matrix=context["bind_parent_matrix"],
                     )
 
                 mappings = [
