@@ -1212,8 +1212,10 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     user-modified rig fails closed without partially restoring the scene.
     EDIT journals are replayed by :func:`restore_mmd_control_rig_attached`,
     which reinstates the exact MMD-side connections and channel values before
-    the controls are removed.
+    the controls are removed.  Physics controls sit on top of the rig, so they
+    are removed first and hand their keys back to the MMD inputs.
     """
+    from . import secondary_bone_controls
 
     cmds = cmds_module or maya_cmds()
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)
@@ -1221,6 +1223,7 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
         return False
     inspect_mmd_control_rig(model_root, cmds_module=cmds)
     with _undo_chunk(cmds, "Restore and Remove MMD Control Rig"):
+        secondary_bone_controls.remove(model_root, cmds)
         restore_mmd_control_rig_attached(model_root, cmds_module=cmds)
         return remove_mmd_control_rig(model_root, cmds_module=cmds)
 
