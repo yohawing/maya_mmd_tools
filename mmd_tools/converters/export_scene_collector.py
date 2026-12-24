@@ -796,6 +796,7 @@ def _neutral_blend_shapes(shape: str):
         yield
         return
     was_modified = cmds.file(query=True, modified=True)
+    undo_enabled = cmds.undoInfo(query=True, state=True)
     disabled = []
     cmds.undoInfo(stateWithoutFlush=False)
     try:
@@ -806,7 +807,7 @@ def _neutral_blend_shapes(shape: str):
     finally:
         for node in disabled:
             cmds.setAttr(f"{node}.envelope", active[node])
-        cmds.undoInfo(stateWithoutFlush=True)
+        cmds.undoInfo(stateWithoutFlush=undo_enabled)
         cmds.file(modified=was_modified)
 
 

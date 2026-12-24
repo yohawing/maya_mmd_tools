@@ -601,8 +601,12 @@ class TestPmxExporter(MayaTestBase):
 
                 cmds.setAttr(blend + ".open", 1.0)
                 cmds.setAttr(blend + ".envelope", 0.8)
+                undo_enabled = cmds.undoInfo(query=True, state=True)
+                self.addCleanup(cmds.undoInfo, state=undo_enabled)
+                cmds.undoInfo(state=skinned)
                 active = ExportSceneCollector().collect_from_mesh(base)
 
+                self.assertEqual(cmds.undoInfo(query=True, state=True), skinned)
                 self.assertEqual(active["vertices"], neutral["vertices"])
                 self.assertEqual(active["morphs"], neutral["morphs"])
                 self.assertEqual(cmds.getAttr(blend + ".open"), 1.0)
