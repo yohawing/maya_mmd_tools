@@ -34,6 +34,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_MODEL_ROOT,
     ATTR_MMD_MODEL_NAME,
 )
+from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
 from mmd_tools.core.maya_identity import unique_long_name
 from mmd_tools.core.maya_name_utils import dag_leaf_name
 from mmd_tools.core.mmd_control_rig_builder import (
@@ -2492,14 +2493,15 @@ class VmdSceneCollector:
                 append_pose_readers[joint] = (
                     scene_joint,
                     _resolve_bind_pose(bone_bind_poses, self._mmd_bone_name(joint), scene_joint),
+                    _translate_unit_scales(scene_joint, input_routes.get(joint, {})),
                     self._is_native_dense_joint(
                         scene_joint, keyed_times_by_joint, keyless_dependency_joints, single_key_joints
                     ),
                 )
-            scene_joint, bind_pose, use_native = append_pose_readers[joint]
+            scene_joint, bind_pose, unit_scales, use_native = append_pose_readers[joint]
             values = read_pose(scene_joint, maya_frame, input_routes.get(joint, {}), use_native)
             return (
-                _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
+                _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
                 _maya_joint_rotate_to_vmd_quaternion(scene_joint, *values[3:], rotation_context.get(joint)),
             )
 
@@ -2671,6 +2673,7 @@ class VmdSceneCollector:
                     elif bulk_components is not None:
                         keyed_indices = {t: i for i, t in enumerate(keyed_frames)}
                     context = rotation_context.get(long_name)
+                    unit_scales = _translate_unit_scales(joint, route)
                     if context is None:
                         # Unindexed joints use the current pose's JO throughout this fit.
                         context = {"unindexedOrient": _joint_orient_values(joint)}
@@ -2683,7 +2686,7 @@ class VmdSceneCollector:
                         else:
                             values = read_pose(joint, maya_frame, route, not single_key)
                         return (
-                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
+                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
                             _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
                         )
 
@@ -4719,7 +4722,7 @@ class VmdSceneCollector:
                                     worldSpace=True,
                                     translation=True,
                                 )
-                            )
+                            ) * ui_distance_scale()
                             position = (
                                 float(target.x) / camera_motion_scale,
                                 float(target.y) / camera_motion_scale,
@@ -4751,6 +4754,7 @@ class VmdSceneCollector:
                                     "centerOfInterest",
                                     frame_number,
                                 )
+                                * ui_distance_scale()
                                 if _has_attr(camera_shape, "centerOfInterest")
                                 else None
                             )
@@ -4805,10 +4809,11 @@ class VmdSceneCollector:
                                 ),
                             )
                         else:
+                            unit_scale = ui_distance_scale()
                             position = (
-                                read_value(camera, "translateX", frame_number),
-                                read_value(camera, "translateY", frame_number),
-                                -read_value(camera, "translateZ", frame_number),
+                                read_value(camera, "translateX", frame_number) * unit_scale,
+                                read_value(camera, "translateY", frame_number) * unit_scale,
+                                -read_value(camera, "translateZ", frame_number) * unit_scale,
                             )
                         if not uses_aim_roll_rig and not uses_rigless_camera:
                             if uses_raw_mmd_attrs and all(
@@ -5570,7 +5575,7 @@ def _camera_shape(camera: str) -> Optional[str]:
 
 
 def _camera_world_pose(camera: str) -> tuple[om.MVector, om.MVector, om.MVector]:
-    """Read a camera's world eye, forward, and up vectors at current time."""
+    """Read a camera's world eye (internal units), forward, and up at current time."""
 
     eye = om.MVector(
         *cmds.xform(
@@ -5579,7 +5584,7 @@ def _camera_world_pose(camera: str) -> tuple[om.MVector, om.MVector, om.MVector]
             worldSpace=True,
             translation=True,
         )
-    )
+    ) * ui_distance_scale()
     matrix = om.MMatrix(cmds.getAttr(f"{camera}.worldMatrix[0]"))
     forward = om.MVector(0.0, 0.0, -1.0) * matrix
     up = om.MVector(0.0, 1.0, 0.0) * matrix
@@ -5680,17 +5685,39 @@ def _resolve_bind_pose(
         value = resolve_bind_translate(joint)
     if len(value) != 3:
         raise ValueError("bone bind pose must contain 3 numbers")
-    return (float(value[0]), float(value[1]), float(value[2]))
+    scale = ui_distance_scale()
+    return (float(value[0]) * scale, float(value[1]) * scale, float(value[2]) * scale)
+
+
+def _translate_unit_scales(
+    joint: str,
+    route: Mapping[str, tuple[str, str]],
+) -> Optional[tuple[float, float, float]]:
+    """Return per-axis factors to internal units, or None when none are needed.
+
+    Joint translates are read in UI units, but a route may lead to a unitless
+    node input that already holds internal units.
+    """
+    if ui_distance_scale() == 1.0:
+        return None
+    return tuple(
+        plug_distance_scale(".".join(route.get(attr, (joint, attr))))
+        for attr in _TRANSFORM_EXPORT_ATTRS[:3]
+    )
 
 
 def _maya_translate_to_vmd_position(
     translate: Sequence[float],
     bind_pose: Sequence[float],
     motion_scale: float,
+    unit_scales: Optional[Sequence[float]] = None,
 ) -> tuple[float, float, float]:
+    """Convert a local translate to a VMD offset from ``bind_pose`` (internal units)."""
     if abs(float(motion_scale)) < 1e-12:
         raise ValueError("motion_scale must not be zero")
     tx, ty, tz = (float(translate[0]), float(translate[1]), float(translate[2]))
+    if unit_scales is not None:
+        tx, ty, tz = tx * unit_scales[0], ty * unit_scales[1], tz * unit_scales[2]
     bx, by, bz = (float(bind_pose[0]), float(bind_pose[1]), float(bind_pose[2]))
     scale = float(motion_scale)
     return ((tx - bx) / scale, (ty - by) / scale, -(tz - bz) / scale)

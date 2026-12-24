@@ -3598,7 +3598,8 @@ def _plug_reaches_control(
     except Exception:
         return False
     if from_compound and any(
-        _canonical_plug(cmds, str(source)) == _canonical_plug(cmds, parent)
+        _canonical_plug(cmds, _skip_unit_conversion(cmds, str(source)))
+        == _canonical_plug(cmds, parent)
         for source in upstream
     ):
         return True
@@ -3606,6 +3607,18 @@ def _plug_reaches_control(
         _plug_reaches_control(cmds, str(source), control, _visited=visited)
         for source in upstream
     )
+
+
+def _skip_unit_conversion(cmds, plug: str) -> str:
+    """Return the source behind a unitConversion node Maya inserted on ``plug``."""
+
+    node = plug.split(".", 1)[0]
+    if str(cmds.nodeType(node) or "") != "unitConversion":
+        return plug
+    sources = cmds.listConnections(
+        f"{node}.input", source=True, destination=False, plugs=True
+    ) or []
+    return str(sources[0]) if sources else plug
 
 
 def _canonical_plug(cmds, plug: str) -> str:

@@ -2977,7 +2977,7 @@ class TestVmdSceneCollector(unittest.TestCase):
             ), mock.patch.object(
                 collector_module,
                 "_maya_translate_to_vmd_position",
-                side_effect=lambda values, _bind, _scale: tuple(values),
+                side_effect=lambda values, _bind, _scale, _units=None: tuple(values),
             ):
                 collector.collect_bone_frames(
                     ["center_joint"],

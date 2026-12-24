@@ -9,6 +9,7 @@ import maya.api.OpenMaya as om
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.constants import ATTR_MMD_BONE_NAME
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
+from mmd_tools.core.maya_distance import ui_distance_scale
 from mmd_tools.core.vpd_data.bone_pose import BonePose
 from mmd_tools.converters.vmd_anim_layer import add_transform_attrs_to_anim_layer
 from mmd_tools.converters.vmd_import_state import resolve_bind_translate
@@ -199,8 +200,9 @@ class VpdConverter:
             # VPD position is a bind-relative motion delta, matching VMD.
             position_delta = self._convert_position_mmd_to_maya(bone_pose.position)
             bind_position = resolve_bind_translate(maya_joint)
+            unit_scale = ui_distance_scale()
             position = [
-                float(bind) + float(delta)
+                float(bind) + float(delta) / unit_scale
                 for bind, delta in zip(bind_position, position_delta)
             ]
             current_position = [

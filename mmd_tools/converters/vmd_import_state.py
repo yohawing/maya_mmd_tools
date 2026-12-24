@@ -9,6 +9,7 @@ import maya.api.OpenMayaAnim as oma
 
 from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT, ATTR_MMD_PMX_REST_POSITION
 from ..core.logger import get_logger
+from ..core.maya_distance import ui_distance_scale
 from ..core.namespace_utils import NamespaceUtils
 from .vmd_context import VmdImportStateContext
 from .vmd_ik_enabled_animation import ik_node_is_owned_by_root, root_owned_joints
@@ -617,7 +618,7 @@ def get_stored_bind_translate(joint: str) -> Optional[Tuple[float, float, float]
 
 
 def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
-    """Return the joint's local bind translate for VMD/VPD offsets.
+    """Return the joint's local bind translate for VMD/VPD offsets in UI units.
 
     Models authored in Maya have no persisted import value, so derive it from
     the PMX rest positions that every authored bone carries.
@@ -630,7 +631,13 @@ def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
         return (0.0, 0.0, 0.0)
     parent = (cmds.listRelatives(joint, parent=True, fullPath=True) or [None])[0]
     parent_rest = (_pmx_rest_position(parent) if parent else None) or (0.0, 0.0, 0.0)
-    return (rest[0] - parent_rest[0], rest[1] - parent_rest[1], -(rest[2] - parent_rest[2]))
+    # PMX rest positions are unitless internal values.
+    scale = ui_distance_scale()
+    return (
+        (rest[0] - parent_rest[0]) / scale,
+        (rest[1] - parent_rest[1]) / scale,
+        -(rest[2] - parent_rest[2]) / scale,
+    )
 
 
 def _pmx_rest_position(node: str) -> Optional[Tuple[float, float, float]]:

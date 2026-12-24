@@ -17,6 +17,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_BONE_NAME,
 )
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.maya_distance import ui_distance_scale
 from mmd_tools.core.mmd_control_rig_builder import (
     CONTROL_RIG_CONTROL_OWNED,
     read_mmd_control_rig_metadata,
@@ -161,7 +162,7 @@ class VpdSceneCollector:
                 _maya_translate_to_vmd_position(
                     translate,
                     bind_translate,
-                    motion_scale=1.0,
+                    motion_scale=1.0 / ui_distance_scale(),
                 )
             )
             rotate = _finite_values(
