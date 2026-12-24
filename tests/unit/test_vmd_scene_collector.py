@@ -369,7 +369,7 @@ class TestVmdSceneCollector(unittest.TestCase):
         # This fake only stores endpoint values; it cannot evaluate Maya curves.
         # Keep routing/ownership/spooling tests isolated from numeric fitting,
         # which is covered by test_vmd_curve_fit and the real-Maya export tests.
-        def endpoint_rows(name, times, sample, *, morph=False, authored_times=None):
+        def endpoint_rows(name, times, sample, *, morph=False, authored_times=None, on_excess=None):
             result = []
             seen = set()
             for time in times:

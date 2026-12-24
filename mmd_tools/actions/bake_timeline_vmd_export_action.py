@@ -235,6 +235,26 @@ def _augment_dependency_bake_report(
                     },
                 )
             )
+    curve_excess = diagnostics.get("curve_excess")
+    if isinstance(curve_excess, Mapping) and curve_excess:
+        track, worst = max(curve_excess.items(), key=lambda item: item[1]["error_ratio"])
+        appended_issues.append(
+            ExportValidationIssue(
+                "UNSUPPORTED_FEATURE",
+                "warning",
+                False,
+                "scene.animation.vmd_curves",
+                f"VMD cannot reproduce the motion between frames of {len(curve_excess)} track(s). "
+                f"Largest difference: {track}, frames {worst['frame']}-{worst['frame'] + 1}, "
+                f"{worst['error_ratio']:.1f}x the tolerance. Values on whole frames are exact.",
+                "Place keys on whole 30 fps frames or lengthen the motion if the difference is visible.",
+                details={
+                    "track_count": len(curve_excess),
+                    "tracks": {name: dict(row) for name, row in curve_excess.items()},
+                    "aggregation_discriminator": "curves",
+                },
+            )
+        )
     if model_name_substitution:
         appended_issues.append(
             ExportValidationIssue(

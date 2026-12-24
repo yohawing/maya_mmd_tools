@@ -63,6 +63,7 @@ AGGREGATION_DISCRIMINATORS = frozenset(
         "bone",
         "bones",
         "morphs",
+        "curves",
         "cameras",
         "lights",
         "shadows",

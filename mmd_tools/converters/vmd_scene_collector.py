@@ -18,6 +18,7 @@ import struct
 import tempfile
 import time
 from contextlib import nullcontext
+from functools import partial
 from operator import itemgetter
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
@@ -1383,6 +1384,14 @@ class VmdSceneCollector:
         report["frame_count"] += max(0, int(frame_count))
         report["nonzero_frame_count"] += max(0, int(nonzero_frame_count))
 
+    def _record_curve_excess(self, kind: str, name: str, frame: int, error: float) -> None:
+        """Keep the worst between-frame error of each track VMD cannot reproduce."""
+
+        worst = self._diagnostics.setdefault("curve_excess", {})
+        track = f"{kind} {name}"
+        if track not in worst or error > worst[track]["error_ratio"]:
+            worst[track] = {"frame": frame, "error_ratio": error}
+
     def collect(self, options: Optional[Mapping[str, Any]] = None) -> dict:
         """Collect and publish low-overhead timing diagnostics."""
 
@@ -2712,7 +2721,10 @@ class VmdSceneCollector:
 
                     append_target = long_name in unrigged_appends and not static_keyless
                     sample = sample_append_target if append_target else sample_scene
-                    return fit_scene_track(bone_name, key_times, sample, authored_times=authored_times)
+                    return fit_scene_track(
+                        bone_name, key_times, sample, authored_times=authored_times,
+                        on_excess=partial(self._record_curve_excess, "bone", bone_name),
+                    )
 
                 fitted = fit_track()
                 for payload in fitted:
@@ -4432,7 +4444,8 @@ class VmdSceneCollector:
                     return _plug_float(node, attr, maya_frame)
 
                 fitted = fit_scene_track(
-                    str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times
+                    str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times,
+                    on_excess=partial(self._record_curve_excess, "morph", str(morph_name)),
                 )
                 weights = None
                 for payload in fitted:
