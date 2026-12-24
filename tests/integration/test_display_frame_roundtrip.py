@@ -111,6 +111,20 @@ class TestMorphAuthoringDisplayFrames(MayaTestBase):
         self.assertTrue(all(element["type"] == 1 for element in elements))
         return [names.get(element["index"]) for element in elements]
 
+    def test_unassigned_elements_do_not_block_morph_edits(self):
+        """PMX files may list -1 (no bone) in a display frame."""
+        plug = f"{self.root}.{ATTR_MMD_DISPLAY_FRAMES_JSON}"
+        frames = json.loads(cmds.getAttr(plug))
+        frames.append(
+            {"name": "空", "name_english": "", "special_flag": 0, "elements": [{"type": 0, "index": -1}]}
+        )
+        cmds.setAttr(plug, json.dumps(frames, ensure_ascii=False), type="string")
+
+        self.coordinator.create_morph(self.root, MmdMorphSpec("d", morph_type="bone", panel=3))
+
+        self.assertEqual(self._facial_names(), ["a", "b", "c", "d"])
+        self.assertEqual(json.loads(cmds.getAttr(plug))[-1]["elements"], [{"type": 0, "index": -1}])
+
     def test_created_morphs_are_listed_and_undoable(self):
         self.assertEqual(self._facial_frame()["name"], "表情")
         self.assertEqual(self._facial_names(), ["a", "b", "c"])

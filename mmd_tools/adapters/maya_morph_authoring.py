@@ -656,6 +656,8 @@ def _remap_display_frames_json(value: Any, swap: Mapping[int, int]) -> Any:
             element_type = _strict_index(element.get("type"), "display frame element type")
             if element_type not in {0, 1}:
                 _fail("display frame element type must be 0 or 1")
+            if element.get("index") == -1:
+                continue  # PMX placeholder without a bone or morph
             element_index = _strict_index(element.get("index"), "display frame element index")
             if element_type == 1:
                 element["index"] = swap.get(element_index, element_index)
