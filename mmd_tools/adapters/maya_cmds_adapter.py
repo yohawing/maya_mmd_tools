@@ -1,5 +1,7 @@
 """Thin adapter around maya.cmds used by application services and actions."""
 
+from ..core.texture_path_cache import is_ansi_incompatible_path
+
 
 class MayaCmdsAdapter:
     """Pass-through wrapper for the small maya.cmds surface used by UI services."""
@@ -54,8 +56,19 @@ class MayaCmdsAdapter:
         return bool(self._cmds.getAttr(attr_path, settable=True))
 
     def set_attr(self, *args, **kwargs):
-        """Pass through to maya.cmds.setAttr."""
-        return self._cmds.setAttr(*args, **kwargs)
+        """Pass through to maya.cmds.setAttr, keeping text outside the ANSI codepage."""
+        result = self._cmds.setAttr(*args, **kwargs)
+        if (
+            kwargs.get("type") == "string"
+            and not kwargs.get("lock")
+            and is_ansi_incompatible_path(args[1])
+        ):
+            # cmds.setAttr stores such characters as "?".  Write the value again
+            # through the API; undo still restores the value before setAttr.
+            import maya.api.OpenMaya as om
+
+            om.MSelectionList().add(args[0]).getPlug(0).setString(args[1])
+        return result
 
     def current_time(self):
         """Return the current Maya time in the active UI time unit."""

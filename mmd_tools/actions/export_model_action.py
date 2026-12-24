@@ -10,6 +10,7 @@ import tempfile
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
 from ..core.logger import get_logger
+from ..core.texture_path_cache import normalize_original_texture_key
 from ..validation.export_validator import (
     ExportValidationAcknowledgementRequired,
     ExportValidationError,
@@ -143,7 +144,32 @@ class ExportModelResult:
     validation_report_artifacts: Optional[ValidationReportArtifactPaths] = None
 
 
+def _relativize_texture_paths(model_data: dict, output_path: Any) -> None:
+    """Write textures below the PMX folder relative to it, so the folder can be shared."""
+    if not output_path:
+        return
+
+    def relative(path: Any) -> Any:
+        if isinstance(path, str) and os.path.isabs(path):
+            return normalize_original_texture_key(path, output_path)
+        return path
+
+    if model_data.get("textures"):
+        model_data["textures"] = [relative(path) for path in model_data["textures"]]
+    for material in model_data.get("materials") or ():
+        for key in ("texture_path", "sphere_texture_path", "toon_texture_path"):
+            if key in material:
+                material[key] = relative(material[key])
+
+
 def _default_collect_model_data(options: Dict[str, Any]) -> dict:
+    """Collect PMX model data with texture paths relative to the output file."""
+    model_data = _collect_scene_model_data(options)
+    _relativize_texture_paths(model_data, options.get("file_path"))
+    return model_data
+
+
+def _collect_scene_model_data(options: Dict[str, Any]) -> dict:
     """Collect minimum PMX-compatible model data from the requested model."""
     from ..converters.export_scene_collector import ExportSceneCollector
 
@@ -323,6 +349,7 @@ class ExportModelAction:
                     raise ValueError("Model export requires model_data or a collector")
                 collector_options = dict(request.options)
                 collector_options["export_format"] = export_format
+                collector_options["file_path"] = request.file_path
                 model_data = self._collector(collector_options)
 
             source_model_data = model_data
