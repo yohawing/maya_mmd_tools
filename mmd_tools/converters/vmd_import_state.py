@@ -22,6 +22,7 @@ from ..core.mmd_control_rig_motion import (
     control_rig_edit_ik_enabled_plugs_for_model,
     control_rig_edit_routes_for_joints,
 )
+from .bone_morph_runtime import _joint_bind_world_orientation
 from .light_converter import (
     MMD_SELF_SHADOW_DISTANCE_ATTR,
     MMD_SELF_SHADOW_MODE_ATTR,
@@ -530,8 +531,8 @@ def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, 
 def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, float, float]], logger) -> None:
     """Restore joints to their bind pose after animation keys have been removed.
 
-    Uses dagPose -restore -bindPose first.  Joints outside that pose, or all of
-    them when there is none, get the captured rest translate and zero rotation.
+    Uses dagPose -restore -bindPose first.  MMD bones outside that pose, or all
+    joints when there is none, get the captured rest translate and zero rotation.
     """
     if not joints:
         return
@@ -556,6 +557,8 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
     for joint in joints:
         if not cmds.objExists(joint) or _long_names([joint]) & restored_by_pose:
             continue
+        if restored_by_pose and not has_bind_translate(joint):
+            continue  # not an MMD bone, such as a user-added prop
         try:
             cmds.setAttr(f"{joint}.rotate", 0.0, 0.0, 0.0)
             translate = fallback_translates.get(joint)
@@ -633,13 +636,12 @@ def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
         return (0.0, 0.0, 0.0)
     parent = (cmds.listRelatives(joint, parent=True, fullPath=True) or [None])[0]
     parent_rest = (_pmx_rest_position(parent) if parent else None) or (0.0, 0.0, 0.0)
+    offset = om.MVector(rest[0] - parent_rest[0], rest[1] - parent_rest[1], -(rest[2] - parent_rest[2]))
+    if parent:
+        # joint.translate is expressed in the parent's oriented frame.
+        offset = offset.rotateBy(_joint_bind_world_orientation(parent).inverse())
     # PMX rest positions are unitless internal values.
-    scale = ui_distance_scale()
-    return (
-        (rest[0] - parent_rest[0]) / scale,
-        (rest[1] - parent_rest[1]) / scale,
-        -(rest[2] - parent_rest[2]) / scale,
-    )
+    return tuple(offset / ui_distance_scale())
 
 
 def _pmx_rest_position(node: str) -> Optional[Tuple[float, float, float]]:
