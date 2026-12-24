@@ -527,6 +527,7 @@ def make_bone_reset_plan(
     discovered_bones: Sequence[MmdBoneSpec],
     *,
     requested_order: Sequence[str] | None = None,
+    deleted_bones: Sequence[str] = (),
     blockers: Sequence[str] = (),
     warnings: Sequence[str] = (),
 ) -> BoneResetPlan:
@@ -537,6 +538,7 @@ def make_bone_reset_plan(
     current rest position; all other semantic fields remain authoritative in
     the persisted spec.  New descriptors are appended after the requested
     pending order and are compacted to contiguous PMX indices.
+    ``deleted_bones`` labels bones already absent from ``spec`` for the diff.
     """
 
     try:
@@ -624,7 +626,7 @@ def make_bone_reset_plan(
             expected_fingerprint=spec.fingerprint(),
             requested_order=tuple(ordered_bindings),
             added_bindings=tuple(added),
-            removed_bindings=tuple(removed),
+            removed_bindings=(*removed, *deleted_bones),
             rest_updated_indices=tuple(updated_indices),
             blockers=tuple(str(item) for item in blockers),
             warnings=tuple(str(item) for item in warnings),

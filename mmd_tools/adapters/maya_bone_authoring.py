@@ -7,7 +7,7 @@ performed before the first write in a reindex or unregister operation.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import replace
 import json
 import math
@@ -780,7 +780,12 @@ def _scene_display_payload(adapter: Any, root: str) -> tuple[str, list[dict[str,
     return raw, frame_items
 
 
-def _remap_display_frames(frames: list[dict[str, Any]], mapping: Mapping[int, int]) -> list[dict[str, Any]]:
+def _remap_display_frames(
+    frames: list[dict[str, Any]],
+    mapping: Mapping[int, int],
+    deleted: Container[int] = (),
+) -> list[dict[str, Any]]:
+    """Remap bone elements and drop the ones whose bone was deleted."""
     result = []
     for frame_index, frame in enumerate(frames):
         elements = frame.get("elements")
@@ -795,6 +800,8 @@ def _remap_display_frames(frames: list[dict[str, Any]], mapping: Mapping[int, in
             kind = element.get("type")
             if kind in (0, "bone"):
                 old_index = _require_index(element.get("index"), field="display frame bone index", minimum=0)
+                if old_index in deleted:
+                    continue
                 if old_index not in mapping:
                     _fail(f"display frame references unknown bone index {old_index}")
                 element["index"] = mapping[old_index]
@@ -906,8 +913,13 @@ def apply_bone_reindex(
     old_spec: MmdModelAuthoringSpec,
     new_spec: MmdModelAuthoringSpec,
     adapter: Any,
+    deleted: Container[int] = (),
 ) -> None:
-    """Remap all known bone references in one prevalidated adapter call."""
+    """Remap all known bone references in one prevalidated adapter call.
+
+    References to ``deleted`` bone indices are dropped; any other unknown
+    reference fails before the first write.
+    """
     mapping = _validate_reindex_specs(old_spec, new_spec)
     _require_string(root, field="root")
     joints = _descendant_joints(adapter, root)
@@ -921,7 +933,7 @@ def apply_bone_reindex(
 
     # Validate all direct bone references and build the final values before any
     # temporary index write occurs.
-    direct_updates: list[tuple[str, str, int]] = []
+    direct_updates: list[tuple[str, str, int | str]] = []
     for joint, old_bone in ((binding, by_binding[binding]) for binding in scene_joints):
         if _read_int(adapter, joint, ATTR_MMD_BONE_INDEX) != old_bone.index:
             _fail(f"scene bone index mismatch for {joint}")
@@ -946,9 +958,12 @@ def apply_bone_reindex(
             if not present:
                 _fail(f"{joint} is missing {field} metadata")
             for attr in present:
-                if _read_int(adapter, joint, attr) != old_value:
+                actual = _read_int(adapter, joint, attr)
+                if not _matches_reference(actual, old_value, deleted):
                     _fail(f"{joint}.{attr} does not match old_spec")
                 direct_updates.append((joint, attr, new_value if new_value is not None else -1))
+                if actual != old_value and _exists(adapter, joint, ATTR_MMD_CONNECTION_BONE):
+                    direct_updates.append((joint, ATTR_MMD_CONNECTION_BONE, ""))
         if _exists(adapter, joint, ATTR_MMD_IK_LINKS):
             links = _mapping_list(
                 _read_json(adapter, joint, ATTR_MMD_IK_LINKS, field=f"{joint}.{ATTR_MMD_IK_LINKS}"),
@@ -972,7 +987,7 @@ def apply_bone_reindex(
             _fail(f"{joint}.{ATTR_MMD_IK_LINKS} is missing")
 
     display = _scene_display_payload(adapter, root)
-    display_json = None if display is None else json.dumps(_remap_display_frames(display[1], mapping), ensure_ascii=False, separators=(",", ":"))
+    display_json = None if display is None else json.dumps(_remap_display_frames(display[1], mapping, deleted), ensure_ascii=False, separators=(",", ":"))
     physics_updates: list[tuple[str, int]] = []
     for node in _call(adapter, "list_relatives", root, allDescendents=True, fullPath=True) or []:
         node = str(node)
@@ -996,7 +1011,7 @@ def apply_bone_reindex(
     for joint in scene_joints:
         _set_attr(adapter, joint, ATTR_MMD_BONE_INDEX, "long", -(by_binding[joint].index + 1))
     for joint, attr, value in direct_updates:
-        _set_attr(adapter, joint, attr, "string" if attr == ATTR_MMD_IK_LINKS else "long", value)
+        _set_attr(adapter, joint, attr, "string" if isinstance(value, str) else "long", value)
     for joint in scene_joints:
         new_bone = next(item for item in new_spec.bones if item.binding_identity == joint)
         _set_attr(adapter, joint, ATTR_MMD_BONE_INDEX, "long", new_bone.index)
@@ -1162,20 +1177,39 @@ def _read_only_reason(node: str, adapter: Any) -> str | None:
     return None
 
 
-def _validate_removed_scene_references(
-    root: str,
-    removed: Mapping[str, MmdBoneSpec],
-    adapter: Any,
-) -> list[str]:
-    """Inspect display/physics/morph references without mutating Maya."""
-    blockers: list[str] = []
-    removed_indices = {bone.index for bone in removed.values()}
+def _matches_reference(actual: int, expected: int, deleted: Container[int]) -> bool:
+    """Compare a stored reference; one to a deleted bone reads as no connection."""
+    return actual == expected or (expected == -1 and actual in deleted)
+
+
+def _deleted_bone_indices(root: str, spec: MmdModelAuthoringSpec, adapter: Any) -> set[int]:
+    """Return indices whose joint is gone but which the scene still implies.
+
+    The spec is read from surviving joints, so deleted bones only show up as
+    index gaps and as references that no longer resolve.
+    """
+    existing = {bone.index for bone in spec.bones}
+    referenced = set(range(max(existing, default=-1)))
     display = _scene_display_payload(adapter, root)
     if display is not None:
         for frame in display[1]:
-            for element in frame.get("elements", []):
-                if element.get("type") in (0, "bone") and element.get("index") in removed_indices:
-                    blockers.append("removed bone is referenced by display frames")
+            referenced.update(
+                element["index"] for element in frame["elements"] if element["type"] in (0, "bone")
+            )
+    for node in _call(adapter, "list_relatives", root, allDescendents=True, fullPath=True) or []:
+        for attr in ("relatedBoneIndex", ATTR_MMD_CONNECT_INDEX, ATTR_MMD_CONNECT_BONE_INDEX):
+            if _exists(adapter, str(node), attr):
+                referenced.add(_read_int(adapter, str(node), attr))
+    return {index for index in referenced - existing if index >= 0}
+
+
+def _validate_removed_scene_references(
+    root: str,
+    removed_indices: set[int],
+    adapter: Any,
+) -> list[str]:
+    """Inspect physics/morph references without mutating Maya."""
+    blockers: list[str] = []
     for node in _call(adapter, "list_relatives", root, allDescendents=True, fullPath=True) or []:
         node = str(node)
         if _exists(adapter, node, "relatedBoneIndex") and _read_int(adapter, node, "relatedBoneIndex") in removed_indices:
@@ -1198,6 +1232,7 @@ def _validate_scene_binding_payload(
     root: str,
     spec: MmdModelAuthoringSpec,
     adapter: Any,
+    deleted: Container[int],
 ) -> list[str]:
     """Check registered joint reference metadata before structural writes."""
     blockers: list[str] = []
@@ -1228,7 +1263,7 @@ def _validate_scene_binding_payload(
                 blockers.append(f"{binding} is missing {field} metadata")
                 continue
             for attr in present:
-                if _read_int(adapter, binding, attr) != value:
+                if not _matches_reference(_read_int(adapter, binding, attr), value, deleted):
                     blockers.append(f"{binding}.{attr} does not match authoring spec")
         if bone.ik_links:
             if not _exists(adapter, binding, ATTR_MMD_IK_LINKS):
@@ -1291,8 +1326,13 @@ def plan_bone_reset(
                 continue
             scene_registered.add(joint)
         removed = {binding: bone for binding, bone in by_binding.items() if binding not in descendants}
-        blockers.extend(_validate_scene_binding_payload(root, current_spec, adapter))
-        blockers.extend(_validate_removed_scene_references(root, removed, adapter))
+        deleted = _deleted_bone_indices(root, current_spec, adapter)
+        blockers.extend(_validate_scene_binding_payload(root, current_spec, adapter, deleted))
+        blockers.extend(
+            _validate_removed_scene_references(
+                root, deleted | {bone.index for bone in removed.values()}, adapter
+            )
+        )
         descriptors: list[MmdBoneSpec] = []
         descendant_set = set(descendants)
         direct_children = {
@@ -1382,10 +1422,18 @@ def plan_bone_reset(
                 for bone in current_spec.bones
                 if bone.binding_identity in {item.binding_identity for item in descriptors}
             )
+        else:
+            # The Bone Tab may still list joints deleted since its last refresh.
+            effective_order = tuple(
+                binding
+                for binding in effective_order
+                if binding in by_binding or _call(adapter, "object_exists", binding)
+            )
         plan = make_bone_reset_plan(
             current_spec,
             descriptors,
             requested_order=effective_order,
+            deleted_bones=tuple(f"bone index {index}" for index in sorted(deleted)),
             blockers=blockers,
             warnings=tuple(derivation_warnings) + (() if warning is None else (warning,)),
         )
@@ -1421,7 +1469,9 @@ def apply_bone_reset_structure(
             unregister_existing_joint(root, binding, adapter)
 
     additions = [bone for bone in target.bones if bone.binding_identity not in by_binding]
-    next_index = max((bone.index for bone in current.bones), default=-1) + 1
+    # Skip deleted indices so leftover references never land on a new bone.
+    deleted = _deleted_bone_indices(root, current, adapter)
+    next_index = max({bone.index for bone in current.bones} | deleted, default=-1) + 1
     intermediate_indices: dict[str, int] = {
         binding: bone.index
         for binding, bone in by_binding.items()
@@ -1475,7 +1525,7 @@ def apply_bone_reset_structure(
     )
     # One complete remap updates indices and all known display/physics/morph
     # references after additions/removals have been staged.
-    apply_bone_reindex(root, intermediate, target, adapter)
+    apply_bone_reindex(root, intermediate, target, adapter, deleted)
     return target
 
 
