@@ -7,7 +7,9 @@ import json
 import math
 from typing import TYPE_CHECKING
 
+from ...converters.vmd_import_state import resolve_bind_translate
 from ...core.constants import (
+    ATTR_MMD_PMX_REST_POSITION,
     ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON,
     ATTR_MMD_BONE_INDEX,
     ATTR_MMD_BONE_NAME,
@@ -1272,11 +1274,13 @@ class AnimationPresenter:
         self.view.picker_tabs.setCurrentIndex(self.view.TAB_BODY)
 
     def _mirror_bind_translation(self, joint: str):
-        """Read an imported joint's absolute local bind translation."""
+        """Read an imported or authored joint's absolute local bind translation."""
 
         attribute = "mmd_vmd_bind_translate"
         try:
             if not self.maya_adapter.attribute_exists(attribute, joint):
+                if self.maya_adapter.attribute_exists(ATTR_MMD_PMX_REST_POSITION, joint):
+                    return resolve_bind_translate(joint)
                 raise RuntimeError(f"MMD mirror bind translation is unavailable: {joint}")
             raw = self.maya_adapter.get_attr(f"{joint}.{attribute}")
             values = json.loads(raw) if isinstance(raw, str) else raw
@@ -3148,13 +3152,15 @@ class AnimationPresenter:
         self,
         joints: list[str],
     ) -> dict[str, tuple[float, float, float]]:
-        """Read persisted import-time local translations for selected joints."""
+        """Read imported or authored local rest translations for selected joints."""
         bind_translations: dict[str, tuple[float, float, float]] = {}
         for joint in joints:
             try:
                 if not self.maya_adapter.attribute_exists(
                     "mmd_vmd_bind_translate", joint
                 ):
+                    if self.maya_adapter.attribute_exists(ATTR_MMD_PMX_REST_POSITION, joint):
+                        bind_translations[joint] = resolve_bind_translate(joint)
                     continue
                 raw_value = self.maya_adapter.get_attr(
                     f"{joint}.mmd_vmd_bind_translate"

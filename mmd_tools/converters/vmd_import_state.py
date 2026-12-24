@@ -512,14 +512,13 @@ def clear_existing_motion(
 
 
 def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, float, float]]:
-    """Capture translate fallback values before motion keys are removed."""
+    """Capture rest translates, or current ones for joints without a known rest."""
     fallback_translates = {}
     for joint in joints:
         if not cmds.objExists(joint):
             continue
-        stored = get_stored_bind_translate(joint)
-        if stored is not None:
-            fallback_translates[joint] = stored
+        if has_bind_translate(joint):
+            fallback_translates[joint] = resolve_bind_translate(joint)
             continue
         try:
             fallback_translates[joint] = tuple(cmds.getAttr(f"{joint}.translate")[0])
@@ -531,14 +530,14 @@ def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, 
 def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, float, float]], logger) -> None:
     """Restore joints to their bind pose after animation keys have been removed.
 
-    Uses dagPose -restore -bindPose first; if that fails (no bind pose node),
-    falls back to the translate values captured before keys were removed.
+    Uses dagPose -restore -bindPose first.  Joints outside that pose, or all of
+    them when there is none, get the captured rest translate and zero rotation.
     """
     if not joints:
         return
 
     # Try dagPose restore on the first joint to find and apply the bind pose
-    dag_pose_restored = False
+    restored_by_pose = set()
     for joint in joints:
         if not cmds.objExists(joint):
             continue
@@ -546,18 +545,16 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
         if bind_poses:
             try:
                 cmds.dagPose(bind_poses[0], restore=True)
-                dag_pose_restored = True
+                restored_by_pose = _long_names(
+                    cmds.dagPose(bind_poses[0], query=True, members=True)
+                )
             except Exception as exc:
                 logger.debug(f"dagPose restore failed: {exc}")
             break
 
-    if dag_pose_restored:
-        return
-
-    # Fallback: zero out rotate and restore stored bind translate when available.
     restored = 0
     for joint in joints:
-        if not cmds.objExists(joint):
+        if not cmds.objExists(joint) or _long_names([joint]) & restored_by_pose:
             continue
         try:
             cmds.setAttr(f"{joint}.rotate", 0.0, 0.0, 0.0)
@@ -568,7 +565,7 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
         except Exception as exc:
             logger.debug("Failed to restore joint fallback rest pose for %s: %s", joint, exc)
     if restored:
-        logger.debug(f"Fallback: restored {restored} joints from snapshots (no dagPose)")
+        logger.debug(f"Restored {restored} joints outside the bind pose from rest values")
 
 
 def store_bind_translate(
@@ -615,6 +612,11 @@ def get_stored_bind_translate(joint: str) -> Optional[Tuple[float, float, float]
         return (float(values[0]), float(values[1]), float(values[2]))
     except Exception:
         return None
+
+
+def has_bind_translate(joint: str) -> bool:
+    """Return whether a joint carries an imported or authored rest position."""
+    return get_stored_bind_translate(joint) is not None or _pmx_rest_position(joint) is not None
 
 
 def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
