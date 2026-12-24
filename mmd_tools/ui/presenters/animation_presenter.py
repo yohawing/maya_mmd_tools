@@ -2998,6 +2998,24 @@ class AnimationPresenter:
                 if not routed_targets:
                     raise RuntimeError("Reset Pose has no authored semantic targets")
                 targets = routed_targets
+            elif not (self.maya_adapter.ls(selection=True) or []):
+                # A whole-model reset also covers joints without a controller.
+                from ...core.pose_authoring import (
+                    TRANSFORM_CHANNELS,
+                    resolve_uncontrolled_pose_plugs,
+                )
+
+                uncontrolled = resolve_uncontrolled_pose_plugs(root, cmds)
+                authored_plugs_by_target = {
+                    target: tuple(f"{target}.{channel}" for channel in TRANSFORM_CHANNELS)
+                    for target in targets
+                }
+                authored_plugs_by_target.update(uncontrolled)
+                targets = [*targets, *uncontrolled]
+                bind_translations = {
+                    **bind_translations,
+                    **self._selected_bind_translations(list(uncontrolled)),
+                }
             transaction = ResetPoseTransaction(
                 self.maya_adapter,
                 model_root=root,

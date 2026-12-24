@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 from maya import cmds
 
@@ -11,6 +12,9 @@ from mmd_tools.converters.vmd_import_state import (
     _restore_joints_to_rest,
 )
 from mmd_tools.converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
+from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.pose_authoring import resolve_uncontrolled_pose_plugs
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
 from mmd_tools.ui.rest_pose_transaction import ResetPoseTransaction
@@ -97,3 +101,37 @@ class TestRestPoseAfterMotion(MayaTestBase):
         for plug in proxied:
             self.assertAlmostEqual(cmds.getAttr(authoring_proxy_channel(plug)), 0.0, places=5)
             self.assertAlmostEqual(cmds.getAttr(plug), 0.0, places=5)
+
+    def test_whole_control_rig_reset_covers_joints_without_a_controller(self):
+        import_mmd_file(
+            str(DATA / "yw_test_model.pmx"),
+            options={"setup_rig": True, "import_physics": False},
+        )
+        root = cmds.ls("*.mmd_model_name", objectsOnly=True, long=True)[0]
+        joints = cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True)
+        rest = {joint: cmds.xform(joint, query=True, worldSpace=True, matrix=True) for joint in joints}
+        build_mmd_control_rig(root)
+        enter_mmd_control_rig_edit(root)
+        import_mmd_file(
+            str(DATA / "yw_test_model_control_rig_vmd.vmd"),
+            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_mode": False, "target_model": root},
+        )
+        plugs = resolve_uncontrolled_pose_plugs(root, cmds)
+        ankles = [joint for joint, inputs in plugs.items() if "inputRotateElement" in inputs[0]]
+        self.assertTrue(ankles)
+        for joint in ankles:
+            cmds.setAttr(authoring_proxy_channel(plugs[joint][0], cmds), 25.0)
+        status = []
+        presenter = AnimationPresenter.__new__(AnimationPresenter)
+        presenter.maya_adapter = MayaCmdsAdapter()
+        presenter.app_state = SimpleNamespace(current_model_root=root)
+        presenter._set_status = lambda key, **values: status.append((key, values))
+        cmds.select(clear=True)
+
+        presenter._on_reset_pose()
+
+        self.assertEqual(status[0][0], "reset_pose_applied", status)
+        for joint, expected in rest.items():
+            actual = cmds.xform(joint, query=True, worldSpace=True, matrix=True)
+            for value, target in zip(actual, expected):
+                self.assertAlmostEqual(value, target, places=3, msg=joint)
