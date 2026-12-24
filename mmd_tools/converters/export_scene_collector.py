@@ -801,7 +801,13 @@ def _neutral_blend_shapes(shape: str):
     cmds.undoInfo(stateWithoutFlush=False)
     try:
         for node in active:
-            cmds.setAttr(f"{node}.envelope", 0.0)
+            try:
+                cmds.setAttr(f"{node}.envelope", 0.0)
+            except RuntimeError as exc:
+                raise ValueError(
+                    f"Cannot disable blendShape '{node}' because its envelope is locked or connected. "
+                    "Set its morph weights to 0 or unlock the envelope before exporting."
+                ) from exc
             disabled.append(node)
         yield
     finally:

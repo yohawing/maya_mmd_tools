@@ -612,6 +612,18 @@ class TestPmxExporter(MayaTestBase):
                 self.assertEqual(cmds.getAttr(blend + ".open"), 1.0)
                 self.assertAlmostEqual(cmds.getAttr(blend + ".envelope"), 0.8, places=6)
 
+    def test_collect_names_the_blend_shape_that_cannot_be_neutralized(self):
+        """A locked envelope stops the export with the node to fix."""
+        base = cmds.polyCube(name="face", constructionHistory=False)[0]
+        target = cmds.duplicate(base, name="open")[0]
+        blend = cmds.blendShape(target, base, name="faceMorphs")[0]
+        cmds.setAttr(blend + ".envelope", lock=True)
+        ExportSceneCollector().collect_from_mesh(base)
+
+        cmds.setAttr(blend + ".open", 1.0)
+        with self.assertRaisesRegex(ValueError, "faceMorphs.*morph"):
+            ExportSceneCollector().collect_from_mesh(base)
+
     def test_collect_splits_hard_edge_normals_only(self):
         """Hard-edge corners keep per-face normals; soft edges stay one vertex."""
         transform, mesh_fn = self._make_folded_quads("hard_edge")
