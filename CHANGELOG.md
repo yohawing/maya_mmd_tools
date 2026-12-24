@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - HumanIK setup no longer reports a failed T-pose restore when Control Rig values were merely out of date. (#219)
 - Deleting a Control Rig now also removes its physics controls and returns their keys to the bones. (#220)
+- Arm IK accepts rounding-level scale differences, and otherwise names the scaled node to reset. (#220)
 
 ## [0.9.2] - 2026-12-23
 
