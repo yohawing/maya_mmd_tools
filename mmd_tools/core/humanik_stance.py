@@ -299,6 +299,13 @@ def _restore_attribute_if_changed(
         return False
 
     locked, incoming = _attribute_write_state(cmds, plug)
+    if incoming:
+        # Maya can keep serving the T-pose value of a driven plug after its
+        # inputs are back in place; judge the re-evaluated value instead.
+        cmds.dgdirty(plug)
+        residual = _matrix_residual(_attribute_vector(cmds, plug), expected)
+        if residual <= STANCE_ATTRIBUTE_WRITE_TOLERANCE:
+            return False
     if locked or incoming:
         state = []
         if locked:
@@ -664,6 +671,8 @@ class HumanIkStanceTransaction:
                     attribute_failures.append(
                         {"plug": f"{joint}.{attribute}", "error": str(attribute_error)}
                     )
+            # Skin products below must not come from cached T-pose matrices.
+            self.cmds.dgdirty(list(self.restore_joints))
             try:
                 self.cmds.refresh(force=True)
             except Exception:

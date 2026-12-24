@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- HumanIK setup no longer reports a failed T-pose restore when Control Rig values were merely out of date. (#219)
+
 ## [0.9.2] - 2026-12-23
 
 ### Changed

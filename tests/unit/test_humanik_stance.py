@@ -41,12 +41,18 @@ class _FakeCmds:
         self.locked_plugs = set()
         self.node_types = {}
         self.raise_on_noop_write = False
+        self.reevaluated = {}
         for joint in self.matrices:
             self.attrs[f"{joint}.rotate"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.jointOrient"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.rotateAxis"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.translate"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.scale"] = [(1.0, 1.0, 1.0)]
+
+    def dgdirty(self, *plugs, **_kwargs):
+        for plug in plugs:
+            if isinstance(plug, str) and plug in self.reevaluated:
+                self.attrs[plug] = self.reevaluated[plug]
 
     def getAttr(self, plug, **kwargs):
         self.calls.append(("getAttr", plug, kwargs))
@@ -690,6 +696,18 @@ class TestHumanIkStance(unittest.TestCase):
         written = {call[1] for call in cmds.calls if call[0] == "setAttr"}
         self.assertNotIn(locked_translate, written)
         self.assertNotIn(connected_rotate, written)
+
+    def test_stale_driven_assignment_is_reevaluated_before_failing(self):
+        tx, cmds = self._transaction()
+        plug = "|model|left_forearm.rotate"
+        cmds.connections[plug] = ["|rig.outputRotate"]
+
+        tx.enter()
+        cmds.attrs[plug] = [(8.6e-5, 0.0, 0.0)]
+        cmds.reevaluated[plug] = [(0.0, 0.0, 0.0)]
+
+        self.assertTrue(tx.restore()["passed"])
+        self.assertFalse(any(call[0] == "setAttr" and call[1] == plug for call in cmds.calls))
 
     def test_changed_connected_assignment_reports_context_without_writing(self):
         tx, cmds = self._transaction()
