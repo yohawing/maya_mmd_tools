@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request replaces its running checks.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     name: Ruff

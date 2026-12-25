@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from os import cpu_count
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -11,6 +13,10 @@ from tools.nox.native import _is_expected_environment_import_failure
 
 
 PROBE_TIMEOUT_SECONDS = 30
+PROBE_WORKERS = min(8, cpu_count() or 1)
+# Every pytest worker collects all modules, so more than four stops helping.
+# A module stays in one worker because its tests may share module-level state.
+PYTEST_PARALLEL_ARGS = ("-n", str(min(4, cpu_count() or 1)), "--dist", "loadfile")
 
 
 def _discover_unit_modules(root: Path) -> list[Path]:
@@ -67,13 +73,12 @@ def run_ci_unit(
     importable: list[str] = []
     skipped: list[str] = []
     classification_lines: list[str] = []
-    for py_file in module_files:
-        module_name = f"tests.unit.{py_file.stem}"
-        is_importable, detail = _probe_import(
-            module_name,
-            root=checkout,
-            run_process=run_process,
+    module_names = [f"tests.unit.{py_file.stem}" for py_file in module_files]
+    with ThreadPoolExecutor(PROBE_WORKERS) as pool:
+        probes = list(
+            pool.map(lambda name: _probe_import(name, root=checkout, run_process=run_process), module_names)
         )
+    for py_file, module_name, (is_importable, detail) in zip(module_files, module_names, probes):
         if is_importable:
             importable.append(module_name)
             classification_lines.append(f"[ci_unit] {py_file.name}: importable")
@@ -107,7 +112,7 @@ def run_ci_unit(
 
         pytest_main = pytest.main
     try:
-        return int(pytest_main(["--pyargs", *importable]))
+        return int(pytest_main([*PYTEST_PARALLEL_ARGS, "--pyargs", *importable]))
     except Exception as exc:
         print(f"[ci_unit] pytest execution failed: {exc}", file=sys.stderr)
         return 1

@@ -159,7 +159,10 @@ def run_ci_unit(
     run_logged_subprocess,
 ) -> None:
     """Run the isolated ci_unit resolver and retain its single full log."""
-    command = ["uvx", "--with", "pytest", "--", "python", "-m", "tools.nox.ci_unit_runner"]
+    command = [
+        "uvx", "--with", "pytest", "--with", "pytest-xdist",
+        "--", "python", "-m", "tools.nox.ci_unit_runner",
+    ]
     returncode, log_path, (_, repeated_warnings) = run_logged_subprocess(
         command,
         log_path=root / "build" / "reports" / "ci_unit_tests.log",
