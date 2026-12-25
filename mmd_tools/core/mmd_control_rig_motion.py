@@ -70,7 +70,6 @@ from mmd_tools.core.mmd_control_rig_anim_layers import (
     restore_mmd_control_rig_anim_layer_journal,
     restore_mmd_control_rig_anim_layer_route,
 )
-from mmd_tools.core.maya_animation_utils import is_plug_animated_or_driven
 from mmd_tools.converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
 from mmd_tools.core.mmd_control_rig_rotation_bake import (
     ROUTE_SAME_BASIS,
@@ -1877,6 +1876,11 @@ def _assert_bake_route_supported(
                     )
 
 
+_BASIS_ATTRIBUTES = tuple(
+    f"{attribute}{axis}" for attribute in ("rotate", "scale") for axis in ("", *"XYZ")
+)
+
+
 def _parent_basis_is_animated_or_driven(cmds, parent: str) -> bool:
     """Return whether a parent's rotation/scale basis can vary over time.
 
@@ -1888,19 +1892,32 @@ def _parent_basis_is_animated_or_driven(cmds, parent: str) -> bool:
     lightweight command doubles retain the static-value path.
     """
 
-    for attribute in ("rotate", "scale"):
-        if is_plug_animated_or_driven(
-            f"{parent}.{attribute}",
-            cmds_module=cmds,
-        ):
-            return True
-        for axis in "XYZ":
-            if is_plug_animated_or_driven(
-                f"{parent}.{attribute}{axis}",
-                cmds_module=cmds,
-            ):
-                return True
-    return False
+    # One query per node: this runs for every ancestor of every authored channel.
+    try:
+        connections = cmds.listConnections(
+            parent,
+            source=True,
+            destination=False,
+            connections=True,
+            plugs=True,
+        ) or []
+    except Exception:
+        connections = []
+    if any(
+        str(plug).partition(".")[2] in _BASIS_ATTRIBUTES for plug in connections[::2]
+    ):
+        return True
+    try:
+        return bool(
+            cmds.keyframe(
+                parent,
+                attribute=_BASIS_ATTRIBUTES,
+                query=True,
+                timeChange=True,
+            )
+        )
+    except Exception:
+        return False
 
 
 def _classify_route(cmds, binding: Mapping[str, Any], target: str):
@@ -1961,6 +1978,7 @@ def _classify_route(cmds, binding: Mapping[str, Any], target: str):
                     or _parent_basis_is_animated_or_driven(cmds, parent)
                 ):
                     reasons.append("parent_basis")
+                    break
                 current = parent
         except Exception:
             pass
@@ -2846,13 +2864,32 @@ def _curve_representation_target_matches(cmds, row: Mapping[str, Any], target: s
     return str(row.get("target") or "") == str(target)
 
 
+def _matching_curve_representations(cmds, rows, target: str):
+    """Yield the rows for ``target``, asking Maya only about plausible ones.
+
+    There is one row per authored channel and one lookup per channel, so
+    resolving every row's UUID would cost a quadratic number of Maya commands.
+    """
+    if not rows:
+        return
+    node, _, attribute = str(target).partition(".")
+    node_uuids = {str(value) for value in cmds.ls(node, uuid=True) or []}
+    for row in rows:
+        ref = row.get("targetRef")
+        if (
+            isinstance(ref, dict)
+            and ref.get("nodeUuid")
+            and ref.get("attribute")
+            and (ref["attribute"] != attribute or str(ref["nodeUuid"]) not in node_uuids)
+        ):
+            continue
+        if _curve_representation_target_matches(cmds, row, target):
+            yield row
+
+
 def _existing_control_curve(cmds, rows, target: str) -> Optional[str]:
     """Resolve a detached CONTROL curve for a target by UUID authority."""
-    if not rows:
-        return None
-    for row in rows:
-        if not _curve_representation_target_matches(cmds, row, target):
-            continue
+    for row in _matching_curve_representations(cmds, rows, target):
         ref = row.get("controlRef")
         if not ref:
             continue
@@ -2873,10 +2910,7 @@ def _record_curve_representation(
     quaternion_interpolation: Optional[bool] = None,
 ):
     """Persist both MMD and controller curve UUIDs for one authored channel."""
-    existing = next(
-        (row for row in rows if _curve_representation_target_matches(cmds, row, target)),
-        None,
-    )
+    existing = next(_matching_curve_representations(cmds, rows, target), None)
     payload = {
         "target": target,
         "targetRef": _plug_reference(cmds, target),
