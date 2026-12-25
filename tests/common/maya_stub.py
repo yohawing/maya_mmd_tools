@@ -189,6 +189,8 @@ def install_maya_stub(profile: Optional[str] = None) -> bool:
 
     api = ModuleType("maya.api")
     api.OpenMaya = MagicMock(name="maya.api.OpenMaya")
+    # Distances behave like a centimeter scene, where UI and internal units match.
+    api.OpenMaya.MDistance.uiToInternal.side_effect = float
     api.OpenMayaAnim = MagicMock(name="maya.api.OpenMayaAnim")
     api.OpenMayaRender = MagicMock(name="maya.api.OpenMayaRender")
     api.OpenMayaUI = MagicMock(name="maya.api.OpenMayaUI")

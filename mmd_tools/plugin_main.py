@@ -656,7 +656,8 @@ def initializePlugin(mobject):
 
     try:
         _trace_initialize_step("initialize:start")
-        install_mmd_menu()
+        if cmds.about(batch=True) is not True:
+            install_mmd_menu()
         _trace_initialize_step("menu:done")
         from mmd_tools.ui import render_settings
 

@@ -151,6 +151,11 @@ class FakeCmds:
             return None
         raise AssertionError(f"unexpected undo_info call: {kwargs!r}")
 
+    def create_node(self, node_type: str, **_kwargs: Any) -> str:
+        """Accept the rollback marker; undo restores the captured scene."""
+        assert self.undo_chunk_open
+        return str(_kwargs.get("name", node_type))
+
     def undo(self) -> None:
         self.undo_count += 1
         if self.undo_chunk_open:

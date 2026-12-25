@@ -299,6 +299,13 @@ def _restore_attribute_if_changed(
         return False
 
     locked, incoming = _attribute_write_state(cmds, plug)
+    if incoming:
+        # Maya can keep serving the T-pose value of a driven plug after its
+        # inputs are back in place; judge the re-evaluated value instead.
+        cmds.dgdirty(plug)
+        residual = _matrix_residual(_attribute_vector(cmds, plug), expected)
+        if residual <= STANCE_ATTRIBUTE_WRITE_TOLERANCE:
+            return False
     if locked or incoming:
         state = []
         if locked:
@@ -350,6 +357,18 @@ def _stance_joint_map(cmds, assignments: Iterable[HumanIkBoneAssignment]) -> Dic
     return {slot: (by_hik[slot], by_hik[child]) for slot, child in REQUIRED_ARM_SLOTS.items()}
 
 
+def _unassigned_ancestor_joints(cmds, joints: Iterable[str]) -> List[str]:
+    """Return joints above the characterized joints that HumanIK does not own."""
+    ancestors = []
+    for joint in joints:
+        path = str(joint).rpartition("|")[0]
+        while path:
+            if path not in joints and path not in ancestors and cmds.nodeType(path) == "joint":
+                ancestors.append(path)
+            path = path.rpartition("|")[0]
+    return ancestors
+
+
 def _edge_connected(cmds, source: str, destination: str) -> bool:
     try:
         return bool(cmds.isConnected(source, destination))
@@ -374,6 +393,10 @@ class HumanIkStanceTransaction:
     # translate and rotate so descendants are restored before the strict
     # JO-aware skin-product check.
     restore_joints: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    # Unassigned parents such as センター. Their motion would otherwise be
+    # baked into the characterized stance as a constant offset.
+    ancestor_joints: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    ancestor_restore_plugs: List[Tuple[str, str, List[float]]] = field(default_factory=list)
     skin_evidence: Dict[str, Any] = field(default_factory=dict)
     ownership_snapshot: Dict[str, Any] = field(default_factory=dict)
     stance_evidence: Dict[str, Any] = field(default_factory=dict)
@@ -440,6 +463,13 @@ class HumanIkStanceTransaction:
                 },
             )
         self.restore_joints = restore_joints
+        self.ancestor_joints = {
+            joint: {
+                "translate": _attribute_vector(cmds, f"{joint}.translate"),
+                "rotate": _attribute_vector(cmds, f"{joint}.rotate"),
+            }
+            for joint in _unassigned_ancestor_joints(cmds, restore_joints)
+        }
         skin_rows = []
         for assignment in self.assignments:
             joint = _long_name(cmds, str(assignment.joint))
@@ -628,15 +658,21 @@ class HumanIkStanceTransaction:
         try:
             restored_attributes = []
             attribute_failures = []
-            for joint, info in self.restore_joints.items():
-                for attribute in ("translate", "rotate"):
-                    try:
-                        if _restore_attribute_if_changed(self.cmds, joint, attribute, info[attribute]):
-                            restored_attributes.append(f"{joint}.{attribute}")
-                    except Exception as attribute_error:
-                        attribute_failures.append(
-                            {"plug": f"{joint}.{attribute}", "error": str(attribute_error)}
-                        )
+            restore_plugs = [
+                (joint, attribute, info[attribute])
+                for joint, info in self.restore_joints.items()
+                for attribute in ("translate", "rotate")
+            ]
+            for joint, attribute, value in (*self.ancestor_restore_plugs, *restore_plugs):
+                try:
+                    if _restore_attribute_if_changed(self.cmds, joint, attribute, value):
+                        restored_attributes.append(f"{joint}.{attribute}")
+                except Exception as attribute_error:
+                    attribute_failures.append(
+                        {"plug": f"{joint}.{attribute}", "error": str(attribute_error)}
+                    )
+            # Skin products below must not come from cached T-pose matrices.
+            self.cmds.dgdirty(list(self.restore_joints))
             try:
                 self.cmds.refresh(force=True)
             except Exception:
@@ -793,7 +829,8 @@ class HumanIkStanceTransaction:
             _long_name(self.cmds, str(assignment.joint)): str(assignment.hik_bone)
             for assignment in self.assignments
         }
-        for joint, slot in assignments_by_joint.items():
+        stance_joints = {**assignments_by_joint, **dict.fromkeys(self.ancestor_joints, "")}
+        for joint, slot in stance_joints.items():
             # VMD imports write the characterized skeleton through animCurves
             # and, when an animation layer is active, animBlendNodes. Isolate
             # only those direct animation edges; arbitrary constraints and
@@ -834,7 +871,7 @@ class HumanIkStanceTransaction:
                             }
                         )
         arm_joints = {joint for joint, _ in chains.values()}
-        for joint, slot in assignments_by_joint.items():
+        for joint, slot in stance_joints.items():
             if joint in arm_joints:
                 # The existing arm-pose loop below intentionally owns every
                 # direct writer on the two posed arm joints and preserves its
@@ -960,18 +997,18 @@ class HumanIkStanceTransaction:
 
         stored_translates = {
             joint: translate
-            for joint in self.restore_joints
+            for joint in (*self.restore_joints, *self.ancestor_joints)
             if (translate := _stored_vmd_bind_translate(self.cmds, joint)) is not None
         }
-        if not stored_translates:
+        animated_joints = {
+            str(edge["destination"]).split(".", 1)[0]
+            for edge in animation_edges
+        } - self.ancestor_joints.keys()
+        if animated_joints and not stored_translates:
             raise RuntimeError(
                 "Canonical T-pose requires Rest Pose for an animated skeleton, "
                 "but no VMD bind-pose metadata was found"
             )
-        animated_joints = {
-            str(edge["destination"]).split(".", 1)[0]
-            for edge in animation_edges
-        }
         missing_bind_joints = sorted(animated_joints - stored_translates.keys())
         if missing_bind_joints:
             raise RuntimeError(
@@ -1000,6 +1037,14 @@ class HumanIkStanceTransaction:
                     "bindTranslate": list(translate) if translate is not None else None,
                 }
             )
+        for joint, info in self.ancestor_joints.items():
+            for name, value in (("translate", stored_translates.get(joint)), ("rotate", (0.0, 0.0, 0.0))):
+                plug = f"{joint}.{name}"
+                # Append-driven parents follow their source back to rest.
+                if value is None or any(_attribute_write_state(self.cmds, plug)):
+                    continue
+                self.ancestor_restore_plugs.append((joint, name, info[name]))
+                self.cmds.setAttr(plug, *value)
         try:
             self.cmds.refresh(force=True)
         except Exception:

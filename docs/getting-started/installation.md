@@ -15,7 +15,7 @@ description: リリースZIPのダウンロードからプラグインの有効�
 
 ## ファイルをダウンロードする
 
-1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードします。
+1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版の`maya_mmd_tools-*.zip`をダウンロードします。リポジトリの`Code > Download ZIP`で入手したZIPにはプラグイン本体が含まれないため、インストールできません。
 2. ZIPファイルを一時フォルダへ解凍します。
 
 ## ドラッグ＆ドロップでインストールする

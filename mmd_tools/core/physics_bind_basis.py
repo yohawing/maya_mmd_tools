@@ -494,7 +494,11 @@ def _reconstruct_imported_bind_world_matrix(joint, cmds, cache):
                 "joint bind hierarchy is cyclic",
             )
         visited.add(node)
-        translate = _imported_bind_translate(node, cmds)
+        # The importer stores this value in UI units; matrices use internal units.
+        translate = tuple(
+            om.MDistance.uiToInternal(value)
+            for value in _imported_bind_translate(node, cmds)
+        )
         try:
             orient = tuple(
                 math.radians(float(cmds.getAttr(f"{node}.jointOrient{axis}") or 0.0))

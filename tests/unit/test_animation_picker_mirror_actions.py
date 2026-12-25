@@ -145,16 +145,16 @@ class TestBindWorldContexts(unittest.TestCase):
         contexts = bind_world_contexts(
             {1: "child", 0: "root"},
             {1: 0, 0: None},
-            {1: None, 0: "|model"},
             {1: (child.asMatrix(), orient, (3, 0, 0)), 0: (root.asMatrix(), orient, (0, 0, 0))},
         )
         self.assertEqual(contexts["child"]["bind_world_matrix"][12:15], (6, 0, 0))
-        self.assertEqual(contexts["child"]["bind_space_node"], "|model")
+        self.assertEqual(contexts["child"]["bind_parent_matrix"], tuple(root.asMatrix()))
+        self.assertEqual(contexts["root"]["bind_parent_matrix"], tuple(om.MMatrix()))
         self.assertEqual(contexts["child"]["joint_orient"], (0, 0, 0, 1))
 
     def test_missing_parent_raises_key_error(self):
         with self.assertRaises(KeyError) as error:
-            bind_world_contexts({0: "child"}, {0: 9}, {0: None}, {0: (None, None, None)})
+            bind_world_contexts({0: "child"}, {0: 9}, {0: (None, None, None)})
         self.assertEqual(error.exception.args, (9,))
 
 

@@ -8,8 +8,6 @@ description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 
 
 致谢：模型 [げのげ式ミク](https://bowlroll.net/file/320915)
 
-> **注意**：本工具目前为 Alpha 版，UI 和操作步骤可能会有变更。
-
 ## 快速开始 [#クイックスタート]
 
 1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 ZIP，并解压到临时文件夹。

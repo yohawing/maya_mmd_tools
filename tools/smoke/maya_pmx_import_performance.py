@@ -88,7 +88,7 @@ def _verify(root, case, out, shaders_for_shape):
     snapshot.write_text(json.dumps(before), encoding="utf-8")
     export_path = out / (case["label"] + ".pmx")
     exported = ExportModelAction().execute(ExportModelRequest(
-        file_path=str(export_path), options={"export_format": "pmx", "target_model": root},
+        file_path=str(export_path), options={"export_format": "pmx", "target_model": root, "ack_warnings": True},
     ))
     assert exported.succeeded, str(exported.error)
     pmx = PmxData().parse_file(str(export_path))

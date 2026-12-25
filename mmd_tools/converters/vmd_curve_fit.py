@@ -1,4 +1,4 @@
-"""Fit scene samples to quantized VMD curves, rejecting unrepresentable motion.
+"""Fit scene samples to quantized VMD curves, reporting unrepresentable motion.
 
 The acceptance oracle uses a 1/16 VMD-frame grid plus source key times.
 This is a numerical check, not a continuous mathematical bound.
@@ -16,6 +16,10 @@ ROTATION_TOLERANCE = math.radians(0.1)
 MORPH_TOLERANCE = 0.001
 LINEAR = (20, 20, 107, 107)
 _FIT_XS = tuple(i / 16. for i in range(1, 16))
+
+
+class _DenseMotion(Exception):
+    """An unkeyed track needs keys so dense that fitting it gains nothing."""
 
 
 def validation_times(times, time_converter):
@@ -221,14 +225,20 @@ def _interpolation_bytes(controls):
 _LINEAR_INTERPOLATION = _interpolation_bytes((LINEAR,) * 4)
 
 
-def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None):
+def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None, on_excess=None):
     """Return integer VMD keys from a callable evaluating CURRENT scene values.
 
     ``sample`` accepts fractional VMD frames and returns a scalar morph weight
     or ``(position_xyz, quaternion_xyzw)``. Insert integer keys when needed;
-    reject a failing adjacent-frame interval instead of silently degrading it.
     ``key_times`` are witnesses; optional ``authored_times`` select the initial
     output keys so dense sampling does not force unnecessary requantization.
+    A track keyed on every frame gets one linear key per frame without fitting:
+    baked motion has no curve worth recovering. A track with no authored keys
+    (driven by a rig) becomes linear as soon as a two-frame interval fails.
+
+    A failing adjacent-frame interval raises, unless ``on_excess(start, error)``
+    is given: the closest curve is then kept and its error reported relative to
+    the tolerance. Whole frames stay exact either way.
     """
     evaluate = sample
 
@@ -256,6 +266,10 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         selected = [min(source_times), max(source_times), *authored]
         events = _off_grid_events(chain(source_times, authored))
     times = sorted({math.floor(t) for t in selected} | {math.ceil(t) for t in selected})
+    every_frame = range(times[0], times[-1] + 1)
+    unkeyed = authored_times is not None and not authored
+    baked = authored_times is not None and set(authored).issuperset(every_frame)
+    has_excess = False
 
     def endpoint(t):
         value = sample(t)
@@ -279,6 +293,8 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
 
     first = endpoint(times[0])
     result = [payload(times[0], first)]
+    if baked:
+        return result + [payload(t, endpoint(t)) for t in every_frame[1:]]
 
     def fit_bone_interval(start, end, left, right, witnesses):
         span = end - start
@@ -320,9 +336,10 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         if angle > 1e-12:
             controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
         error = errors(controls)
-        if error > 1 and span <= 1:
+        if error > 1 and span <= 1 and not has_excess:
             # Before rejecting an indivisible interval, search every seven-bit
             # X pair. Local minima must not reject a representable source curve.
+            # The search is slow, so skip it once the track is known to be inexact.
             for axis, delta in enumerate(deltas):
                 axis_error = max(abs(v[0][axis] - (origin[axis] + delta * bezier_value(controls[axis], x)))
                                  for x, v in zip(xs, values))
@@ -334,6 +351,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         return error, controls
 
     def interval(start, end, left, right):
+        nonlocal has_excess
         interior = events[bisect_right(events, start):bisect_left(events, end)] if events else ()
         witnesses = _witness_times(range(start * 16 + 1, end * 16), interior)
         if morph:
@@ -350,9 +368,16 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         else:
             error, controls = fit_bone_interval(start, end, left, right, list(witnesses))
         if not math.isfinite(error) or error > 1:
+            if unkeyed and end-start <= 2:
+                raise _DenseMotion
             if end-start <= 1:
-                raise ValueError(f"VMD curve tolerance exceeded: {name}, frames {start}..{end}, "
-                                 f"error/tolerance={error:.6g}")
+                if on_excess is None or not math.isfinite(error):
+                    raise ValueError(f"VMD curve tolerance exceeded: {name}, frames {start}..{end}, "
+                                     f"error/tolerance={error:.6g}")
+                has_excess = True
+                on_excess(start, error)
+                result.append(payload(end, right, controls))
+                return
             middle = (start+end)//2
             mid = endpoint(middle)
             interval(start, middle, left, mid)
@@ -360,8 +385,12 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             return
         result.append(payload(end, right, controls))
 
-    for start, end in zip(times, times[1:]):
-        right = endpoint(end)
-        interval(start, end, first, right)
-        first = right
+    left = first
+    try:
+        for start, end in zip(times, times[1:]):
+            right = endpoint(end)
+            interval(start, end, left, right)
+            left = right
+    except _DenseMotion:
+        return [payload(t, endpoint(t)) for t in every_frame]
     return result

@@ -1,4 +1,5 @@
 import math
+import struct
 from collections.abc import Sequence
 from dataclasses import replace
 from typing import Protocol
@@ -77,6 +78,15 @@ class BoneAuthoringCoordinator(Protocol):
     def plan_bone_reset(self, model_root: str, requested_order=None) -> BoneResetPlan: ...
 
     def reset_bones(self, model_root: str, plan: BoneResetPlan, requested_order=None) -> object: ...
+
+
+def _pmx_float(value):
+    """Round to the single precision PMX stores.
+
+    Imported scenes keep these values in float attributes, so an unrounded
+    value would not read back equal and the edit would be rejected.
+    """
+    return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
 class BonePresenter:
@@ -1168,7 +1178,7 @@ class BonePresenter:
                         name_english=self.view.bone_name_en_edit.text(),
                         transform_layer=self.view.deform_layer_spin.value(),
                         flags=flags,
-                        **self._axis_fields_from_view(flags),
+                        **self._axis_fields_from_view(flags, existing),
                     )
                     result = selected_writer(root, replacement)
                     self._update_selected_row_after_patch(result)
@@ -1190,6 +1200,7 @@ class BonePresenter:
             # Reset and persisted authoring metadata.  Normal Apply only edits
             # the explicitly semantic UI fields and carries those values over.
             flags = self._calculate_bone_flags(existing.flags)
+            loaded = self.bone_data.get("structural") or {}
 
             grant_enabled = bool(
                 flags & (PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.GRANT_PARENT_MOVE)
@@ -1217,13 +1228,32 @@ class BonePresenter:
                     self.view.ik_target_edit.property("mmdBindingIdentity"),
                 )
                 ik_loop_count = self.view.ik_loop_spin.value()
-                ik_limit_radian = math.radians(self.view.ik_limit_angle_spin.value())
+                ik_limit_radian = existing.ik_limit_radian
+                limit_degrees = self.view.ik_limit_angle_spin.value()
+                if ik_limit_radian is None or limit_degrees != loaded.get("ik_limit"):
+                    ik_limit_radian = _pmx_float(math.radians(limit_degrees))
+                # Cells the user did not touch keep their stored value, because
+                # the table shows only one decimal of a degree.
+                zero = (0.0, 0.0, 0.0)
+                stored_links = {
+                    row[0]: (row, (*link.get("lower_limit", zero), *link.get("upper_limit", zero)))
+                    for row, link in zip(loaded.get("ik_links", ()), existing.ik_links)
+                }
                 links = []
                 for row in range(self.view.ik_links_table.rowCount()):
                     bone_item = self.view.ik_links_table.item(row, 0)
                     if bone_item is None:
                         continue
                     limit_widget = self.view.ik_links_table.cellWidget(row, 1)
+                    texts, radians = stored_links.get(bone_item.text(), ((), ()))
+                    limits = []
+                    for col in range(2, 8):
+                        text = self.view.ik_links_table.item(row, col).text()
+                        limits.append(
+                            radians[col - 2]
+                            if texts and text == texts[col]
+                            else _pmx_float(math.radians(float(text)))
+                        )
                     links.append(
                         {
                             "bone": self._resolve_bone_reference(
@@ -1233,17 +1263,20 @@ class BonePresenter:
                                 bone_item.data(Qt.UserRole),
                             ),
                             "limit_enabled": limit_widget.isChecked() if limit_widget else False,
-                            "lower_limit": [
-                                math.radians(float(self.view.ik_links_table.item(row, col).text()))
-                                for col in range(2, 5)
-                            ],
-                            "upper_limit": [
-                                math.radians(float(self.view.ik_links_table.item(row, col).text()))
-                                for col in range(5, 8)
-                            ],
+                            "lower_limit": limits[:3],
+                            "upper_limit": limits[3:],
                         }
                     )
                 ik_links = tuple(links)
+
+            grant_ratio = 0.0
+            if grant_enabled:
+                grant_ratio = _pmx_float(self.view.grant_rate_spin.value())
+                if (
+                    existing.grant_parent_index is not None
+                    and self.view.grant_rate_spin.value() == loaded.get("grant_rate")
+                ):
+                    grant_ratio = existing.grant_ratio
 
             replacement = replace(
                 existing,
@@ -1254,9 +1287,9 @@ class BonePresenter:
                 connect_bone_index=existing.connect_bone_index,
                 tail_offset=existing.tail_offset,
                 grant_parent_index=grant_parent_index,
-                grant_ratio=self.view.grant_rate_spin.value() if grant_enabled else 0.0,
+                grant_ratio=grant_ratio,
                 grant_local=bool(flags & PmxBoneFlag.LOCAL),
-                **self._axis_fields_from_view(flags),
+                **self._axis_fields_from_view(flags, existing),
                 external_parent_key=(
                     self.view.external_parent_key_spin.value()
                     if flags & PmxBoneFlag.EXTERNAL_PARENT_DEFORM
@@ -1277,25 +1310,24 @@ class BonePresenter:
             logger.error(f"Failed to apply bone changes: {e}", exc_info=True)
             self.app_state.emit_status(tr_message_format("bone_changes_failed", error=str(e)))
 
-    def _axis_fields_from_view(self, flags) -> dict:
-        """Read the fixed and local axis spin boxes, or None when the flag is off."""
-        return {
-            "fixed_axis": (
-                self.view.fixed_axis_x_spin.value(),
-                self.view.fixed_axis_y_spin.value(),
-                self.view.fixed_axis_z_spin.value(),
-            ) if flags & PmxBoneFlag.AXIS_FIXED else None,
-            "local_axis_x": (
-                self.view.local_x_axis_x_spin.value(),
-                self.view.local_x_axis_y_spin.value(),
-                self.view.local_x_axis_z_spin.value(),
-            ) if flags & PmxBoneFlag.LOCAL_AXIS else None,
-            "local_axis_z": (
-                self.view.local_z_axis_x_spin.value(),
-                self.view.local_z_axis_y_spin.value(),
-                self.view.local_z_axis_z_spin.value(),
-            ) if flags & PmxBoneFlag.LOCAL_AXIS else None,
-        }
+    def _axis_fields_from_view(self, flags, existing) -> dict:
+        """Read the axis spin boxes, or None when the flag is off.
+
+        The spin boxes round to their display digits, so an axis the user did
+        not touch keeps its stored value.
+        """
+        fields = {}
+        for key, prefix, flag in (
+            ("fixed_axis", "fixed_axis", PmxBoneFlag.AXIS_FIXED),
+            ("local_axis_x", "local_x_axis", PmxBoneFlag.LOCAL_AXIS),
+            ("local_axis_z", "local_z_axis", PmxBoneFlag.LOCAL_AXIS),
+        ):
+            value = tuple(getattr(self.view, f"{prefix}_{axis}_spin").value() for axis in "xyz")
+            stored = getattr(existing, key)
+            if stored is not None and value == self.bone_data.get(key):
+                value = stored
+            fields[key] = value if flags & flag else None
+        return fields
 
     def _structural_ui_state(self, existing_flags=None):
         """Return only controls that require reference/topology resolution."""

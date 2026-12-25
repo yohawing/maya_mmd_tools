@@ -113,6 +113,10 @@ public:
     void setStreamBounds(const MBoundingBox& bounds) { boundingBox_ = bounds; }
     bool restoreGeometryFromSource(const MObject& sourceMesh);
     bool updateEvaluatedMesh(const MObject& meshObject);
+    /** Record the face-to-material assignment; true when it changed since the last call. */
+    bool sourceAssignmentsChanged(const MObject& sourceMesh);
+    /** Follow edits of materials that are not registered MMD materials. */
+    void updateLooseMaterials();
 
     bool consumeMeshInputDirty()
     {
@@ -184,6 +188,13 @@ private:
         const std::vector<std::pair<std::size_t, float>>& updates);
 
     GeometryData geometry_;
+    // Shading groups and per-face group indices the draw queue was built from.
+    std::vector<unsigned int> sourceShadingGroups_;
+    std::vector<int> sourceFaceGroups_;
+    // Plain Maya shaders in the queue, keyed by their synthetic queue index.
+    std::vector<std::pair<std::size_t, MObjectHandle>> looseShaders_;
+    // Set once per update when the mesh no longer has the queue's topology.
+    bool topologyChanged_ = false;
     // Immutable authored streams used when the optional input mesh is absent
     // again after an evaluated update.
     std::vector<float> staticPositions_;

@@ -13,8 +13,9 @@ from mmd_tools.converters.vmd_import_state import (
     cut_keyable_attrs,
     get_stored_bind_translate,
     record_bind_poses,
+    resolve_bind_translate,
 )
-from mmd_tools.core.constants import ATTR_MMD_BONE_NAME
+from mmd_tools.core.constants import ATTR_MMD_BONE_NAME, ATTR_MMD_PMX_REST_POSITION
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from tests.common.maya_test_base import MayaTestBase
 
@@ -495,6 +496,25 @@ class TestVmdMotionClear(MayaTestBase):
         self.assertEqual(get_stored_bind_translate(joint), (1.0, 2.0, 3.0))
         # The key base follows the persisted bind, not the animated live pose.
         self.assertEqual(context.bone_bind_poses["test_bone"], (1.0, 2.0, 3.0))
+
+    def test_authored_joint_bind_translate_comes_from_pmx_rest_positions(self):
+        """Maya で作ったモデルは取り込み時の値を持たないので、PMX の rest 位置から求める。"""
+        parent = cmds.joint(name="authored_parent")
+        child = cmds.joint(name="authored_child")
+        for joint, rest in ((parent, (0.0, 8.0, 1.0)), (child, (1.0, 10.0, -2.0))):
+            cmds.addAttr(joint, longName=ATTR_MMD_PMX_REST_POSITION, attributeType="double3")
+            for axis in "XYZ":
+                cmds.addAttr(
+                    joint,
+                    longName=ATTR_MMD_PMX_REST_POSITION + axis,
+                    attributeType="double",
+                    parent=ATTR_MMD_PMX_REST_POSITION,
+                )
+            cmds.setAttr(f"{joint}.{ATTR_MMD_PMX_REST_POSITION}", *rest)
+        cmds.setAttr(f"{child}.translate", 7.0, 8.0, 9.0)
+
+        self.assertEqual(resolve_bind_translate(parent), (0.0, 8.0, -1.0))
+        self.assertEqual(resolve_bind_translate(child), (1.0, 2.0, 3.0))
 
     def test_clear_existing_motion_does_not_clear_camera_or_light_keys(self):
         """clear_existing_motion はモデル motion だけを対象にし、camera/light key は残す。"""

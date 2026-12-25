@@ -6,6 +6,7 @@
 #include "MmdRenderShape.h"
 #include "MmdRenderProfiler.h"
 
+#include <maya/MAnimControl.h>
 #include <maya/MArgDatabase.h>
 #include <maya/MFnAttribute.h>
 #include <maya/MFnCompoundAttribute.h>
@@ -48,6 +49,39 @@ MString mStringFromUtf8(const std::string& value)
     MString result;
     result.setUTF8(value.c_str());
     return result;
+}
+
+// Queue indices of materials without a PMX index start here, so they draw last
+// and never pick up another material's connected values.
+constexpr std::size_t kLooseMaterialIndexBase = 1U << 24;
+
+/** Read the color and texture of a plain Maya shader; true when they changed. */
+bool readLooseMaterial(const MObject& shaderNode, mmd::MmdRenderQueueInput& input)
+{
+    MFnDependencyNode shader(shaderNode);
+    MStatus status;
+    MPlug color = shader.findPlug("baseColor", true, &status);
+    if (!status) color = shader.findPlug("color", true, &status);
+    if (!status || color.numChildren() != 3U) return false;
+    std::array<float, 3> diffuse = {1.0F, 1.0F, 1.0F};
+    std::string texture;
+    const MPlug source = color.source();
+    if (!source.isNull() && source.node().hasFn(MFn::kFileTexture)) {
+        const MPlug path =
+            MFnDependencyNode(source.node()).findPlug("fileTextureName", true, &status);
+        if (status) texture = path.asString().asUTF8();
+    } else {
+        for (unsigned int channel = 0; channel < 3U; ++channel) {
+            const float value = color.child(channel).asFloat(&status);
+            if (!status || !std::isfinite(value)) return false;
+            diffuse[channel] = value;
+        }
+    }
+    if (input.diffuseColor == diffuse && input.mainTexturePath == texture) return false;
+    if (input.mainTexturePath != texture) input.mainTextureAvailable = false;
+    input.diffuseColor = diffuse;
+    input.mainTexturePath = texture;
+    return true;
 }
 
 std::size_t passIndex(mmd::MmdDrawPass pass)
@@ -975,6 +1009,7 @@ void MmdRenderShape::updateEvaluatedData()
         }
     }
     updateDirtyMaterials();
+    updateLooseMaterials();
 
     if (!consumeMeshInputDirty()) {
         return;
@@ -1020,7 +1055,22 @@ void MmdRenderShape::updateEvaluatedData()
             ? inputHandle.asMesh() : MObject::kNullObj;
     }();
     if (!meshObject.isNull()) {
-        updateEvaluatedMesh(meshObject);
+        // Editing the mesh or its face materials invalidates the draw queue.
+        // Rebuild it from the source mesh once and evaluate again. Assignments
+        // cannot change during playback, so the per-frame path skips the check.
+        const MObject source = inputPlug.source().node();
+        topologyChanged_ = false;
+        const bool assignmentsChanged =
+            !MAnimControl::isPlaying() && sourceAssignmentsChanged(source);
+        if (!assignmentsChanged && (updateEvaluatedMesh(meshObject) || !topologyChanged_)) {
+            return;
+        }
+        topologyChanged_ = true;
+        if (restoreGeometryFromSource(source)) {
+            sourceAssignmentsChanged(source);
+            updateDirtyMaterials();
+        }
+        if (updateEvaluatedMesh(meshObject)) meshInputDirty_ = false;
         return;
     }
 
@@ -1031,6 +1081,39 @@ void MmdRenderShape::updateEvaluatedData()
     } else {
         useStaticGeometry();
     }
+}
+
+bool MmdRenderShape::sourceAssignmentsChanged(const MObject& sourceMesh)
+{
+    MStatus status;
+    MFnMesh mesh(sourceMesh, &status);
+    MObjectArray sets;
+    MIntArray faceGroups;
+    if (!status || !mesh.getConnectedShaders(0, sets, faceGroups)) return false;
+    std::vector<unsigned int> groups(sets.length());
+    for (unsigned int i = 0; i < sets.length(); ++i) groups[i] = MObjectHandle(sets[i]).hashCode();
+    std::vector<int> faces(faceGroups.length());
+    if (!faces.empty()) faceGroups.get(faces.data());
+    const bool changed = !sourceShadingGroups_.empty() &&
+                         (groups != sourceShadingGroups_ || faces != sourceFaceGroups_);
+    sourceShadingGroups_ = std::move(groups);
+    sourceFaceGroups_ = std::move(faces);
+    return changed;
+}
+
+void MmdRenderShape::updateLooseMaterials()
+{
+    if (looseShaders_.empty()) return;
+    auto nextInputs = geometry_.queueInputs;
+    bool changed = false;
+    for (const auto& loose : looseShaders_) {
+        if (!loose.second.isAlive()) continue;
+        for (auto& input : nextInputs) {
+            if (input.materialIndex == loose.first)
+                changed = readLooseMaterial(loose.second.object(), input) || changed;
+        }
+    }
+    if (changed) resyncMaterialQueue(nextInputs);
 }
 
 bool MmdRenderShape::restoreGeometryFromSource(const MObject& sourceMesh)
@@ -1058,18 +1141,35 @@ bool MmdRenderShape::restoreGeometryFromSource(const MObject& sourceMesh)
     // UV seams and authored face normals must remain distinct after reload.
     std::vector<std::unordered_map<uint32_t, std::vector<uint32_t>>> sharedVertices(sets.length());
     std::vector<mmd::MmdRenderQueueInput> inputs;
+    std::vector<std::pair<std::size_t, MObjectHandle>> looseShaders;
+    // Assignments left without faces have nothing to draw.
+    std::vector<bool> used(sets.length(), false);
+    for (unsigned int face = 0; face < faceShaders.length(); ++face) {
+        if (faceShaders[face] >= 0 && static_cast<unsigned int>(faceShaders[face]) < used.size())
+            used[faceShaders[face]] = true;
+    }
     for (unsigned int i = 0; i < sets.length(); ++i) {
+        if (!used[i]) continue;
         MFnDependencyNode set(sets[i]);
         const MPlug shaderPlug = set.findPlug("surfaceShader", true, &status);
         if (!status || shaderPlug.source().isNull()) return false;
-        MFnDependencyNode shader(shaderPlug.source().node());
+        const MObject shaderNode = shaderPlug.source().node();
+        MFnDependencyNode shader(shaderNode);
+        mmd::MmdRenderQueueInput input;
+        input.submeshIndex = i;
         const MPlug materialIndex = shader.findPlug("mmd_material_index", true, &status);
-        if (!status) return false;
+        if (!status) {
+            // A plain Maya material the user added to the model.
+            input.materialIndex = kLooseMaterialIndexBase + i;
+            input.doubleSided = true;
+            readLooseMaterial(shaderNode, input);
+            looseShaders.emplace_back(input.materialIndex, MObjectHandle(shaderNode));
+            inputs.push_back(input);
+            continue;
+        }
         const int index = materialIndex.asInt(&status);
         if (!status || index < 0) return false;
-        mmd::MmdRenderQueueInput input;
         input.materialIndex = static_cast<std::size_t>(index);
-        input.submeshIndex = i;
         // The queue is transient, but the standardSurface policy survives in
         // the saved scene. Restore it before classifying draw passes so
         // cutout and blend materials do not reopen as opaque.
@@ -1140,8 +1240,10 @@ bool MmdRenderShape::restoreGeometryFromSource(const MObject& sourceMesh)
         }
         cornerOffset += faceVertices.length();
     }
-    return setMaterialSplitGeometry(positions, normals, uvs, indices, inputs, 1.0, sources,
-                                    sourceCorners);
+    if (!setMaterialSplitGeometry(positions, normals, uvs, indices, inputs, 1.0, sources,
+                                  sourceCorners)) return false;
+    looseShaders_ = std::move(looseShaders);
+    return true;
 }
 
 bool MmdRenderShape::updateEvaluatedMesh(const MObject& meshObject)
@@ -1167,6 +1269,16 @@ bool MmdRenderShape::updateEvaluatedMesh(const MObject& meshObject)
         evaluatedNormalRepairCount_ = 0U;
         evaluatedNormalStaticFallbackCount_ = 0U;
         evaluatedNormalRepairWarningEmitted_ = false;
+        return false;
+    };
+
+    // The caller rebuilds the draw queue on the first topology mismatch; only a
+    // mismatch that survives the rebuild is an error.
+    auto rejectTopology = [&](const std::string& reason) {
+        if (topologyChanged_) return reject(reason);
+        topologyChanged_ = true;
+        geometryValid_ = false;
+        meshInputDirty_ = true;
         return false;
     };
 
@@ -1220,11 +1332,11 @@ bool MmdRenderShape::updateEvaluatedMesh(const MObject& meshObject)
     if (static_cast<std::size_t>(points.length()) < expectedSourceVertexCount ||
         normalIds.length() != faceVertices.length() ||
         normalCounts.length() != faceCounts.length()) {
-        return reject("input mesh vertex/normal count does not match source topology");
+        return rejectTopology("input mesh vertex/normal count does not match source topology");
     }
     for (unsigned int face = 0; face < faceCounts.length(); ++face) {
         if (normalCounts[face] != faceCounts[face])
-            return reject("input mesh normal corners do not match source topology");
+            return rejectTopology("input mesh normal corners do not match source topology");
     }
 
     // Maya can expose a zero or non-finite vertex normal for a degenerate
@@ -1257,7 +1369,7 @@ bool MmdRenderShape::updateEvaluatedMesh(const MObject& meshObject)
         if (sourceCorner != std::numeric_limits<uint32_t>::max()) {
             if (sourceCorner >= normalIds.length() ||
                 faceVertices[sourceCorner] != static_cast<int>(sourceIndex))
-                return reject("source corner no longer matches input mesh topology");
+                return rejectTopology("source corner no longer matches input mesh topology");
             const int normalId = normalIds[sourceCorner];
             if (normalId < 0 || static_cast<unsigned int>(normalId) >= normals.length())
                 return reject("source corner has an invalid normal index");

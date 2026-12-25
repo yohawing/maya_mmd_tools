@@ -6,7 +6,8 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
+from mmd_tools.converters.vmd_rotation_time_curve import apply_vmd_rotation_time_curve
+from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector, _bake_timeline_single_key_bone_route
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_curve_fit import bezier_value, _slerp, _angle
 from mmd_tools.adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
@@ -21,6 +22,7 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.namespace_utils import NamespaceUtils
 from mmd_tools.core.native.mmd_anim_runtime_sampling import sample_vmd_camera_frames
 from mmd_tools.core.vmd_data import VmdData
+from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.vmd_exporter import VmdExporter
 from tests.common.maya_test_base import MayaTestBase
@@ -117,6 +119,44 @@ class TestVmdSceneCollector(MayaTestBase):
         self.assertAlmostEqual(rx, 90.0, places=5)
         self.assertAlmostEqual(ry, 0.0, places=5)
         self.assertAlmostEqual(rz, 0.0, places=5)
+
+    def test_single_layer_key_exports_ik_as_disabled(self):
+        root = cmds.group(empty=True, name="ik_model")
+        solver = cmds.createNode("network", name="leg_ik")
+        cmds.addAttr(solver, longName="enabled", attributeType="bool", defaultValue=True, keyable=True)
+        layer = cmds.animLayer("ik_motion_layer", override=True)
+        cmds.animLayer(layer, edit=True, attribute=f"{solver}.enabled")
+        cmds.setKeyframe(solver, attribute="enabled", time=0, value=0, animLayer=layer)
+
+        frames = VmdSceneCollector().collect_ik_show_hide_frames(
+            root, 0, 30, ik_routes_by_name={"左足ＩＫ": (solver, "enabled")}
+        )
+
+        self.assertEqual([frame["ik_states"] for frame in frames], [[("左足ＩＫ", False)]])
+
+    def test_layered_rotation_route_accepts_only_the_vmd_time_curve(self):
+        joint = cmds.joint(name="layered_rotation")
+        plugs = [f"{joint}.rotate{axis}" for axis in "XYZ"]
+        layer = cmds.animLayer("rotation_motion_layer", override=False)
+        cmds.animLayer(layer, edit=True, attribute=plugs)
+        frames = []
+        for frame_number in (0, 10):
+            frame = VmdBoneFrame()
+            frame.frame_number = frame_number
+            frame.interpolation = bytes([20] * 8 + [107] * 8) * 4
+            frames.append(frame)
+            for plug in plugs:
+                cmds.setKeyframe(plug, time=frame_number, value=frame_number, animLayer=layer)
+        channels = tuple(f"rotate{axis}" for axis in "XYZ")
+        curves = cmds.ls(f"{joint}_rotate_{layer}_inputB*", type="animCurve")
+        cmds.rotationInterpolation(*curves, convert="quaternionSlerp")
+        applied = apply_vmd_rotation_time_curve(frames, plugs, "足先EX", animation_layer=layer)
+
+        self.assertEqual(_bake_timeline_single_key_bone_route(joint, {}, channels=channels), "layered")
+
+        time_curve = cmds.ls(applied["rotationTimeCurveUuid"])[0]
+        cmds.setAttr(f"{time_curve}.mmdVmdRotationTimeCurve", False)
+        self.assertIsNone(_bake_timeline_single_key_bone_route(joint, {}, channels=channels))
 
     def test_one_shot_bake_timeline_export_uses_streamed_payload(self):
         root, _joint = self._make_keyed_joint_scene()

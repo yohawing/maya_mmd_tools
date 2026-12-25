@@ -11,6 +11,8 @@ from maya import cmds
 from maya.api import OpenMaya as om
 
 from mmd_tools.converters.morph_converter import MorphConverter
+from mmd_tools.converters.vmd_converter import VmdConverter
+from mmd_tools.converters.vmd_morph_mapping import build_morph_mappings
 from mmd_tools.core import settings_keys
 from mmd_tools.core.pmx_data.morph import PmxMorphType
 from mmd_tools.core.settings import settings
@@ -138,6 +140,13 @@ class TestUVMorphRuntimeBoundary(MayaTestBase):
                 destination=False,
             ) or []
             self.assertEqual(len(controllers), 1)
+
+            vmd_converter = VmdConverter()
+            build_morph_mappings(vmd_converter, root)
+            self.assertEqual(
+                [entry[:2] for entry in vmd_converter.morph_name_mapping["UV runtime boundary"]],
+                [(controllers[0], "inputWeight[0]")],
+            )
             controller = controllers[0]
 
             cmds.setAttr(f"{controller}.inputWeight[0]", 0.0)

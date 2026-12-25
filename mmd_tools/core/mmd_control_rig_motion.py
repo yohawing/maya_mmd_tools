@@ -1211,8 +1211,10 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     user-modified rig fails closed without partially restoring the scene.
     EDIT journals are replayed by :func:`restore_mmd_control_rig_attached`,
     which reinstates the exact MMD-side connections and channel values before
-    the controls are removed.
+    the controls are removed.  Physics controls sit on top of the rig, so they
+    are removed first and hand their keys back to the MMD inputs.
     """
+    from . import secondary_bone_controls
 
     cmds = cmds_module or maya_cmds()
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)
@@ -1220,6 +1222,7 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
         return False
     inspect_mmd_control_rig(model_root, cmds_module=cmds)
     with _undo_chunk(cmds, "Restore and Remove MMD Control Rig"):
+        secondary_bone_controls.remove(model_root, cmds)
         restore_mmd_control_rig_attached(model_root, cmds_module=cmds)
         return remove_mmd_control_rig(model_root, cmds_module=cmds)
 
@@ -3614,6 +3617,12 @@ def _plug_reaches_control(
 
     if _canonical_plug(cmds, plug) == _canonical_plug(cmds, control):
         return True
+    parent, axis = control[:-1], control[-1:].lower()
+    output = str(plug).rsplit(".", 1)[-1]
+    # A baseline sum takes the whole compound; its output axis selects the channel.
+    from_compound = parent.endswith((".translate", ".rotate")) and output[:-1] == "output3D"
+    if from_compound and output[-1] != axis:
+        return False
     visited = _visited if _visited is not None else set()
     node = str(plug).split(".", 1)[0]
     if node in visited or not cmds.objExists(node):
@@ -3625,10 +3634,28 @@ def _plug_reaches_control(
         ) or []
     except Exception:
         return False
+    if from_compound and any(
+        _canonical_plug(cmds, _skip_unit_conversion(cmds, str(source)))
+        == _canonical_plug(cmds, parent)
+        for source in upstream
+    ):
+        return True
     return any(
         _plug_reaches_control(cmds, str(source), control, _visited=visited)
         for source in upstream
     )
+
+
+def _skip_unit_conversion(cmds, plug: str) -> str:
+    """Return the source behind a unitConversion node Maya inserted on ``plug``."""
+
+    node = plug.split(".", 1)[0]
+    if str(cmds.nodeType(node) or "") != "unitConversion":
+        return plug
+    sources = cmds.listConnections(
+        f"{node}.input", source=True, destination=False, plugs=True
+    ) or []
+    return str(sources[0]) if sources else plug
 
 
 def _canonical_plug(cmds, plug: str) -> str:

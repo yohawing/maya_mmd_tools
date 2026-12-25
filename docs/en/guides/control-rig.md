@@ -119,6 +119,6 @@ Under `Create Controllers from Physics` in rig management, create controllers wi
 
 - The control rig is built for the semi-standard bone structure.
 - Leg rotations, and bones whose connections conflict with bone morphs, can be moved only on the control rig.
-- Baking the control rig may reject motion that exceeds the curve-fitting tolerance.
+- VMD export cannot always reproduce the motion between frames with VMD curves. When it cannot, a warning names the bone or morph with the largest difference. Values on whole frames are exact.
 - When you import from the UI with both `Create MMD Control Rig` and `Bake Motion` enabled, `Bake Motion` takes priority.
 - HumanIK and the MMD control rig can't edit the same model at the same time.

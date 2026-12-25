@@ -14,7 +14,7 @@ description: 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更�
 
 ## 下载文件 [#ファイルをダウンロードする]
 
-1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 ZIP。
+1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 `maya_mmd_tools-*.zip`。通过仓库页面的 `Code > Download ZIP` 获得的 ZIP 不包含插件二进制文件，无法安装。
 2. 将 ZIP 文件解压到一个临时文件夹。
 
 ## 通过拖放安装 [#ドラッグドロップでインストールする]

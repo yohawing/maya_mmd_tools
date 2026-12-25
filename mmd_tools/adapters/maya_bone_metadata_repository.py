@@ -141,9 +141,10 @@ class MayaBoneMetadataRepository:
                 raise self._error(f"{root!r}: duplicate mmd_bone_index {index}")
             tagged.append(metadata)
         references = self._build_references(tagged)
+        indices = {metadata["index"] for metadata in tagged}
         for metadata in tagged:
             joint = metadata["binding_identity"]
-            self._read_connect(joint, metadata["flags"], metadata, references)
+            self._read_connect(joint, metadata["flags"], metadata, references, indices)
             self._read_grant(joint, metadata["flags"], metadata, references)
             self._read_axes(joint, metadata["flags"], metadata)
             self._read_external_parent(joint, metadata["flags"], metadata)
@@ -184,16 +185,20 @@ class MayaBoneMetadataRepository:
         flags: int,
         data: dict[str, Any],
         references: Mapping[str, set[int]],
+        indices: set[int],
     ) -> None:
         attrs = (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_CONNECT_BONE_INDEX)
         if flags & PmxBoneFlag.CONNECT_BONE:
-            data["connect_bone_index"] = self._resolve_reference(
-                joint,
-                attrs,
-                ATTR_MMD_CONNECTION_BONE,
-                references,
-                minimum=-1,
-            )
+            if self._connect_target_is_deleted(joint, attrs, references, indices):
+                data["connect_bone_index"] = -1
+            else:
+                data["connect_bone_index"] = self._resolve_reference(
+                    joint,
+                    attrs,
+                    ATTR_MMD_CONNECTION_BONE,
+                    references,
+                    minimum=-1,
+                )
             # BonePresenter creates this editable field on every joint.  Its
             # exact UI default is inactive for index-connected bones, while a
             # different value is stale authored payload and must fail closed.
@@ -203,6 +208,22 @@ class MayaBoneMetadataRepository:
         else:
             self._reject_present(joint, attrs + (ATTR_MMD_CONNECTION_BONE,), "connect_bone_index")
             data["tail_offset"] = self._read.required_vector(joint, ATTR_MMD_BONE_OFFSET)
+
+    def _connect_target_is_deleted(
+        self,
+        joint: str,
+        attrs: tuple[str, ...],
+        references: Mapping[str, set[int]],
+        indices: set[int],
+    ) -> bool:
+        """Return whether both the stored index and name point at no bone."""
+        numeric = self._agreed_int_alias(joint, attrs, minimum=-1, required=False)
+        if numeric in (None, -1) or numeric in indices:
+            return False
+        return not (
+            self._read.has_attr(joint, ATTR_MMD_CONNECTION_BONE)
+            and self._read.required_string(joint, ATTR_MMD_CONNECTION_BONE) in references
+        )
 
     def _read_grant(
         self,

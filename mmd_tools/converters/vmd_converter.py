@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple, Union
 import maya.api.OpenMaya as om
 import maya.cmds as cmds
 
+from ..core.constants import ATTR_MMD_BONE_NAME
 from ..core.exceptions import MMDImportException
 from ..core.logger import get_logger
 from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
@@ -875,6 +876,10 @@ class VmdConverter:
                         if route_plan.use_registered_sparse
                         else list(import_context.vmd_data.bone_frames)
                     )
+                    if not import_context.create_mmd_control_rig:
+                        bone_frames = self._with_evaluated_unrigged_bone_frames(
+                            import_context, bone_frames, vmd_bytes
+                        )
                     self._convert_legacy_bone_frames(
                         import_context, bone_frames, legacy_bone_key_routes
                     )
@@ -940,6 +945,46 @@ class VmdConverter:
             self._current_import_live_rig_target = False
             self._restore_anim_layer_selection(anim_layer_selection)
             self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
+
+    def _with_evaluated_unrigged_bone_frames(self, import_context: VmdImportContext, bone_frames, vmd_bytes):
+        """ライブリグの無いモデルでは、IK・付与ボーンのフレームを評価済みの姿勢に置き換える。"""
+        joints = getattr(self, "bone_index_to_joint", {})
+        if not HAS_MMD_RUNTIME or not vmd_bytes or not joints:
+            return bone_frames
+        from .vmd_unrigged_bone_frames import evaluate_unrigged_bone_frames, has_live_mmd_rig
+
+        if has_live_mmd_rig(list(joints.values())):
+            return bone_frames
+        try:
+            evaluated = evaluate_unrigged_bone_frames(
+                import_context.vmd_data,
+                vmd_bytes,
+                import_context.target_model,
+                joints,
+                self.motion_scale,
+            )
+        except Exception as exc:
+            self.logger.warning(f"IK and append bones could not be evaluated without a live rig: {exc}")
+            self._record_profile_warning(
+                import_context.profile,
+                {
+                    "source": "vmd_converter",
+                    "code": "unrigged_bone_evaluation_failed",
+                    "severity": "warning",
+                    "message": str(exc),
+                    "fallback": "authored_keys",
+                },
+            )
+            return bone_frames
+        if not evaluated:
+            return bone_frames
+        names = {cmds.getAttr(f"{joints[index]}.{ATTR_MMD_BONE_NAME}") for index in evaluated}
+        authored = [
+            frame
+            for frame in bone_frames
+            if (frame.bone_index not in evaluated if hasattr(frame, "bone_index") else frame.bone_name not in names)
+        ]
+        return authored + [frame for frames in evaluated.values() for frame in frames]
 
     def _convert_legacy_bone_frames(
         self, import_context: VmdImportContext, bone_frames, legacy_bone_key_routes

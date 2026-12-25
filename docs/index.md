@@ -9,8 +9,6 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 
 クレジット：モデル[げのげ式ミク](https://bowlroll.net/file/320915)
 
-> **注意**：本ツールは現在アルファ版で、UIや操作手順が変更される可能性があります。
-
 ## クイックスタート
 
 1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードし、一時フォルダへ解凍します。

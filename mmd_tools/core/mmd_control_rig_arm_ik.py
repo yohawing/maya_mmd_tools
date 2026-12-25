@@ -19,6 +19,10 @@ from .mmd_control_rig_ik_common import (
     create_fk_storage, release_fk_storage,
 )
 
+# The solver ignores scale, so a scaled arm misses its target. Rounding left on
+# a joint by other tools moves the wrist far less than the CCD residual.
+_UNIT_SCALE_TOLERANCE = 1e-4
+
 
 def validate_arm_ik(cmds, metadata, side):
     """Reject missing/replaced owned nodes or modified live input connections."""
@@ -132,8 +136,12 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         for node in ancestors:
             if cmds.listConnections(node + ".scale", source=True, destination=False):
                 raise MmdControlRigBuildError("arm IK requires static unit scale")
-            if any(abs(value - 1) > 1e-8 for value in cmds.getAttr(node + ".scale")[0]):
-                raise MmdControlRigBuildError("arm IK currently requires unit scale")
+            scale = cmds.getAttr(node + ".scale")[0]
+            if any(abs(value - 1) > _UNIT_SCALE_TOLERANCE for value in scale):
+                raise MmdControlRigBuildError(
+                    "arm IK requires unit scale; reset the scale of %s to 1 (now %s)"
+                    % (node.rsplit("|", 1)[-1], ", ".join("%.6g" % value for value in scale))
+                )
     segments, driven = _segment_intermediates(cmds, metadata, joints)
     reach = _arm_reach(cmds, joints)
     if reach < 1e-6:

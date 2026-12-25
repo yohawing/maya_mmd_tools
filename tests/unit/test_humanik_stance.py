@@ -41,12 +41,18 @@ class _FakeCmds:
         self.locked_plugs = set()
         self.node_types = {}
         self.raise_on_noop_write = False
+        self.reevaluated = {}
         for joint in self.matrices:
             self.attrs[f"{joint}.rotate"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.jointOrient"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.rotateAxis"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.translate"] = [(0.0, 0.0, 0.0)]
             self.attrs[f"{joint}.scale"] = [(1.0, 1.0, 1.0)]
+
+    def dgdirty(self, *plugs, **_kwargs):
+        for plug in plugs:
+            if isinstance(plug, str) and plug in self.reevaluated:
+                self.attrs[plug] = self.reevaluated[plug]
 
     def getAttr(self, plug, **kwargs):
         self.calls.append(("getAttr", plug, kwargs))
@@ -527,6 +533,39 @@ class TestHumanIkStance(unittest.TestCase):
         self.assertEqual(cmds.attrs[f"{joint}.rotate"], [(24.0, 2.0, -1.0)])
         self.assertEqual(cmds.connections[destination], [f"{curve}.output"])
 
+    def test_animated_unassigned_parents_enter_rest_pose_and_recover(self):
+        """Motion on センター must not become an offset of the characterized stance."""
+        cmds = _FakeCmds()
+        arm = "|model|center|waist_cancel|left_arm"
+        cmds.matrices[arm] = cmds.matrices["|model|left_arm"]
+        center, cancel = "|model|center", "|model|center|waist_cancel"
+        cmds.node_types["|model"] = "transform"
+        for joint in (arm, center, cancel):
+            cmds.attrs[f"{joint}.translate"] = [(1.0, 2.0, 3.0)]
+            cmds.attrs[f"{joint}.rotate"] = [(0.0, -14.5, 0.0)]
+            cmds.attrs[f"{joint}.mmd_vmd_bind_translate"] = "[0.0, 8.0, 0.0]"
+        cmds.node_types.update({"center_ry": "animCurveTA", "append": "mmdAppend"})
+        cmds.connections[f"{center}.rotateY"] = ["center_ry.output"]
+        cmds.connections[f"{cancel}.rotate"] = ["append.outputRotate"]
+        tx = HumanIkStanceTransaction(
+            "|model",
+            (_assignment("LeftArm", arm), *_assignments()[1:]),
+            ownership_report={"rows": [], "counts": {}},
+            cmds_module=cmds,
+            world_matrix_setter=_setter(cmds),
+        )
+
+        tx.enter()
+
+        self.assertEqual(cmds.attrs[f"{center}.translate"], [(0.0, 8.0, 0.0)])
+        self.assertEqual(cmds.attrs[f"{center}.rotate"], [(0.0, 0.0, 0.0)])
+        self.assertEqual(cmds.connections[f"{cancel}.rotate"], ["append.outputRotate"])
+
+        self.assertTrue(tx.restore()["passed"])
+        self.assertEqual(cmds.attrs[f"{center}.translate"], [(1.0, 2.0, 3.0)])
+        self.assertEqual(cmds.attrs[f"{center}.rotate"], [(0.0, -14.5, 0.0)])
+        self.assertEqual(cmds.connections[f"{center}.rotateY"], ["center_ry.output"])
+
     def test_vmd_animation_layer_writer_is_also_isolated(self):
         """Maya animation-layer blend nodes are part of the VMD motion graph."""
         cmds = _FakeCmds()
@@ -657,6 +696,18 @@ class TestHumanIkStance(unittest.TestCase):
         written = {call[1] for call in cmds.calls if call[0] == "setAttr"}
         self.assertNotIn(locked_translate, written)
         self.assertNotIn(connected_rotate, written)
+
+    def test_stale_driven_assignment_is_reevaluated_before_failing(self):
+        tx, cmds = self._transaction()
+        plug = "|model|left_forearm.rotate"
+        cmds.connections[plug] = ["|rig.outputRotate"]
+
+        tx.enter()
+        cmds.attrs[plug] = [(8.6e-5, 0.0, 0.0)]
+        cmds.reevaluated[plug] = [(0.0, 0.0, 0.0)]
+
+        self.assertTrue(tx.restore()["passed"])
+        self.assertFalse(any(call[0] == "setAttr" and call[1] == plug for call in cmds.calls))
 
     def test_changed_connected_assignment_reports_context_without_writing(self):
         tx, cmds = self._transaction()

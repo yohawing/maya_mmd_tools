@@ -776,18 +776,14 @@ def main() -> int:
         native_collector = VmdSceneCollector(
             bone_channel_sampler=NativeVmdBatchSampler(cmds)
         )
-        # Keep the old fixture as a rejection regression: its fixed-endpoint
-        # seven-bit fit has minimum position error 0.0010708 > 0.001.
-        try:
-            native_collector.collect_bone_frames(
-                **collector_kwargs, bone_channel_sampler=native_collector._bone_channel_sampler,
-            )
-        except ValueError as exc:
-            if "VMD curve tolerance exceeded: focused_vmd_batch_joint, frames 0..1" not in str(exc):
-                raise
-        else:
-            raise RuntimeError("unrepresentable auto-tangent fixture was not rejected")
-        _assert_close(float(cmds.currentTime(query=True)), before_time, "rejected collector current time preservation")
+        # This fixture's fixed-endpoint seven-bit fit has minimum position
+        # error 0.0010708 > 0.001, so it is exported and reported.
+        native_collector.collect_bone_frames(
+            **collector_kwargs, bone_channel_sampler=native_collector._bone_channel_sampler,
+        )
+        if "bone focused_vmd_batch_joint" not in native_collector.diagnostics.get("curve_excess", {}):
+            raise RuntimeError("unrepresentable auto-tangent fixture was not reported")
+        _assert_close(float(cmds.currentTime(query=True)), before_time, "inexact collector current time preservation")
 
         # Sampler success coverage needs a representable curve, independent of
         # the user's global tangent preference. Dense witnesses are not keys.

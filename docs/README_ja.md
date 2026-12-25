@@ -1,121 +1,79 @@
-# Maya MMD Tools ユーザードキュメント
+# Maya MMD Tools
 
-[English](../README.md)
+Maya MMD Toolsは、MikuMikuDance（MMD）のモデルとモーションをAutodesk Mayaで編集するプラグインです。編集したモデルはPMX、モーションはVMDで書き出せます。
 
-ドキュメントサイト: https://yohawing.github.io/maya_mmd_tools/
+- [English README](../README.md)
+- [最新版をダウンロード](https://github.com/yohawing/maya_mmd_tools/releases/latest)
+- 公式サイト — [日本語](https://yohawing.github.io/maya_mmd_tools/) · [English](https://yohawing.github.io/maya_mmd_tools/en/) · [简体中文](https://yohawing.github.io/maya_mmd_tools/zh-CN/) · [繁體中文](https://yohawing.github.io/maya_mmd_tools/zh-TW/)
 
+![Mayaのビューポートに表示したモデルとMMD Editor](https://raw.githubusercontent.com/yohawing/maya_mmd_tools/e9b6d2c8767ee6b1da865059af6f7c4fcd099a37/docs/assets/feature.png)
 
-MayaでMikuMikuDance (MMD) のPMD/PMX/VMDを読み込み、編集、書き出しをするためのツールです。
+> 使用モデルは[げのげ式ミク](https://bowlroll.net/file/320915)です。
 
+## モデルの編集
 
-![feature](./assets/feature.png)
+PMX・PMDモデルを読み込み、材質の色やテクスチャ、ボーン、モーフを編集できます。MMD Editorのタブ構成と項目名はPMX Editorを参考にしています。
 
-> クレジット — モデル: [げのげ式ミク](https://bowlroll.net/file/320915)
+MMD Renderを使うと、トゥーンやスフィアマップの効果をビューポートで確認できます。WindowsのDirectX 11環境が必要です。
 
-> [!WARNING]
-> ※本ツールは現在アルファ版で、UIや操作手順が変更される可能性があります。操作手順は[ドキュメントサイト](https://yohawing.github.io/maya_mmd_tools/)、対応状況は下記の機能表を参照してください。
+## モーションの編集
 
-## 機能サポート一覧
+VMDの読み込み時に、IKや付与をリグに残すか、各フレームの姿勢をキーにベイクするかを選べます。ボーンや表情のキーを編集し、必要な区間だけを書き出せます。
 
-凡例: ✅ 対応 · ℹ️ 一部対応／制限あり · 🧪 試験的
+準標準ボーンのモデルでは、Control Rigでポーズを調整できます。Bulletによる物理演算の結果も再生・ベイクできます。
 
-### モデル（PMX,PMD）
+### 追加機能
 
-| 機能 | 状態 | 備考 |
-|---|---|---|
-| メッシュ | ℹ️ | SDEF/QDEFの読み込みは対応していません、BDEF4相当として読み込まれます。追加UVはメタデータとして保持します。 |
-| マテリアル・テクスチャ | ℹ️ | RenderOverrideによるMMDシェーダーを実装しています。（DirectX描画専用）ビューポートのレンダラ > MMD Renderで切り替えることが出来ます。|
-| Maya向け名前解決 | ✅ | 辞書・またはハッシュにより安全な名前（英語またはハッシュ）に変換します。また英語でない画像パスを安全なパスに自動解決します。 |
-| ボーン・スケルトン・リグ（IK・付与・ローカル軸） | ℹ️ | PMX 2.0の基本的なIK・付与・軸・物理後変形などに対応しています。複雑なリグには既知の問題があります。 |
-| 表示枠 | ✅ | 表示枠の名前・特殊枠・ボーン／モーフ項目を編集できます。 |
-| モーフ（頂点・ボーン・マテリアル・グループ・UV） | ℹ️ | 頂点・ボーン・マテリアル・グループは対応済み。PMX 2.0のUV／追加UVモーフ（type 3–7）はエクスポートと再インポートでメタデータを保持しますが、MayaのUV setには反映されません。 |
-| 物理（剛体・ジョイント） | ℹ️ | パフォーマンスや品質に既知の問題があります。一部の編集操作は未対応です。 |
-| エクスポート | 🧪 | 書き出しは試験的な対応です。幅広いモデルでの動作確認は未完了です。 |
+- **Animator Toolset**で指のポーズや表情を調整
+- **HumanIK**で別のモデルにモーションを転送
+- **Time Editor**で複数のVMDをつなぎ、体の動きに表情を重ねる
 
-### アニメーション（VMD）
+## 対応形式と制限
 
-| 機能 | 状態 | 備考 |
-|---|---|---|
-| ボーンアニメーション | ℹ️ | 基本的なMMDリグに対応していますが、複雑なギミックには未対応です。ベイク書き出しには [mmd-anim](https://github.com/yohawing/mmd-anim) を使用します。 |
-| VPD | ✅ | ドラッグ＆ドロップでインポートできます。|
-| モーフアニメーション | ℹ️ | UVモーフは未検証です。材質モーフは標準材質のプレビューとMMD Renderに反映されます。標準プレビューでは色・不透明度を近似表示します。 |
-| カメラアニメーション | ✅ | `mmd_camera` を作成・キー設定し、ライティングは`mmd_light` コントローラを駆動します。 |
-| IK オン／オフフレーム | ℹ️ | インポート・ベイクに対応。ランタイムベイクでは最終姿勢に反映され、リグモードでは `mmdCcdIk.enabled` にキーを設定します。 |
-| 物理 | ℹ️ | Bulletによる物理演算（リアルタイム／ベイク）に対応しています。読み込み時はOFFで物理タブでONにできます。まだ精度が低いです。 |
-| HumanIK・リターゲット | 🧪 | MMDモデル同士のリターゲットに試験対応。`MMD > HumanIK (Experimental)` からお試しください。 |
-| コントロールリグ | 🧪 | 準標準ボーン構成に基づいたコントロールリグをオプションで生成できます。復元やベイクに既知の問題があります。 |
-| エクスポート | 🧪 | VMD（キャラ・カメラ・ライト）対応。VPD対応。現状ベイク書き出しのみです。セルフシャドウは未対応です。 |
+| 形式 | 読み込み | 書き出し | 主な制限 |
+| --- | --- | --- | --- |
+| PMX | 対応 | PMX 2.0のみ | SDEFとQDEFに固有の変形は再現しません。読み込み時の変形はBDEF4相当です。UVモーフはメタデータのみ保持 |
+| PMD | 対応 | 非対応 | 編集後のモデルはPMXで保存 |
+| キャラクターVMD | 対応 | 全体または指定範囲 | 動きをベイクするため、元のキー配置は保持されない |
+| カメラ・ライトVMD | 対応 | 対応 | カメラはベイクまたはキー保持を選択可能。セルフシャドウの書き出しは非対応 |
+| VPD | 対応 | 現在のポーズ | 1ファイルにつき1ポーズ |
 
+書き出し、Control Rig、HumanIK、MMD Renderは試験的な機能です。物理演算は初期設定でオフです。有効にすると、髪や衣装の動きがMMDと異なる場合があります。
 
-## 既知の制限
+[機能別の対応状況](https://yohawing.github.io/maya_mmd_tools/reference/features/) · [互換性と既知の制限](https://yohawing.github.io/maya_mmd_tools/reference/compatibility/)
 
-- **QDEF、SDEFはBDEF4へ劣化変換します** 固有の変形方式を保持しないため、一部のモデル＋モーションでメッシュが痩せてしまう場合があります。
-- **脚の回転や、ボーンモーフと競合する骨はコントロールリグ下でしか動作しません。** 　ボーンモーフと骨の接続が競合すると骨が動かせなくなってしまう場合があります。
+## 対応環境
 
-## システム要件
+- Autodesk Maya 2024〜2027（Python 3.10以降を同梱）
+- Windows 11
+- macOS向けバイナリも同梱しています。macOS版Mayaでの動作は未検証です。
 
-### 必須要件
+[リリースページ](https://github.com/yohawing/maya_mmd_tools/releases/latest)の`maya_mmd_tools-*.zip`を使ってください。`Code > Download ZIP`のZIPにはプラグイン本体が含まれません。
 
-- **Maya**: 2024〜2027
-- **OS**: Windows 11 / macOS
-- **Python**: 3.10以降（Maya 2024〜2027に同梱）
+[インストール・更新方法](https://yohawing.github.io/maya_mmd_tools/getting-started/installation/)
 
-## インストール
+## 開発と品質管理
 
-### ファイルのダウンロード
+ユーザーインターフェースはPython、MayaのノードはC++で実装しています。モーションの計算にはRust製の[mmd-anim](https://github.com/yohawing/mmd-anim)を使います。
 
-1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版をダウンロードします。
-2. ZIPファイルを一時フォルダへ解凍します。
+uvをインストールし、リポジトリのルートで次のNoxコマンドを実行します。
 
-### ドラッグ＆ドロップでインストール
+| 検証内容 | コマンド |
+| --- | --- |
+| Mayaを使わない単体テスト | `uvx nox -s ci_unit` |
+| モーションの計算結果と基準値の比較 | `uvx nox -s golden_oracle` |
+| Maya上の単体テスト | `uvx nox -s tests` |
+| Maya上の統合テスト | `uvx nox -s tests -- --type integration` |
+| テスト用モデルの読み込み、PMXへの書き出し、再読み込み | `uvx nox -s pmx_roundtrip -- --maya 2024` |
 
-1. Mayaを起動します。
-2. 解凍したフォルダ内の `drag_drop_install.py` をMayaのビューポートへドラッグ＆ドロップします。
-3. インストール確認ダイアログを確認します。
-4. Mayaを再起動します。
+リリース前には、配布モデルにモーションを適用して動きを確認し、Mayaのバージョン間で描画結果を比較します。
 
-※インストーラはMaya MMD Tools本体のファイル一式をMayaのユーザー `modules` フォルダへコピーし、その隣に `maya_mmd_tools.mod` を作成します。
+[開発ガイド](https://yohawing.github.io/maya_mmd_tools/project/development/) · [既知の制限](https://yohawing.github.io/maya_mmd_tools/reference/compatibility/)
 
-### プラグインの有効化
+## ライセンス
 
-1. Mayaを起動します。既に起動している場合は再起動します。
-2. `ウィンドウ > 設定・プリファレンス > プラグインマネージャー` を開きます。
-3. `mmd_tools_plugin.py` を探します。
-4. `ロード` にチェックを入れます。自動読み込みしたい場合は `自動ロード` にもチェックを入れます。
-5. Mayaのメニューバーに `MMD > MMD Editor` が追加されていることを確認します。
-
-## クイックスタート
-
-### MMD Editorを開く
-
-1. `MMD > MMD Editor` を選択します。
-2. MMD Editorウィンドウが開きます。
-3. 各タブで設定を確認・調整できます。
-
-UI項目はPMX Editorの構成を参考にしています。
-
-### モデルをインポートする
-
-1. ImportタブでインポートするPMXまたはPMDファイルを選択します。
-2. `モデルをインポート` をクリックします。
-
-### アニメーションをインポートする
-
-1. インポートタブでVMDファイルを選択します。
-1. `アニメーションをインポート` をクリックします。
-1. シーン内の対応するモデルにアニメーションが適用されます。
-
-### モデルを作成・編集する
-
-1. インポートタブの `モデルを作成` から同梱テンプレートを選択します。
-2. マテリアル、ボーン、モーフなどのタブで現在のモデルを編集します。
-
-### モデル／アニメーションを書き出す
-
-1. 書き出すモデルを現在のモデルとして選択します。
-2. エクスポートタブで `モデル` または `アニメーション` を選択します。
-3. 検証結果を確認してからPMXまたはVMDを書き出します。
+[MITライセンス](../LICENSE)
 
 ## サポート
 
-問題が解決しない場合は、Maya／OSのバージョン、再現手順、エラー内容、可能であればモデルの配布元リンクとスクリーンショットを添えて [GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues) で報告してください。
+質問や不具合の報告は[GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues)で受け付けています。不具合の報告には、MayaとOSのバージョン、再現手順、エラーメッセージを添えてください。

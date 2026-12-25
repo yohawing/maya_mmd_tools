@@ -24,6 +24,10 @@ class MmdMorphControllerNode(om.MPxNode):
         self._topology_cache = {}
         self._topology_dependents = None
 
+    def postConstructor(self):
+        # Maya otherwise deletes the node together with its last animation curve.
+        self.setExistWithoutInConnections(True)
+
     def setDependentsDirty(self, plug, affected_plugs):
         """Dirty only cached topology dependents, falling back when state is uncertain."""
         N = type(self)

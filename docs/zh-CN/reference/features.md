@@ -2,7 +2,7 @@
 title: 功能支持一览
 description: 按功能列出模型与动画的支持情况，以及 MMD 菜单的结构。
 ---
-本页汇总了 PMX・PMD 模型与 VMD・VPD 动画各项功能的支持情况。本工具目前为 Alpha 版，支持范围今后可能会有变化。运行环境与已知限制请参阅[兼容性](/reference/compatibility)。
+本页汇总了 PMX・PMD 模型与 VMD・VPD 动画各项功能的支持情况。运行环境与已知限制请参阅[兼容性](/reference/compatibility)。
 
 图例：✅ 支持 · ℹ️ 部分支持／有限制 · 🧪 实验性
 

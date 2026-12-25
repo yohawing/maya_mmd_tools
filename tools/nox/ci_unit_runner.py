@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,22 @@ def _discover_unit_modules(root: Path) -> list[Path]:
     if not unit_dir.is_dir():
         raise RuntimeError(f"ci_unit: test directory not found: {unit_dir}")
     return sorted(unit_dir.glob("test_*.py"))
+
+
+def is_pytest_style(path: Path) -> bool:
+    """Return whether only pytest can run a module's tests.
+
+    Such a module imports pytest or defines top-level ``test_*`` functions,
+    which the unittest runner inside mayapy silently ignores.
+    """
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    if any(isinstance(node, ast.FunctionDef) and node.name.startswith("test_") for node in tree.body):
+        return True
+    return any(
+        (isinstance(node, ast.Import) and any(alias.name.split(".")[0] == "pytest" for alias in node.names))
+        or (isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "pytest")
+        for node in ast.walk(tree)
+    )
 
 
 def _probe_import(

@@ -173,7 +173,12 @@ def mmd_tools_schedule_setup():
     # lowest-priority deferred queue starts.  Loading the plug-in in that window
     # can crash the host after initializePlugin returns, so wait for the main UI
     # event loop to settle first.
-    from PySide6.QtCore import QTimer
+    if cmds.about(batch=True) is True:
+        return  # Batch hosts have no UI event loop to fire the timer.
+    try:
+        from PySide6.QtCore import QTimer
+    except ImportError:  # Maya 2024 ships PySide2.
+        from PySide2.QtCore import QTimer
 
     QTimer.singleShot(5000, mmd_tools_setup)
 

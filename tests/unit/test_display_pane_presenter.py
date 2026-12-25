@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from unittest.mock import patch
 
 from tests.common.maya_stub import install_headless_ui_stubs
 
@@ -291,6 +292,24 @@ class TestDisplayPanePresenter(unittest.TestCase):
             ),
             "4:Display Frame 4",
         )
+
+    def test_authored_model_reads_morphs_from_registry_nodes(self):
+        del self.adapter.attrs["model_root.mmdMorphData"]
+        self.adapter.attrs.update({
+            "morph1.mmd_morph_index": 2,
+            "morph1.mmd_morph_name": "笑い",
+            "morph1.mmd_morph_name_en": "Smile",
+            "morph1.mmd_morph_panel": 2,
+            "morph1.mmd_morph_type": "vertex",
+        })
+        with patch(
+            "mmd_tools.core.model_registry.list_model_registry_members_from_adapter",
+            return_value=["morph1"],
+        ):
+            self.presenter.refresh()
+
+        self.assertEqual(list(self.presenter._morph_choices.values()), [2])
+        self.assertTrue(self.presenter.apply())
 
     def test_english_morph_choices_use_sanitized_name_when_english_is_empty(self):
         self.translator.set_language("en")

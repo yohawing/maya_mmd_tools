@@ -82,6 +82,9 @@ class _FakeCmds:
             return list(self.incoming.get(plug, ()))
         return []
 
+    def attributeQuery(self, _attribute, node=None, exists=False):
+        return False
+
     def nodeType(self, node):
         return self.node_types[node]
 
