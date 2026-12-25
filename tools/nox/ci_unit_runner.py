@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from os import cpu_count
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -11,6 +13,9 @@ from tools.nox.native import _is_expected_environment_import_failure
 
 
 PROBE_TIMEOUT_SECONDS = 30
+PROBE_WORKERS = min(8, cpu_count() or 1)
+# Fixed, so the modules that share a process do not depend on the machine.
+PYTEST_SHARDS = 4
 
 
 def _discover_unit_modules(root: Path) -> list[Path]:
@@ -50,6 +55,30 @@ def _probe_import(
     return False, stderr.strip()[-2000:] or f"import probe exited with code {probe.returncode}"
 
 
+def _run_pytest_shards(args: Sequence[str]) -> int:
+    """Run the modules of ``--pyargs <module>...`` in parallel pytest processes.
+
+    Each process collects only its own modules; pytest-xdist collects every
+    module in every worker, which cancels its gain here.
+    """
+    option, *modules = args
+    shards = [modules[index::PYTEST_SHARDS] for index in range(min(PYTEST_SHARDS, len(modules)))]
+
+    def run(shard: Sequence[str]):
+        return subprocess.run(
+            [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", option, *shard],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+
+    with ThreadPoolExecutor(len(shards)) as pool:
+        results = list(pool.map(run, shards))
+    # Failed shards go last, next to the end of the log.
+    for result in sorted(results, key=lambda result: result.returncode != 0):
+        print(result.stdout.decode("utf-8", errors="replace"))
+    return next((result.returncode for result in results if result.returncode), 0)
+
+
 def run_ci_unit(
     root: Path | None = None,
     *,
@@ -67,13 +96,12 @@ def run_ci_unit(
     importable: list[str] = []
     skipped: list[str] = []
     classification_lines: list[str] = []
-    for py_file in module_files:
-        module_name = f"tests.unit.{py_file.stem}"
-        is_importable, detail = _probe_import(
-            module_name,
-            root=checkout,
-            run_process=run_process,
+    module_names = [f"tests.unit.{py_file.stem}" for py_file in module_files]
+    with ThreadPoolExecutor(PROBE_WORKERS) as pool:
+        probes = list(
+            pool.map(lambda name: _probe_import(name, root=checkout, run_process=run_process), module_names)
         )
+    for py_file, module_name, (is_importable, detail) in zip(module_files, module_names, probes):
         if is_importable:
             importable.append(module_name)
             classification_lines.append(f"[ci_unit] {py_file.name}: importable")
@@ -103,9 +131,7 @@ def run_ci_unit(
 
     print(f"[ci_unit] running pytest for {len(importable)} importable module(s)")
     if pytest_main is None:
-        import pytest
-
-        pytest_main = pytest.main
+        pytest_main = _run_pytest_shards
     try:
         return int(pytest_main(["--pyargs", *importable]))
     except Exception as exc:

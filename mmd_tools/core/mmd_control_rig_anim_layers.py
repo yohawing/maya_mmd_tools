@@ -9,7 +9,7 @@ Shared, foreign, nested, or otherwise unknown graphs fail closed.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 
 class MmdControlRigAnimLayerError(RuntimeError):
@@ -69,10 +69,11 @@ def capture_mmd_control_rig_anim_layers(
             for plug in attributes
             if _under_target_scope(cmds, str(plug).split(".", 1)[0], root, scope_memo)
         )
+        scoped_lookup = set(scoped_attributes)
         shared_attributes = tuple(
             plug
             for plug in attributes
-            if plug not in scoped_attributes
+            if plug not in scoped_lookup
             and _touches_target_scope(cmds, str(plug).split(".", 1)[0], root)
         )
         # Layers belonging entirely to another model or scene object do not
@@ -126,6 +127,7 @@ def capture_mmd_control_rig_anim_layers(
             if wanted is None
             else wanted.intersection(scoped_attributes)
         )
+        captured_curves = set()
         for target in sorted(route_targets):
             route = _capture_route(cmds, layer, layer_row, target, blend_nodes)
             routes[target] = route
@@ -133,11 +135,16 @@ def capture_mmd_control_rig_anim_layers(
             if curve:
                 curve_node = curve.split(".", 1)[0]
                 known_nodes.add(curve_node)
-                if not any(row.get("uuid") == _node_uuid(cmds, curve_node) for row in layer_row["curves"]):
+                if curve_node not in captured_curves:
+                    captured_curves.add(curve_node)
                     layer_row["curves"].append(_capture_curve(cmds, curve_node, curve))
         layer_row["edges"] = _capture_edges(cmds, known_nodes)
+        edges_by_node: Dict[str, List[Dict[str, Any]]] = {}
+        for edge in layer_row["edges"]:
+            for node in {edge["sourceNode"], edge["targetNode"]}:
+                edges_by_node.setdefault(node, []).append(edge)
         for row in layer_row["blendNodes"]:
-            row["edges"] = [edge for edge in layer_row["edges"] if edge["sourceNode"] == row["name"] or edge["targetNode"] == row["name"]]
+            row["edges"] = edges_by_node.get(row["name"], [])
         layers.append(layer_row)
     return {"layers": layers, "routes": routes}
 
