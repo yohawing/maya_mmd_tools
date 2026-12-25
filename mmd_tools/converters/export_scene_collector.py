@@ -85,6 +85,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_X_AXIS_DIRECTION,
     ATTR_MMD_Z_AXIS_DIRECTION,
 )
+from mmd_tools.core import maya_material_utils
 from mmd_tools.core.coordinate_transform import maya_point_to_mmd
 from mmd_tools.core.display_frame_metadata import display_frames_from_json
 from mmd_tools.core.logger import get_logger
@@ -2027,10 +2028,21 @@ def _collect_shader_material_dict(sg_node_name: str) -> dict:
     for attr in ("baseColor", "color"):
         if not cmds.attributeQuery(attr, node=shader, exists=True):
             continue
-        if cmds.listConnections(f"{shader}.{attr}", source=True, destination=False):
+        plug = f"{shader}.{attr}"
+        file_nodes = cmds.listConnections(plug, source=True, destination=False, type="file")
+        if file_nodes:
+            path = maya_material_utils.get_mmd_original_texture_path(file_nodes[0]) or cmds.getAttr(
+                f"{file_nodes[0]}.fileTextureName"
+            )
+            material["diffuse"] = [1.0, 1.0, 1.0, 1.0]
+            if path:
+                # The texture table assigns the index.
+                material["texture_path"] = path
+                del material["texture_index"]
+        elif cmds.listConnections(plug, source=True, destination=False):
             logger.warning(
-                "Material %s is not an MMD material; its texture is not exported. "
-                "Set the texture in the Material tab after re-importing.", shader,
+                "The color of material %s is not exported: only a file texture "
+                "connected directly to it is supported.", shader,
             )
         else:
             color = cmds.getAttr(f"{shader}.{attr}")

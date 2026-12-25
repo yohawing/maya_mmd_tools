@@ -210,8 +210,15 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
         group = cmds.sets(renderable=True, noSurfaceShader=True, empty=True)
         cmds.connectAttr(f"{shader}.outColor", f"{group}.surfaceShader")
         cmds.sets(f"{self.meshes[1]}.f[6:9]", edit=True, forceElement=group)
+        textured = cmds.shadingNode("lambert", asShader=True)
+        image = cmds.shadingNode("file", asTexture=True)
+        cmds.connectAttr(f"{image}.outColor", f"{textured}.color")
+        textured_group = cmds.sets(renderable=True, noSurfaceShader=True, empty=True)
+        cmds.connectAttr(f"{textured}.outColor", f"{textured_group}.surfaceShader")
+        cmds.sets(f"{self.meshes[0]}.f[0]", edit=True, forceElement=textured_group)
 
         with tempfile.TemporaryDirectory() as directory:
+            cmds.setAttr(f"{image}.fileTextureName", f"{directory}/tex/new.png", type="string")
             target = Path(directory) / "edited.pmx"
             result = ExportModelAction().execute(
                 ExportModelRequest(
@@ -226,9 +233,15 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
             )
             self.assertTrue(result.succeeded, result.status_message)
             model = parse_pmx_file(str(target), use_native_pmx_parse=False)
-        self.assertEqual(len(model.materials), 2)
-        self.assertEqual(model.materials[1].face_count, 4 * 2 * 3)
-        for actual, expected in zip(model.materials[1].diffuse, (1.0, 0.25, 0.5, 1.0)):
+        self.assertEqual(len(model.materials), 3)
+        added = {material.face_count: material for material in model.materials[1:]}
+        textured_material = added[1 * 2 * 3]
+        self.assertEqual(
+            model.textures[textured_material.texture_index].replace("\\", "/"), "tex/new.png"
+        )
+        self.assertEqual(tuple(textured_material.diffuse), (1.0, 1.0, 1.0, 1.0))
+        self.assertEqual(added[4 * 2 * 3].texture_index, -1)
+        for actual, expected in zip(added[4 * 2 * 3].diffuse, (1.0, 0.25, 0.5, 1.0)):
             self.assertAlmostEqual(actual, expected, places=5)
         self.assertEqual([morph.name for morph in model.morphs], ["a", "b"])
         self.assertTrue(model.morphs[0].offsets)
