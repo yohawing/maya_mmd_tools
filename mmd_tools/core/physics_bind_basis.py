@@ -133,57 +133,79 @@ def _same_node(left, right, cmds) -> bool:
         return False
 
 
-def _dag_pose_bind_candidates(joint, cmds):
+def _long_names(node, cmds) -> frozenset:
+    try:
+        return frozenset(cmds.ls(str(node), long=True) or [])
+    except Exception:
+        return frozenset()
+
+
+def _dag_pose_members(pose, joint, cmds):
+    """Return ``(logical index, member name, long names)`` rows of ``pose``."""
+    try:
+        members = cmds.dagPose(pose, query=True, members=True) or []
+    except Exception:
+        members = []
+
+    # ``members`` is a multi attribute and can be sparse.  Resolve the
+    # actual logical index through each message connection rather than
+    # assuming query order equals worldMatrix logical index.
+    logical_indices = []
+    logical_indices_query_succeeded = False
+    try:
+        logical_indices = cmds.getAttr(f"{pose}.members", multiIndices=True) or []
+        logical_indices_query_succeeded = True
+    except Exception:
+        pass
+    indexed_members = []
+    for logical_index in logical_indices:
+        try:
+            connected = cmds.listConnections(
+                f"{pose}.members[{logical_index}]",
+                source=True,
+                destination=False,
+            ) or []
+        except Exception:
+            connected = []
+        indexed_members.append((logical_index, connected[0] if connected else None))
+    if logical_indices and any(member is None for _, member in indexed_members):
+        raise BindBasisResolutionError(
+            BIND_BASIS_AMBIGUOUS,
+            str(joint),
+            f"{pose}.members logical index has no member connection",
+        )
+    if not indexed_members:
+        if len(members) > 1 and not logical_indices_query_succeeded:
+            raise BindBasisResolutionError(
+                BIND_BASIS_AMBIGUOUS,
+                str(joint),
+                f"{pose}.members logical indices are unavailable",
+            )
+        indexed_members = list(enumerate(members))
+
+    return [
+        (logical_index, str(member or ""), _long_names(member, cmds) if member else frozenset())
+        for logical_index, member in indexed_members
+    ]
+
+
+def _dag_pose_bind_candidates(joint, cmds, cache):
     """Read saved ``dagPose.worldMatrix`` candidates for ``joint``."""
     try:
         poses = cmds.dagPose(joint, query=True, bindPose=True) or []
     except Exception:
         poses = []
     candidates = []
+    joint_text = str(joint).lstrip("|")
+    joint_names = _long_names(joint, cmds) if poses else frozenset()
+    members_by_pose = cache.setdefault("pose_members", {})
     for pose in poses:
-        try:
-            members = cmds.dagPose(pose, query=True, members=True) or []
-        except Exception:
-            members = []
-
-        # ``members`` is a multi attribute and can be sparse.  Resolve the
-        # actual logical index through each message connection rather than
-        # assuming query order equals worldMatrix logical index.
-        logical_indices = []
-        logical_indices_query_succeeded = False
-        try:
-            logical_indices = cmds.getAttr(f"{pose}.members", multiIndices=True) or []
-            logical_indices_query_succeeded = True
-        except Exception:
-            pass
-        indexed_members = []
-        for logical_index in logical_indices:
-            try:
-                connected = cmds.listConnections(
-                    f"{pose}.members[{logical_index}]",
-                    source=True,
-                    destination=False,
-                ) or []
-            except Exception:
-                connected = []
-            indexed_members.append((logical_index, connected[0] if connected else None))
-        if logical_indices and any(member is None for _, member in indexed_members):
-            raise BindBasisResolutionError(
-                BIND_BASIS_AMBIGUOUS,
-                str(joint),
-                f"{pose}.members logical index has no member connection",
-            )
-        if not indexed_members:
-            if len(members) > 1 and not logical_indices_query_succeeded:
-                raise BindBasisResolutionError(
-                    BIND_BASIS_AMBIGUOUS,
-                    str(joint),
-                    f"{pose}.members logical indices are unavailable",
-                )
-            indexed_members = list(enumerate(members))
-
-        for logical_index, member in indexed_members:
-            if not _same_node(member, joint, cmds):
+        if pose not in members_by_pose:
+            members_by_pose[pose] = _dag_pose_members(pose, joint, cmds)
+        for logical_index, member, member_names in members_by_pose[pose]:
+            if not member or (
+                member.lstrip("|") != joint_text and not member_names & joint_names
+            ):
                 continue
             try:
                 raw = cmds.getAttr(f"{pose}.worldMatrix[{logical_index}]")
@@ -305,10 +327,10 @@ def _skin_bind_candidates(joint, cmds):
     return candidates
 
 
-def _resolve_saved_bind_world_matrix_with_cmds(joint, cmds):
+def _resolve_saved_bind_world_matrix_with_cmds(joint, cmds, cache=None):
     """Resolve a saved bind matrix through an injected Maya command facade."""
     joint_name = str(joint)
-    dag_candidates = _dag_pose_bind_candidates(joint, cmds)
+    dag_candidates = _dag_pose_bind_candidates(joint, cmds, {} if cache is None else cache)
     skin_candidates = _skin_bind_candidates(joint, cmds)
 
     dag_matrices = [
@@ -359,11 +381,11 @@ def _resolve_saved_bind_world_matrix_with_cmds(joint, cmds):
     raise BindBasisResolutionError(BIND_BASIS_MISSING, joint_name)
 
 
-def resolve_saved_bind_world_matrix(joint):
+def resolve_saved_bind_world_matrix(joint, *, cache=None):
     """Resolve a saved Maya bind world matrix, never using live pose."""
     from maya import cmds
 
-    return _resolve_saved_bind_world_matrix_with_cmds(joint, cmds)
+    return _resolve_saved_bind_world_matrix_with_cmds(joint, cmds, cache)
 
 
 def _imported_bind_translate(joint, cmds):
@@ -393,9 +415,10 @@ def _imported_bind_translate(joint, cmds):
     return values
 
 
-def _reconstruct_imported_bind_world_matrix(joint, cmds):
+def _reconstruct_imported_bind_world_matrix(joint, cmds, cache):
     """Rebuild static bind world space from imported joint metadata."""
     visited = set()
+    resolved = cache.setdefault("imported_matrices", {})
 
     def _has_import_root_marker(node):
         # ModelImportPipeline attaches these attributes to the MMD model root
@@ -462,6 +485,8 @@ def _reconstruct_imported_bind_world_matrix(joint, cmds):
 
     def resolve(node):
         node = str(node)
+        if node in resolved:
+            return resolved[node]
         if node in visited:
             raise BindBasisResolutionError(
                 BIND_BASIS_AMBIGUOUS,
@@ -493,6 +518,7 @@ def _reconstruct_imported_bind_world_matrix(joint, cmds):
                     parent_matrix = _resolve_saved_bind_world_matrix_with_cmds(
                         parent,
                         cmds,
+                        cache,
                     )
                 except BindBasisResolutionError as exc:
                     if exc.reason_code != BIND_BASIS_MISSING:
@@ -510,7 +536,8 @@ def _reconstruct_imported_bind_world_matrix(joint, cmds):
                         ) from exc
             else:
                 parent_matrix = om.MMatrix()
-            return local.asMatrix() * parent_matrix
+            resolved[node] = local.asMatrix() * parent_matrix
+            return resolved[node]
         finally:
             visited.remove(node)
 
@@ -521,18 +548,21 @@ def _reconstruct_imported_bind_world_matrix(joint, cmds):
     )
 
 
-def resolve_imported_bind_world_matrix(joint):
+def resolve_imported_bind_world_matrix(joint, *, cache=None):
     """Resolve saved bind space, falling back to importer-owned rest metadata.
 
     The fallback never samples animated joint transforms.  It is needed for
     valid PMX helper or zero-weight bones that Maya omits from both dagPose and
     skinCluster bindPreMatrix records.
+
+    Pass one dict as ``cache`` while resolving many joints of an unchanged
+    skeleton; pose members and parent matrices are then read only once.
     """
     from maya import cmds
 
     try:
-        return resolve_saved_bind_world_matrix(joint)
+        return resolve_saved_bind_world_matrix(joint, cache=cache)
     except BindBasisResolutionError as exc:
         if exc.reason_code != BIND_BASIS_MISSING:
             raise
-    return _reconstruct_imported_bind_world_matrix(joint, cmds)
+    return _reconstruct_imported_bind_world_matrix(joint, cmds, {} if cache is None else cache)
