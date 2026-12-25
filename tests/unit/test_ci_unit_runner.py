@@ -60,7 +60,7 @@ class CiUnitRunnerTest(TestCase):
         )
         self.assertEqual(run_mock.call_args.kwargs["log_path"], root / "build/reports/ci_unit_tests.log")
 
-    def test_runner_probes_each_module_in_sorted_isolated_child_process(self):
+    def test_runner_probes_each_module_in_an_isolated_child_process(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self._make_unit_files(root, ["test_z.py", "test_a.py"])
@@ -79,7 +79,7 @@ class CiUnitRunnerTest(TestCase):
 
         self.assertEqual(result, 0)
         self.assertEqual(
-            [call[0] for call in probe_calls],
+            sorted(call[0] for call in probe_calls),
             [
                 [sys.executable, "-c", "import tests.unit.test_a"],
                 [sys.executable, "-c", "import tests.unit.test_z"],
@@ -203,6 +203,25 @@ class CiUnitRunnerTest(TestCase):
 
         self.assertEqual(result, 5)
         self.assertEqual(pytest_calls, [["--pyargs", "tests.unit.test_module"]])
+
+    def test_pytest_shards_cover_every_module_and_return_a_failure(self):
+        modules = [f"tests.unit.test_{index}" for index in range(6)]
+        shards = []
+
+        def run(command, **_kwargs):
+            shard = command[command.index("--pyargs") + 1:]
+            shards.append(shard)
+            return types.SimpleNamespace(returncode=int(modules[1] in shard), stdout=shard[0].encode())
+
+        output = io.StringIO()
+        with mock.patch.object(ci_unit_runner.subprocess, "run", side_effect=run):
+            with contextlib.redirect_stdout(output):
+                result = ci_unit_runner._run_pytest_shards(["--pyargs", *modules])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(sorted(sum(shards, [])), modules)
+        self.assertEqual(len(shards), ci_unit_runner.PYTEST_SHARDS)
+        self.assertEqual(output.getvalue().split()[-1], modules[1])
 
     def test_ci_unit_propagates_outer_pytest_failure_to_session_error(self):
         class FakeSession:

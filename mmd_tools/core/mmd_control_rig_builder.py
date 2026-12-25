@@ -288,7 +288,7 @@ _IK_PARENT_CURVE_ROTATION = ((-1.0, 0.0, 0.0), 0.0, 1.0)
 _FOOT_IK_PARENT_MARGIN = 0.1
 
 
-def _place_role_zero(cmds, zero, role, binding):
+def _place_role_zero(cmds, zero, role, binding, bind_cache):
     """Place the zero group and return the matrix for the authoring basis."""
     if (
         binding.bone_index is None
@@ -307,7 +307,7 @@ def _place_role_zero(cmds, zero, role, binding):
             matrix=True,
         )
     else:
-        matrix = _saved_bind_world_matrix(cmds, binding.joint)
+        matrix = _saved_bind_world_matrix(cmds, binding.joint, bind_cache)
     cmds.xform(zero, worldSpace=True, matrix=matrix)
     basis_matrix = matrix
     if (
@@ -317,7 +317,7 @@ def _place_role_zero(cmds, zero, role, binding):
     ):
         # Solver goals may display at the live pose, but FK-style
         # arm authoring axes must remain bind-pose deterministic.
-        basis_matrix = _saved_bind_world_matrix(cmds, binding.joint)
+        basis_matrix = _saved_bind_world_matrix(cmds, binding.joint, bind_cache)
     return basis_matrix
 
 
@@ -373,6 +373,7 @@ def build_mmd_control_rig(
             }
             bindings: Dict[str, Dict[str, Any]] = {}
             authoring_bases: Dict[str, Dict[str, Any]] = {}
+            bind_cache: Dict[str, Any] = {}
             indexed_joints = {
                 bone.bone_index: bone.joint
                 for bone in rig_spec.bones
@@ -389,7 +390,7 @@ def build_mmd_control_rig(
                     name=f"{namespace}{role}_ZERO",
                     parent=control_group,
                 )
-                basis_matrix = _place_role_zero(cmds, zero, role, binding)
+                basis_matrix = _place_role_zero(cmds, zero, role, binding, bind_cache)
                 goggle = (
                     _both_eyes_goggle_span(cmds, rig_spec) if role == "both_eyes" else None
                 )
@@ -1920,7 +1921,7 @@ def _place_goggle_cvs(cmds, control, midpoint, distance):
         )
 
 
-def _saved_bind_world_matrix(cmds, joint: str):
+def _saved_bind_world_matrix(cmds, joint: str, cache=None):
     """Resolve one joint's static bind matrix without reading live pose.
 
     Control ``ZERO`` groups are an authoring basis, not an animation sample.
@@ -1936,7 +1937,7 @@ def _saved_bind_world_matrix(cmds, joint: str):
     )
 
     try:
-        matrix = resolve_imported_bind_world_matrix(joint)
+        matrix = resolve_imported_bind_world_matrix(joint, cache=cache)
     except BindBasisResolutionError as exc:
         if exc.reason_code != BIND_BASIS_MISSING:
             raise MmdControlRigBuildError(

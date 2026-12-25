@@ -996,8 +996,7 @@ def _has_attr(cmds, node: str, attribute: str) -> bool:
 
 
 def _get_attr(cmds, node: str, attribute: str, default=None):
-    if not _has_attr(cmds, node, attribute):
-        return default
+    # A missing attribute raises, so a separate existence query is redundant.
     try:
         return cmds.getAttr(f"{node}.{attribute}")
     except Exception:

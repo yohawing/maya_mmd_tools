@@ -592,6 +592,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                 "runtime rest world matrices are unavailable",
             )
 
+        bind_cache = {}
         for bone_idx in all_bone_indices:
             if bone_idx >= len(mmd_rest_matrices) or bone_idx >= len(self._bone_joints):
                 raise BindBasisResolutionError(
@@ -608,7 +609,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                 # Never read the animated joint world matrix here.  Physics
                 # may be enabled after an arbitrary nonzero animation frame;
                 # only a validated, saved bind authority is safe at init.
-                bind_mat = resolve_imported_bind_world_matrix(joint)
+                bind_mat = resolve_imported_bind_world_matrix(joint, cache=bind_cache)
                 self._kinematic_corrections[bone_idx] = mmd_rest_maya_mat * bind_mat.inverse()
             except BindBasisResolutionError:
                 raise

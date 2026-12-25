@@ -14,6 +14,7 @@ import re
 import sys
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent.absolute()
@@ -30,6 +31,10 @@ from tests.common.output_hygiene import (  # noqa: E402
     format_summary,
     run_logged_subprocess,
 )
+
+
+# Upper bound for parallel mayapy processes when --jobs is omitted.
+DEFAULT_MAX_JOBS = 6
 
 
 def is_running_in_mayapy() -> bool:
@@ -207,6 +212,74 @@ def _finish_run(
         raise SystemExit(returncode or 1)
 
 
+def _default_jobs(test_type: str, test_filter: str | None) -> int:
+    """Return how many mayapy processes share the run when --jobs is omitted."""
+    # Unit runs are dominated by start-up and contain order-dependent skips.
+    if test_type != "integration" or test_filter:
+        return 1
+    return max(1, min(DEFAULT_MAX_JOBS, (os.cpu_count() or 1) // 4))
+
+
+def _merge_shard_reports(test_type: str, shard_reports: list[Path], report_path: Path) -> None:
+    """Merge shard results; leave no report when any shard failed to write one."""
+    try:
+        payloads = [json.loads(path.read_text(encoding="utf-8")) for path in shard_reports]
+    except (OSError, ValueError):
+        return
+    failed_tests = [name for payload in payloads for name in payload["failed_tests"]]
+    merged = {
+        "gate": test_type,
+        "status": "pass" if all(payload["status"] == "pass" for payload in payloads) else "fail",
+        "summary": {
+            key: sum(payload["summary"][key] for payload in payloads)
+            for key in ("tests", "pass", "skip", "fail")
+        },
+        "duration_sec": max(payload["duration_sec"] for payload in payloads),
+        "tests": [test for payload in payloads for test in payload["tests"]],
+        "first_failure": failed_tests[0] if failed_tests else None,
+        "failed_tests": failed_tests,
+    }
+    report_path.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _run_shards(
+    command: list[str],
+    *,
+    jobs: int,
+    test_type: str,
+    report_path: Path,
+    log_path: Path,
+    env: dict[str, str],
+) -> tuple[int, Path, tuple[int, int]]:
+    """Run the suite in parallel mayapy processes and merge logs and reports."""
+    shard_reports = [report_path.with_suffix(f".shard{index}.json") for index in range(jobs)]
+    shard_logs = [log_path.with_suffix(f".shard{index}.log") for index in range(jobs)]
+    for path in shard_reports:
+        path.unlink(missing_ok=True)
+    report_index = command.index("--report") + 1
+
+    def run(index: int):
+        shard_command = [*command, "--shard", str(index), str(jobs)]
+        shard_command[report_index] = str(shard_reports[index])
+        return run_logged_subprocess(shard_command, log_path=shard_logs[index], cwd=ROOT_DIR, env=env)
+
+    with ThreadPoolExecutor(jobs) as pool:
+        results = list(pool.map(run, range(jobs)))
+
+    _merge_shard_reports(test_type, shard_reports, report_path)
+    # Failed shards go last so the failure report's log tail shows them.
+    order = sorted(range(jobs), key=lambda index: results[index][0] != 0)
+    with log_path.open("w", encoding="utf-8") as merged:
+        for index in order:
+            merged.write(shard_logs[index].read_text(encoding="utf-8", errors="replace"))
+            merged.write("\n")
+    for path in (*shard_reports, *shard_logs):
+        path.unlink(missing_ok=True)
+    returncode = next((result[0] for result in results if result[0] != 0), 0)
+    warnings = (sum(result[2][0] for result in results), sum(result[2][1] for result in results))
+    return returncode, log_path.resolve(), warnings
+
+
 def main():
     """メイン関数。引数を解析してmayapyを起動します。"""
     # 引数解析
@@ -241,7 +314,20 @@ def main():
         default=None,
         help="Override the complete log path (default: build/reports/<type>_tests.log).",
     )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=None,
+        help="Number of parallel mayapy processes. "
+        f"Defaults to up to {DEFAULT_MAX_JOBS} for a full integration run, otherwise 1.",
+    )
     args = parser.parse_args()
+    jobs = args.jobs if args.jobs is not None else _default_jobs(args.type, args.test)
+    if jobs < 1:
+        parser.error("--jobs must be 1 or greater")
+    if args.verbose:
+        # Live output of parallel processes would interleave.
+        jobs = 1
 
     running_in_mayapy = is_running_in_mayapy()
     artifact_maya = (
@@ -286,6 +372,7 @@ def main():
 
     # WSL環境でWindows版Mayaを使用する場合はパスを変換
     if str(mayapy_path).startswith("/mnt/"):
+        jobs = 1
         test_runner_path = wsl_to_windows_path(test_runner_path)
         env["PYTHONPATH"] = wsl_to_windows_path(ROOT_DIR)
     else:
@@ -310,13 +397,23 @@ def main():
 
     # mayapyの全出力は常にログへ保存し、端末は既定で要約だけにする。
     started = time.perf_counter()
-    returncode, resolved_log, (_, repeated_warnings) = run_logged_subprocess(
-        command,
-        log_path=log_path,
-        cwd=ROOT_DIR,
-        env=env,
-        verbose=args.verbose,
-    )
+    if jobs > 1:
+        returncode, resolved_log, (_, repeated_warnings) = _run_shards(
+            command,
+            jobs=jobs,
+            test_type=args.type,
+            report_path=report_path,
+            log_path=log_path,
+            env=env,
+        )
+    else:
+        returncode, resolved_log, (_, repeated_warnings) = run_logged_subprocess(
+            command,
+            log_path=log_path,
+            cwd=ROOT_DIR,
+            env=env,
+            verbose=args.verbose,
+        )
     _finish_run(
         test_type=args.type,
         report_path=report_path,

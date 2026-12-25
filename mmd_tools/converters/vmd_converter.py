@@ -2238,6 +2238,11 @@ class VmdConverter:
                 }
             )
             for attr in sorted(attrs):
+                # Most nodes lack the marker channels, and attributeQuery on a
+                # missing attribute is far slower than this check.
+                plug = f"{node}.{attr}"
+                if not cmds.objExists(plug):
+                    continue
                 if "[" not in attr:
                     try:
                         # Avoid restoring a compound multi parent (for
@@ -2248,9 +2253,6 @@ class VmdConverter:
                             continue
                     except Exception:
                         pass
-                plug = f"{node}.{attr}"
-                if not cmds.objExists(plug):
-                    continue
                 try:
                     channel = capture_animation_channel_snapshot(cmds, plug)
                 except Exception:

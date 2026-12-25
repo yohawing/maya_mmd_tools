@@ -3,6 +3,8 @@
 import ast
 import copy
 import json
+from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -140,18 +142,19 @@ def _gui_test_node_id(test_id):
     return "tests/gui/{}.py::{}::{}".format(parts[2], parts[3], parts[4])
 
 
-def _gui_test_name_count(name):
-    count = 0
+@lru_cache(maxsize=None)
+def _gui_test_name_counts():
+    """Count function names in all GUI test files, parsing each file once."""
+    counts = Counter()
     for path in (ROOT / "tests" / "gui").glob("guitest_*.py"):
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError, UnicodeError):
             continue
-        count += sum(
-            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
-            for node in ast.walk(tree)
+        counts.update(
+            node.name for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         )
-    return count
+    return counts
 
 
 def _resolve_source(value):
@@ -308,7 +311,7 @@ def _errors(matrix, ui_manifest, semantic_manifest):
                 not isinstance(test_filter, str)
                 or not isinstance(test_id, str)
                 or test_filter != test_id.rsplit(".", 1)[-1]
-                or _gui_test_name_count(test_filter) != 1
+                or _gui_test_name_counts()[test_filter] != 1
             ):
                 errors.append("gui_test_filter")
             if "contract_id" in case:
