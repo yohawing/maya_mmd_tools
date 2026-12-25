@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Entering Control Rig edit, baking the rig and building it take less time because repeated Maya scene queries were removed. (#224)
+
 ### Fixed
 
 - HumanIK setup no longer reports a failed T-pose restore when Control Rig values were merely out of date. (#219)
