@@ -14,9 +14,8 @@ from tools.nox.native import _is_expected_environment_import_failure
 
 PROBE_TIMEOUT_SECONDS = 30
 PROBE_WORKERS = min(8, cpu_count() or 1)
-# Every pytest worker collects all modules, so more than four stops helping.
-# A module stays in one worker because its tests may share module-level state.
-PYTEST_PARALLEL_ARGS = ("-n", str(min(4, cpu_count() or 1)), "--dist", "loadfile")
+# Fixed, so the modules that share a process do not depend on the machine.
+PYTEST_SHARDS = 4
 
 
 def _discover_unit_modules(root: Path) -> list[Path]:
@@ -54,6 +53,30 @@ def _probe_import(
     if _is_expected_environment_import_failure(stderr):
         return False, "environment-only dependency"
     return False, stderr.strip()[-2000:] or f"import probe exited with code {probe.returncode}"
+
+
+def _run_pytest_shards(args: Sequence[str]) -> int:
+    """Run the modules of ``--pyargs <module>...`` in parallel pytest processes.
+
+    Each process collects only its own modules; pytest-xdist collects every
+    module in every worker, which cancels its gain here.
+    """
+    option, *modules = args
+    shards = [modules[index::PYTEST_SHARDS] for index in range(min(PYTEST_SHARDS, len(modules)))]
+
+    def run(shard: Sequence[str]):
+        return subprocess.run(
+            [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", option, *shard],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+
+    with ThreadPoolExecutor(len(shards)) as pool:
+        results = list(pool.map(run, shards))
+    # Failed shards go last, next to the end of the log.
+    for result in sorted(results, key=lambda result: result.returncode != 0):
+        print(result.stdout.decode("utf-8", errors="replace"))
+    return next((result.returncode for result in results if result.returncode), 0)
 
 
 def run_ci_unit(
@@ -108,11 +131,9 @@ def run_ci_unit(
 
     print(f"[ci_unit] running pytest for {len(importable)} importable module(s)")
     if pytest_main is None:
-        import pytest
-
-        pytest_main = pytest.main
+        pytest_main = _run_pytest_shards
     try:
-        return int(pytest_main([*PYTEST_PARALLEL_ARGS, "--pyargs", *importable]))
+        return int(pytest_main(["--pyargs", *importable]))
     except Exception as exc:
         print(f"[ci_unit] pytest execution failed: {exc}", file=sys.stderr)
         return 1

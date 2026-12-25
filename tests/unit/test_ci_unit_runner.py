@@ -56,10 +56,7 @@ class CiUnitRunnerTest(TestCase):
         run_mock.assert_called_once()
         self.assertEqual(
             run_mock.call_args.args[0],
-            [
-                "uvx", "--with", "pytest", "--with", "pytest-xdist",
-                "--", "python", "-m", "tools.nox.ci_unit_runner",
-            ],
+            ["uvx", "--with", "pytest", "--", "python", "-m", "tools.nox.ci_unit_runner"],
         )
         self.assertEqual(run_mock.call_args.kwargs["log_path"], root / "build/reports/ci_unit_tests.log")
 
@@ -89,7 +86,7 @@ class CiUnitRunnerTest(TestCase):
             ],
         )
         self.assertTrue(all(call[1]["timeout"] == 30 for call in probe_calls))
-        self.assertEqual(pytest_calls, [[*ci_unit_runner.PYTEST_PARALLEL_ARGS, "--pyargs", "tests.unit.test_a", "tests.unit.test_z"]])
+        self.assertEqual(pytest_calls, [["--pyargs", "tests.unit.test_a", "tests.unit.test_z"]])
 
     def test_runner_skips_only_allowlisted_environment_import_failure(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -112,7 +109,7 @@ class CiUnitRunnerTest(TestCase):
             )
 
         self.assertEqual(result, 0)
-        self.assertEqual(pytest_calls, [[*ci_unit_runner.PYTEST_PARALLEL_ARGS, "--pyargs", "tests.unit.test_pure"]])
+        self.assertEqual(pytest_calls, [["--pyargs", "tests.unit.test_pure"]])
 
     def test_runner_rejects_non_environment_import_failure(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -205,7 +202,26 @@ class CiUnitRunnerTest(TestCase):
             )
 
         self.assertEqual(result, 5)
-        self.assertEqual(pytest_calls, [[*ci_unit_runner.PYTEST_PARALLEL_ARGS, "--pyargs", "tests.unit.test_module"]])
+        self.assertEqual(pytest_calls, [["--pyargs", "tests.unit.test_module"]])
+
+    def test_pytest_shards_cover_every_module_and_return_a_failure(self):
+        modules = [f"tests.unit.test_{index}" for index in range(6)]
+        shards = []
+
+        def run(command, **_kwargs):
+            shard = command[command.index("--pyargs") + 1:]
+            shards.append(shard)
+            return types.SimpleNamespace(returncode=int(modules[1] in shard), stdout=shard[0].encode())
+
+        output = io.StringIO()
+        with mock.patch.object(ci_unit_runner.subprocess, "run", side_effect=run):
+            with contextlib.redirect_stdout(output):
+                result = ci_unit_runner._run_pytest_shards(["--pyargs", *modules])
+
+        self.assertEqual(result, 1)
+        self.assertEqual(sorted(sum(shards, [])), modules)
+        self.assertEqual(len(shards), ci_unit_runner.PYTEST_SHARDS)
+        self.assertEqual(output.getvalue().split()[-1], modules[1])
 
     def test_ci_unit_propagates_outer_pytest_failure_to_session_error(self):
         class FakeSession:
