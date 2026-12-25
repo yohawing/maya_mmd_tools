@@ -94,14 +94,18 @@ def get_all_tests(suite_to_flatten):
     return tests
 
 
-def _test_module_imports_pytest(path: Path) -> bool:
-    """Return whether a test module imports pytest anywhere in its source."""
+def _import_nodes(path: Path) -> list[ast.AST]:
+    """Return every import statement in a test module, or none if unparsable."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     except (OSError, SyntaxError):
-        return False
+        return []
+    return [node for node in ast.walk(tree) if isinstance(node, (ast.Import, ast.ImportFrom))]
 
-    for node in ast.walk(tree):
+
+def _imports_pytest(import_nodes: list[ast.AST]) -> bool:
+    """Return whether any of a module's import statements loads pytest."""
+    for node in import_nodes:
         if isinstance(node, ast.Import):
             if any(alias.name == "pytest" or alias.name.startswith("pytest.") for alias in node.names):
                 return True
@@ -130,14 +134,11 @@ def _pytest_dependent_test_modules(test_dir: Path) -> set[Path]:
         for alias in (path.stem, f"{package_prefix}.{path.stem}")
     }
     dependencies: dict[Path, set[Path]] = {path: set() for path in paths}
-    pytest_owned = {path for path in paths if _test_module_imports_pytest(path)}
+    import_nodes = {path: _import_nodes(path) for path in paths}
+    pytest_owned = {path for path in paths if _imports_pytest(import_nodes[path])}
 
     for path in paths:
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        except (OSError, SyntaxError):
-            continue
-        for node in ast.walk(tree):
+        for node in import_nodes[path]:
             imported_names: list[str] = []
             if isinstance(node, ast.Import):
                 imported_names.extend(alias.name for alias in node.names)
