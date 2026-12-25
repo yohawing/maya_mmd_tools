@@ -226,6 +226,15 @@ def discover_tests(test_type, test_filter=None):
     return suite
 
 
+def select_shard(suite, index, count):
+    """Return every ``count``-th test starting at ``index``.
+
+    Interleaving spreads a slow class over all shards. Tests keep their order,
+    so class fixtures still run once per shard.
+    """
+    return unittest.TestSuite(get_all_tests(suite)[index::count])
+
+
 def _result_payload(test_type, result, duration_sec):
     """Build the stable result contract consumed by the outer runner."""
     summary, failed_tests = summarize_unittest_result(result)
@@ -249,12 +258,14 @@ def run_tests(
     verbose=False,
     capture_details=False,
     report_path=None,
+    shard=(0, 1),
 ):
     """テストを実行します。
 
     Args:
         test_type: 'unit' または 'integration'
         test_filter: テストをフィルタリングする文字列（オプション）
+        shard: 並列実行での担当分 (番号, 全体数)
     """
     # The mayapy unittest route does not load pytest's conftest.py.  Install
     # the same process-level backend before plugin/test discovery can import
@@ -269,6 +280,9 @@ def run_tests(
 
         if suite.countTestCases() == 0:
             sys.exit(1)
+
+        if shard[1] > 1:
+            suite = select_shard(suite, *shard)
 
         print(f"Running {suite.countTestCases()} test(s)...")
 
@@ -333,6 +347,7 @@ def main():
         action="store_true",
         help=argparse.SUPPRESS,
     )
+    parser.add_argument("--shard", type=int, nargs=2, default=(0, 1), help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     # Maya環境を初期化
@@ -346,6 +361,7 @@ def main():
             verbose=args.verbose,
             capture_details=args.capture_details,
             report_path=args.report,
+            shard=tuple(args.shard),
         )
     finally:
         # Maya環境を終了
