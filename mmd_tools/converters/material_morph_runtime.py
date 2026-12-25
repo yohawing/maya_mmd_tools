@@ -1108,7 +1108,14 @@ def _native_shape_shaders(render_shape: str, shaders_by_index: Dict[int, str]) -
         shaders = cmds.listConnections(
             f"{name}.surfaceShader", source=True, destination=False,
         ) or []
-        if len(shaders) != 1 or shaders[0] not in known_shaders:
+        if len(shaders) != 1:
+            raise ValueError(f"Unresolved model material on {name} for {render_shape}")
+        if shaders[0] not in known_shaders and not cmds.attributeQuery(
+            ATTR_MMD_MATERIAL_INDEX, node=shaders[0], exists=True
+        ):
+            # The render shape reads a plain Maya material by itself.
+            continue
+        if shaders[0] not in known_shaders:
             raise ValueError(f"Unresolved model material on {name} for {render_shape}")
         assigned.add(shaders[0])
     selected = {index: shader for index, shader in shaders_by_index.items() if shader in assigned}
