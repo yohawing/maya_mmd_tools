@@ -18,7 +18,7 @@ from mmd_tools.adapters.maya_morph_read_projection import (
     CachedMorphBindingQueryAdapter,
     MayaMorphReadProjectionAdapter,
 )
-from mmd_tools.core.utils import unique_json_object
+from mmd_tools.core.utils import edited_mesh_vertex_base, unique_json_object
 from mmd_tools.core.constants import (
     ATTR_MMD_FLIP_MORPH_OFFSETS_JSON,
     ATTR_MMD_IMPULSE_MORPH_OFFSETS_JSON,
@@ -643,9 +643,16 @@ class MayaMorphMetadataRepository:
                 f"geometry {geometry!r} has invalid source vertex mapping"
             )
         if len(raw) != vertex_count:
-            raise self._error(
-                f"geometry {geometry!r} has invalid source vertex mapping"
+            # Editing the mesh after import makes the saved map stale.
+            mapped = self._call_adapter(
+                "ls",
+                f"*.{ATTR_MMD_SOURCE_VERTEX_INDICES}",
+                recursive=True,
+                objectsOnly=True,
+                long=True,
             )
+            base = edited_mesh_vertex_base(owner, mapped or ())
+            return list(range(base, base + vertex_count))
         source_indices: list[int] = []
         seen: set[int] = set()
         for source_index in raw:

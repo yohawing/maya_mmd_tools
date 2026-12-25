@@ -199,3 +199,36 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
         cmds.setKeyframe(f"{controller}.inputWeight[0]", time=0, value=1)
         cmds.cutKey(controller)
         self.assertTrue(cmds.objExists(controller))
+
+    def test_edited_mesh_with_a_plain_maya_material_can_be_exported(self):
+        cmds.polyExtrudeFacet(f"{self.meshes[1]}.f[0]", localTranslateZ=0.5)
+        offsets = self._read()
+        self.coordinator.replace_morph_offsets(self.root, 0, offsets)
+        self.assertEqual(self._read(), offsets)
+        shader = cmds.shadingNode("standardSurface", asShader=True)
+        cmds.setAttr(f"{shader}.baseColor", 1.0, 0.25, 0.5, type="double3")
+        group = cmds.sets(renderable=True, noSurfaceShader=True, empty=True)
+        cmds.connectAttr(f"{shader}.outColor", f"{group}.surfaceShader")
+        cmds.sets(f"{self.meshes[1]}.f[6:9]", edit=True, forceElement=group)
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "edited.pmx"
+            result = ExportModelAction().execute(
+                ExportModelRequest(
+                    str(target),
+                    {
+                        "current_model_root": self.root,
+                        "export_format": "pmx",
+                        "ack_warnings": True,
+                        "validation_report_dir": directory,
+                    },
+                )
+            )
+            self.assertTrue(result.succeeded, result.status_message)
+            model = parse_pmx_file(str(target), use_native_pmx_parse=False)
+        self.assertEqual(len(model.materials), 2)
+        self.assertEqual(model.materials[1].face_count, 4 * 2 * 3)
+        for actual, expected in zip(model.materials[1].diffuse, (1.0, 0.25, 0.5, 1.0)):
+            self.assertAlmostEqual(actual, expected, places=5)
+        self.assertEqual([morph.name for morph in model.morphs], ["a", "b"])
+        self.assertTrue(model.morphs[0].offsets)

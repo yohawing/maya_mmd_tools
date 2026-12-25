@@ -87,10 +87,14 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core.coordinate_transform import maya_point_to_mmd
 from mmd_tools.core.display_frame_metadata import display_frames_from_json
+from mmd_tools.core.logger import get_logger
+from mmd_tools.core.model_registry import ModelRegistryError, list_model_registry_members
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.morph_metadata_reader import (
     parse_blendshape_morph_entries,
 )
+
+logger = get_logger(__name__)
 
 
 _PMX_TEXTURE_REFERENCE_FIELDS = (
@@ -136,11 +140,11 @@ def _mesh_source_vertex_indices(
         if not cmds.attributeQuery(ATTR_MMD_SOURCE_VERTEX_INDICES, node=node, exists=True):
             continue
         values = cmds.getAttr(f"{node}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
-        if not isinstance(values, (list, tuple)) or len(values) != vertex_count:
-            raise ValueError(
-                f"{node}.{ATTR_MMD_SOURCE_VERTEX_INDICES} does not match vertex count "
-                f"{vertex_count}"
-            )
+        if not isinstance(values, (list, tuple)):
+            raise ValueError(f"{node}.{ATTR_MMD_SOURCE_VERTEX_INDICES} is not an integer array")
+        if len(values) != vertex_count:
+            # The mesh was edited after import, so the import-time map is stale.
+            break
         result = []
         for value in values:
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
@@ -150,6 +154,15 @@ def _mesh_source_vertex_indices(
             result.append(value)
         return result
     return list(range(vertex_count))
+
+
+def _source_vertex_map_is_stale(transform: str, shape: str, vertex_count: int) -> bool:
+    """Return whether the mesh was edited since its source vertex map was saved."""
+    for node in (transform, shape):
+        if cmds.attributeQuery(ATTR_MMD_SOURCE_VERTEX_INDICES, node=node, exists=True):
+            values = cmds.getAttr(f"{node}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
+            return isinstance(values, (list, tuple)) and len(values) != vertex_count
+    return False
 
 
 def _mesh_source_vertex_aliases(
@@ -1417,8 +1430,14 @@ _VERTEX_INDEXED_SEMANTIC_MORPH_TYPES = {
 def _remap_vertex_indexed_morph_offsets(
     morphs: list[dict],
     output_indices_by_source: dict[int, list[int]],
+    *,
+    drop_unavailable: bool = False,
 ) -> list[dict]:
-    """Map source-PMX UV morph indices onto collected output vertices."""
+    """Map source-PMX UV morph indices onto collected output vertices.
+
+    ``drop_unavailable`` is for edited meshes, whose vertices no longer map to
+    the imported PMX: such offsets are left out with a warning.
+    """
 
     remapped = []
     for morph in morphs:
@@ -1428,6 +1447,7 @@ def _remap_vertex_indexed_morph_offsets(
         remapped_morph = dict(morph)
         remapped_offsets = []
         offset_by_output = {}
+        dropped = 0
         for offset_index, offset in enumerate(morph.get("offsets", ())):
             source_index = offset.get("vertex_index") if isinstance(offset, dict) else None
             if isinstance(source_index, bool) or not isinstance(source_index, int):
@@ -1437,6 +1457,9 @@ def _remap_vertex_indexed_morph_offsets(
                 )
             output_indices = output_indices_by_source.get(source_index, ())
             if not output_indices:
+                if drop_unavailable:
+                    dropped += 1
+                    continue
                 raise ValueError(
                     f"morph {morph.get('name')!r} references unavailable source vertex "
                     f"{source_index}"
@@ -1460,6 +1483,11 @@ def _remap_vertex_indexed_morph_offsets(
                     continue
                 offset_by_output[output_index] = remapped_offset
                 remapped_offsets.append(remapped_offset)
+        if dropped:
+            logger.warning(
+                "UV morph %s: %d offsets were not exported because the mesh was edited after import",
+                morph.get("name"), dropped,
+            )
         remapped_morph["offsets"] = remapped_offsets
         remapped.append(remapped_morph)
     return remapped
@@ -1995,7 +2023,52 @@ def _collect_shader_material_dict(sg_node_name: str) -> dict:
     tagged, tag_value = _read_shader_attr(shader, ATTR_MMD_MATERIAL)
     if tagged and bool(tag_value):
         return _collect_mmd_material_dict(shader)
-    return _make_material_dict(_resolve_shader_name(sg_node_name, shader=shader))
+    material = _make_material_dict(_resolve_shader_name(sg_node_name, shader=shader))
+    for attr in ("baseColor", "color"):
+        if not cmds.attributeQuery(attr, node=shader, exists=True):
+            continue
+        if cmds.listConnections(f"{shader}.{attr}", source=True, destination=False):
+            logger.warning(
+                "Material %s is not an MMD material; its texture is not exported. "
+                "Set the texture in the Material tab after re-importing.", shader,
+            )
+        else:
+            color = cmds.getAttr(f"{shader}.{attr}")
+            if isinstance(color, (list, tuple)) and len(color) == 1 and len(color[0]) == 3:
+                material["diffuse"] = [*(float(value) for value in color[0]), 1.0]
+        break
+    return material
+
+
+def _index_unregistered_materials(root: str, materials: list[dict]) -> None:
+    """Give materials added outside the model registry the next PMX indices.
+
+    Includes duplicated MMD shaders, which carry a copy of the original index.
+    """
+    try:
+        members = list_model_registry_members(root, "material")
+    except ModelRegistryError:
+        # Reported by the authoring metadata reader when it matters.
+        members = None
+    if not members:
+        return
+    registered = set(cmds.ls(members, long=True) or [])
+    new_index_by_group: dict[str, int] = {}
+    for material in materials:
+        group = material.get(_SOURCE_MATERIAL_BINDING_KEY, "")
+        shaders = cmds.listConnections(f"{group}.surfaceShader") if group else None
+        if registered.intersection(cmds.ls(shaders, long=True) if shaders else ()):
+            continue
+        material["source_material_index"] = new_index_by_group.setdefault(
+            group, len(registered) + len(new_index_by_group)
+        )
+        material["unregistered"] = True
+    # A copied index marked its original as ambiguous; that is now resolved.
+    for material in materials:
+        if "source_material_index" in material and material.get("semantic_missing"):
+            material["semantic_missing"] = [
+                field for field in material["semantic_missing"] if field != "source_material_index"
+            ]
 
 
 def _resolve_shader_name(sg_node_name: str, shader: Optional[str] = None) -> str:
@@ -2407,7 +2480,11 @@ class ExportSceneCollector:
         }
         if _preserve_material_bindings:
             source_vertex_indices = _mesh_source_vertex_indices(transform, shape, vertex_count)
-            source_vertex_aliases = _mesh_source_vertex_aliases(transform, shape, vertex_count)
+            if _source_vertex_map_is_stale(transform, shape, vertex_count):
+                model_data["_source_vertices_stale"] = True
+                source_vertex_aliases = [[] for _ in range(vertex_count)]
+            else:
+                source_vertex_aliases = _mesh_source_vertex_aliases(transform, shape, vertex_count)
             model_data["_source_vertex_indices"] = [source_vertex_indices[i] for i in output_sources]
             model_data["_source_vertex_aliases"] = [source_vertex_aliases[i] for i in output_sources]
         soft_body_payload = _read_soft_body_payload(transform, shape)
@@ -2445,6 +2522,7 @@ class ExportSceneCollector:
         }
         source_bone_to_global = _source_bone_index_map(merged_bones)
         output_indices_by_source: dict[int, list[int]] = {}
+        source_vertices_stale = False
         vertex_offset = 0
         expected_additional_uv_count = _get_attr(
             root,
@@ -2508,6 +2586,8 @@ class ExportSceneCollector:
                 raise ValueError(
                     f"mesh '{shape}' has invalid PMX source vertex provenance"
                 )
+            mesh_edited = bool(mesh_data.get("_source_vertices_stale"))
+            source_vertices_stale = source_vertices_stale or mesh_edited
             source_vertex_aliases = mesh_data.get("_source_vertex_aliases")
             if (
                 not isinstance(source_vertex_aliases, list)
@@ -2515,7 +2595,7 @@ class ExportSceneCollector:
             ):
                 source_vertex_aliases = [[source_index] for source_index in source_vertex_indices]
             for local_index, source_indices in enumerate(source_vertex_aliases):
-                if not isinstance(source_indices, list) or not source_indices:
+                if not isinstance(source_indices, list) or not (source_indices or mesh_edited):
                     raise ValueError(
                         f"mesh '{shape}' has invalid PMX source vertex aliases"
                     )
@@ -2564,6 +2644,7 @@ class ExportSceneCollector:
                     require_contiguous=False,
                 ),
                 output_indices_by_source,
+                drop_unavailable=source_vertices_stale,
             )
         )
         topology_validator = getattr(
@@ -2607,6 +2688,7 @@ class ExportSceneCollector:
         if soft_body_payload is not None:
             model_data["soft_bodies"] = soft_body_payload
         _apply_texture_table(model_data, root)
+        _index_unregistered_materials(root, merged_materials)
 
         if (
             can_reorder_material_groups

@@ -45,6 +45,7 @@ from mmd_tools.core.morph_binding_resolver import (
 )
 from mmd_tools.core.morph_authoring import MorphReindexResult, classify_morph_change
 from mmd_tools.core.morph_metadata_reader import PMX_MORPH_TYPE_NAMES
+from mmd_tools.core.utils import edited_mesh_vertex_base
 from mmd_tools.core.morph_topology import (
     TOPOLOGY_VERSION,
     compute_group_topology,
@@ -1296,8 +1297,15 @@ def _source_vertex_map(adapter: Any, geometry: str) -> dict[int, int]:
     raw = _call(adapter, "get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
     if isinstance(raw, tuple) and len(raw) == 1 and isinstance(raw[0], (list, tuple)):
         raw = raw[0]
-    if not isinstance(raw, (list, tuple)) or len(raw) != vertex_count:
+    if not isinstance(raw, (list, tuple)):
         _fail(f"geometry {geometry!r} has invalid source vertex mapping")
+    if len(raw) != vertex_count:
+        # Edited after import: the same numbering as the metadata reader.
+        mapped = _call(
+            adapter, "ls", f"*.{ATTR_MMD_SOURCE_VERTEX_INDICES}", recursive=True, objectsOnly=True, long=True
+        )
+        base = edited_mesh_vertex_base(owner, mapped or ())
+        return {base + index: index for index in range(vertex_count)}
     result: dict[int, int] = {}
     for local_index, source_index in enumerate(raw):
         if isinstance(source_index, bool) or not isinstance(source_index, int) or source_index < 0:
