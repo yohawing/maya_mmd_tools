@@ -48,6 +48,8 @@ VMDの読み込み時に、IKや付与をリグに残すか、各フレームの
 - Windows 11
 - macOS向けバイナリも同梱しています。macOS版Mayaでの動作は未検証です。
 
+[リリースページ](https://github.com/yohawing/maya_mmd_tools/releases/latest)の`maya_mmd_tools-*.zip`を使ってください。`Code > Download ZIP`のZIPにはプラグイン本体が含まれません。
+
 [インストール・更新方法](https://yohawing.github.io/maya_mmd_tools/getting-started/installation/)
 
 ## 開発と品質管理

@@ -3,7 +3,7 @@
 Maya MMD Tools brings MikuMikuDance (MMD) workflows into Autodesk Maya, letting you import PMX and PMD models, animate them with VMD motions, and edit poses and expressions in Maya.
 
 - [日本語 README](docs/README_ja.md)
-- [Download latest release](https://github.com/yohawing/maya_mmd_tools/releases/latest)
+- [Download latest release](https://github.com/yohawing/maya_mmd_tools/releases/latest) — get `maya_mmd_tools-*.zip`. The ZIP from `Code > Download ZIP` does not contain the plug-in binaries.
 - Official site — [English](https://yohawing.github.io/maya_mmd_tools/en/) · [日本語](https://yohawing.github.io/maya_mmd_tools/) · [简体中文](https://yohawing.github.io/maya_mmd_tools/zh-CN/) · [繁體中文](https://yohawing.github.io/maya_mmd_tools/zh-TW/)
 
 ![Maya MMD Tools viewport preview](https://raw.githubusercontent.com/yohawing/maya_mmd_tools/e9b6d2c8767ee6b1da865059af6f7c4fcd099a37/docs/assets/feature.png)

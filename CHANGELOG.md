@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Deleting a Control Rig now also removes its physics controls and returns their keys to the bones. (#220)
 - MMD Render keeps drawing a model after its mesh is edited or a plain Maya material is assigned to its faces, instead of falling back to the standard display. This also works after saving and reopening the scene.
 - PMX export and the Morph tab now work on models whose mesh was edited after import. Faces with a plain Maya material are exported as a new PMX material with its color; its texture is not exported.
+- The drag-and-drop installer now stops with a link to the releases page when it is run from GitHub's "Download ZIP", which lacks the plug-in binaries, and leaves an existing installation untouched.
 - Arm IK accepts rounding-level scale differences, and otherwise names the scaled node to reset. (#220)
 
 ## [0.9.2] - 2026-12-23

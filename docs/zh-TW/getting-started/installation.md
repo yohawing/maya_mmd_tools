@@ -14,7 +14,7 @@ description: 從下載發行版 ZIP、啟用外掛程式、設定 DirectX 11，�
 
 ## 下載檔案 [#ファイルをダウンロードする]
 
-1. 從 [GitHub 發行頁面](https://github.com/yohawing/maya_mmd_tools/releases)下載最新版的 ZIP。
+1. 從 [GitHub 發行頁面](https://github.com/yohawing/maya_mmd_tools/releases)下載最新版的 `maya_mmd_tools-*.zip`。從儲存庫頁面的 `Code > Download ZIP` 取得的 ZIP 不含外掛程式二進位檔，無法安裝。
 2. 將 ZIP 檔解壓縮到暫存資料夾。
 
 ## 以拖放方式安裝 [#ドラッグドロップでインストールする]
