@@ -1498,7 +1498,18 @@ def test_vertex_blendshape_source_mapping_reads_nested_parent_array() -> None:
     ]
 
 
-@pytest.mark.parametrize("source_mapping", ([1], [1, 1], [True, 2], [1.0, 2.0]))
+def test_vertex_blendshape_stale_source_mapping_uses_current_vertices() -> None:
+    """A map whose length differs comes from a mesh edited after import."""
+    _cmds, backend = _vertex_scene(source_mapping=[1])
+
+    metadata = list(backend.iter_morph_metadata("|root"))[0]
+
+    assert metadata["offsets"] == [
+        {"vertex_index": 1, "position_offset": [1.0, 2.0, -3.0]}
+    ]
+
+
+@pytest.mark.parametrize("source_mapping", ([1, 1], [True, 2], [1.0, 2.0]))
 def test_vertex_blendshape_invalid_source_mapping_fails_closed(source_mapping: Any) -> None:
     _cmds, backend = _vertex_scene(source_mapping=source_mapping)
 
