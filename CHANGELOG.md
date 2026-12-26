@@ -7,15 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-27
+
+### Changed
+
+- Speed up entering Control Rig editing, rig setup on models with many bones, VMD import and vertex morph offset edits by removing repeated Maya queries.
+
 ### Fixed
+
+**Control Rig, HumanIK and motion import**
 
 - VMD import with MMD Control Rig and animation layers no longer refuses a third motion, motions with morph keys, a second model in the scene, or a model that already had a motion before its Control Rig was built. Layers it still cannot support are named in the message. (#197, #215)
 - HumanIK setup no longer reports a failed T-pose restore when Control Rig values were merely out of date. (#219)
+- HumanIK characterizes a model from its rest pose even when a VMD is already loaded, so retargeted motion is no longer turned by the current rotation of センター and other parent bones.
 - Deleting a Control Rig now also removes its physics controls and returns their keys to the bones. (#220)
-- MMD Render keeps drawing a model after its mesh is edited or a plain Maya material is assigned to its faces, instead of falling back to the standard display. This also works after saving and reopening the scene.
-- PMX export and the Morph tab now work on models whose mesh was edited after import. Faces with a plain Maya material are exported as a new PMX material with its color; its texture is not exported.
-- The drag-and-drop installer now stops with a link to the releases page when it is run from GitHub's "Download ZIP", which lacks the plug-in binaries, and leaves an existing installation untouched.
 - Arm IK accepts rounding-level scale differences, and otherwise names the scaled node to reset. (#220)
+- VMD import keeps UV morph keys and the vertex morphs of models authored in Maya, and evaluates IK and append bones on models without a live rig.
+- Deleting the only animation curve of a morph no longer disables every morph of the model.
+
+**Poses and the Animator Toolset**
+
+- Mirror works after a VMD import, including keys on animation layers, and keeps limbs attached when the body has moved or turned.
+- Reset Pose and clearing a motion return every bone to its rest pose, including ankles on a Control Rig and joints with an orientation.
+- The Animator Toolset and Display Pane list the morphs of models authored in Maya.
+
+**PMX, VMD and VPD export**
+
+- PMX export writes textures the right way up, preserves authored normals, and splits vertices at UV seams and hard edges.
+- PMX export and the Morph tab now work on models whose mesh was edited after import. Faces with a plain Maya material are exported as a new PMX material with its color; its texture is not exported.
+- Morphs left on in the scene are no longer baked into the exported PMX mesh.
+- Exported texture paths are relative to the PMX file, and a texture that replaces an existing one is exported.
+- PMX export warns about joints that have no rigid body instead of attaching them to another one.
+- VMD export no longer stops on motion that VMD curves cannot reproduce exactly. It writes the closest curve and reports the largest difference.
+- VMD export handles more Control Rig and layered motion, keeps IK disabled when its only key is on the first frame, and no longer applies IK and append twice to scenes without a live MMD rig.
+- VPD and VMD use the correct rest positions for bones authored in Maya.
+
+**Model editing, physics and scene units**
+
+- Models, physics, VMD and VPD keep their correct size and position in scenes that do not use centimeters.
+- Imported bones with a fixed or local axis, IK or grant values can be edited, and bones can be synchronized after joints are deleted.
+- New, duplicated and deleted physics items take effect in the live simulation immediately, and refreshing the physics list no longer fills the undo queue.
+- Models created from the template keep their knee angle limits and deform IK and D bones after the legs.
+- Morph editing keeps the 表情 display frame in sync and works on models with unassigned display frame entries. Newly created morphs can be exported.
+- A rejected edit no longer undoes the previous operation.
+- Materials can be renamed in Japanese on Japanese Windows.
+
+**Display and installation**
+
+- MMD Render keeps drawing a model after its mesh is edited or a plain Maya material is assigned to its faces, instead of falling back to the standard display. This also works after saving and reopening the scene.
+- The plug-in loads automatically on Maya 2024 again.
+- The drag-and-drop installer now stops with a link to the releases page when it is run from GitHub's "Download ZIP", which lacks the plug-in binaries, and leaves an existing installation untouched.
 
 ## [0.9.2] - 2026-12-23
 
@@ -26,7 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows with DirectX 11, MMD Render now transfers positions and normals on the GPU for supported single meshes. Set `MMD_TOOLS_VP2_STREAMS=0` before starting Maya to use the CPU path.
 - Expand the Japanese, English and Chinese guides with screenshots and an Animator Toolset walkthrough.
 
-## [0.9.1] - Unreleased
+## [0.9.1] - 2026-12-16
 
 ### Changed
 
