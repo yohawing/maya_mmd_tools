@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import math
 import re
 from copy import deepcopy
@@ -1206,6 +1207,7 @@ def test_material_file_provenance_conflicting_with_explicit_path_fails_closed() 
         list(backend.iter_material_metadata("|root"))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Backslashes separate paths only on Windows")
 def test_material_file_provenance_accepts_equivalent_maya_path_spelling() -> None:
     cmds, backend = _backend()
     _material(cmds, "mat")
