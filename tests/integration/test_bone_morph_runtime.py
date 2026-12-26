@@ -594,6 +594,13 @@ class TestBoneMorphRuntime(MayaTestBase):
         self.assertTrue(proxy_claimed)
         self.assertEqual(resolved_proxy, proxy_route)
         self.assertEqual(set(proxy_authority), set(import_route))
+        # A Control Rig built after the first import takes over rotation.
+        with_rig = dict(import_route)
+        with_rig.update({f"rotate{axis}": (root, f"rotate{axis}") for axis in "XYZ"})
+        self.assertEqual(
+            ensure_redirected_authoring_proxy(joint, with_rig),
+            {f"translate{axis}": proxy_route[f"translate{axis}"] for axis in "XYZ"},
+        )
         post_proxy_accumulator = bone_morph_runtime.resolve_owned_bone_morph_base_routes(
             [joint]
         )

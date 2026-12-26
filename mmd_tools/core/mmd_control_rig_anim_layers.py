@@ -414,6 +414,19 @@ def _under_target_scope(cmds, node, root, visited=None):
             active.discard(current)
             memo[current] = False
             return False
+        if node_type == "mmdMorphController":
+            # Its weights reach the model through blendShapes and morph
+            # network nodes, so use the owner link instead of the outputs.
+            owners = [
+                str(plug).rpartition(".")[0]
+                for plug in cmds.listConnections(
+                    f"{current}.message", source=False, destination=True, plugs=True
+                ) or []
+                if str(plug).endswith(".mmd_morph_controller")
+            ]
+            active.discard(current)
+            memo[current] = [cmds.ls(owner, long=True) for owner in owners] == [[root]]
+            return memo[current]
         is_vmd_proxy = _is_target_owned_vmd_proxy(cmds, current, root)
         # Foot IK also drives the thigh display. Only traverse helpers owned
         # by this rig and still check every downstream destination.

@@ -64,6 +64,7 @@ from mmd_tools.core.mmd_control_rig_channels import (
 )
 from mmd_tools.core.mmd_control_rig_anim_layers import (
     MmdControlRigAnimLayerError,
+    _touches_target_scope,
     apply_mmd_control_rig_anim_layer_route,
     capture_mmd_control_rig_anim_layers,
     resolve_mmd_control_rig_anim_layer_route,
@@ -1860,6 +1861,12 @@ def _assert_bake_route_supported(
                 }
                 if name in names:
                     continue
+            # Another model's layer never feeds this rig.
+            if model_root and not any(
+                _touches_target_scope(cmds, node, model_root)
+                for node in {str(attr).split(".", 1)[0] for attr in attrs}
+            ):
+                continue
             raise MmdControlRigBuildError(
                 f"active animLayer is unsupported for control-rig bake: {name}"
             )

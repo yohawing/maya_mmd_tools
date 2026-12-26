@@ -1613,72 +1613,18 @@ class VmdConverter:
                 profile.setdefault("vmd_converter", {}).setdefault("warnings", []).append(dict(diagnostic))
             raise MMDImportException(message, reason_code=code)
 
-        def preflight_animation_layers():
-            """Validate existing target-exclusive layers before ON import."""
-            if cmds.objExists(target_model):
-                try:
-                    supported = capture_mmd_control_rig_anim_layers(
-                        cmds,
-                        target_model,
-                    )
-                    supported_layers = {
-                        str(row.get("name"))
-                        for row in supported.get("layers", []) or []
-                    }
-                except MmdControlRigAnimLayerError as exc:
-                    fail(
-                        "control_rig_anim_layer_unsupported",
-                        "MMD Control Rig import does not support this animation-layer ownership",
-                        str(exc),
-                    )
-                    return
-            else:
-                # Synthetic preflight tests and an empty import scene may not
-                # have a target root yet; retain the legacy layer scan until
-                # the builder creates/resolves the actual model.
-                supported_layers = set()
+        metadata = read_mmd_control_rig_metadata(target_model)
+        # Only entering EDIT rewires existing layers. A rig already in EDIT
+        # just receives another layer, whatever the current stack looks like.
+        already_editing = bool(metadata) and metadata.get("state") == CONTROL_RIG_EDIT
+        if not already_editing and cmds.objExists(target_model):
             try:
-                layers = cmds.ls(type="animLayer") or []
-            except Exception as exc:
-                fail(
-                    "control_rig_anim_layer_preflight_failed",
-                    "Unable to inspect animation-layer ownership before MMD Control Rig import",
-                    str(exc),
-                )
-            conflicts = []
-            for layer in layers:
-                if str(layer) in {"BaseAnimation", "baseAnimation"}:
-                    continue
-                if str(layer) in supported_layers:
-                    continue
-                try:
-                    attrs = cmds.animLayer(layer, query=True, attribute=True) or []
-                except Exception as exc:
-                    fail(
-                        "control_rig_anim_layer_preflight_failed",
-                        "Unable to inspect animation-layer ownership before MMD Control Rig import",
-                        f"{layer}: {exc}",
-                    )
-                try:
-                    blend_nodes = cmds.listConnections(
-                        layer,
-                        source=False,
-                        destination=True,
-                        type="animBlendNodeBase",
-                    ) or []
-                except Exception:
-                    blend_nodes = []
-                if attrs or blend_nodes:
-                    conflicts.append(str(layer))
-            if conflicts:
+                capture_mmd_control_rig_anim_layers(cmds, target_model)
+            except MmdControlRigAnimLayerError as exc:
                 fail(
                     "control_rig_anim_layer_unsupported",
-                    "MMD Control Rig import does not support existing animation-layer ownership",
-                    sorted(set(conflicts)),
+                    f"MMD Control Rig import does not support this animation-layer ownership: {exc}",
                 )
-
-        preflight_animation_layers()
-        metadata = read_mmd_control_rig_metadata(target_model)
         root_matches = cmds.ls(target_model, long=True) or [target_model]
         control_rig_root = str(root_matches[0])
         prior_raw_metadata = None
