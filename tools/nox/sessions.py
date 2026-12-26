@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Mapping, Optional, Sequence, Union
 
 from tools.nox.authoring_sessions import HEADLESS_QT_REQUIREMENT
-from tools.nox.ci_unit_runner import is_pytest_style
+from tools.nox.ci_unit_runner import SKIPPED_PYTEST_PREFIX, is_pytest_style
 
 
 _MMD_ANIM_BINDING_RELATIVE_DIR = Path("external") / "mmd-anim" / "bindings" / "python"
@@ -173,6 +173,10 @@ def run_ci_unit(
         session.error(f"ci_unit failed with exit code {returncode}; full log: {log_path}")
     detail = f"; repeated warnings suppressed: {repeated_warnings}" if repeated_warnings else ""
     session.log(f"ci_unit passed; full log: {log_path}{detail}")
+    if log_path.is_file():
+        for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith(SKIPPED_PYTEST_PREFIX):
+                session.log(line)
 
 
 def run_release_version(session, *, option, version_check) -> None:

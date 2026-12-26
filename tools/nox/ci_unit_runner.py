@@ -17,6 +17,10 @@ PROBE_TIMEOUT_SECONDS = 30
 PROBE_WORKERS = min(8, cpu_count() or 1)
 # Fixed, so the modules that share a process do not depend on the machine.
 PYTEST_SHARDS = 4
+SKIPPED_PYTEST_PREFIX = "[ci_unit] pytest-only modules not run: "
+# ``tests/unit/conftest.py`` gives pytest a Maya stub. Qt stays unstubbed here, so
+# modules that need the real binding are still skipped.
+MAYA_STUB_SETUP = "from tests.common.maya_stub import install_maya_stub; install_maya_stub(profile='headless'); "
 
 
 def _discover_unit_modules(root: Path) -> list[Path]:
@@ -48,12 +52,13 @@ def _probe_import(
     *,
     root: Path,
     run_process=None,
+    stub_maya: bool = False,
 ) -> tuple[bool, str]:
     """Probe one module in a fresh child interpreter and return status/details."""
     process_runner = subprocess.run if run_process is None else run_process
     try:
         probe = process_runner(
-            [sys.executable, "-c", f"import {module_name}"],
+            [sys.executable, "-c", f"{MAYA_STUB_SETUP if stub_maya else ''}import {module_name}"],
             cwd=root,
             capture_output=True,
             text=True,
@@ -114,10 +119,15 @@ def run_ci_unit(
     skipped: list[str] = []
     classification_lines: list[str] = []
     module_names = [f"tests.unit.{py_file.stem}" for py_file in module_files]
-    with ThreadPoolExecutor(PROBE_WORKERS) as pool:
-        probes = list(
-            pool.map(lambda name: _probe_import(name, root=checkout, run_process=run_process), module_names)
+
+    def probe(py_file: Path, module_name: str) -> tuple[bool, str]:
+        # The unittest modules run in mayapy; only pytest can run the others.
+        return _probe_import(
+            module_name, root=checkout, run_process=run_process, stub_maya=is_pytest_style(py_file)
         )
+
+    with ThreadPoolExecutor(PROBE_WORKERS) as pool:
+        probes = list(pool.map(probe, module_files, module_names))
     for py_file, module_name, (is_importable, detail) in zip(module_files, module_names, probes):
         if is_importable:
             importable.append(module_name)
@@ -142,6 +152,9 @@ def run_ci_unit(
         f"[ci_unit] classified {len(module_files)} module(s): "
         f"importable={len(importable)} environment-only={len(skipped)}"
     )
+    skipped_pytest = [name for name in skipped if is_pytest_style(checkout / "tests" / "unit" / name)]
+    if skipped_pytest:
+        print(SKIPPED_PYTEST_PREFIX + ", ".join(skipped_pytest))
     if not importable:
         print("No importable pure-python unit tests found in tests/unit/", file=sys.stderr)
         return 1

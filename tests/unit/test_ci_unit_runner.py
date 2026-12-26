@@ -88,6 +88,45 @@ class CiUnitRunnerTest(TestCase):
         self.assertTrue(all(call[1]["timeout"] == 30 for call in probe_calls))
         self.assertEqual(pytest_calls, [["--pyargs", "tests.unit.test_a", "tests.unit.test_z"]])
 
+    def test_runner_probes_pytest_modules_with_the_maya_stub(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._make_unit_files(root, ["test_mayapy.py", "test_pytest.py"])
+            (root / "tests/unit/test_pytest.py").write_text("import pytest\n", encoding="utf-8")
+
+            def probe(command, **_kwargs):
+                stubbed = "install_maya_stub" in command[-1]
+                return types.SimpleNamespace(
+                    returncode=int(not stubbed),
+                    stderr="ModuleNotFoundError: No module named 'maya'",
+                )
+
+            pytest_calls = []
+            result = ci_unit_runner.run_ci_unit(
+                root,
+                run_process=probe,
+                pytest_main=lambda args: pytest_calls.append(args) or 0,
+            )
+
+        self.assertEqual(result, 0)
+        self.assertEqual(pytest_calls, [["--pyargs", "tests.unit.test_pytest"]])
+
+    def test_runner_names_the_pytest_modules_it_skips(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._make_unit_files(root, ["test_mayapy.py", "test_qt.py"])
+            (root / "tests/unit/test_qt.py").write_text("import pytest\n", encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+                ci_unit_runner.run_ci_unit(
+                    root,
+                    run_process=lambda *_args, **_kwargs: types.SimpleNamespace(
+                        returncode=1, stderr="ModuleNotFoundError: No module named 'PySide2'"
+                    ),
+                )
+
+        self.assertIn(f"{ci_unit_runner.SKIPPED_PYTEST_PREFIX}test_qt.py\n", output.getvalue())
+
     def test_runner_skips_only_allowlisted_environment_import_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
