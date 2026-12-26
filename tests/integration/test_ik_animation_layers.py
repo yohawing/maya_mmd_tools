@@ -155,6 +155,45 @@ class TestIkAnimationLayers(MayaTestBase):
             cmds.setAttr("VMD_Motion1.mute", False)
             self.assertLess(samples_delta(expected_second, samples(root, frames)), 1e-5)
 
+    def test_control_rig_layers_stack_with_morphs_and_a_second_model(self):
+        """A third motion, morph keys and another model's layers must not block."""
+        from mmd_tools.io.mmd_importer import import_mmd_file
+
+        data = ROOT / "tests/data"
+        frames = (1, 6, 11, 16, 21)
+        cmds.file(new=True, force=True)
+        cmds.currentUnit(time="ntsc")
+
+        def new_model(name):
+            pmx = str(data / f"{name}.pmx")
+            return pmx, import_mmd_file(pmx, options=dict(
+                setup_rig=True, setup_bone_orientation=True, import_physics=False,
+                create_mmd_control_rig=True, use_namespace=True,
+            ))
+
+        def load_motion(pmx, root, name):
+            before = set(cmds.ls(type="animLayer") or [])
+            self.assertTrue(import_mmd_file(str(data / f"{name}.vmd"), options=dict(
+                target_model=root, pmx_path=pmx, bake_mode=False, create_mmd_control_rig=True,
+                clear_existing_motion=False, use_animation_layers=True, start_frame=1,
+            )))
+            return set(cmds.ls(type="animLayer")) - before - {"BaseAnimation"}
+
+        morph = new_model("yw_test_model_control_rig_bone_morph")
+        first = load_motion(*morph, "yw_test_model_control_rig_bone_morph")
+        expected_morph = samples(morph[1], frames)
+        other = new_model("yw_test_model")
+        load_motion(*other, "yw_test_model_control_rig_vmd")
+        expected_other = samples(other[1], frames)
+        self.assertLess(samples_delta(expected_morph, samples(morph[1], frames)), 1e-5)
+
+        added = [load_motion(*morph, "yw_test_model_control_rig_bone_morph") for _ in range(2)]
+        self.assertEqual([len(layers) for layers in (first, *added)], [1, 1, 1])
+        for layer in set().union(*added):
+            cmds.setAttr(f"{layer}.mute", True)
+        self.assertLess(samples_delta(expected_morph, samples(morph[1], frames)), 1e-5)
+        self.assertLess(samples_delta(expected_other, samples(other[1], frames)), 1e-5)
+
     def test_additive_and_override_addition_preserve_creation_frame(self):
         for override in (False, True):
             with self.subTest(override=override):
