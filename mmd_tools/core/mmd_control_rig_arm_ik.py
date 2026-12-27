@@ -359,10 +359,18 @@ def bake_arm_fk_to_ik(model_root, side, *, frame_range=None, cmds_module=None):
 
 def _match_fk_rotation_times(cmds, metadata, inputs, frame):
     """Make the new FK key an interpolation endpoint on imported VMD tracks."""
-    from ..converters.vmd_rotation_time_curve import resolve_vmd_rotation_time_curve_record
+    from ..converters.vmd_rotation_time_curve import (
+        live_vmd_rotation_time_curve_records,
+        resolve_vmd_rotation_time_curve_record,
+    )
 
     controls = {item["controlRef"]["nodeUuid"] for item in inputs}
-    for record in metadata.get("rotationTimeCurves", ()):
+    # Only the newest layer of a control receives the key.
+    newest = {
+        record["controlUuid"]: record
+        for record in live_vmd_rotation_time_curve_records(metadata, cmds_module=cmds)
+    }
+    for record in newest.values():
         if record["controlUuid"] not in controls:
             continue
         time_curve, _, _ = resolve_vmd_rotation_time_curve_record(record, cmds_module=cmds)

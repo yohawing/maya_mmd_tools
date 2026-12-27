@@ -580,12 +580,13 @@ def remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
         for row in metadata.get("ikVisibilityInverters", []) or []
         if isinstance(row, Mapping) and row.get("uuid")
     ]
-    rotation_time_curves = []
-    for row in metadata.get("rotationTimeCurves", []) or []:
-        from mmd_tools.converters.vmd_rotation_time_curve import (
-            resolve_vmd_rotation_time_curve_record,
-        )
+    from mmd_tools.converters.vmd_rotation_time_curve import (
+        live_vmd_rotation_time_curve_records,
+        resolve_vmd_rotation_time_curve_record,
+    )
 
+    rotation_time_curves = []
+    for row in live_vmd_rotation_time_curve_records(metadata, cmds_module=cmds):
         try:
             node, _control, _rotation_curves = resolve_vmd_rotation_time_curve_record(
                 row,

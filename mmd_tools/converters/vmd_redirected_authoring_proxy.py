@@ -28,8 +28,13 @@ def ensure_redirected_authoring_proxy(
         return {}
     existing, authority, claimed = resolve_redirected_authoring_proxy_authority(joint)
     if claimed:
-        if redirected_authority_matches(eligible, authority) and set(eligible) == set(existing):
-            return dict(existing)
+        # A Control Rig built later takes over some channels (e.g. rotation),
+        # so the request may cover only part of what the proxy drives.
+        requested = {
+            channel: authority[channel] for channel in eligible if channel in authority
+        }
+        if redirected_authority_matches(eligible, requested):
+            return {channel: existing[channel] for channel in eligible}
         raise RuntimeError("redirected VMD authoring proxy destination authority is stale")
 
     target_path = _canonical_path(joint)

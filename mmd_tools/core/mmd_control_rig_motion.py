@@ -64,6 +64,8 @@ from mmd_tools.core.mmd_control_rig_channels import (
 )
 from mmd_tools.core.mmd_control_rig_anim_layers import (
     MmdControlRigAnimLayerError,
+    _touches_target_scope,
+    anim_layer_base_plug,
     apply_mmd_control_rig_anim_layer_route,
     capture_mmd_control_rig_anim_layers,
     resolve_mmd_control_rig_anim_layer_route,
@@ -1658,6 +1660,10 @@ def _edit_exit_transaction(
         for row in rows
         if row.get("translateBaselineTarget")
     )
+    for row in rows:
+        if row.get("layerRoute"):
+            transaction_plugs.add(str(row["layerRoute"]["blend"]))
+            transaction_plugs.add(anim_layer_base_plug(cmds, str(row["control"])))
     transaction_plugs.update(str(row["control"]) for row in offset_rows)
     plug_states = _capture_plug_states(cmds, transaction_plugs)
     metadata_before = _raw_metadata(cmds, root)
@@ -1700,8 +1706,6 @@ def _edit_exit_transaction(
             _restore_curve_snapshots(cmds, curve_snapshots)
             _restore_curve_input_states(cmds, curve_input_states)
             _restore_rotation_interpolation_states(cmds, rotation_states)
-            if layer_journal:
-                restore_mmd_control_rig_anim_layer_journal(cmds, layer_journal)
             _restore_raw_metadata(cmds, root, metadata_before)
         except Exception as rollback_exc:
             _discard_curve_snapshots(cmds, curve_snapshots)
@@ -1860,6 +1864,12 @@ def _assert_bake_route_supported(
                 }
                 if name in names:
                     continue
+            # Another model's layer never feeds this rig.
+            if model_root and not any(
+                _touches_target_scope(cmds, node, model_root)
+                for node in {str(attr).split(".", 1)[0] for attr in attrs}
+            ):
+                continue
             raise MmdControlRigBuildError(
                 f"active animLayer is unsupported for control-rig bake: {name}"
             )
@@ -2795,11 +2805,12 @@ def _disconnect_layer_control_source(cmds, row: Mapping[str, Any]) -> None:
         raise MmdControlRigBuildError(
             f"translate animation-layer control source is missing: {control}"
         )
+    base_plug = anim_layer_base_plug(cmds, str(control))
     incoming = [
         str(value)
         for value in (
             cmds.listConnections(
-                control,
+                base_plug,
                 source=True,
                 destination=False,
                 plugs=True,
@@ -2811,8 +2822,8 @@ def _disconnect_layer_control_source(cmds, row: Mapping[str, Any]) -> None:
         raise MmdControlRigBuildError(
             f"foreign animation-layer controller source: {control}"
         )
-    if cmds.isConnected(expected, control):
-        cmds.disconnectAttr(expected, control)
+    if cmds.isConnected(expected, base_plug):
+        cmds.disconnectAttr(expected, base_plug)
 
 
 def _translate_baseline_nodes(rows) -> Tuple[str, ...]:

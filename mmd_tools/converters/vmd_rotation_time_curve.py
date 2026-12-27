@@ -283,13 +283,28 @@ def _resolve_animation_curves(
 
 
 
+def live_vmd_rotation_time_curve_records(
+    metadata: Mapping[str, Any] | None, *, cmds_module=None
+) -> list[dict[str, Any]]:
+    """Return owned records, skipping curves deleted along with their layer."""
+    maya_cmds = cmds_module or cmds
+    return [
+        record
+        for record in (metadata or {}).get("rotationTimeCurves", []) or []
+        if maya_cmds.ls(str(record.get("rotationTimeCurveUuid") or ""))
+    ]
+
+
 def record_vmd_rotation_time_curve_metadata(
     model_root: str,
     records: Iterable[Mapping[str, Any]],
     *,
     replace_existing: bool = False,
 ) -> None:
-    """Persist rename-stable Experimental time-curve ownership on the rig root."""
+    """Persist rename-stable time-curve ownership on the rig root, oldest first.
+
+    A control has one record per stacked animation layer.
+    """
     from mmd_tools.core.mmd_control_rig_builder import (
         _write_metadata,
         read_mmd_control_rig_metadata,
@@ -298,22 +313,14 @@ def record_vmd_rotation_time_curve_metadata(
     metadata = read_mmd_control_rig_metadata(model_root)
     if metadata is None:
         raise RuntimeError("MMD Control Rig metadata is missing for rotation time curves")
-    unique = {}
-    if not replace_existing:
-        unique = {
-            str(record["controlUuid"]): dict(record)
-            for record in metadata.get("rotationTimeCurves", []) or []
-            if record.get("controlUuid") and record.get("rotationTimeCurveUuid")
-        }
-    unique.update(
-        {
-        str(record["controlUuid"]): dict(record)
-        for record in records
+    prior = [] if replace_existing else metadata.get("rotationTimeCurves", []) or []
+    unique = {
+        str(record["rotationTimeCurveUuid"]): dict(record)
+        for record in chain(prior, records)
         if record.get("controlUuid") and record.get("rotationTimeCurveUuid")
-        }
-    )
+    }
     metadata["rotationInterpolationMode"] = "vmd_time_curve_experimental"
-    metadata["rotationTimeCurves"] = [unique[key] for key in sorted(unique)]
+    metadata["rotationTimeCurves"] = list(unique.values())
     _write_metadata(cmds, model_root, metadata)
 
 
@@ -322,7 +329,7 @@ def capture_vmd_rotation_time_curve_snapshot(metadata: Mapping[str, Any] | None)
     from mmd_tools.core.animation_curve_snapshot import capture_animation_curve_payload
 
     snapshot = []
-    for record in (metadata or {}).get("rotationTimeCurves", []) or []:
+    for record in live_vmd_rotation_time_curve_records(metadata):
         node, _control, _rotation_curves = resolve_vmd_rotation_time_curve_record(
             record
         )
@@ -418,8 +425,9 @@ def stage_vmd_rotation_time_curve_disable(
     nodes = []
     for row in snapshot or []:
         matches = cmds.ls(str(row.get("uuid") or ""), long=True) or []
-        if len(matches) != 1:
-            raise RuntimeError(f"VMD rotation time curve is missing: {row.get('node')}")
+        if not matches:
+            # Clearing the previous motion already deleted its layer curves.
+            continue
         node = str(matches[0])
         if cmds.nodeType(node) != "animCurveTT":
             raise RuntimeError(f"VMD rotation time curve has wrong type: {node}")
@@ -442,10 +450,8 @@ def stage_vmd_rotation_time_curve_disable(
 def commit_vmd_rotation_time_curve_disable(
     model_root: str,
     nodes: Iterable[str],
-    *,
-    clear_metadata: bool = True,
 ) -> None:
-    """Clear Experimental ownership and delete staged TT nodes after import."""
+    """Forget and delete staged TT nodes after import."""
     from mmd_tools.core.mmd_control_rig_builder import (
         _write_metadata,
         read_mmd_control_rig_metadata,
@@ -457,13 +463,20 @@ def commit_vmd_rotation_time_curve_disable(
     for node in owned_nodes:
         if not cmds.objExists(node) or cmds.nodeType(node) != "animCurveTT":
             raise RuntimeError(f"staged VMD rotation time curve is missing: {node}")
-    if clear_metadata:
-        metadata = read_mmd_control_rig_metadata(model_root)
-        if metadata is None:
-            raise RuntimeError("MMD Control Rig metadata is missing for rotation time curves")
+    metadata = read_mmd_control_rig_metadata(model_root)
+    if metadata is None:
+        raise RuntimeError("MMD Control Rig metadata is missing for rotation time curves")
+    deleted = set(cmds.ls(owned_nodes, uuid=True))
+    kept = [
+        record
+        for record in metadata.pop("rotationTimeCurves", None) or []
+        if record.get("rotationTimeCurveUuid") not in deleted
+    ]
+    if kept:
+        metadata["rotationTimeCurves"] = kept
+    else:
         metadata.pop("rotationInterpolationMode", None)
-        metadata.pop("rotationTimeCurves", None)
-        _write_metadata(cmds, model_root, metadata)
+    _write_metadata(cmds, model_root, metadata)
     cmds.delete(owned_nodes)
 
 

@@ -403,7 +403,7 @@ class TestVmdRotationTimeCurve(MayaTestBase):
         self.assertEqual(written["rotationInterpolationMode"], "vmd_time_curve_experimental")
         self.assertEqual(
             written["rotationTimeCurves"],
-            [records[0], existing],
+            [existing, records[0]],
         )
 
         with patch(

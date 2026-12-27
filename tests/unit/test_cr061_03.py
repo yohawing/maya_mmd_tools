@@ -440,21 +440,16 @@ class TestControlRigImportPreflight(unittest.TestCase):
         finally:
             cmds.delete([node for node in (control, unknown, legacy) if cmds.objExists(node)])
 
-    def test_existing_non_base_anim_layer_fails_closed_before_rig_build(self):
-        with ExitStack() as stack:
-            stack.enter_context(
-                patch("mmd_tools.converters.vmd_converter.cmds.ls", return_value=["BaseAnimation", "ExistingLayer"])
-            )
-            stack.enter_context(
-                patch(
-                    "mmd_tools.converters.vmd_converter.cmds.animLayer",
-                    return_value=["|model|joint.rotateX"],
-                )
-            )
-            stack.enter_context(patch("mmd_tools.converters.vmd_converter.cmds.listConnections", return_value=[]))
-            build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            with self.assertRaises(MMDImportException) as raised:
-                self.converter._prepare_mmd_control_rig_import("|model", vmd_data=_fake_vmd_data())
+    def test_unsupported_anim_layer_fails_closed_with_its_reason(self):
+        root = cmds.group(empty=True, name="layer_preflight_model")
+        foreign = cmds.createNode("transform", name="layer_preflight_foreign")
+        joint = cmds.createNode("transform", name="layer_preflight_joint", parent=root)
+        layer = cmds.animLayer("layer_preflight_shared")
+        for node in (joint, foreign):
+            cmds.animLayer(layer, edit=True, attribute=f"{node}.translateX")
+        with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build:
+            with self.assertRaisesRegex(MMDImportException, "layer_preflight_shared") as raised:
+                self.converter._prepare_mmd_control_rig_import(root, vmd_data=_fake_vmd_data())
         self.assertEqual(raised.exception.reason_code, "control_rig_anim_layer_unsupported")
         build.assert_not_called()
 

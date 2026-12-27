@@ -682,8 +682,9 @@ class VmdConverter:
 
             if (
                 control_rig_transaction is not None
+                # A new layer has its own curves, so earlier motions keep theirs.
                 and (
-                    not self.use_vmd_rotation_time_curve
+                    not (self.use_vmd_rotation_time_curve or self.use_animation_layers)
                     or import_context.clear_existing_motion
                 )
                 and getattr(import_context.vmd_data, "bone_frames", None)
@@ -906,7 +907,6 @@ class VmdConverter:
                     control_rig_transaction.get(
                         "staged_rotation_time_curve_nodes", []
                     ),
-                    clear_metadata=not bool(self._rotation_time_curve_records),
                 )
                 self._discard_mmd_control_rig_detached_motion_curves(
                     control_rig_transaction
@@ -1613,72 +1613,23 @@ class VmdConverter:
                 profile.setdefault("vmd_converter", {}).setdefault("warnings", []).append(dict(diagnostic))
             raise MMDImportException(message, reason_code=code)
 
-        def preflight_animation_layers():
-            """Validate existing target-exclusive layers before ON import."""
-            if cmds.objExists(target_model):
-                try:
-                    supported = capture_mmd_control_rig_anim_layers(
-                        cmds,
-                        target_model,
-                    )
-                    supported_layers = {
-                        str(row.get("name"))
-                        for row in supported.get("layers", []) or []
-                    }
-                except MmdControlRigAnimLayerError as exc:
-                    fail(
-                        "control_rig_anim_layer_unsupported",
-                        "MMD Control Rig import does not support this animation-layer ownership",
-                        str(exc),
-                    )
-                    return
-            else:
-                # Synthetic preflight tests and an empty import scene may not
-                # have a target root yet; retain the legacy layer scan until
-                # the builder creates/resolves the actual model.
-                supported_layers = set()
+        metadata = read_mmd_control_rig_metadata(target_model)
+        # Entering EDIT or replacing motion rewires existing layers. A rig in
+        # EDIT can receive another layer whatever the current stack looks like.
+        only_adds_layer = (
+            bool(metadata)
+            and metadata.get("state") == CONTROL_RIG_EDIT
+            and self.use_animation_layers
+            and not clear_existing_motion
+        )
+        if not only_adds_layer and cmds.objExists(target_model):
             try:
-                layers = cmds.ls(type="animLayer") or []
-            except Exception as exc:
-                fail(
-                    "control_rig_anim_layer_preflight_failed",
-                    "Unable to inspect animation-layer ownership before MMD Control Rig import",
-                    str(exc),
-                )
-            conflicts = []
-            for layer in layers:
-                if str(layer) in {"BaseAnimation", "baseAnimation"}:
-                    continue
-                if str(layer) in supported_layers:
-                    continue
-                try:
-                    attrs = cmds.animLayer(layer, query=True, attribute=True) or []
-                except Exception as exc:
-                    fail(
-                        "control_rig_anim_layer_preflight_failed",
-                        "Unable to inspect animation-layer ownership before MMD Control Rig import",
-                        f"{layer}: {exc}",
-                    )
-                try:
-                    blend_nodes = cmds.listConnections(
-                        layer,
-                        source=False,
-                        destination=True,
-                        type="animBlendNodeBase",
-                    ) or []
-                except Exception:
-                    blend_nodes = []
-                if attrs or blend_nodes:
-                    conflicts.append(str(layer))
-            if conflicts:
+                capture_mmd_control_rig_anim_layers(cmds, target_model)
+            except MmdControlRigAnimLayerError as exc:
                 fail(
                     "control_rig_anim_layer_unsupported",
-                    "MMD Control Rig import does not support existing animation-layer ownership",
-                    sorted(set(conflicts)),
+                    f"MMD Control Rig import does not support this animation-layer ownership: {exc}",
                 )
-
-        preflight_animation_layers()
-        metadata = read_mmd_control_rig_metadata(target_model)
         root_matches = cmds.ls(target_model, long=True) or [target_model]
         control_rig_root = str(root_matches[0])
         prior_raw_metadata = None
@@ -1697,8 +1648,9 @@ class VmdConverter:
         )
         from .vmd_rotation_time_curve import capture_vmd_rotation_time_curve_snapshot
 
-        prior_rotation_time_curve_snapshot = capture_vmd_rotation_time_curve_snapshot(
-            metadata
+        # Adding a layer never touches the curves of earlier motions.
+        prior_rotation_time_curve_snapshot = (
+            [] if only_adds_layer else capture_vmd_rotation_time_curve_snapshot(metadata)
         )
         outgoing_authored_routes = None
 
