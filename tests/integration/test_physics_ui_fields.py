@@ -10,12 +10,14 @@ from types import SimpleNamespace
 import maya.api.OpenMaya as om
 from maya import cmds
 
+from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
 from mmd_tools.converters.export_scene_collector import ExportSceneCollector
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.model_registry import (
     REGISTRY_CATEGORY_PHYSICS,
     list_model_registry_members,
 )
+from mmd_tools.core.visibility_state import sync_visibility_connections
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.pmx_exporter import PmxExporter
 from mmd_tools.ui.presenters.physics_presenter import PhysicsPresenter
@@ -262,6 +264,33 @@ class TestPhysicsUIFields(MayaTestBase):
             tuple(cmds.getAttr(f"{joint_transform}.translate")[0]),
             expected_translation,
         )
+
+    @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
+    def test_structural_edits_recompile_live_solver_world(self):
+        root = _import_fixture(FIXTURE, "LiveStructure")
+        solver = _model_physics_solver(root)
+        joints = cmds.listRelatives(
+            root, allDescendents=True, type="mmdPhysicsJointShape", fullPath=True
+        )
+        presenter = _presenter(SimpleNamespace(), "joint", joints[0])
+        presenter.refresh_physics = lambda force=False: None
+
+        for action in (presenter.create_item, presenter.duplicate_item, presenter.delete_item):
+            with self.subTest(action=action.__name__):
+                version = cmds.getAttr(f"{solver}.inDescriptorVersion")
+                action()
+                self.assertNotEqual(cmds.getAttr(f"{solver}.inDescriptorVersion"), version)
+
+    @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
+    def test_repeated_visibility_sync_adds_no_undo_steps(self):
+        root = _import_fixture(FIXTURE, "VisibilityUndo")
+        adapter = MayaCmdsAdapter(cmds)
+        sync_visibility_connections(adapter, root, "colliders")
+        cmds.undoInfo(state=True)
+        cmds.flushUndo()
+        sync_visibility_connections(adapter, root, "colliders")
+        with self.assertRaises(RuntimeError):
+            cmds.undo()
 
     @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
     def test_create_and_duplicate_physics_items_preserve_effective_values(self):

@@ -723,7 +723,7 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
         ), mock.patch.object(
             collector_module,
             "_maya_translate_to_vmd_position",
-            side_effect=lambda values, _bind, _scale: tuple(values),
+            side_effect=lambda values, _bind, _scale, _units=None: tuple(values),
         ):
             collector._mmd_bone_name = lambda joint: str(joint)
             result = collector.collect_bone_frames(
@@ -781,7 +781,7 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
         ), mock.patch.object(
             collector_module,
             "_maya_translate_to_vmd_position",
-            side_effect=lambda values, _bind, _scale: tuple(values),
+            side_effect=lambda values, _bind, _scale, _units=None: tuple(values),
         ):
             collector._mmd_bone_name = lambda joint: str(joint)
             with self.assertRaisesRegex(RuntimeError, "Bake Timeline native bone sampling failed"):
@@ -844,7 +844,7 @@ class NativeVmdBatchSamplerTests(unittest.TestCase):
         ), mock.patch.object(
             collector_module,
             "_maya_translate_to_vmd_position",
-            side_effect=lambda values, _bind, _scale: tuple(values),
+            side_effect=lambda values, _bind, _scale, _units=None: tuple(values),
         ):
             collector._mmd_bone_name = lambda joint: str(joint)
             with self.assertRaisesRegex(RuntimeError, r"native bone value failed for joint\.rotateY"):

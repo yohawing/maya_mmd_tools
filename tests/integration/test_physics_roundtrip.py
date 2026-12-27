@@ -399,6 +399,19 @@ class TestPhysicsRoundTrip(MayaTestBase):
             joint_targets["spring_rotation"][0],
         )
 
+    def test_body_deleted_in_maya_leaves_its_joints_unattached(self):
+        root = self._import_fixture()
+        before = _binding_names(ExportSceneCollector().collect_from_model_root(root))[1]
+        names = {cmds.getAttr(f"{shape}.nameJp"): shape for shape in cmds.ls(type="mmdRigidBodyShape", long=True)}
+        # Not the last body, so later bodies move up in the export order.
+        deleted = next(name for pair in before for name in pair if name)
+        cmds.delete(cmds.listRelatives(names[deleted], parent=True, fullPath=True))
+
+        after = _binding_names(ExportSceneCollector().collect_from_model_root(root))[1]
+
+        expected = [tuple(None if name == deleted else name for name in pair) for pair in before]
+        self.assertEqual([tuple(pair) for pair in after], expected)
+
     def test_physics_edits_survive_real_pmx_export_and_fresh_scene_reimport(self):
         source_pmx = parse_pmx_file(str(FIXTURE_PATH), use_native_pmx_parse=False)
         root = self._import_fixture()
@@ -808,6 +821,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
                     options={
                         "export_format": "pmx",
                         "target_model": root,
+                        "ack_warnings": True,
                     },
                 )
             )
@@ -900,7 +914,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
             result = ExportModelAction().execute(
                 ExportModelRequest(
                     file_path=str(export_path),
-                    options={"export_format": "pmx", "target_model": root},
+                    options={"export_format": "pmx", "target_model": root, "ack_warnings": True},
                 )
             )
             self.assertTrue(result.succeeded, result.status_message)

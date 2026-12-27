@@ -194,7 +194,7 @@ class _BackendAdapter(_ReindexAdapter):
         self.undo_open = False
         self.undo_count = 0
 
-    def create_node(self, node_type, name):
+    def create_node(self, node_type, name, **_kwargs):
         """Provide the minimal node creation surface used by narrow create tests."""
         candidate = name
         suffix = 1

@@ -97,7 +97,8 @@ class FakeMayaCmds:
     def xform(self, node: str, **kwargs: Any) -> list[float]:
         if node not in self.world_translation:
             raise AssertionError("registration must not capture animated transforms")
-        return list(self.world_translation[node])
+        assert kwargs.get("matrix")
+        return [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *self.world_translation[node], 1]
 
 
 def _bone(
@@ -257,7 +258,7 @@ def test_register_rejects_duplicate_identity_without_writes() -> None:
     assert adapter.write_calls == []
 
 
-def test_capture_rest_position_keeps_effective_units_and_flips_z() -> None:
+def test_capture_rest_position_uses_the_world_matrix_and_flips_z() -> None:
     adapter = FakeMayaCmds()
     joint = "|モデル|骨"
     adapter.nodes.add(joint)

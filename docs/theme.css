@@ -1,3 +1,4 @@
-[data-blume-page-actions] {
+[data-blume-page-actions] > :not([data-blume-scroll-top]),
+[data-blume-page-actions-mount] > [data-blume-page-actions] {
   display: none;
 }

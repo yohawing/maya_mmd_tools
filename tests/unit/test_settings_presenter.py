@@ -413,6 +413,10 @@ class TestLoadSettings(unittest.TestCase):
 
 class TestLanguageChange(unittest.TestCase):
     def setUp(self):
+        from mmd_tools.ui.translations import UITranslator
+
+        translator = UITranslator.instance()
+        self.addCleanup(translator.set_language, translator.get_language())
         _reset_singleton()
         self.view = _FakeView()
         self.app_state = _FakeAppState()
@@ -423,9 +427,6 @@ class TestLanguageChange(unittest.TestCase):
         )
 
     def tearDown(self):
-        from mmd_tools.ui.translations import UITranslator
-
-        UITranslator.instance().set_language("ja")
         _reset_singleton()
 
     def test_language_change_refreshes_dynamic_names_in_open_windows(self):

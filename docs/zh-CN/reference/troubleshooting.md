@@ -8,6 +8,7 @@ description: 安装、导入、显示或物理出现问题时的诊断与处理�
 
 | 症状 | 首先检查的位置 | 处理方法 |
 | --- | --- | --- |
+| 安装时提示`This download does not contain the plug-in binaries`，或 DLL 加载出错 | ZIP 的来源 | 使用[发布页面](https://github.com/yohawing/maya_mmd_tools/releases/latest)上的`maya_mmd_tools-*.zip`，而不是`Code > Download ZIP` |
 | 不显示`MMD`菜单 | 插件管理器（Plug-in Manager）中的`mmd_tools_plugin.py`，脚本编辑器中的`Plugin initialization failed` | 勾选`Loaded`。如果刚完成安装，请按照[安装](/getting-started/installation)中的步骤重启 Maya |
 | 模型导入失败并提示`PMX import requires C++ Fast Load` | Maya 版本、安装位置的`maya_mmd_tools`文件夹 | 确认使用的是 Maya 2024～2027，并从发布版 ZIP 重新安装 |
 | 选择`MMD Render`后仍保持标准显示 | 脚本编辑器中的`This model has no MMD render data` | 在 DirectX 11 下，于新场景中重新导入模型 |

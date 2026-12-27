@@ -8,8 +8,6 @@ description: 在 Maya 中匯入、編輯及匯出 MMD 的 PMD、PMX、VMD 檔案
 
 版權資訊：模型 [げのげ式ミク](https://bowlroll.net/file/320915)
 
-> **注意**：本工具目前為 Alpha 版，UI 與操作步驟可能會有所變更。
-
 ## 快速入門 [#クイックスタート]
 
 1. 從 [GitHub Releases 頁面](https://github.com/yohawing/maya_mmd_tools/releases)下載最新版的 ZIP，並解壓縮至暫存資料夾。

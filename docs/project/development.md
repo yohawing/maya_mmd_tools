@@ -46,7 +46,7 @@ Mayaのインストール先は、環境変数`MAYA_LOCATION_<バージョン>`�
 # Mayaを使わない単体テスト（CIと同じ）
 uvx nox -s ci_unit
 
-# mayapyでの単体テスト
+# 単体テスト（mayapyで実行した後、pytest形式のテストをuvxで実行）
 uvx nox -s tests
 
 # mayapyでの統合テスト

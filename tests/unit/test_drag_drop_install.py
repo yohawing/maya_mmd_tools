@@ -86,6 +86,26 @@ class TestDragDropInstall(unittest.TestCase):
                 if installed_root_path in sys.path:
                     sys.path.remove(installed_root_path)
 
+    def test_source_zip_without_binaries_keeps_the_existing_install(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            module_dir = Path(tmp) / "modules"
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            self._make_source_tree(root)
+            (root / "plug-ins" / "2026" / "Release" / "mmd_tools_cpp.mll").write_text(
+                "version https://git-lfs.github.com/spec/v1\noid sha256:0\nsize 1\n", encoding="utf-8"
+            )
+            existing = module_dir / "maya_mmd_tools" / "existing.txt"
+            existing.parent.mkdir(parents=True)
+            existing.write_text("keep\n", encoding="utf-8")
+
+            with patch.object(drag_drop_install, "_module_dir", return_value=module_dir):
+                with self.assertRaisesRegex(RuntimeError, "releases/latest"):
+                    drag_drop_install.install(root)
+
+            self.assertTrue(existing.is_file())
+            self.assertFalse((module_dir / "maya_mmd_tools.mod").exists())
+
     def test_install_copy_excludes_dev_cache_and_build_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             module_dir = Path(tmp) / "modules"

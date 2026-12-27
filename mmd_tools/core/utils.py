@@ -405,3 +405,21 @@ def normalize_vector(vector):
     if length < 1e-6:  # ゼロベクトルのチェック
         return [0.0, 0.0, 0.0]
     return [vector[0] / length, vector[1] / length, vector[2] / length]
+
+
+def edited_mesh_vertex_base(node, mapped_nodes):
+    """Return the first vertex number for a mesh edited after import.
+
+    Its saved PMX vertex map no longer applies, so its vertices use their Maya
+    numbers. In a model split into several meshes those numbers would overlap,
+    so each mesh gets a separate range.
+
+    Args:
+        node: Long name of the edited mesh.
+        mapped_nodes: Long names of the nodes with a saved PMX vertex map.
+    """
+    model = node.split("|")[1:2]
+    meshes = sorted(name for name in mapped_nodes if name.split("|")[1:2] == model)
+    if len(meshes) < 2 or node not in meshes:
+        return 0
+    return 10_000_000 * (meshes.index(node) + 1)

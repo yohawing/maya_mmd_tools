@@ -297,20 +297,22 @@ def _allowed_warning_codes(validation: Any, export_format: str) -> tuple[list[st
         for issue in issues
         if str(getattr(issue, "severity", "")).casefold() == "warning"
     ]
-    allowed_paths = (
+    # Published models may already contain joints without a rigid body; the
+    # source/export comparison verifies that those references are preserved.
+    allowed = (
         {
-            "scene.model.vmd_name_encoding",
-            "scene.morphs.vmd_name_encoding",
+            ("UNSUPPORTED_FEATURE", "scene.model.vmd_name_encoding"),
+            ("UNSUPPORTED_FEATURE", "scene.morphs.vmd_name_encoding"),
         }
         if export_format == "vmd"
-        else set()
+        else {("REFERENCE_INVALID", "joints")}
     )
     acknowledged = []
     unexpected = []
     for issue in warnings:
         code = str(getattr(issue, "code", ""))
         path = str(getattr(issue, "path", ""))
-        if code == "UNSUPPORTED_FEATURE" and path in allowed_paths:
+        if (code, path) in allowed:
             acknowledged.append(code)
         else:
             unexpected.append(code)

@@ -97,6 +97,44 @@ class TestVmdCurveFit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bone.*frames 0..1"):
             fit_scene_track("bone", [0, 1], excursion)
 
+    def test_unrepresentable_motion_is_reported_and_exact_on_whole_frames(self):
+        excess = []
+        frames = fit_scene_track("morph", [0, 2], lambda t: t * t, morph=True,
+                                 on_excess=lambda *row: excess.append(row))
+        self.assertEqual([(f["frame_number"], f["weight"]) for f in frames], [(0, 0.0), (1, 1.0), (2, 4.0)])
+        self.assertEqual([frame for frame, _ in excess], [0, 1])
+        self.assertAlmostEqual(excess[0][1], 250.0)
+
+        excess.clear()
+        def excursion(t):
+            return (0., 0., 0.), (math.sin(math.pi*t)*.2, 0., 0., 1.)
+        frames = fit_scene_track("bone", [0, 1], excursion, on_excess=lambda *row: excess.append(row))
+        self.assertEqual([f["frame_number"] for f in frames], [0, 1])
+        self.assertEqual(len(excess), 1)
+        self.assertGreater(excess[0][1], 1)
+
+    def test_nonfinite_motion_still_fails_when_excess_is_reported(self):
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            fit_scene_track("morph", [0, 1], lambda t: float("nan"), morph=True, on_excess=self.fail)
+
+    def test_track_keyed_on_every_frame_is_linear_without_fitting(self):
+        def sample(t):
+            self.assertEqual(t, int(t))
+            return (t * t, 0., 0.), (0., 0., 0., 1.)
+        frames = fit_scene_track("hair", range(5), sample, authored_times=range(5))
+        self.assertEqual([f["position"][0] for f in frames], [0, 1, 4, 9, 16])
+        self.assertEqual({f["interpolation"][:16] for f in frames}, {bytes([20] * 8 + [107] * 8)})
+
+    def test_unkeyed_track_stays_sparse_when_smooth_and_becomes_linear_when_dense(self):
+        def smooth(t):
+            return (bezier_value((64, 0, 64, 127), t / 30.), 0., 0.), (0., 0., 0., 1.)
+        def jagged(t):
+            return (float(int(t) % 2), 0., 0.), (0., 0., 0., 1.)
+        frames = fit_scene_track("arm", range(31), smooth, authored_times=())
+        self.assertEqual([f["frame_number"] for f in frames], [0, 30])
+        frames = fit_scene_track("hair", range(31), jagged, authored_times=(), on_excess=self.fail)
+        self.assertEqual([f["position"][0] for f in frames], [t % 2 for t in range(31)])
+
     def test_invalid_events_are_rejected_before_sampling(self):
         for t in (math.nan, math.inf, -0.1, 4294967296):
             with self.subTest(t=t):

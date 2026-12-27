@@ -1074,6 +1074,7 @@ class PhysicsPresenter:
                 self._create_rigid_body(root)
             else:
                 self._create_joint(root)
+            self.invalidate_physics_cache()
         except Exception:
             logger.error("Failed to create physics item", exc_info=True)
         finally:
@@ -1093,6 +1094,7 @@ class PhysicsPresenter:
                 self._duplicate_rigid_body(root, shape)
             elif self._current_kind == "joint":
                 self._duplicate_joint(root, shape)
+            self.invalidate_physics_cache()
         except Exception:
             logger.error("Failed to duplicate physics item", exc_info=True)
         finally:
@@ -1114,6 +1116,7 @@ class PhysicsPresenter:
                     rigid_transform=parent[0],
                 )
             cmds.delete(parent[0])
+            self.invalidate_physics_cache()
         except Exception:
             logger.error("Failed to delete physics item", exc_info=True)
         finally:

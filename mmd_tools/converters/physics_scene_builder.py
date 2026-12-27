@@ -518,7 +518,8 @@ def _configure_physics_bone_driver(
     cmds.setAttr(f"{driver}.inParentBoneIndex", parent_bone_index)
     cmds.setAttr(f"{driver}.inSolved", False)
 
-    pre_translate = cmds.getAttr(f"{joint}.translate")[0]
+    # inPreTranslate is a unitless internal value, while translate is read in UI units.
+    pre_translate = cmds.getAttr(f"{joint}.matrix")[12:15]
     pre_rotate = cmds.getAttr(f"{joint}.rotate")[0]
     cmds.setAttr(f"{driver}.inPreTranslate", *pre_translate)
     cmds.setAttr(f"{driver}.inPreRotate", *pre_rotate)

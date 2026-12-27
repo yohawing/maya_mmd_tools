@@ -38,6 +38,36 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertTrue(all(cmds.objExists(node) for node in original["nodes"]))
         self.assertTrue(controls.inspect(root)["exists"])
 
+    def test_deleting_the_control_rig_removes_physics_controls_and_keeps_keys(self):
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
+        from mmd_tools.core.mmd_control_rig_motion import (
+            enter_mmd_control_rig_edit,
+            restore_and_remove_mmd_control_rig,
+        )
+
+        fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
+        root = import_mmd_file(str(fixture), options={
+            "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
+        })
+        build_mmd_control_rig(root)
+        enter_mmd_control_rig_edit(root)
+        state = controls.build(root)
+        row = next(item for item in state["controls"]
+                   if not cmds.getAttr(f"{item['control']}.rotateX", lock=True))
+        for frame, value in ((1, 0.0), (10, 20.0)):
+            cmds.setKeyframe(f"{row['control']}.rotateX", time=frame, value=value)
+        destination = row["destinations"]["rotateX"]
+        expected = cmds.getAttr(destination, time=5)
+        self.assertNotEqual(expected, 0.0)
+
+        self.assertTrue(restore_and_remove_mmd_control_rig(root))
+        self.assertIsNone(read_mmd_control_rig_metadata(root))
+        self.assertFalse(controls.inspect(root)["exists"])
+        self.assertFalse([node for node in state["nodes"] if cmds.objExists(node)])
+        self.assertAlmostEqual(cmds.getAttr(destination, time=5), expected)
+        # A removed rig must leave nothing that blocks the next setup.
+        build_mmd_control_rig(root)
+
     def test_build_import_remove_preserves_owned_proxy_and_layered_pose(self):
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
         root = import_mmd_file(str(fixture), options={

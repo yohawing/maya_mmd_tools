@@ -15,6 +15,8 @@ from typing import Callable, Optional, Sequence, Set
 
 
 MODULE_NAME = "maya_mmd_tools"
+RELEASES_URL = "https://github.com/yohawing/maya_mmd_tools/releases/latest"
+LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/"
 EXCLUDED_DIR_NAMES = {
     ".git",
     ".hg",
@@ -180,9 +182,26 @@ def _copy_package(source_root: Path, module_dir: Path) -> Path:
     return installed_root
 
 
+def _missing_binaries(root: Path) -> bool:
+    """Return whether plug-ins are Git LFS pointers, as in GitHub's "Download ZIP"."""
+    for pattern in ("*.mll", "*.dll", "*.bundle", "*.dylib"):
+        for path in (root / "plug-ins").glob(f"*/Release/{pattern}"):
+            with path.open("rb") as stream:
+                if stream.read(len(LFS_POINTER_PREFIX)) == LFS_POINTER_PREFIX:
+                    return True
+    return False
+
+
 def install(root: Optional[Path] = None) -> Path:
     """Copy the package and install the module file for bundled Maya versions."""
     source_root = (root or Path(__file__).resolve().parent).resolve()
+    if _missing_binaries(source_root):
+        # Checked before the existing install is replaced.
+        raise RuntimeError(
+            "This download does not contain the plug-in binaries "
+            '(GitHub\'s "Code > Download ZIP" leaves them out).\n\n'
+            f"Download maya_mmd_tools-*.zip from:\n{RELEASES_URL}"
+        )
     module_dir = _module_dir()
     module_dir.mkdir(parents=True, exist_ok=True)
     installed_root = _copy_package(source_root, module_dir)
@@ -231,8 +250,15 @@ def install(root: Optional[Path] = None) -> Path:
 
 def onMayaDroppedPythonFile(*_args):
     """Maya viewport drop entry point."""
-    mod_path = install()
     from maya import cmds
+
+    try:
+        mod_path = install()
+    except RuntimeError as exc:
+        cmds.confirmDialog(
+            title="Maya MMD Tools", message=str(exc), button=["OK"], defaultButton="OK", icon="critical"
+        )
+        return
 
     installed_root = _installed_root(mod_path.parent)
     maya_versions = _discover_maya_versions(installed_root, _maya_version())

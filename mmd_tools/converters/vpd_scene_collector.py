@@ -17,6 +17,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_BONE_NAME,
 )
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.maya_distance import ui_distance_scale
 from mmd_tools.core.mmd_control_rig_builder import (
     CONTROL_RIG_CONTROL_OWNED,
     read_mmd_control_rig_metadata,
@@ -24,7 +25,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
 from mmd_tools.core.mmd_control_rig_motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
-from mmd_tools.converters.vmd_import_state import get_stored_bind_translate
+from mmd_tools.converters.vmd_import_state import resolve_bind_translate
 from mmd_tools.converters.vmd_scene_collector import (
     _build_rotation_export_context,
     _maya_joint_rotate_to_vmd_quaternion,
@@ -156,12 +157,12 @@ class VpdSceneCollector:
                 [cmds.getAttr(f"{joint}.translate{axis}") for axis in "XYZ"],
                 field=f"{joint}.translate",
             )
-            bind_translate = get_stored_bind_translate(joint) or (0.0, 0.0, 0.0)
+            bind_translate = resolve_bind_translate(joint)
             position = list(
                 _maya_translate_to_vmd_position(
                     translate,
                     bind_translate,
-                    motion_scale=1.0,
+                    motion_scale=1.0 / ui_distance_scale(),
                 )
             )
             rotate = _finite_values(

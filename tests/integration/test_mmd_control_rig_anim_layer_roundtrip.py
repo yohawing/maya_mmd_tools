@@ -10,6 +10,7 @@ from mmd_tools.core.mmd_control_rig_anim_layers import (
     capture_mmd_control_rig_anim_layers,
 )
 from mmd_tools.core.mmd_control_rig_builder import (
+    MmdControlRigBuildError,
     build_mmd_control_rig,
     read_mmd_control_rig_metadata,
     resolve_mmd_control_rig_binding_joint,
@@ -17,6 +18,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
 from mmd_tools.core.mmd_control_rig_motion import (
     bake_mmd_control_rig,
     enter_mmd_control_rig_edit,
+    resolve_control_rig_direct_vmd_export_routes,
     restore_mmd_control_rig_attached,
 )
 from mmd_tools.io.mmd_importer import import_mmd_file
@@ -114,6 +116,34 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
                 enter_mmd_control_rig_edit(root)
         self.assertEqual(cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}"), metadata_before_failure)
         self.assertEqual(capture_mmd_control_rig_anim_layers(cmds, root, None), before)
+
+    def test_direct_export_accepts_only_the_controls_own_translate_axis(self):
+        root, rig, joint, _layer = self._scene()
+        control = rig.controls["center"]
+        enter_mmd_control_rig_edit(root)
+
+        routes = resolve_control_rig_direct_vmd_export_routes(root)
+        self.assertIn(joint, routes["candidates"])
+
+        baseline = next(
+            node
+            for node in cmds.listConnections(f"{control}.translate", source=False, destination=True)
+            if cmds.nodeType(node) == "plusMinusAverage"
+        )
+        translate_x = next(
+            plug
+            for plug in cmds.listConnections(f"{baseline}.output3Dx", source=False, destination=True, plugs=True)
+        )
+        cmds.connectAttr(f"{baseline}.output3Dy", translate_x, force=True)
+        with self.assertRaisesRegex(MmdControlRigBuildError, "Control Rig writer mismatch"):
+            resolve_control_rig_direct_vmd_export_routes(root)
+
+        cmds.connectAttr(f"{baseline}.output3Dx", translate_x, force=True)
+        resolve_control_rig_direct_vmd_export_routes(root)
+        other = rig.controls["upper_body"]
+        cmds.connectAttr(f"{other}.translate", f"{baseline}.input3D[0]", force=True)
+        with self.assertRaisesRegex(MmdControlRigBuildError, "Control Rig writer mismatch"):
+            resolve_control_rig_direct_vmd_export_routes(root)
 
 
 if __name__ == "__main__":

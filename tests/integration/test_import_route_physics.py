@@ -23,6 +23,8 @@ from mmd_tools.core.model_registry import (
 from mmd_tools.core.native.mmd_anim_runtime import is_native_physics_available
 from mmd_tools.core.native.mmd_anim_runtime_handles import MmdRuntimePhysicsWorld
 from mmd_tools.core.coordinate_transform import mmd_matrix_to_maya
+from mmd_tools.core.physics_bind_basis import resolve_imported_bind_world_matrix
+from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.import_route import ImportRoute, import_pmx_via_route
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_physics_dag_parity import TestPhysicsDagParity
@@ -63,6 +65,33 @@ class TestImportRoutePhysics(MayaTestBase):
         cls.load_plugin(str(plugin_path))
         cls.pmx = parse_pmx_file(str(FIXTURE_PATH), use_native_pmx_parse=False)
         cls.pmx_bytes = FIXTURE_PATH.read_bytes()
+
+    def test_physics_setup_matches_between_centimeter_and_meter_scenes(self):
+        """Unitless physics inputs must not receive translations in UI units."""
+
+        def measure():
+            root = import_mmd_file(str(FIXTURE_PATH), options={"import_physics": True})
+            joints = cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True)
+            values = {}
+            for joint in joints:
+                name = joint.rsplit("|", 1)[-1]
+                values[name, "rest"] = cmds.getAttr(f"{joint}.worldMatrix[0]")
+                values[name, "bind"] = list(resolve_imported_bind_world_matrix(joint))
+            return values
+
+        expected = measure()
+        self.assertTrue(cmds.ls(type="mmdPhysicsBoneDriver"))
+        cmds.file(new=True, force=True)
+        previous = cmds.currentUnit(query=True, linear=True)
+        cmds.currentUnit(linear="m")
+        try:
+            actual = measure()
+        finally:
+            cmds.currentUnit(linear=previous)
+        self.assertEqual(set(actual), set(expected))
+        for key, matrix in expected.items():
+            for value, target in zip(actual[key], matrix):
+                self.assertAlmostEqual(value, target, places=4, msg=str(key))
 
     def _import(self, route: ImportRoute, *, import_physics: bool) -> str:
         return import_pmx_via_route(

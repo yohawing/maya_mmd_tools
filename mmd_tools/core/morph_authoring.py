@@ -69,7 +69,9 @@ def classify_morph_change(old: MmdMorphSpec, new: MmdMorphSpec) -> str:
     """Classify one morph replacement for narrow transaction routing.
 
     ``"value"`` is reserved for name/panel edits and offset numeric payloads
-    whose list shape and target identities remain unchanged.  Any index,
+    whose list shape and target identities remain unchanged.  Vertex offsets
+    may also change their vertex set because the owned blendShape target is
+    rewritten as a whole.  Any index,
     binding identity, type/policy, controller topology, or mixed/ambiguous
     edit is structural and must use the established full morph transaction.
     """
@@ -97,8 +99,11 @@ def _offset_values_patch_safe(old: MmdMorphSpec, new: MmdMorphSpec) -> bool:
     if (
         old.morph_type not in _OFFSET_RUNTIME_PATCH_TYPES
         or identities is None
-        or len(old.offsets) != len(new.offsets)
     ):
+        return False
+    if old.morph_type == "vertex":
+        return True
+    if len(old.offsets) != len(new.offsets):
         return False
     for previous, candidate in zip(old.offsets, new.offsets):
         if set(previous) != set(candidate):
@@ -201,9 +206,6 @@ def _ref(value: Any, *, field: str, allowed: set[int], minimum: int = 0) -> int:
 def _canonical_offset(spec: MmdModelAuthoringSpec, morph_type: str, offset: Any, offset_index: int) -> dict[str, Any]:
     field = f"{morph_type} offset {offset_index}"
     value = _mapping(offset, field=field)
-    bone_indices = {bone.index for bone in spec.bones}
-    material_indices = {material.index for material in spec.materials}
-    morph_indices = {morph.index for morph in spec.morphs}
 
     if morph_type == "vertex":
         _keys(value, {"vertex_index", "position_offset"}, field=field)
@@ -211,6 +213,10 @@ def _canonical_offset(spec: MmdModelAuthoringSpec, morph_type: str, offset: Any,
             "vertex_index": _integer(value["vertex_index"], field=f"{field}.vertex_index"),
             "position_offset": _vector(value["position_offset"], 3, field=f"{field}.position_offset"),
         }
+    bone_indices = {bone.index for bone in spec.bones}
+    material_indices = {material.index for material in spec.materials}
+    morph_indices = {morph.index for morph in spec.morphs}
+
     if morph_type == "bone":
         _keys(value, {"bone_index", "translation", "rotation"}, field=field)
         return {
@@ -349,6 +355,12 @@ def replace_morph_offsets(
         _canonical_offset(spec, existing.morph_type, offset, offset_index)
         for offset_index, offset in enumerate(offsets)
     )
+    if existing.morph_type == "vertex":
+        # Match the order and sparsity a blendShape target reads back.
+        canonical_offsets = tuple(sorted(
+            (item for item in canonical_offsets if any(abs(value) > 1e-8 for value in item["position_offset"])),
+            key=lambda item: item["vertex_index"],
+        ))
     candidate = _validated_morph(spec, replace(existing, offsets=canonical_offsets))
     return _with_morphs(spec, tuple(candidate if item.index == index else item for item in spec.morphs))
 

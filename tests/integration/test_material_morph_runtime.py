@@ -118,10 +118,20 @@ class TestNativeShapeMaterialSelection(unittest.TestCase):
         self.assertEqual(
             material_morph_runtime._native_shape_shaders(self._proxy(mesh), shaders), shaders,
         )
-        # A partially assigned model must not silently bind just the known half.
+        # The render shape draws a plain Maya material itself, so only the MMD
+        # materials are bound; an MMD material the model does not know is an error.
         cmds.sets(mesh + ".f[3:5]", edit=True, forceElement="initialShadingGroup")
-        with self.assertRaisesRegex(ValueError, "Unresolved model material"):
-            material_morph_runtime._native_shape_shaders(self._proxy(mesh), shaders)
+        self.assertEqual(
+            material_morph_runtime._native_shape_shaders(self._proxy(mesh), shaders),
+            {3: shaders[3]},
+        )
+        unknown = cmds.listConnections("initialShadingGroup.surfaceShader")[0]
+        cmds.addAttr(unknown, longName="mmd_material_index", attributeType="long")
+        try:
+            with self.assertRaisesRegex(ValueError, "Unresolved model material"):
+                material_morph_runtime._native_shape_shaders(self._proxy(mesh), shaders)
+        finally:
+            cmds.deleteAttr(unknown + ".mmd_material_index")
 
     def test_unresolved_source_does_not_select_all_model_materials(self):
         proxy = cmds.createNode("network")
@@ -129,7 +139,7 @@ class TestNativeShapeMaterialSelection(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Expected one source mesh"):
             material_morph_runtime._native_shape_shaders(proxy, {3: "unrelated"})
         mesh = cmds.polyCube()[0]
-        with self.assertRaisesRegex(ValueError, "Unresolved model material"):
+        with self.assertRaisesRegex(ValueError, "No model materials"):
             material_morph_runtime._native_shape_shaders(self._proxy(mesh), {3: "unrelated"})
 
 

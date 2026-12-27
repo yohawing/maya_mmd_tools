@@ -24,11 +24,10 @@ To display a model loaded under OpenGL with MMD Render, switch the rendering eng
 
 ## Known Limitations [#既知の制限]
 
-- This tool is in alpha. The UI and workflows may change.
 - QDEF and SDEF are converted to BDEF4 on import. Because their specific deformation methods are not preserved, meshes may look thinner with some combinations of models and motions.
 - Leg rotation, and bones whose connections conflict with bone morphs, only work under the control rig. When a bone morph's connection conflicts with a bone's, you may be unable to move the bone.
 - PMD is supported for import only. Models are exported as PMX 2.0.
 - In MMD Render, the self-shadow distance value is preserved but not applied when rendering.
-- Baking the control rig to the timeline may reject motions that exceed the curve-fitting tolerance.
+- VMD export cannot always reproduce the motion between frames with VMD curves. When it cannot, a warning names the bone or morph with the largest difference. Values on whole frames are exact.
 
 For feature-specific limitations, such as physics accuracy and export coverage, see the notes in the [Feature Support List](/reference/features).

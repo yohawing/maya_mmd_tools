@@ -855,11 +855,14 @@ def maya_arm_ik(session: nox.Session) -> None:
 def tests(session: nox.Session) -> None:
     """Run existing mayapy-backed unit/integration tests.
 
+    A full unit run also executes the pytest-style modules under ``uvx``, which
+    the unittest runner inside mayapy cannot run.
+
     Examples:
         uvx nox -s tests
         uvx nox -s tests -- --type integration --test test_maya_utils
     """
-    _run_tests(session, posargs=session.posargs, python_executable=sys.executable)
+    _run_tests(session, posargs=session.posargs, option=_option, root=ROOT, python_executable=sys.executable)
 
 
 @nox.session(venv_backend="none")

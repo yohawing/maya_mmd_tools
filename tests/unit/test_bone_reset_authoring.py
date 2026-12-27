@@ -97,7 +97,7 @@ class _Cmds:
         return []
 
     def xform(self, *_args, **_kwargs):
-        return [0.0, 0.0, 0.0]
+        return [0.0] * 16
 
 
 class _SceneAdapter:
@@ -134,7 +134,7 @@ class _SceneAdapter:
         return self.attrs[(node, attr)]
 
     def xform(self, *_args, **_kwargs):
-        return [1.0, 2.0, 3.0]
+        return [*[0.0] * 12, 1.0, 2.0, 3.0, 1.0]
 
     def current_time(self):
         return 24
@@ -208,7 +208,7 @@ class _DerivedSceneAdapter(_SceneAdapter):
         return []
 
     def xform(self, *_args, **_kwargs):
-        return [0.0, 0.0, 0.0]
+        return [0.0] * 16
 
 
 class _BrokenHierarchyAdapter(_DerivedSceneAdapter):

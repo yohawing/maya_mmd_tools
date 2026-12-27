@@ -12,6 +12,7 @@ from tools.nox.sessions import (
     run_mmd_anim_binding_gate,
     run_mmd_anim_python_tests,
     run_python_module,
+    run_tests,
 )
 
 
@@ -47,6 +48,30 @@ class NoxSessionsTest(unittest.TestCase):
                 )
             ],
         )
+
+    def test_full_unit_run_includes_pytest_style_modules(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            unit_dir = root / "tests" / "unit"
+            unit_dir.mkdir(parents=True)
+            (unit_dir / "test_plain.py").write_text("import unittest\n", encoding="utf-8")
+            (unit_dir / "test_function.py").write_text("def test_a():\n    pass\n", encoding="utf-8")
+            (unit_dir / "test_marked.py").write_text("import pytest\n", encoding="utf-8")
+
+            for posargs, expected in (
+                ([], ("tests/unit/test_function.py", "tests/unit/test_marked.py")),
+                (["--type", "unit", "--test", "test_plain"], None),
+                (["--type", "integration"], None),
+            ):
+                session = _FakeSession(posargs)
+                run_tests(
+                    session, posargs=posargs, option=_option, root=root, python_executable="python.exe"
+                )
+                self.assertEqual(session.runs[0][0][:2], ("python.exe", "tests/run_tests.py"))
+                if expected is None:
+                    self.assertEqual(len(session.runs), 1)
+                else:
+                    self.assertEqual(session.runs[1][0][-2:], expected)
 
     def test_control_rig_roundtrip_keeps_integration_test_contract(self):
         session = _FakeSession(["--maya", "2026"])

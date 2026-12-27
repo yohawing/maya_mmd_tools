@@ -7,8 +7,9 @@ import maya.cmds as cmds
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
-from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT
+from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT, ATTR_MMD_PMX_REST_POSITION
 from ..core.logger import get_logger
+from ..core.maya_distance import ui_distance_scale
 from ..core.namespace_utils import NamespaceUtils
 from .vmd_context import VmdImportStateContext
 from .vmd_ik_enabled_animation import ik_node_is_owned_by_root, root_owned_joints
@@ -21,6 +22,7 @@ from ..core.mmd_control_rig_motion import (
     control_rig_edit_ik_enabled_plugs_for_model,
     control_rig_edit_routes_for_joints,
 )
+from .bone_morph_runtime import _joint_bind_world_orientation
 from .light_converter import (
     MMD_SELF_SHADOW_DISTANCE_ATTR,
     MMD_SELF_SHADOW_MODE_ATTR,
@@ -511,14 +513,13 @@ def clear_existing_motion(
 
 
 def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, float, float]]:
-    """Capture translate fallback values before motion keys are removed."""
+    """Capture rest translates, or current ones for joints without a known rest."""
     fallback_translates = {}
     for joint in joints:
         if not cmds.objExists(joint):
             continue
-        stored = get_stored_bind_translate(joint)
-        if stored is not None:
-            fallback_translates[joint] = stored
+        if has_bind_translate(joint):
+            fallback_translates[joint] = resolve_bind_translate(joint)
             continue
         try:
             fallback_translates[joint] = tuple(cmds.getAttr(f"{joint}.translate")[0])
@@ -530,14 +531,14 @@ def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, 
 def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, float, float]], logger) -> None:
     """Restore joints to their bind pose after animation keys have been removed.
 
-    Uses dagPose -restore -bindPose first; if that fails (no bind pose node),
-    falls back to the translate values captured before keys were removed.
+    Uses dagPose -restore -bindPose first.  MMD bones outside that pose, or all
+    joints when there is none, get the captured rest translate and zero rotation.
     """
     if not joints:
         return
 
     # Try dagPose restore on the first joint to find and apply the bind pose
-    dag_pose_restored = False
+    restored_by_pose = set()
     for joint in joints:
         if not cmds.objExists(joint):
             continue
@@ -545,19 +546,19 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
         if bind_poses:
             try:
                 cmds.dagPose(bind_poses[0], restore=True)
-                dag_pose_restored = True
+                restored_by_pose = _long_names(
+                    cmds.dagPose(bind_poses[0], query=True, members=True)
+                )
             except Exception as exc:
                 logger.debug(f"dagPose restore failed: {exc}")
             break
 
-    if dag_pose_restored:
-        return
-
-    # Fallback: zero out rotate and restore stored bind translate when available.
     restored = 0
     for joint in joints:
-        if not cmds.objExists(joint):
+        if not cmds.objExists(joint) or _long_names([joint]) & restored_by_pose:
             continue
+        if restored_by_pose and not has_bind_translate(joint):
+            continue  # not an MMD bone, such as a user-added prop
         try:
             cmds.setAttr(f"{joint}.rotate", 0.0, 0.0, 0.0)
             translate = fallback_translates.get(joint)
@@ -567,7 +568,7 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
         except Exception as exc:
             logger.debug("Failed to restore joint fallback rest pose for %s: %s", joint, exc)
     if restored:
-        logger.debug(f"Fallback: restored {restored} joints from snapshots (no dagPose)")
+        logger.debug(f"Restored {restored} joints outside the bind pose from rest values")
 
 
 def store_bind_translate(
@@ -614,6 +615,38 @@ def get_stored_bind_translate(joint: str) -> Optional[Tuple[float, float, float]
         return (float(values[0]), float(values[1]), float(values[2]))
     except Exception:
         return None
+
+
+def has_bind_translate(joint: str) -> bool:
+    """Return whether a joint carries an imported or authored rest position."""
+    return get_stored_bind_translate(joint) is not None or _pmx_rest_position(joint) is not None
+
+
+def resolve_bind_translate(joint: str) -> Tuple[float, float, float]:
+    """Return the joint's local bind translate for VMD/VPD offsets in UI units.
+
+    Models authored in Maya have no persisted import value, so derive it from
+    the PMX rest positions that every authored bone carries.
+    """
+    stored = get_stored_bind_translate(joint)
+    if stored is not None:
+        return stored
+    rest = _pmx_rest_position(joint)
+    if rest is None:
+        return (0.0, 0.0, 0.0)
+    parent = (cmds.listRelatives(joint, parent=True, fullPath=True) or [None])[0]
+    parent_rest = (_pmx_rest_position(parent) if parent else None) or (0.0, 0.0, 0.0)
+    offset = om.MVector(rest[0] - parent_rest[0], rest[1] - parent_rest[1], -(rest[2] - parent_rest[2]))
+    if parent:
+        # joint.translate is expressed in the parent's oriented frame.
+        offset = offset.rotateBy(_joint_bind_world_orientation(parent).inverse())
+    # PMX rest positions are unitless internal values.
+    return tuple(offset / ui_distance_scale())
+
+
+def _pmx_rest_position(node: str) -> Optional[Tuple[float, float, float]]:
+    plug = f"{node}.{ATTR_MMD_PMX_REST_POSITION}"
+    return cmds.getAttr(plug)[0] if cmds.objExists(plug) else None
 
 
 def node_matches_target_namespace(node: str, target_namespace: Optional[str]) -> bool:

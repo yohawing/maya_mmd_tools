@@ -42,13 +42,8 @@ stubs/
 /tools/local/
 
 # ai agent files
-.gemini/
-.clinerules/
 .claude/
 .ai/
-agent-tools/
-.kiro/
-KIRO.md
 .mcp.json
 CLAUDE.md
 AGENTS.md

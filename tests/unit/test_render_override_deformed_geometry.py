@@ -139,7 +139,9 @@ def test_update_dg_reads_evaluated_mesh_and_fails_closed():
     assert "MmdRenderShape::aInputMesh" in shared_update
     assert "inputPlug.asMDataHandle" in shared_update
     assert "inputHandle.asMesh()" in shared_update
-    assert "updateEvaluatedMesh(meshObject);" in shared_update
+    assert "updateEvaluatedMesh(meshObject)" in shared_update
+    # An edited mesh rebuilds the draw queue once instead of falling back.
+    assert "restoreGeometryFromSource(source)" in shared_update
     assert "useStaticGeometry();" in shared_update
     assert "!shape->hasValidGeometry()" in override
 

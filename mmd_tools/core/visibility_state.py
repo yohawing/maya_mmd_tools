@@ -611,13 +611,16 @@ def _add_bool_attr(adapter, node: str, attr: str) -> None:
 
 def _show_bool_attr(adapter, node: str, attr: str) -> None:
     attr_path = f"{node}.{attr}"
+    cmds_module = getattr(adapter, "_cmds", None)
+    # UI refreshes call this repeatedly; a redundant setAttr would add undo steps.
+    if cmds_module is not None and cmds_module.getAttr(attr_path, keyable=True):
+        return
     try:
         value = bool(adapter.get_attr(attr_path))
         adapter.set_attr(attr_path, value, keyable=True)
         return
     except Exception:
         pass
-    cmds_module = getattr(adapter, "_cmds", None)
     if cmds_module is not None:
         cmds_module.setAttr(attr_path, edit=True, keyable=True)
 

@@ -15,6 +15,7 @@ import re
 import unicodedata
 from typing import Iterable, Mapping
 
+from ..core.pose_authoring import selected_pose_layer, validate_pose_input
 from ..core.mmd_control_rig_basis import (
     IDENTITY_QUATERNION,
     bone_to_control,
@@ -48,7 +49,7 @@ class MirrorEntry:
     # MMD-owned joints expose the PMX motion basis through jointOrient.
     joint_orient: tuple[float, float, float, float] = IDENTITY_QUATERNION
     bind_world_matrix: tuple[float, ...] | None = None
-    bind_space_node: str | None = None
+    bind_parent_matrix: tuple[float, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -59,11 +60,10 @@ class MirrorMapping:
     target: MirrorEntry
 
 
-def bind_world_contexts(canonical, parent_by_index, bind_space_by_index, local_records) -> dict:
-    """Compose local bind matrices and inherit each root's bind space."""
+def bind_world_contexts(canonical, parent_by_index, local_records) -> dict:
+    """Compose each joint's bind matrix and its parent's, both in model space."""
 
     bind_worlds = {}
-    resolved_spaces = {}
 
     def resolve(index):
         if index in bind_worlds:
@@ -74,28 +74,18 @@ def bind_world_contexts(canonical, parent_by_index, bind_space_by_index, local_r
         bind_worlds[index] = world
         return world
 
-    def resolve_space(index):
-        if index in resolved_spaces:
-            return resolved_spaces[index]
-        parent_index = parent_by_index[index]
-        space = (
-            bind_space_by_index[index]
-            if parent_index is None
-            else resolve_space(parent_index)
-        )
-        resolved_spaces[index] = space
-        return space
-
     result = {}
     for index, joint in canonical.items():
         world = resolve(index)
+        parent_index = parent_by_index[index]
+        parent = resolve(parent_index) if parent_index is not None else type(world)()
         _local, orient, _translation = local_records[index]
         result[joint] = {
             "joint_orient": tuple(
                 float(getattr(orient, component)) for component in ("x", "y", "z", "w")
             ),
             "bind_world_matrix": tuple(float(value) for value in world),
-            "bind_space_node": resolve_space(index),
+            "bind_parent_matrix": tuple(float(value) for value in parent),
         }
     return result
 
@@ -224,7 +214,6 @@ class MirrorPoseTransaction:
             dict.fromkeys(str(scope) for scope in (scope_roots or (model_root,)))
         )
         self._snapshots: dict[str, tuple[dict[str, object], dict[str, tuple[str, ...]], dict[str, bool]]] = {}
-        self._world_matrices: dict[str, tuple[float, ...]] = {}
 
     def apply(self) -> int:
         """Apply one atomic current-frame mirror operation."""
@@ -239,14 +228,8 @@ class MirrorPoseTransaction:
         for mapping in self.mappings:
             nodes.extend((mapping.source.node, mapping.target.node))
         self._capture(cmds, nodes)
-        for mapping in self.mappings:
-            if (
-                mapping.source.bind_world_matrix is not None
-                and mapping.target.bind_world_matrix is not None
-            ):
-                self._capture_world_matrix(cmds, mapping.source.joint)
-                self._capture_world_matrix(cmds, mapping.target.joint)
-        desired_worlds = {}
+        # Read every source before the first write: a source may also be a target.
+        target_locals = {}
         for mapping in self.mappings:
             if (
                 mapping.source.bind_world_matrix is None
@@ -254,9 +237,9 @@ class MirrorPoseTransaction:
             ):
                 continue
             target = mapping.target.joint
-            if target in desired_worlds:
+            if target in target_locals:
                 raise MirrorActionError(f"duplicate mirror target: {target}")
-            desired_worlds[target] = self._desired_mmd_world(cmds, mapping)
+            target_locals[target] = self._mirrored_local_transform(cmds, mapping)
         opened = self._open_undo("Animator Mirror Pose")
         try:
             # Parent-side targets must settle before descendants are solved.
@@ -275,15 +258,13 @@ class MirrorPoseTransaction:
                 ):
                     if mapping.target.node == mapping.target.joint:
                         translation, rotation = self._mirrored_mmd_joint_values(
-                            cmds,
                             mapping,
-                            desired_worlds,
+                            target_locals[mapping.target.joint],
                         )
                     else:
                         translation, rotation = self._mirrored_control_values(
-                            cmds,
                             mapping,
-                            desired_worlds,
+                            target_locals[mapping.target.joint],
                         )
                 else:
                     translation, rotation = mirrored_transform_values(
@@ -293,8 +274,12 @@ class MirrorPoseTransaction:
                         target_basis=mapping.target.authoring_basis,
                     )
                 mirrored_values = dict(zip(_CHANNELS, (*translation, *rotation)))
+                layered_values = {}
                 for channel, value in mirrored_values.items():
                     incoming = self._snapshots[target][1][channel]
+                    if opened and self._is_layer_blend(cmds, incoming):
+                        layered_values[channel] = value
+                        continue
                     if incoming and not self._is_direct_anim_curve(cmds, incoming):
                         raise MirrorActionError(
                             f"mirror target has an unsupported writer: {target}.{channel}"
@@ -310,6 +295,8 @@ class MirrorPoseTransaction:
                         self._snapshots[target][2][channel],
                         writer=incoming[0] if incoming else None,
                     )
+                if layered_values:
+                    self._write_layered_channels(cmds, target, layered_values)
             return len(self.mappings)
         except Exception as exc:
             try:
@@ -329,11 +316,6 @@ class MirrorPoseTransaction:
             self._close_undo(opened)
 
     def _capture(self, cmds, nodes: Iterable[str]) -> None:
-        capture_world = any(
-            mapping.source.bind_world_matrix is not None
-            and mapping.target.bind_world_matrix is not None
-            for mapping in self.mappings
-        )
         for node in dict.fromkeys(nodes):
             paths = cmds.ls(node, long=True) or []
             if len(paths) != 1 or str(paths[0]) != str(node):
@@ -371,51 +353,14 @@ class MirrorPoseTransaction:
                 except Exception as exc:
                     raise MirrorActionError(f"mirror channel unavailable: {plug}") from exc
             self._snapshots[str(node)] = (values, incoming, locks)
-            if capture_world:
-                self._capture_world_matrix(cmds, str(node))
-
-    def _capture_world_matrix(self, cmds, node: str) -> None:
-        if node in self._world_matrices:
-            return
-        paths = cmds.ls(node, long=True) or []
-        if len(paths) != 1 or str(paths[0]) != str(node):
-            raise MirrorActionError(f"ambiguous mirror world node: {node}")
-        try:
-            matrix = tuple(
-                float(value)
-                for value in cmds.xform(
-                    node,
-                    query=True,
-                    matrix=True,
-                    worldSpace=True,
-                )
-            )
-        except Exception as exc:
-            raise MirrorActionError(f"mirror world matrix unavailable: {node}") from exc
-        if len(matrix) != 16 or not all(math.isfinite(value) for value in matrix):
-            raise MirrorActionError(f"mirror world matrix is invalid: {node}")
-        self._world_matrices[str(node)] = matrix
 
     @staticmethod
-    def _space_world_matrix(cmds, node: str | None):
-        import maya.api.OpenMaya as om
+    def _mirrored_local_transform(cmds, mapping: MirrorMapping):
+        """Reflect the source's motion relative to its parent onto the target.
 
-        if node is None:
-            return om.MMatrix()
-        paths = cmds.ls(node, long=True) or []
-        if len(paths) != 1:
-            raise MirrorActionError(f"mirror bind space is ambiguous: {node}")
-        return om.MMatrix(
-            cmds.xform(
-                paths[0],
-                query=True,
-                matrix=True,
-                worldSpace=True,
-            )
-        )
-
-    def _desired_mmd_world(self, cmds, mapping: MirrorMapping):
-        """Return the reflected source skin delta in the target live bind space."""
+        Working relative to the parent keeps the target attached to the body
+        when the motion has moved or turned the whole model.
+        """
 
         try:
             import maya.api.OpenMaya as om
@@ -428,38 +373,46 @@ class MirrorPoseTransaction:
                     0.0, 0.0, 0.0, 1.0,
                 )
             )
-            source_bind = om.MMatrix(mapping.source.bind_world_matrix)
-            source_space = self._space_world_matrix(cmds, mapping.source.bind_space_node)
-            source_world = (
-                om.MMatrix(self._world_matrices[mapping.source.joint])
-                * source_space.inverse()
+            source, target = mapping.source, mapping.target
+            source_local = om.MMatrix(
+                cmds.xform(source.joint, query=True, matrix=True, objectSpace=True)
             )
-            target_bind = om.MMatrix(mapping.target.bind_world_matrix)
-            target_space = self._space_world_matrix(cmds, mapping.target.bind_space_node)
-            source_skin = source_bind.inverse() * source_world
-            desired_world = (
-                target_bind * reflection * source_skin * reflection * target_space
+            source_delta = (
+                om.MMatrix(source.bind_world_matrix).inverse()
+                * source_local
+                * om.MMatrix(source.bind_parent_matrix)
             )
-            return tuple(float(value) for value in desired_world)
-        except MirrorActionError:
-            raise
+            local = om.MTransformationMatrix(
+                om.MMatrix(target.bind_world_matrix)
+                * reflection
+                * source_delta
+                * reflection
+                * om.MMatrix(target.bind_parent_matrix).inverse()
+            )
+            scale = local.scale(om.MSpace.kTransform)
+            shear = local.shear(om.MSpace.kTransform)
         except Exception as exc:
             raise MirrorActionError(
-                f"MMD mirror desired world solve failed: {mapping.target.node}"
+                f"MMD mirror solve failed: {mapping.target.node}"
             ) from exc
+        if any(abs(value - 1.0) > 1.0e-6 for value in scale) or any(
+            abs(value) > 1.0e-6 for value in shear
+        ):
+            raise MirrorActionError(
+                f"mirror target requires unsupported scale or shear: {target.joint}"
+            )
+        return local
 
     def _mirrored_mmd_joint_values(
         self,
-        cmds,
         mapping: MirrorMapping,
-        desired_worlds: Mapping[str, tuple[float, ...]],
+        local,
     ):
-        """Solve target TR channels from a precomputed desired world matrix."""
+        """Solve target TR channels from its mirrored local transform."""
 
         try:
             import maya.api.OpenMaya as om
 
-            local = self._target_local_transform(cmds, mapping, desired_worlds)
             translate = local.translation(om.MSpace.kTransform)
             total_rotation = local.rotation(asQuaternion=True)
             joint_orient = om.MQuaternion(*mapping.target.joint_orient)
@@ -470,7 +423,7 @@ class MirrorPoseTransaction:
             raise
         except Exception as exc:
             raise MirrorActionError(
-                f"MMD mirror world-space solve failed: {mapping.target.node}"
+                f"MMD mirror channel solve failed: {mapping.target.node}"
             ) from exc
         if not all(math.isfinite(value) for value in (*translation, *rotation)):
             raise MirrorActionError(f"MMD mirror result is invalid: {mapping.target.node}")
@@ -478,16 +431,14 @@ class MirrorPoseTransaction:
 
     def _mirrored_control_values(
         self,
-        cmds,
         mapping: MirrorMapping,
-        desired_worlds: Mapping[str, tuple[float, ...]],
+        local,
     ):
-        """Solve a Control Rig target from its driven joint's desired world."""
+        """Solve a Control Rig target from its driven joint's local transform."""
 
         try:
             import maya.api.OpenMaya as om
 
-            local = self._target_local_transform(cmds, mapping, desired_worlds)
             total_rotation = local.rotation(asQuaternion=True)
             joint_orient = om.MQuaternion(*mapping.target.joint_orient)
             bone_rotation = total_rotation * joint_orient.inverse()
@@ -510,46 +461,11 @@ class MirrorPoseTransaction:
             raise
         except Exception as exc:
             raise MirrorActionError(
-                f"Control Rig mirror world-space solve failed: {mapping.target.node}"
+                f"Control Rig mirror channel solve failed: {mapping.target.node}"
             ) from exc
         if not all(math.isfinite(value) for value in (*translation, *rotation)):
             raise MirrorActionError(f"Control Rig mirror result is invalid: {mapping.target.node}")
         return translation, rotation
-
-    @staticmethod
-    def _target_parent_world(cmds, target_joint, desired_worlds, om):
-        parents = cmds.listRelatives(target_joint, parent=True, fullPath=True) or []
-        if len(parents) > 1:
-            raise MirrorActionError(f"mirror target parent is ambiguous: {target_joint}")
-        parent = str(parents[0]) if parents else None
-        parent_world = desired_worlds.get(parent)
-        if parent_world is not None:
-            return om.MMatrix(parent_world)
-        if parent:
-            return om.MMatrix(
-                cmds.xform(parent, query=True, matrix=True, worldSpace=True)
-            )
-        return om.MMatrix()
-
-    def _target_local_transform(self, cmds, mapping, desired_worlds):
-        """Resolve and validate the target joint's desired local transform."""
-
-        import maya.api.OpenMaya as om
-
-        desired_world = om.MMatrix(desired_worlds[mapping.target.joint])
-        parent_world = self._target_parent_world(
-            cmds, mapping.target.joint, desired_worlds, om
-        )
-        local = om.MTransformationMatrix(desired_world * parent_world.inverse())
-        scale = tuple(float(value) for value in local.scale(om.MSpace.kTransform))
-        shear = tuple(float(value) for value in local.shear(om.MSpace.kTransform))
-        if any(abs(value - 1.0) > 1.0e-6 for value in scale) or any(
-            abs(value) > 1.0e-6 for value in shear
-        ):
-            raise MirrorActionError(
-                f"mirror target requires unsupported scale or shear: {mapping.target.joint}"
-            )
-        return local
 
     def _closest_target_rotation(self, om, mapping, quaternion):
         euler = quaternion.asEulerRotation()
@@ -628,6 +544,81 @@ class MirrorPoseTransaction:
         finally:
             if locked:
                 cmds.setAttr(plug, lock=True)
+
+    def _write_layered_channels(self, cmds, target: str, values: Mapping[str, float]) -> None:
+        """Key animation-layer channels on the current frame of one layer.
+
+        The user's selected layer wins. Otherwise the key goes to the layer that
+        already holds the bone's keys: a key on the base layer would offset the
+        whole motion.
+        """
+
+        layer = selected_pose_layer(cmds)
+        if layer == cmds.animLayer(query=True, root=True):
+            layer = None
+        locks = self._snapshots[target][2]
+        by_layer: dict[str, list[str]] = {}
+        try:
+            for channel, value in values.items():
+                plug = f"{target}.{channel}"
+                if locks[channel]:
+                    cmds.setAttr(plug, lock=False)
+                validate_pose_input(cmds, plug)
+                key_layer = layer or self._keyed_layer(cmds, plug)
+                if key_layer == layer:
+                    cmds.animLayer(layer, edit=True, attribute=plug)
+                by_layer.setdefault(key_layer, []).append(channel)
+            for key_layer in by_layer:
+                if cmds.animLayer(key_layer, query=True, lock=True):
+                    raise MirrorActionError(f"animation layer is locked: {key_layer}")
+                if (
+                    cmds.animLayer(key_layer, query=True, mute=True)
+                    or cmds.animLayer(key_layer, query=True, weight=True) <= 0
+                ):
+                    raise MirrorActionError(
+                        f"animation layer is muted or has zero weight: {key_layer}"
+                    )
+            # Rotation layers blend XYZ together, so set every value before keying.
+            for channel, value in values.items():
+                cmds.setAttr(f"{target}.{channel}", value)
+            for key_layer, channels in by_layer.items():
+                cmds.setKeyframe(target, attribute=channels, animLayer=key_layer)
+            # Recompute the layer blends so the check sees the keys, not the
+            # values set above. Moving time would discard unkeyed poses.
+            plugs = [f"{target}.{channel}" for channel in values]
+            writers = cmds.listConnections(plugs, source=True, destination=False) or []
+            blends = cmds.ls(cmds.listHistory(writers, pruneDagObjects=True) or [], type="animBlendNodeBase")
+            cmds.dgdirty(blends)
+            for channel, value in values.items():
+                if abs(float(cmds.getAttr(f"{target}.{channel}")) - value) > 1.0e-3:
+                    raise MirrorActionError(
+                        f"another layer hides the key on {', '.join(by_layer)}: "
+                        f"{target}.{channel}"
+                    )
+        finally:
+            for channel in values:
+                if locks[channel]:
+                    cmds.setAttr(f"{target}.{channel}", lock=True)
+
+    @staticmethod
+    def _keyed_layer(cmds, plug: str) -> str:
+        """Return the layer that already holds the keys of ``plug``."""
+
+        keyed = [
+            str(layer)
+            for layer in cmds.ls(type="animLayer") or []
+            if cmds.animLayer(layer, query=True, findCurveForPlug=plug)
+        ]
+        if len(keyed) == 1:
+            return keyed[0]
+        best = str(cmds.animLayer([plug], query=True, bestLayer=True))
+        return best if best in keyed or not keyed else keyed[-1]
+
+    @staticmethod
+    def _is_layer_blend(cmds, incoming: tuple[str, ...]) -> bool:
+        return len(incoming) == 1 and str(
+            cmds.nodeType(incoming[0].split(".", 1)[0])
+        ).startswith("animBlendNode")
 
     @staticmethod
     def _is_direct_anim_curve(cmds, incoming: tuple[str, ...]) -> bool:

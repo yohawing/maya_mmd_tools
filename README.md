@@ -1,118 +1,73 @@
 # Maya MMD Tools
 
-[日本語ドキュメント](docs/README_ja.md)
+Maya MMD Tools brings MikuMikuDance (MMD) workflows into Autodesk Maya, letting you import PMX and PMD models, animate them with VMD motions, and edit poses and expressions in Maya.
 
-Documentation site: https://yohawing.github.io/maya_mmd_tools/
+- [日本語 README](docs/README_ja.md)
+- [Download latest release](https://github.com/yohawing/maya_mmd_tools/releases/latest) — get `maya_mmd_tools-*.zip`. The ZIP from `Code > Download ZIP` does not contain the plug-in binaries.
+- Official site — [English](https://yohawing.github.io/maya_mmd_tools/en/) · [日本語](https://yohawing.github.io/maya_mmd_tools/) · [简体中文](https://yohawing.github.io/maya_mmd_tools/zh-CN/) · [繁體中文](https://yohawing.github.io/maya_mmd_tools/zh-TW/)
 
-Maya MMD Tools imports, edits, and exports MikuMikuDance (MMD) PMD/PMX/VMD data in Maya.
+![Maya MMD Tools viewport preview](https://raw.githubusercontent.com/yohawing/maya_mmd_tools/e9b6d2c8767ee6b1da865059af6f7c4fcd099a37/docs/assets/feature.png)
 
-![feature](docs/assets/feature.png)
+> Model credit — [Genoge miku](https://bowlroll.net/file/320915)
 
-> Credits — Model: [Genoge miku](https://bowlroll.net/file/320915)
+## Edit Models and Export PMX
 
-> [!WARNING]
-> Maya MMD Tools is currently in alpha, and its UI and workflows may change. See the [documentation site](https://yohawing.github.io/maya_mmd_tools/en/) for guides and the feature support matrix below for details.
+Importing a PMX or PMD model builds its meshes, bones, materials, and morphs inside a Maya scene. On Windows with DirectX 11, MMD Render lets you check toon shading and sphere maps directly in the viewport.
 
-## Feature Support Matrix
+MMD Editor uses tabs and field names familiar to PMX Editor users. Change material colors or textures, adjust bones and morphs, and export the edited model as PMX 2.0.
 
-Legend: ✅ Supported · ℹ️ Partial / with caveats · 🧪 Experimental
+## Edit Motion and Export VMD
 
-### Model (PMX, PMD)
+Import a VMD motion to edit bone and facial animation keys in Maya. Keep IK and append transforms as a rig, or bake each frame’s pose into keys.
 
-| Feature | Status | Notes |
-|---|---|---|
-| Mesh | ℹ️ | SDEF/QDEF import is not supported; they are imported as BDEF4-equivalent weights. Additional UVs are retained as metadata. |
-| Materials & textures | ℹ️ | MMD shading is implemented through RenderOverride (DirectX only). Select `Renderer > MMD Render` in the viewport to enable it. |
-| Maya name resolution | ✅ | Names are converted to safe English or hashed names. Non-English image paths are also resolved automatically to safe paths. |
-| Bones, skeleton & rig (IK / append / local axis) | ℹ️ | Basic PMX 2.0 IK, append, axis, and after-physics deformation are supported. Complex rigs have known issues. |
-| Display frames (表示枠) | ✅ | Display-frame names, special-frame flags, and ordered bone/morph items can be edited. |
-| Morphs (vertex / bone / material / group / UV) | ℹ️ | Vertex, bone, material, and group morphs are supported. PMX 2.0 UV/additional-UV morph metadata (types 3–7) is preserved through export and re-import, but is not applied to Maya UV sets. |
-| Physics (rigid bodies & joints) | ℹ️ | Performance and quality have known issues. Some editing operations remain unsupported. |
-| Export | 🧪 | Export is experimental. Testing across a wide range of models is not yet complete. |
+You can adjust poses with the Control Rig for semi-standard bones, and play back and bake Bullet physics. Export the entire timeline or a selected frame range as a character VMD.
 
-### Animation (VMD)
+**Optional tools** include Animator Toolset for fingers and expressions, HumanIK for transferring motion between models, and Time Editor integration for arranging VMD clips.
 
-| Feature | Status | Notes |
-|---|---|---|
-| Bone animation | ℹ️ | Basic MMD rigs are supported, but complex mechanisms are not. Bake Export uses [mmd-anim](https://github.com/yohawing/mmd-anim). |
-| VPD | ✅ | VPD files can be imported by drag-and-drop. |
-| Morph animation | ℹ️ | UV morphs are unverified. Material morphs drive the standard material preview and MMD Render; the standard preview approximates color and opacity. |
-| Camera animation | ✅ | Creates and keys `mmd_camera`. Lighting drives the `mmd_light` controller. |
-| IK on/off frames | ℹ️ | Supported for import and bake. Runtime bake applies the state to the final pose; rig mode keys `mmdCcdIk.enabled`. |
-| Physics | ℹ️ | Supports Bullet-based real-time physics and physics bake. Live evaluation is off by default and can be enabled from the Physics tab. Accuracy is still limited. |
-| HumanIK / retargeting | 🧪 | Experimental support for retargeting between imported MMD models. Try it from `MMD > HumanIK (Experimental)`. |
-| Control Rig | 🧪 | An optional Control Rig can be generated from the semi-standard bone layout. Restore and bake have known issues. |
-| Export | 🧪 | Supports VMD export for characters, cameras, and lights, as well as VPD export. Export is currently bake-only. Self-shadow is unsupported. |
+## Format Support and Limitations
 
-## Known Limitations
+| Format | Import | Export | Limitations |
+| --- | --- | --- | --- |
+| PMX | Supported | PMX 2.0 only | SDEF and QDEF are treated as BDEF4 equivalents. UV morphs keep metadata only and are not applied to UV sets. |
+| PMD | Supported | Not supported | Import only. Export edited models as PMX 2.0 instead. |
+| Character VMD | Supported | Supported | Original keys are not preserved. Evaluated results over the selected frame range are baked on export. |
+| Camera and Light VMD | Supported | Supported | Choose `Bake Timeline` or `Preserve Keys` for cameras. Self-shadow export is unsupported. |
+| VPD | Supported | Supported | One pose per file. Export uses the current frame. |
 
-- **QDEF and SDEF are downgraded to BDEF4.** Their specialized deformation is not preserved, so meshes may appear thinner with some model and motion combinations.
-- **Leg rotations and bones that conflict with bone morphs work only under the Control Rig.** Bones may become immovable when their connections conflict with bone morphs.
+Export, Control Rig, HumanIK, and MMD Render are experimental features. Physics is off by default. Simulation results may differ from MMD.
+
+[Feature support](https://yohawing.github.io/maya_mmd_tools/en/reference/features/) · [Compatibility and known limitations](https://yohawing.github.io/maya_mmd_tools/en/reference/compatibility/)
 
 ## System Requirements
 
-### Required
+- Autodesk Maya 2024–2027 (bundled Python 3.10 or later)
+- Windows 11 (`MMD Render` requires DirectX 11 on Windows)
+- macOS binaries are included, though Maya on macOS has not yet been verified on physical hardware
 
-- **Maya**: 2024-2027
-- **OS**: Windows 11 or macOS (Apple Silicon and Intel builds included, awaiting validation in Maya on macOS)
-- **Python**: 3.10 or later (bundled with Maya 2024+)
+[Installation and updates](https://yohawing.github.io/maya_mmd_tools/en/getting-started/installation/)
 
-## Installation
+## Development and Quality Assurance
 
-### Download
+Maya MMD Tools uses Python, C++, and Rust ([mmd-anim](https://github.com/yohawing/mmd-anim)).
 
-1. Download the latest release from the [GitHub Releases page](https://github.com/yohawing/maya_mmd_tools/releases).
-2. Extract the ZIP file to a temporary folder.
+Install uv and run these Nox commands from the repository root.
 
-### Drag and Drop Install
+| Check | Command |
+| --- | --- |
+| Unit tests without Maya | `uvx nox -s ci_unit` |
+| Compare motion calculations with reference values | `uvx nox -s golden_oracle` |
+| Unit tests in Maya | `uvx nox -s tests` |
+| Integration tests in Maya | `uvx nox -s tests -- --type integration` |
+| Import a test model, export it as PMX, and re-import it | `uvx nox -s pmx_roundtrip -- --maya 2024` |
 
-1. Start Maya.
-2. Drag `drag_drop_install.py` from the extracted folder into the Maya viewport.
-3. Confirm the install dialog.
-4. Restart Maya.
+Before releases, we also test motions on publicly distributed models and compare rendered images across Maya versions.
 
-The installer copies all Maya MMD Tools files into Maya's user `modules` folder, then writes a `maya_mmd_tools.mod` file next to that copy.
+[Development guide](https://yohawing.github.io/maya_mmd_tools/en/project/development/) · [Known limitations](https://yohawing.github.io/maya_mmd_tools/en/reference/compatibility/)
 
-### Enable the Plugin
+## License
 
-1. Start Maya. If Maya is already running, restart it.
-2. Open `Window > Settings/Preferences > Plug-in Manager`.
-3. Find `mmd_tools_plugin.py`.
-4. Check `Loaded`. If you want it to load automatically, also check `Auto load`.
-5. Confirm that `MMD > MMD Editor` appears in Maya's menu bar.
-
-## Quick Start
-
-### Open MMD Editor
-
-1. Select `MMD > MMD Editor`.
-2. The MMD Editor window opens.
-3. You can inspect and adjust settings in each tab.
-
-The UI follows PMX Editor conventions.
-
-### Import a Model
-
-1. In the Import tab, choose a PMX or PMD file to import.
-2. Click `Import Model`.
-
-### Import Animation
-
-1. In the Import tab, choose a VMD file.
-2. Click `Import Animation`.
-3. The animation is applied to the matching model in the scene.
-
-### Create and Edit a Model
-
-1. In the Import tab, choose a packaged template under `Create MMD Model`.
-2. Edit the current model from the Material, Bone, Morph, and related authoring tabs.
-
-### Export a Model or Animation
-
-1. Select the model to make it the current model.
-2. In the Export tab, choose `Model` or `Animation`.
-3. Review validation, then export PMX or VMD.
+Maya MMD Tools is released under the [MIT License](LICENSE).
 
 ## Support
 
-If the problem is not resolved, report it on [GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues) with the Maya and OS versions, reproduction steps, and error details. If possible, also include a link to the model's download page and a screenshot.
+For bug reports or questions, open an issue on [GitHub Issues](https://github.com/yohawing/maya_mmd_tools/issues) with your Maya version, OS, reproduction steps, and error details.

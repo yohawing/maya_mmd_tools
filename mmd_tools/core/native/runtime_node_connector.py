@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from mmd_tools.core.constants import ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON, ATTR_MMD_BONE_INDEX
-from mmd_tools.core.morph_metadata_reader import parse_blendshape_morph_entries
+from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_entries
 
 
 _MATRIX_ATTR_MAP = [
@@ -324,7 +324,7 @@ def _connect_blendshape_morph_outputs(
     result: Dict[str, Any],
 ) -> None:
     """Connect matching runtime morph output plugs for one blendShape node."""
-    weight_count = cmds.blendShape(bs_node, query=True, weightCount=True) or 0
+    weight_indices = blendshape_weight_indices(cmds, bs_node)
 
     stored_raw_to_index = {}
     stored_global_to_index = {}
@@ -345,7 +345,7 @@ def _connect_blendshape_morph_outputs(
         sanitized_alias = sanitize_text(pmx_name)
         stored_wi = stored_global_to_index.get(global_idx, stored_raw_to_index.get(pmx_name))
 
-        for weight_index in range(weight_count):
+        for weight_index in weight_indices:
             if stored_wi is not None:
                 if weight_index != stored_wi:
                     continue

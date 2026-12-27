@@ -9,11 +9,20 @@ from pathlib import Path
 
 from maya import cmds
 
+from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
+from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.adapters.maya_model_authoring_coordinator import (
+    MayaModelAuthoringCoordinatorError,
+)
+from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
 from mmd_tools.converters.export_scene_collector import ExportSceneCollector
 from mmd_tools.core.constants import ATTR_MMD_DISPLAY_FRAMES_JSON
+from mmd_tools.core.display_frame_metadata import is_facial_frame
 from mmd_tools.core.mmd_parser import parse_pmx_file
+from mmd_tools.core.model_authoring_spec import MmdMorphSpec
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.pmx_exporter import PmxExporter
+from tests.common.maya_plugin_setup import load_mmd_tools_plugin
 from tests.common.maya_test_base import MayaTestBase
 
 FIXTURE_PATH = Path(__file__).resolve().parents[1] / "data" / "physics" / "test_hair_physics.pmx"
@@ -75,6 +84,69 @@ class TestDisplayFrameRoundTrip(MayaTestBase):
             )
 
         self.assertEqual(reimported_frames, frames)
+
+
+class TestMorphAuthoringDisplayFrames(MayaTestBase):
+    """モーフの追加・削除・並べ替えに表情枠の番号が追従する。"""
+
+    def setUp(self):
+        super().setUp()
+        load_mmd_tools_plugin(Path(__file__).resolve().parents[2], cmds_module=cmds)
+        cmds.undoInfo(state=True, infinity=True)
+        created = MayaModelTemplateInitializer(MayaCmdsAdapter(cmds_module=cmds)).create(
+            "pmx20-basic-v1", "枠テスト", "FrameTest"
+        )
+        self.root = created.root
+        self.coordinator = build_maya_authoring_composition(cmds).coordinator
+        for name in ("a", "b", "c"):
+            self.coordinator.create_morph(self.root, MmdMorphSpec(name, morph_type="bone", panel=3))
+
+    def _facial_frame(self):
+        frames = json.loads(cmds.getAttr(f"{self.root}.{ATTR_MMD_DISPLAY_FRAMES_JSON}"))
+        return next(frame for frame in frames if is_facial_frame(frame))
+
+    def _facial_names(self):
+        names = {morph.index: morph.name for morph in self.coordinator.read_spec(self.root).morphs}
+        elements = self._facial_frame()["elements"]
+        self.assertTrue(all(element["type"] == 1 for element in elements))
+        return [names.get(element["index"]) for element in elements]
+
+    def test_unassigned_elements_do_not_block_morph_edits(self):
+        """PMX files may list -1 (no bone) in a display frame."""
+        plug = f"{self.root}.{ATTR_MMD_DISPLAY_FRAMES_JSON}"
+        frames = json.loads(cmds.getAttr(plug))
+        frames.append(
+            {"name": "空", "name_english": "", "special_flag": 0, "elements": [{"type": 0, "index": -1}]}
+        )
+        cmds.setAttr(plug, json.dumps(frames, ensure_ascii=False), type="string")
+
+        self.coordinator.create_morph(self.root, MmdMorphSpec("d", morph_type="bone", panel=3))
+
+        self.assertEqual(self._facial_names(), ["a", "b", "c", "d"])
+        self.assertEqual(json.loads(cmds.getAttr(plug))[-1]["elements"], [{"type": 0, "index": -1}])
+
+    def test_created_morphs_are_listed_and_undoable(self):
+        self.assertEqual(self._facial_frame()["name"], "表情")
+        self.assertEqual(self._facial_names(), ["a", "b", "c"])
+        cmds.undo()
+        self.assertEqual(self._facial_names(), ["a", "b"])
+        cmds.redo()
+        self.assertEqual(self._facial_names(), ["a", "b", "c"])
+
+    def test_rejected_create_keeps_the_previous_user_operation(self):
+        cmds.createNode("transform", name="userNode")
+        with self.assertRaises(MayaModelAuthoringCoordinatorError):
+            self.coordinator.create_morph(self.root, MmdMorphSpec("impulse", morph_type="impulse"))
+        self.assertTrue(cmds.objExists("userNode"))
+        self.assertEqual(self._facial_names(), ["a", "b", "c"])
+
+    def test_delete_and_reindex_keep_the_same_morphs(self):
+        self.coordinator.delete_morph(self.root, 1)
+        self.assertEqual(self._facial_names(), ["a", "c"])
+        cmds.undo()
+        self.assertEqual(self._facial_names(), ["a", "b", "c"])
+        self.coordinator.reindex_morphs(self.root, [2, 0, 1])
+        self.assertEqual(self._facial_names(), ["a", "b", "c"])
 
 
 if __name__ == "__main__":

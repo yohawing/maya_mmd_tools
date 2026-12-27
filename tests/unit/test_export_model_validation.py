@@ -126,7 +126,7 @@ class TestExportModelValidation(unittest.TestCase):
                         "name": "Joint",
                         "name_english": "Joint",
                         "rigid_body_a_index": 0,
-                        "rigid_body_b_index": -1,
+                        "rigid_body_b_index": 0,
                     }
                 ],
             }
@@ -1048,6 +1048,24 @@ class TestExportModelValidation(unittest.TestCase):
         joint_model["joints"] = [{"joint_type": 256}]
         report = validate_model_data(joint_model, "pmx")
         self.assertEqual(report.issues[0].code, "INPUT_INVALID")
+
+    def test_pmx_joints_without_a_rigid_body_are_named_in_one_warning(self):
+        model_data = _valid_model_data()
+        model_data["rigid_bodies"] = [{}]
+        model_data["joints"] = [
+            {"name": "前髪", "rigid_body_a_index": 0, "rigid_body_b_index": -1},
+            {"name": "接続済み", "rigid_body_a_index": 0, "rigid_body_b_index": 0},
+            {"name": "後髪", "rigid_body_a_index": -1, "rigid_body_b_index": 0},
+        ]
+
+        report = validate_model_data(model_data, "pmx")
+
+        self.assertFalse(report.is_blocking)
+        self.assertEqual(len(report.warning_issues), 1)
+        reason = report.warning_issues[0].reason
+        self.assertIn("前髪 (#0)", reason)
+        self.assertIn("後髪 (#2)", reason)
+        self.assertNotIn("接続済み", reason)
 
     def test_pmx_joints_require_rigid_bodies(self):
         model_data = _valid_model_data()

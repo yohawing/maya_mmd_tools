@@ -7,13 +7,14 @@ import json
 import math
 from typing import TYPE_CHECKING
 
+from ...converters.vmd_import_state import resolve_bind_translate
 from ...core.constants import (
+    ATTR_MMD_PMX_REST_POSITION,
     ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON,
     ATTR_MMD_BONE_INDEX,
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
     ATTR_MMD_DISPLAY_FRAMES_JSON,
-    ATTR_MMD_MORPH_DATA,
 )
 from ...core.display_frame_resolver import PickerGroup, resolve_display_frames
 from ...core.logger import get_logger
@@ -27,6 +28,7 @@ from ...core.morph_metadata_reader import (
     categorize_morphs,
     parse_blendshape_morph_entries,
     morph_info_from_presenter_entry,
+    read_morph_entries,
 )
 from ...core.model_registry import (
     REGISTRY_CATEGORY_MORPH,
@@ -1272,11 +1274,13 @@ class AnimationPresenter:
         self.view.picker_tabs.setCurrentIndex(self.view.TAB_BODY)
 
     def _mirror_bind_translation(self, joint: str):
-        """Read an imported joint's absolute local bind translation."""
+        """Read an imported or authored joint's absolute local bind translation."""
 
         attribute = "mmd_vmd_bind_translate"
         try:
             if not self.maya_adapter.attribute_exists(attribute, joint):
+                if self.maya_adapter.attribute_exists(ATTR_MMD_PMX_REST_POSITION, joint):
+                    return resolve_bind_translate(joint)
                 raise RuntimeError(f"MMD mirror bind translation is unavailable: {joint}")
             raw = self.maya_adapter.get_attr(f"{joint}.{attribute}")
             values = json.loads(raw) if isinstance(raw, str) else raw
@@ -1323,7 +1327,6 @@ class AnimationPresenter:
                     pending.append(parent)
         index_by_joint = {joint: index for index, joint in canonical.items()}
         parent_by_index = {}
-        bind_space_by_index = {}
         local_records = {}
         for index, joint in canonical.items():
             parents = cmds.listRelatives(joint, parent=True, fullPath=True) or []
@@ -1332,7 +1335,6 @@ class AnimationPresenter:
             if parent and str(cmds.nodeType(parent) or "") == "joint" and parent_index is None:
                 raise RuntimeError(f"MMD mirror parent context is unavailable: {joint}")
             parent_by_index[index] = parent_index
-            bind_space_by_index[index] = parent if parent_index is None else None
             try:
                 orient_values = tuple(
                     float(value) for value in cmds.getAttr(f"{joint}.jointOrient")[0]
@@ -1352,7 +1354,7 @@ class AnimationPresenter:
             transform.setRotation(orient)
             local_records[index] = (transform.asMatrix(), orient, translation)
 
-        return bind_world_contexts(canonical, parent_by_index, bind_space_by_index, local_records)
+        return bind_world_contexts(canonical, parent_by_index, local_records)
 
     @staticmethod
     def _mirror_control_bases(cmds, metadata) -> dict:
@@ -1449,14 +1451,14 @@ class AnimationPresenter:
                 continue
             joint_orient = (0.0, 0.0, 0.0, 1.0)
             bind_world_matrix = None
-            bind_space_node = None
+            bind_parent_matrix = None
             if owner == "MMD_OWNED" and cmds is not None:
                 joint_context = joint_contexts.get(joint)
                 if joint_context is None:
                     raise RuntimeError(f"MMD mirror joint context is unavailable: {joint}")
                 joint_orient = joint_context["joint_orient"]
                 bind_world_matrix = joint_context["bind_world_matrix"]
-                bind_space_node = joint_context["bind_space_node"]
+                bind_parent_matrix = joint_context["bind_parent_matrix"]
             if owner == "CONTROL_OWNED":
                 node = self._preferred_rig_control(joint)
                 if not node:
@@ -1483,7 +1485,7 @@ class AnimationPresenter:
                     "authoring_basis": authoring_basis,
                     "joint_orient": joint_orient,
                     "bind_world_matrix": bind_world_matrix,
-                    "bind_space_node": bind_space_node,
+                    "bind_parent_matrix": bind_parent_matrix,
                 }
             )
             seen.add(identity)
@@ -1540,7 +1542,7 @@ class AnimationPresenter:
                         entry,
                         joint_orient=context["joint_orient"],
                         bind_world_matrix=context["bind_world_matrix"],
-                        bind_space_node=context["bind_space_node"],
+                        bind_parent_matrix=context["bind_parent_matrix"],
                     )
 
                 mappings = [
@@ -2213,10 +2215,7 @@ class AnimationPresenter:
         """Read authoritative PMX morph names/panels keyed by global index."""
 
         try:
-            if not self.maya_adapter.attribute_exists(ATTR_MMD_MORPH_DATA, model_root):
-                return {}
-            raw = self.maya_adapter.get_attr(f"{model_root}.{ATTR_MMD_MORPH_DATA}")
-            parsed = json.loads(raw) if isinstance(raw, str) else raw
+            parsed = read_morph_entries(self.maya_adapter, model_root)
         except (TypeError, ValueError, OSError):
             return {}
 
@@ -2999,6 +2998,24 @@ class AnimationPresenter:
                 if not routed_targets:
                     raise RuntimeError("Reset Pose has no authored semantic targets")
                 targets = routed_targets
+            elif not (self.maya_adapter.ls(selection=True) or []):
+                # A whole-model reset also covers joints without a controller.
+                from ...core.pose_authoring import (
+                    TRANSFORM_CHANNELS,
+                    resolve_uncontrolled_pose_plugs,
+                )
+
+                uncontrolled = resolve_uncontrolled_pose_plugs(root, cmds)
+                authored_plugs_by_target = {
+                    target: tuple(f"{target}.{channel}" for channel in TRANSFORM_CHANNELS)
+                    for target in targets
+                }
+                authored_plugs_by_target.update(uncontrolled)
+                targets = [*targets, *uncontrolled]
+                bind_translations = {
+                    **bind_translations,
+                    **self._selected_bind_translations(list(uncontrolled)),
+                }
             transaction = ResetPoseTransaction(
                 self.maya_adapter,
                 model_root=root,
@@ -3151,13 +3168,15 @@ class AnimationPresenter:
         self,
         joints: list[str],
     ) -> dict[str, tuple[float, float, float]]:
-        """Read persisted import-time local translations for selected joints."""
+        """Read imported or authored local rest translations for selected joints."""
         bind_translations: dict[str, tuple[float, float, float]] = {}
         for joint in joints:
             try:
                 if not self.maya_adapter.attribute_exists(
                     "mmd_vmd_bind_translate", joint
                 ):
+                    if self.maya_adapter.attribute_exists(ATTR_MMD_PMX_REST_POSITION, joint):
+                        bind_translations[joint] = resolve_bind_translate(joint)
                     continue
                 raw_value = self.maya_adapter.get_attr(
                     f"{joint}.mmd_vmd_bind_translate"

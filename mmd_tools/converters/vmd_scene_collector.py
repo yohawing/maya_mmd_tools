@@ -18,6 +18,7 @@ import struct
 import tempfile
 import time
 from contextlib import nullcontext
+from functools import partial
 from operator import itemgetter
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
@@ -26,6 +27,7 @@ from maya import cmds
 
 from mmd_tools.core.constants import (
     ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON,
+    ATTR_MMD_BONE_FLAGS,
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_CAMERA,
     ATTR_MMD_CONTROL_RIG_JSON,
@@ -33,6 +35,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_MODEL_ROOT,
     ATTR_MMD_MODEL_NAME,
 )
+from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
 from mmd_tools.core.maya_identity import unique_long_name
 from mmd_tools.core.maya_name_utils import dag_leaf_name
 from mmd_tools.core.mmd_control_rig_builder import (
@@ -48,7 +51,8 @@ from mmd_tools.core.mmd_control_rig_analyzer import (
 from mmd_tools.core.mmd_control_rig_motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
-from mmd_tools.core.morph_metadata_reader import parse_blendshape_morph_names
+from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_names
+from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.secondary_bone_controls import secondary_control_input_route
 from mmd_tools.core.utils import copy_diagnostics
 from mmd_tools.converters.morph_scene_metadata import iter_morph_network_metadata
@@ -64,7 +68,8 @@ from mmd_tools.converters.vmd_camera_animation import (
 from mmd_tools.converters.vmd_append_decomposition import collect_append_info
 from mmd_tools.converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
 from mmd_tools.converters.vmd_ik_passthrough import collect_mmd_ik_passthrough_info
-from mmd_tools.converters.vmd_import_state import get_stored_bind_translate
+from mmd_tools.converters.vmd_rotation_time_curve import _MARKER_ATTR as VMD_ROTATION_TIME_CURVE_ATTR
+from mmd_tools.converters.vmd_import_state import get_stored_bind_translate, resolve_bind_translate
 from mmd_tools.converters.vmd_runtime_sampling import (
     maya_time_to_vmd_frame as _maya_time_to_vmd_frame_at_fps,
 )
@@ -75,6 +80,11 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
 from mmd_tools.converters.vmd_timeline import FPS_TIME_UNIT_MAPPING
 from mmd_tools.validation.snapshot import fingerprint_payload
 from mmd_tools.converters.vmd_curve_fit import fit_scene_track, fit_step_track, validation_times
+from mmd_tools.converters.vmd_unrigged_bone_frames import (
+    collect_unrigged_appends,
+    interpolate_pose,
+    remove_append,
+)
 
 
 _BONE_EXPORT_ATTRS = (
@@ -421,8 +431,18 @@ def _bake_timeline_direct_curve_source(curve: str, expected_type: str) -> bool:
         return False
     if not sources:
         return True
+    source_node = str(sources[0]).split(".", 1)[0]
     try:
-        return str(cmds.nodeType(str(sources[0]).split(".", 1)[0]) or "") == "time"
+        source_type = str(cmds.nodeType(source_node) or "")
+        if source_type == "animCurveTT":
+            # VMD import retimes quaternion rotation curves through its own curve.
+            return (
+                expected_type == "animCurveTA"
+                and cmds.attributeQuery(VMD_ROTATION_TIME_CURVE_ATTR, node=source_node, exists=True)
+                and bool(cmds.getAttr(f"{source_node}.{VMD_ROTATION_TIME_CURVE_ATTR}"))
+                and _bake_timeline_direct_curve_source(source_node, source_type)
+            )
+        return source_type == "time"
     except Exception:
         return False
 
@@ -1364,6 +1384,14 @@ class VmdSceneCollector:
         report["frame_count"] += max(0, int(frame_count))
         report["nonzero_frame_count"] += max(0, int(nonzero_frame_count))
 
+    def _record_curve_excess(self, kind: str, name: str, frame: int, error: float) -> None:
+        """Keep the worst between-frame error of each track VMD cannot reproduce."""
+
+        worst = self._diagnostics.setdefault("curve_excess", {})
+        track = f"{kind} {name}"
+        if track not in worst or error > worst[track]["error_ratio"]:
+            worst[track] = {"frame": frame, "error_ratio": error}
+
     def collect(self, options: Optional[Mapping[str, Any]] = None) -> dict:
         """Collect and publish low-overhead timing diagnostics."""
 
@@ -1678,6 +1706,7 @@ class VmdSceneCollector:
                     timeline_evaluation=False,
                     frame_sink=lambda frame: emit("ik", frame),
                     ik_routes_by_name=direct_ik_routes,
+                    has_bone_frames=section_counts["bones"] > 0,
                 )
             self._diagnostics["section_counts"] = dict(section_counts)
             self._diagnostics["streaming"] = {
@@ -1849,6 +1878,7 @@ class VmdSceneCollector:
             dense_sample=False,
             dense_frame_samples=None,
             timeline_evaluation=False,
+            has_bone_frames=bool(bone_frames),
         )
         self._diagnostics["ik_collection"] = {
             "wall_sec": round(time.perf_counter() - ik_started, 6),
@@ -2062,6 +2092,7 @@ class VmdSceneCollector:
         if selector_key_times_by_joint is not None:
             _validate_direct_rotation_export_indices(context_joints, joints)
         rotation_context = _build_rotation_export_context(context_joints)
+        unrigged_appends = collect_unrigged_appends(joints)
         native_samples = None
         native_time_lookup = {}
         native_bulk_track_api = False
@@ -2198,6 +2229,8 @@ class VmdSceneCollector:
                     if (
                         len(all_source_frames) == 1
                         and len(source_frames) == 1
+                        # The append source can move under a held target.
+                        and long_name not in unrigged_appends
                     ):
                         single_kind = _bake_timeline_single_key_bone_route(joint, route)
                         if single_kind:
@@ -2458,6 +2491,29 @@ class VmdSceneCollector:
                 values.append(value)
             return values
 
+        append_pose_readers = {}
+
+        def read_append_pose(joint, maya_frame):
+            """Read the VMD-space pose of an append target or source."""
+            if joint not in append_pose_readers:
+                scene_joint = next(
+                    item for item in joints if (cmds.ls(item, long=True) or [item])[0] == joint
+                )
+                append_pose_readers[joint] = (
+                    scene_joint,
+                    _resolve_bind_pose(bone_bind_poses, self._mmd_bone_name(joint), scene_joint),
+                    _translate_unit_scales(scene_joint, input_routes.get(joint, {})),
+                    self._is_native_dense_joint(
+                        scene_joint, keyed_times_by_joint, keyless_dependency_joints, single_key_joints
+                    ),
+                )
+            scene_joint, bind_pose, unit_scales, use_native = append_pose_readers[joint]
+            values = read_pose(scene_joint, maya_frame, input_routes.get(joint, {}), use_native)
+            return (
+                _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
+                _maya_joint_rotate_to_vmd_quaternion(scene_joint, *values[3:], rotation_context.get(joint)),
+            )
+
         dense_set = dense_times = dense_indices = None
         try:
             for joint in joints:
@@ -2626,6 +2682,7 @@ class VmdSceneCollector:
                     elif bulk_components is not None:
                         keyed_indices = {t: i for i, t in enumerate(keyed_frames)}
                     context = rotation_context.get(long_name)
+                    unit_scales = _translate_unit_scales(joint, route)
                     if context is None:
                         # Unindexed joints use the current pose's JO throughout this fit.
                         context = {"unindexedOrient": _joint_orient_values(joint)}
@@ -2638,11 +2695,36 @@ class VmdSceneCollector:
                         else:
                             values = read_pose(joint, maya_frame, route, not single_key)
                         return (
-                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale),
+                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
                             _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
                         )
 
-                    return fit_scene_track(bone_name, key_times, sample_scene, authored_times=authored_times)
+                    own_poses = {}
+
+                    def own_pose(vmd_frame):
+                        if vmd_frame not in own_poses:
+                            maya_frame = (vmd_frame - offset) / rate
+                            own_poses[vmd_frame], _ = remove_append(
+                                long_name,
+                                unrigged_appends,
+                                lambda item: read_append_pose(item, maya_frame),
+                            )
+                        return own_poses[vmd_frame]
+
+                    def sample_append_target(vmd_frame):
+                        # The own motion left after removing the append is not a
+                        # VMD curve between frames; only whole frames are exact.
+                        start = math.floor(vmd_frame)
+                        if start == vmd_frame:
+                            return own_pose(vmd_frame)
+                        return interpolate_pose(own_pose(start), own_pose(start + 1), vmd_frame - start)
+
+                    append_target = long_name in unrigged_appends and not static_keyless
+                    sample = sample_append_target if append_target else sample_scene
+                    return fit_scene_track(
+                        bone_name, key_times, sample, authored_times=authored_times,
+                        on_excess=partial(self._record_curve_excess, "bone", bone_name),
+                    )
 
                 fitted = fit_track()
                 for payload in fitted:
@@ -2861,8 +2943,13 @@ class VmdSceneCollector:
         timeline_evaluation: bool = False,
         frame_sink=None,
         ik_routes_by_name: Optional[Mapping[str, tuple[str, str]]] = None,
+        has_bone_frames: bool = False,
     ) -> list[dict]:
-        """Collect keyed owned ``mmdCcdIk.enabled`` values as VMD properties."""
+        """Collect keyed owned ``mmdCcdIk.enabled`` values as VMD properties.
+
+        Exported bones of a model without live IK already hold the solved
+        pose, so ``has_bone_frames`` turns its IK bones off.
+        """
         if not target_model:
             return []
         time_converter = time_converter or _scene_maya_time_to_vmd_frame()
@@ -2876,6 +2963,24 @@ class VmdSceneCollector:
                 ).items()
             }
         )
+        if has_bone_frames and not routes_by_name and ik_routes_by_name is None:
+            ik_names = sorted(
+                self._mmd_bone_name(joint)
+                for joint in self._find_joints(target_model)
+                if _has_attr(joint, ATTR_MMD_BONE_FLAGS)
+                and int(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_FLAGS}")) & int(PmxBoneFlag.IK)
+            )
+            if not ik_names:
+                return []
+            payload = {
+                "frame_number": max(0, _vmd_frame_number(start_frame or 0.0, time_converter)),
+                "visible": True,
+                "ik_states": [(name, False) for name in ik_names],
+            }
+            if frame_sink is None:
+                return [payload]
+            frame_sink(payload)
+            return []
         all_keyed_frames = {
             frame
             for node, attribute in routes_by_name.values()
@@ -2924,6 +3029,13 @@ class VmdSceneCollector:
             if timeline_reader is not None:
                 timeline_reader.set_frame(frame)
             return [(name, bool(read_value(node, attr, frame))) for name, (node, attr) in routes]
+
+        if timeline_reader is None and all_keyed_frames:
+            # Maya returns a stale value when an animation layer's only key is
+            # first read at its own time. Evaluate every plug off the keys once.
+            unkeyed_time = min(all_keyed_frames) - 1.0
+            for _name, (node, attribute) in routes:
+                _plug_float(node, attribute, unkeyed_time)
 
         baseline_time = _ik_baseline_time(start_frame, end_frame)
         context = timeline_reader or nullcontext()
@@ -4035,6 +4147,16 @@ class VmdSceneCollector:
                         controller_channel_morph_types[(controller, attr)] = str(
                             getattr(entry, "morph_type", "") or ""
                         ).strip().casefold()
+                # One vertex morph drives a blendShape on every mesh it touches.
+                # The controller row already covers the targets it drives.
+                channels = [
+                    channel
+                    for channel in channels
+                    if channel[0] in controller_nodes
+                    or not _is_driven_by_exported_controller(
+                        f"{channel[0]}.{channel[1]}", controller, controller_channel_morph_types
+                    )
+                ]
 
         channels = [
             (
@@ -4322,7 +4444,8 @@ class VmdSceneCollector:
                     return _plug_float(node, attr, maya_frame)
 
                 fitted = fit_scene_track(
-                    str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times
+                    str(morph_name), key_times, sample_weight, morph=True, authored_times=authored_times,
+                    on_excess=partial(self._record_curve_excess, "morph", str(morph_name)),
                 )
                 weights = None
                 for payload in fitted:
@@ -4612,7 +4735,7 @@ class VmdSceneCollector:
                                     worldSpace=True,
                                     translation=True,
                                 )
-                            )
+                            ) * ui_distance_scale()
                             position = (
                                 float(target.x) / camera_motion_scale,
                                 float(target.y) / camera_motion_scale,
@@ -4644,6 +4767,7 @@ class VmdSceneCollector:
                                     "centerOfInterest",
                                     frame_number,
                                 )
+                                * ui_distance_scale()
                                 if _has_attr(camera_shape, "centerOfInterest")
                                 else None
                             )
@@ -4698,10 +4822,11 @@ class VmdSceneCollector:
                                 ),
                             )
                         else:
+                            unit_scale = ui_distance_scale()
                             position = (
-                                read_value(camera, "translateX", frame_number),
-                                read_value(camera, "translateY", frame_number),
-                                -read_value(camera, "translateZ", frame_number),
+                                read_value(camera, "translateX", frame_number) * unit_scale,
+                                read_value(camera, "translateY", frame_number) * unit_scale,
+                                -read_value(camera, "translateZ", frame_number) * unit_scale,
                             )
                         if not uses_aim_roll_rig and not uses_rigless_camera:
                             if uses_raw_mmd_attrs and all(
@@ -4993,9 +5118,8 @@ class VmdSceneCollector:
 
     def _blendshape_morph_names(self, blend_shape: str) -> dict[int, str]:
         stored = _read_blendshape_morph_names(blend_shape)
-        weight_count = int(cmds.blendShape(blend_shape, query=True, weightCount=True) or 0)
         result = {}
-        for weight_index in range(weight_count):
+        for weight_index in blendshape_weight_indices(cmds, blend_shape):
             alias = cmds.aliasAttr(f"{blend_shape}.weight[{weight_index}]", query=True)
             result[weight_index] = stored.get(weight_index) or alias or f"weight[{weight_index}]"
         return result
@@ -5010,6 +5134,19 @@ def _read_blendshape_morph_names(blend_shape: str) -> dict[int, str]:
     except (TypeError, ValueError):
         return {}
     return parse_blendshape_morph_names(parsed)
+
+
+def _is_driven_by_exported_controller(
+    weight_plug: str, controller: str, exported_channels: Mapping[tuple[str, str], str]
+) -> bool:
+    """Return whether an exported controller channel directly drives the weight."""
+    sources = cmds.listConnections(weight_plug, source=True, destination=False, plugs=True) or []
+    return any(
+        source.startswith(f"{controller}.outputWeight[")
+        and exported_channels.get((controller, source.rpartition(".")[2].replace("outputWeight", "inputWeight")))
+        == "vertex"
+        for source in sources
+    )
 
 
 def _morph_controller_for_model(target_model: str) -> Optional[str]:
@@ -5451,7 +5588,7 @@ def _camera_shape(camera: str) -> Optional[str]:
 
 
 def _camera_world_pose(camera: str) -> tuple[om.MVector, om.MVector, om.MVector]:
-    """Read a camera's world eye, forward, and up vectors at current time."""
+    """Read a camera's world eye (internal units), forward, and up at current time."""
 
     eye = om.MVector(
         *cmds.xform(
@@ -5460,7 +5597,7 @@ def _camera_world_pose(camera: str) -> tuple[om.MVector, om.MVector, om.MVector]
             worldSpace=True,
             translation=True,
         )
-    )
+    ) * ui_distance_scale()
     matrix = om.MMatrix(cmds.getAttr(f"{camera}.worldMatrix[0]"))
     forward = om.MVector(0.0, 0.0, -1.0) * matrix
     up = om.MVector(0.0, 1.0, 0.0) * matrix
@@ -5558,20 +5695,42 @@ def _resolve_bind_pose(
 ) -> tuple[float, float, float]:
     value = bind_poses.get(bone_name, bind_poses.get(joint))
     if value is None:
-        value = get_stored_bind_translate(joint) or (0.0, 0.0, 0.0)
+        value = resolve_bind_translate(joint)
     if len(value) != 3:
         raise ValueError("bone bind pose must contain 3 numbers")
-    return (float(value[0]), float(value[1]), float(value[2]))
+    scale = ui_distance_scale()
+    return (float(value[0]) * scale, float(value[1]) * scale, float(value[2]) * scale)
+
+
+def _translate_unit_scales(
+    joint: str,
+    route: Mapping[str, tuple[str, str]],
+) -> Optional[tuple[float, float, float]]:
+    """Return per-axis factors to internal units, or None when none are needed.
+
+    Joint translates are read in UI units, but a route may lead to a unitless
+    node input that already holds internal units.
+    """
+    if ui_distance_scale() == 1.0:
+        return None
+    return tuple(
+        plug_distance_scale(".".join(route.get(attr, (joint, attr))))
+        for attr in _TRANSFORM_EXPORT_ATTRS[:3]
+    )
 
 
 def _maya_translate_to_vmd_position(
     translate: Sequence[float],
     bind_pose: Sequence[float],
     motion_scale: float,
+    unit_scales: Optional[Sequence[float]] = None,
 ) -> tuple[float, float, float]:
+    """Convert a local translate to a VMD offset from ``bind_pose`` (internal units)."""
     if abs(float(motion_scale)) < 1e-12:
         raise ValueError("motion_scale must not be zero")
     tx, ty, tz = (float(translate[0]), float(translate[1]), float(translate[2]))
+    if unit_scales is not None:
+        tx, ty, tz = tx * unit_scales[0], ty * unit_scales[1], tz * unit_scales[2]
     bx, by, bz = (float(bind_pose[0]), float(bind_pose[1]), float(bind_pose[2]))
     scale = float(motion_scale)
     return ((tx - bx) / scale, (ty - by) / scale, -(tz - bz) / scale)

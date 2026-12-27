@@ -193,13 +193,21 @@ class MmdControlRigMotionRoutingTest(unittest.TestCase):
                     return ["|parent"]
                 return []
 
-            def listConnections(self, plug, **_kwargs):
-                return list(self.incoming.get(plug, ()))
+            def listConnections(self, node, **_kwargs):
+                return [
+                    name
+                    for plug, sources in self.incoming.items()
+                    if plug.startswith(f"{node}.")
+                    for source in sources
+                    for name in (plug, source)
+                ]
 
-            def keyframe(self, target, **kwargs):
-                attribute = kwargs.get("attribute")
-                key = (target, attribute) if attribute else target
-                return list(self.keyed.get(key, ()))
+            def keyframe(self, node, *, attribute, **_kwargs):
+                return [
+                    time
+                    for name in attribute
+                    for time in self.keyed.get(f"{node}.{name}", ())
+                ]
 
         binding = {"inputKind": "direct_channel", "joint": "|joint"}
         static_route = _classify_route(FakeCmds(), binding, "|joint.rotateX")

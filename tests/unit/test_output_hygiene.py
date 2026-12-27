@@ -293,6 +293,57 @@ class OutputHygieneTest(unittest.TestCase):
         self.assertIn("QWidget: Cannot create a QWidget without QApplication", "\n".join(persisted["log_tail"]))
         self.assertIn("No such file", persisted["error"])
 
+    def _run_shards(self, root, returncodes, missing_report=None):
+        controller = importlib.import_module("tests.run_tests")
+        report = root / "result.json"
+
+        def run(command, *, log_path, cwd, env):
+            index = int(command[command.index("--shard") + 1])
+            failed = [f"test_{index}"] if returncodes[index] else []
+            if index != missing_report:
+                payload = {
+                    "status": "fail" if failed else "pass",
+                    "summary": {"tests": 2, "pass": 2 - len(failed), "skip": 0, "fail": len(failed)},
+                    "duration_sec": float(index),
+                    "tests": [{"id": f"test_{index}"}],
+                    "failed_tests": failed,
+                }
+                Path(command[command.index("--report") + 1]).write_text(json.dumps(payload), encoding="utf-8")
+            log_path.write_text(f"log {index}\n", encoding="utf-8")
+            return returncodes[index], log_path, (1, 2)
+
+        with mock.patch.object(controller, "run_logged_subprocess", side_effect=run):
+            result = controller._run_shards(
+                ["mayapy", "runner.py", "--report", str(report)],
+                jobs=len(returncodes),
+                test_type="unit",
+                report_path=report,
+                log_path=root / "result.log",
+                env={},
+            )
+        return result, report
+
+    def test_parallel_run_merges_results_and_shows_failed_log_last(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (returncode, log, warnings), report = self._run_shards(Path(directory), [0, 1, 0])
+            merged = json.loads(report.read_text(encoding="utf-8"))
+            log_text = log.read_text(encoding="utf-8")
+            remaining = sorted(path.name for path in Path(directory).iterdir())
+
+        self.assertEqual(returncode, 1)
+        self.assertEqual(warnings, (3, 6))
+        self.assertEqual(merged["summary"], {"tests": 6, "pass": 5, "skip": 0, "fail": 1})
+        self.assertEqual(merged["first_failure"], "test_1")
+        self.assertEqual(merged["duration_sec"], 2.0)
+        self.assertEqual(log_text.split(), ["log", "0", "log", "2", "log", "1"])
+        self.assertEqual(remaining, ["result.json", "result.log"])
+
+    def test_parallel_run_leaves_no_report_when_a_shard_crashed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (returncode, _, _), report = self._run_shards(Path(directory), [0, 3], missing_report=1)
+            self.assertEqual(returncode, 3)
+            self.assertFalse(report.exists())
+
     def test_direct_mayapy_version_is_inferred_from_executable_path(self):
         controller = importlib.import_module("tests.run_tests")
 

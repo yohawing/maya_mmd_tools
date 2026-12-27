@@ -4,7 +4,7 @@ description: >-
   Support status for each model and animation feature, plus the layout of the
   MMD menu.
 ---
-This page summarizes support status by feature for PMX/PMD models and VMD/VPD animations. This tool is in alpha, so the scope of support may change. For system requirements and known limitations, see [Compatibility](/reference/compatibility).
+This page summarizes support status by feature for PMX/PMD models and VMD/VPD animations. For system requirements and known limitations, see [Compatibility](/reference/compatibility).
 
 Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experimental
 

@@ -359,6 +359,18 @@ def project_authoring_spec(
     oracle_morphs = _require_sequence(result.get("morphs"), field="oracle.morphs", allow_none=True)
     if len(oracle_bones) != len(spec.bones):
         _fail(f"bone count mismatch: spec={len(spec.bones)} oracle={len(oracle_bones)}")
+    # Plain Maya materials assigned to the model have no authoring spec. The
+    # collector already gave them trailing indices, so they pass through as is.
+    unregistered_materials = [
+        {key: value for key, value in material.items() if key != "unregistered"}
+        for material in oracle_materials
+        if isinstance(material, Mapping) and material.get("unregistered")
+    ]
+    oracle_materials = [
+        material
+        for material in oracle_materials
+        if not (isinstance(material, Mapping) and material.get("unregistered"))
+    ]
     if len(oracle_materials) > len(spec.materials):
         _fail(f"material count mismatch: spec={len(spec.materials)} oracle={len(oracle_materials)}")
     if len(oracle_morphs) != len(spec.morphs):
@@ -417,6 +429,9 @@ def project_authoring_spec(
         spec.materials,
         result["materials"],
         result.get("textures"),
+    )
+    result["materials"].extend(
+        sorted(unregistered_materials, key=lambda material: material["source_material_index"])
     )
     return result
 

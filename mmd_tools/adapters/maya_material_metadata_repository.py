@@ -497,7 +497,11 @@ class MayaMaterialMetadataRepository:
                 os.path.normpath(explicit_path)
             ):
                 raise self._error(
-                    f"{shader}.{source_attr} file provenance conflicts with {explicit_attr!r}"
+                    f"{shader}.{source_attr} file provenance conflicts with {explicit_attr!r}: "
+                    f"the file node has {provenance!r}, the material has {explicit_path!r}. "
+                    "Maya can corrupt Japanese texture paths when a scene is reopened. "
+                    "Set the file node's Image Name to the correct path again. Saving as .mb avoids "
+                    "this, except for symbols such as hearts, which need an ASCII-only path."
                 )
             return explicit_path
         return provenance if provenance is not None else explicit_path

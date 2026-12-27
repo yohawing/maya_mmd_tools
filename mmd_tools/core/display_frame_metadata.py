@@ -65,3 +65,12 @@ def normalize_display_frame_dict(raw: dict[str, Any]) -> dict[str, Any]:
         "special_flag": 1 if int(raw.get("special_flag", 1 if raw.get("special") else 0)) else 0,
         "elements": elements,
     }
+
+
+def is_facial_frame(frame: Mapping[str, Any]) -> bool:
+    """Return whether *frame* is the required PMX facial (表情) special frame."""
+    return bool(frame.get("special_flag")) and (
+        str(frame.get("name", "")).strip() == "表情"
+        or str(frame.get("name_english", "")).strip().casefold()
+        in {"exp", "facial", "expression", "expressions"}
+    )

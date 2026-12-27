@@ -16,7 +16,7 @@ Each release includes Windows binaries and universal macOS binaries (Apple Silic
 
 ## Download the files [#ファイルをダウンロードする]
 
-1. Download the latest ZIP from the [GitHub releases page](https://github.com/yohawing/maya_mmd_tools/releases).
+1. Download the latest `maya_mmd_tools-*.zip` from the [GitHub releases page](https://github.com/yohawing/maya_mmd_tools/releases). The ZIP from `Code > Download ZIP` on the repository page does not contain the plug-in binaries and cannot be installed.
 2. Extract the ZIP file to a temporary folder.
 
 ## Install by drag and drop [#ドラッグドロップでインストールする]

@@ -105,7 +105,7 @@ def selected_pose_layer(cmds):
     preferred = [layer for layer in (selected or layers) if cmds.animLayer(layer, query=True, preferred=True)]
     candidates = preferred or selected
     if len(candidates) > 1:
-        raise RuntimeError("Paste Pose requires one selected animation layer")
+        raise RuntimeError("Select only one animation layer to key the pose")
     return candidates[0] if candidates else cmds.animLayer(query=True, root=True)
 
 
@@ -113,10 +113,10 @@ def validate_pose_input(cmds, plug):
     """Reject locked or non-animation drivers before creating any keys."""
     node = plug.split(".", 1)[0]
     if cmds.getAttr(plug, lock=True) or any(cmds.lockNode(node, query=True, lock=True) or []):
-        raise RuntimeError(f"Paste Pose input is locked: {plug}")
+        raise RuntimeError(f"Pose input is locked: {plug}")
     sources = cmds.listConnections(plug, source=True, destination=False, plugs=True) or []
     if len(sources) > 1:
-        raise RuntimeError(f"Paste Pose input has ambiguous writers: {plug}")
+        raise RuntimeError(f"Pose input has ambiguous writers: {plug}")
     for source in sources:
         node = source.split(".", 1)[0]
         # Maya's existing history query includes upstream layer inputs and
@@ -128,7 +128,7 @@ def validate_pose_input(cmds, plug):
                 continue
             if node_type.startswith("animBlendNode"):
                 continue
-            raise RuntimeError(f"Paste Pose input has an unsupported driver: {plug} ({node_type})")
+            raise RuntimeError(f"Pose input has an unsupported driver: {plug} ({node_type})")
 
 
 def resolve_model_pose_plugs(
@@ -191,6 +191,37 @@ def resolve_model_pose_plugs(
             )
         result[resolved] = routes[0]
     return result
+
+def resolve_uncontrolled_pose_plugs(root: str, cmds) -> dict[str, tuple[str, ...]]:
+    """Resolve the inputs of joints that have no controller on an edited Control Rig.
+
+    Ankles, twist bones and hair keep their own inputs while the rig owns the
+    rest. Joints driven by something else, such as physics, are left out.
+    """
+
+    from .mmd_control_rig_analyzer import INPUT_SOLVER_OUTPUT, analyze_mmd_control_rig
+    from .mmd_control_rig_builder import (
+        read_mmd_control_rig_metadata,
+        resolve_mmd_control_rig_binding_joint,
+    )
+
+    metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
+    if metadata.get("owner") != "CONTROL_OWNED":
+        return {}
+    controlled = set()
+    for binding in (metadata.get("bindings") or {}).values():
+        controlled.update(cmds.ls(resolve_mmd_control_rig_binding_joint(cmds, binding), long=True) or [])
+    result = {}
+    for binding in analyze_mmd_control_rig(root, cmds_module=cmds).bones:
+        joint = str(binding.joint)
+        if joint in controlled:
+            continue
+        if not binding.blocked and binding.authored_plugs:
+            result[joint] = tuple(str(plug) for plug in binding.authored_plugs)
+        elif binding.input_kind == INPUT_SOLVER_OUTPUT:
+            result[joint] = resolve_solver_pose_plugs(binding, joint, cmds)
+    return result
+
 
 def resolve_solver_pose_plugs(
     binding,

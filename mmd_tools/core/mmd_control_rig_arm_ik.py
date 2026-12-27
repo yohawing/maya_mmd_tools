@@ -19,6 +19,10 @@ from .mmd_control_rig_ik_common import (
     create_fk_storage, release_fk_storage,
 )
 
+# The solver ignores scale, so a scaled arm misses its target. Rounding left on
+# a joint by other tools moves the wrist far less than the CCD residual.
+_UNIT_SCALE_TOLERANCE = 1e-4
+
 
 def validate_arm_ik(cmds, metadata, side):
     """Reject missing/replaced owned nodes or modified live input connections."""
@@ -132,8 +136,12 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         for node in ancestors:
             if cmds.listConnections(node + ".scale", source=True, destination=False):
                 raise MmdControlRigBuildError("arm IK requires static unit scale")
-            if any(abs(value - 1) > 1e-8 for value in cmds.getAttr(node + ".scale")[0]):
-                raise MmdControlRigBuildError("arm IK currently requires unit scale")
+            scale = cmds.getAttr(node + ".scale")[0]
+            if any(abs(value - 1) > _UNIT_SCALE_TOLERANCE for value in scale):
+                raise MmdControlRigBuildError(
+                    "arm IK requires unit scale; reset the scale of %s to 1 (now %s)"
+                    % (node.rsplit("|", 1)[-1], ", ".join("%.6g" % value for value in scale))
+                )
     segments, driven = _segment_intermediates(cmds, metadata, joints)
     reach = _arm_reach(cmds, joints)
     if reach < 1e-6:
@@ -351,10 +359,18 @@ def bake_arm_fk_to_ik(model_root, side, *, frame_range=None, cmds_module=None):
 
 def _match_fk_rotation_times(cmds, metadata, inputs, frame):
     """Make the new FK key an interpolation endpoint on imported VMD tracks."""
-    from ..converters.vmd_rotation_time_curve import resolve_vmd_rotation_time_curve_record
+    from ..converters.vmd_rotation_time_curve import (
+        live_vmd_rotation_time_curve_records,
+        resolve_vmd_rotation_time_curve_record,
+    )
 
     controls = {item["controlRef"]["nodeUuid"] for item in inputs}
-    for record in metadata.get("rotationTimeCurves", ()):
+    # Only the newest layer of a control receives the key.
+    newest = {
+        record["controlUuid"]: record
+        for record in live_vmd_rotation_time_curve_records(metadata, cmds_module=cmds)
+    }
+    for record in newest.values():
         if record["controlUuid"] not in controls:
             continue
         time_curve, _, _ = resolve_vmd_rotation_time_curve_record(record, cmds_module=cmds)

@@ -36,6 +36,7 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core import maya_mesh_utils, maya_name_utils
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.display_frame_metadata import is_facial_frame
 from mmd_tools.core.model_authoring_spec import MmdModelAuthoringSpec, MmdMorphSpec
 from mmd_tools.core.morph_binding_resolver import (
     MorphBinding,
@@ -44,6 +45,7 @@ from mmd_tools.core.morph_binding_resolver import (
 )
 from mmd_tools.core.morph_authoring import MorphReindexResult, classify_morph_change
 from mmd_tools.core.morph_metadata_reader import PMX_MORPH_TYPE_NAMES
+from mmd_tools.core.utils import edited_mesh_vertex_base
 from mmd_tools.core.morph_topology import (
     TOPOLOGY_VERSION,
     compute_group_topology,
@@ -133,22 +135,22 @@ def apply_morph_value_patch(
     if _read_string(adapter, canonical, "mmd_morph_type") != old_morph.morph_type:
         _fail(f"morph binding {canonical!r} type does not match selected morph")
 
-    changed = {
-        field
-        for field in old_morph.to_mapping()
-        if old_morph.to_mapping()[field] != new_morph.to_mapping()[field]
-    }
-    vertex_bindings: tuple[MorphBinding, ...] = ()
+    old_mapping = old_morph.to_mapping()
+    new_mapping = new_morph.to_mapping()
+    changed = {field for field in old_mapping if old_mapping[field] != new_mapping[field]}
+    vertex_target_plan: tuple[dict[str, Any], ...] = ()
     controller = None
     if old_morph.morph_type == "vertex" and ({"name", "offsets"} & changed):
         controller = _resolve_controller(adapter, root, allow_missing=False)
         if controller is None:
             _fail("selected vertex morph patch requires an existing morph controller")
-        vertex_bindings = _resolve_existing_vertex_bindings(
+        vertex_target_plan = _vertex_target_plan(
             adapter,
-            controller,
-            old_morph,
-            controller_slot=old_morph.index,
+            root,
+            {binding: old_morph},
+            {binding: new_morph},
+            [],
+            {"controller": controller, "outputs": {}},
         )
     if {"name", "name_english", "panel"} & changed:
         entries = _root_morph_entries(adapter, root)
@@ -161,15 +163,10 @@ def apply_morph_value_patch(
         if controller is None:
             _fail("morph name patch requires an existing morph controller")
         _assign_controller_alias(adapter, controller, new_morph.index, new_morph.name)
-    if "offsets" in changed or (old_morph.morph_type == "vertex" and "name" in changed):
-        _update_selected_runtime_values(
-            adapter,
-            root,
-            canonical,
-            old_morph,
-            new_morph,
-            vertex_bindings=vertex_bindings,
-        )
+    if vertex_target_plan:
+        _apply_vertex_target_plan(adapter, controller, vertex_target_plan)
+    elif "offsets" in changed:
+        _update_selected_runtime_values(adapter, canonical, old_morph, new_morph)
     return new_morph
 
 
@@ -375,6 +372,7 @@ def apply_morph_create(
     new_index = len(records)
     candidate = replace(morph, index=new_index)
     entries = _root_morph_entries(adapter, root, records)
+    display_frames = _capture_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, required=False)
     controller = _resolve_controller(adapter, root, allow_missing=True)
     if controller is not None:
         _preflight_new_controller_slot(adapter, controller, new_index)
@@ -413,6 +411,10 @@ def apply_morph_create(
     if entries is not None:
         entries.append(_morph_entry(bound))
         _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, entries)
+    if display_frames is not None:
+        _sync_display_frame_morphs(
+            adapter, root, display_frames, {index: index for index in existing_indices}, (new_index,)
+        )
     return bound
 
 
@@ -596,6 +598,8 @@ def _capture_json_attr(adapter: Any, node: str, attr: str, *, required: bool) ->
             _fail(f"{node}.{attr} is required")
         return None
     raw = _call(adapter, "get_attr", f"{node}.{attr}")
+    if not required and (raw is None or raw == ""):
+        return None
     if not isinstance(raw, str):
         _fail(f"{node}.{attr} must contain JSON text")
     try:
@@ -653,10 +657,38 @@ def _remap_display_frames_json(value: Any, swap: Mapping[int, int]) -> Any:
             element_type = _strict_index(element.get("type"), "display frame element type")
             if element_type not in {0, 1}:
                 _fail("display frame element type must be 0 or 1")
+            if element.get("index") == -1:
+                continue  # PMX placeholder without a bone or morph
             element_index = _strict_index(element.get("index"), "display frame element index")
             if element_type == 1:
                 element["index"] = swap.get(element_index, element_index)
     return result
+
+
+def _sync_display_frame_morphs(
+    adapter: Any,
+    root: str,
+    frames: Any,
+    index_map: Mapping[int, int],
+    created: Sequence[int],
+) -> None:
+    """Renumber morph elements, drop deleted morphs, and list new ones in the facial frame.
+
+    MMD shows only morphs listed in the 表情 frame in its facial panel.
+    """
+    result = _remap_display_frames_json(frames, index_map)
+    for frame, source in zip(result, frames):
+        if "elements" in frame:
+            frame["elements"] = [
+                element
+                for element, original in zip(frame["elements"], source["elements"])
+                if element["type"] != 1 or original["index"] in index_map
+            ]
+    facial = next((frame for frame in result if is_facial_frame(frame)), None)
+    if facial is not None:
+        facial.setdefault("elements", []).extend({"type": 1, "index": index} for index in created)
+    if result != frames:
+        _write_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, result)
 
 
 def _strict_index(value: Any, field: str) -> int:
@@ -888,6 +920,7 @@ def apply_morph_spec_change(
     _validate_non_morph_sections(old_spec, new_spec)
     _reject_policy_edits(old_spec, new_spec)
     entries = _root_morph_entries(adapter, root)
+    display_frames = _capture_json_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, required=False)
 
     registry = registry_api.ensure_model_registry(root)
     owned = {_canonical_node(adapter, str(node)) for node in registry_api.list_model_registry_members(root, REGISTRY_CATEGORY_MORPH)}
@@ -965,6 +998,11 @@ def apply_morph_spec_change(
             _call(adapter, "delete", node)
     if entries is not None:
         _write_json_attr(adapter, root, ATTR_MMD_MORPH_DATA, [_morph_entry(m) for m in bound_morphs])
+    if display_frames is not None:
+        index_map = {
+            old_by_binding[binding].index: morph.index for binding, morph in new_by_old_binding.items()
+        }
+        _sync_display_frame_morphs(adapter, root, display_frames, index_map, sorted(created_nodes))
     for morph_type in sorted(rebuild_types):
         try:
             result = rebuilders[morph_type](root)
@@ -1064,7 +1102,7 @@ def _vertex_target_plan(
             controller,
             old,
             controller_slot=old.index,
-            destination_values=controller_plan["outputs"].get(binding, ()),
+            destination_values=controller_plan["outputs"].get(binding),
         ):
             targets.append(
                 (
@@ -1259,8 +1297,15 @@ def _source_vertex_map(adapter: Any, geometry: str) -> dict[int, int]:
     raw = _call(adapter, "get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
     if isinstance(raw, tuple) and len(raw) == 1 and isinstance(raw[0], (list, tuple)):
         raw = raw[0]
-    if not isinstance(raw, (list, tuple)) or len(raw) != vertex_count:
+    if not isinstance(raw, (list, tuple)):
         _fail(f"geometry {geometry!r} has invalid source vertex mapping")
+    if len(raw) != vertex_count:
+        # Edited after import: the same numbering as the metadata reader.
+        mapped = _call(
+            adapter, "ls", f"*.{ATTR_MMD_SOURCE_VERTEX_INDICES}", recursive=True, objectsOnly=True, long=True
+        )
+        base = edited_mesh_vertex_base(owner, mapped or ())
+        return {base + index: index for index in range(vertex_count)}
     result: dict[int, int] = {}
     for local_index, source_index in enumerate(raw):
         if isinstance(source_index, bool) or not isinstance(source_index, int) or source_index < 0:
@@ -1326,7 +1371,7 @@ def _write_vertex_target_deltas(
     components: Sequence[str],
     points: Sequence[tuple[float, float, float, float]],
 ) -> None:
-    """Write blendShape deltas without creating Maya's malformed empty arrays."""
+    """Write blendShape deltas through the injected adapter."""
     if len(components) != len(points):
         _fail(f"vertex target {item!r} points/components lengths differ")
     maya_mesh_utils.write_vertex_target_deltas(
@@ -1518,6 +1563,7 @@ def _create_controller(adapter: Any, root: str) -> str:
     )
     _ensure_attr(adapter, root, "mmd_morph_controller", "message")
     _call(adapter, "connect_attr", f"{controller}.message", f"{root}.mmd_morph_controller")
+    _write_controller_topology(adapter, controller, ())
     return controller
 
 
@@ -1603,7 +1649,14 @@ def _apply_controller_plan(
         if morph.morph_type != "vertex":
             _call(adapter, "connect_attr", f"{controller}.outputWeight[{morph.index}]", f"{morph.binding_identity}.weight", force=True)
 
-    topology = compute_group_topology(spec.morphs)
+    _write_controller_topology(adapter, controller, spec.morphs)
+
+
+def _write_controller_topology(
+    adapter: Any, controller: str, morphs: Sequence[MmdMorphSpec]
+) -> None:
+    """Write the locked group topology that evaluation and export require."""
+    topology = compute_group_topology(morphs)
     _call(adapter, "set_attr", f"{controller}.topologyVersion", lock=False)
     _call(adapter, "set_attr", f"{controller}.topologyVersion", TOPOLOGY_VERSION, lock=True)
     _call(adapter, "set_attr", f"{controller}.groupTopology", lock=False)
@@ -1700,7 +1753,7 @@ def _write_morph_values(
     if "offsets" in changed:
         if old.morph_type == "vertex":
             # Vertex values are written to blendShape inputTarget data by the
-            # runtime patch below; never recreate a persisted JSON shadow.
+            # vertex target plan; never recreate a persisted JSON shadow.
             return
         payload = json.dumps(new.to_mapping()["offsets"], ensure_ascii=False, separators=(",", ":"))
         for attr in _OFFSET_ATTRS[old.morph_type]:
@@ -1709,12 +1762,9 @@ def _write_morph_values(
 
 def _update_selected_runtime_values(
     adapter: Any,
-    root: str,
     binding: str,
     old: MmdMorphSpec,
     new: MmdMorphSpec,
-    *,
-    vertex_bindings: tuple[MorphBinding, ...] = (),
 ) -> None:
     """Refresh existing evaluator contribution constants for one morph.
 
@@ -1727,15 +1777,6 @@ def _update_selected_runtime_values(
         _patch_bone_runtime_values(adapter, binding, old, new)
     elif old.morph_type == "material":
         _patch_material_runtime_values(adapter, binding, new)
-    elif old.morph_type == "vertex":
-        _patch_vertex_runtime_values(
-            adapter,
-            root,
-            binding,
-            old,
-            new,
-            vertex_bindings=vertex_bindings,
-        )
 
 
 def _runtime_nodes(adapter: Any, node_type: str) -> tuple[str, ...]:
@@ -1874,73 +1915,6 @@ def _runtime_target_index(adapter: Any, node: str, attr: str) -> int:
     if not node or not _has_attr(adapter, node, attr):
         _fail(f"runtime target {node!r} is missing {attr}")
     return _read_int(adapter, node, attr)
-
-
-def _patch_vertex_runtime_values(
-    adapter: Any,
-    root: str,
-    binding: str,
-    old: MmdMorphSpec,
-    new: MmdMorphSpec,
-    *,
-    vertex_bindings: tuple[MorphBinding, ...],
-) -> None:
-    """Update selected imported blendShape target point arrays in place."""
-    covered: set[int] = set()
-    target_count = 0
-    for resolved in vertex_bindings:
-        node = resolved.blend_shape_identity
-        target_index = resolved.logical_target_index
-        geometries = tuple(_call(adapter, "blend_shape", node, query=True, geometry=True) or ())
-        geometry_indices = tuple(
-            _call(adapter, "blend_shape", node, query=True, geometryIndices=True) or ()
-        )
-        if len(geometries) != len(geometry_indices) or not geometries:
-            _fail(f"blendShape {node!r} has ambiguous geometry indices")
-        mapping = _read_vertex_name_mapping(adapter, node)
-        if new.name != old.name:
-            aliases = list(_call(adapter, "alias_attr", node, query=True) or ())
-            old_alias = None
-            for alias, plug in zip(aliases[0::2], aliases[1::2]):
-                if str(plug) in {f"weight[{target_index}]", f"w[{target_index}]"}:
-                    old_alias = str(alias)
-                    break
-            replacement = maya_name_utils.sanitize_unique_name(
-                new.name,
-                {str(value) for value in aliases[0::2] if str(value) != old_alias},
-                fallback=f"morph_{new.index}",
-            )
-            if old_alias:
-                _call(adapter, "alias_attr", f"{node}.weight[{target_index}]", remove=True)
-            _call(adapter, "alias_attr", replacement, f"{node}.weight[{target_index}]")
-        entry = mapping.get(str(target_index))
-        if not isinstance(entry, Mapping) or entry.get("name") != new.name or entry.get("index") != new.index:
-            # Name edits are persisted on the network binding; update the
-            # selected blendShape annotation before writing point values.
-            mapping[str(target_index)] = {"name": new.name, "index": new.index}
-            _write_vertex_name_mapping(adapter, node, mapping)
-        for geometry, geometry_index in zip(geometries, geometry_indices):
-            geometry = _canonical_node(adapter, str(geometry))
-            source_to_local = _source_vertex_map(adapter, geometry)
-            components: list[str] = []
-            points: list[tuple[float, float, float, float]] = []
-            for offset in new.offsets:
-                source_index = int(offset["vertex_index"])
-                local_index = source_to_local.get(source_index)
-                if local_index is None:
-                    _fail(f"vertex morph {new.index} references unmapped source index {source_index}")
-                covered.add(source_index)
-                components.append(f"vtx[{local_index}]")
-                points.append((*pmx_vertex_offset_to_maya_tuple(offset["position_offset"]), 1.0))
-            item = (
-                f"{node}.inputTarget[{int(geometry_index)}].inputTargetGroup[{target_index}]"
-                ".inputTargetItem[6000]"
-            )
-            _write_vertex_target_deltas(adapter, item, components, points)
-            target_count += 1
-    expected = {int(offset["vertex_index"]) for offset in new.offsets}
-    if target_count == 0 or covered != expected:
-        _fail(f"selected vertex morph {binding!r} has no exact blendShape target binding")
 
 
 def _set_typed(adapter: Any, node: str, attr: str, attr_type: str, value: Any) -> None:

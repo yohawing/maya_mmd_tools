@@ -254,6 +254,7 @@ def test_vertex_runtime_patch_writes_exact_selected_target() -> None:
             ("morph", "mmd_vertex_morph_offsets_raw_json"): "[{\"vertex_index\":0,\"position_offset\":[0,0,0]}]",
             ("bs", "mmd_blendshape_morph_names_json"): '{"3":{"name":"Morph","index":0}}',
             ("mesh", "vertexCount"): 1,
+            ("bs", "inputTarget[0].inputTargetGroup[3].inputTargetItem"): [6000],
         }
     )
     adapter.connections["|Model.mmd_morph_controller"] = ["controller"]
@@ -287,6 +288,7 @@ def test_vertex_name_only_patch_updates_alias_and_mapping() -> None:
             ("bs", "geometry"): ["mesh"],
             ("bs", "geometryIndices"): [0],
             ("mesh", "vertexCount"): 1,
+            ("bs", "inputTarget[0].inputTargetGroup[3].inputTargetItem"): [6000],
         }
     )
     adapter.aliases["bs.weight[3]"] = "Morph"

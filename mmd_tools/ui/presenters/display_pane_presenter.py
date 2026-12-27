@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from copy import deepcopy
-import json
 from collections.abc import Mapping
 from typing import Callable, Optional
 
@@ -13,10 +12,10 @@ from ...core.constants import (
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
     ATTR_MMD_DISPLAY_FRAMES_JSON,
-    ATTR_MMD_MORPH_DATA,
 )
-from ...core.display_frame_metadata import display_frames_from_json, display_frames_to_json
+from ...core.display_frame_metadata import display_frames_from_json, display_frames_to_json, is_facial_frame
 from ...core.logger import get_logger
+from ...core.morph_metadata_reader import read_morph_entries
 from ...core.name_display import morph_name_fallback, preferred_pmx_display_name
 from ..translations.translator import UITranslator
 from .list_presenter_helpers import format_indexed_name_label
@@ -350,11 +349,7 @@ class DisplayPanePresenter:
     @staticmethod
     def _is_facial_frame(frame: dict) -> bool:
         """PMXの必須表情枠を特殊フラグと既知名で識別する。"""
-        english_names = {"exp", "facial", "expression", "expressions"}
-        return bool(frame["special_flag"]) and (
-            frame["name"].strip() == "表情"
-            or frame["name_english"].strip().casefold() in english_names
-        )
+        return is_facial_frame(frame)
 
     @staticmethod
     def _parse_frames(raw: str) -> list[dict]:
@@ -388,10 +383,8 @@ class DisplayPanePresenter:
         return dict(sorted(result.items(), key=lambda item: item[1]))
 
     def _collect_morph_choices(self, root: str) -> dict[str, int]:
-        if not self.maya_adapter.attribute_exists(ATTR_MMD_MORPH_DATA, root):
-            return {}
         try:
-            parsed = json.loads(self.maya_adapter.get_attr(f"{root}.{ATTR_MMD_MORPH_DATA}") or "[]")
+            parsed = read_morph_entries(self.maya_adapter, root)
         except (TypeError, ValueError):
             return {}
         result = {}

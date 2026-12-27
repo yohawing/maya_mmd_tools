@@ -564,6 +564,17 @@ class TestPluginMainWindowLifecycle(unittest.TestCase):
 
         soft_check.assert_called_once_with()
 
+    def test_initialize_installs_menu_only_outside_batch(self):
+        self.plugin_main.install_drag_drop_importer = MagicMock()
+        self.plugin_main.cmds.allNodeTypes.return_value = []
+        self.plugin_main.cmds.pluginInfo.return_value = []
+        for batch in (True, False):
+            with self.subTest(batch=batch):
+                self.plugin_main.install_mmd_menu = MagicMock()
+                self.plugin_main.cmds.about.return_value = batch
+                self.plugin_main.initializePlugin(MagicMock())
+                self.assertEqual(self.plugin_main.install_mmd_menu.called, not batch)
+
     def test_secondary_callbacks_reinstalled_after_read_and_cleared_on_new(self):
         """Persisted controls regain edit locks without executing scene scripts."""
         controls = types.ModuleType("mmd_tools.core.secondary_bone_controls")

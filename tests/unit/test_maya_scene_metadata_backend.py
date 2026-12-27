@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import math
 import re
 from copy import deepcopy
@@ -150,6 +151,11 @@ class FakeCmds:
             self.undo_chunk_open = False
             return None
         raise AssertionError(f"unexpected undo_info call: {kwargs!r}")
+
+    def create_node(self, node_type: str, **_kwargs: Any) -> str:
+        """Accept the rollback marker; undo restores the captured scene."""
+        assert self.undo_chunk_open
+        return str(_kwargs.get("name", node_type))
 
     def undo(self) -> None:
         self.undo_count += 1
@@ -1201,6 +1207,7 @@ def test_material_file_provenance_conflicting_with_explicit_path_fails_closed() 
         list(backend.iter_material_metadata("|root"))
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Backslashes separate paths only on Windows")
 def test_material_file_provenance_accepts_equivalent_maya_path_spelling() -> None:
     cmds, backend = _backend()
     _material(cmds, "mat")
@@ -1493,7 +1500,18 @@ def test_vertex_blendshape_source_mapping_reads_nested_parent_array() -> None:
     ]
 
 
-@pytest.mark.parametrize("source_mapping", ([1], [1, 1], [True, 2], [1.0, 2.0]))
+def test_vertex_blendshape_stale_source_mapping_uses_current_vertices() -> None:
+    """A map whose length differs comes from a mesh edited after import."""
+    _cmds, backend = _vertex_scene(source_mapping=[1])
+
+    metadata = list(backend.iter_morph_metadata("|root"))[0]
+
+    assert metadata["offsets"] == [
+        {"vertex_index": 1, "position_offset": [1.0, 2.0, -3.0]}
+    ]
+
+
+@pytest.mark.parametrize("source_mapping", ([1, 1], [True, 2], [1.0, 2.0]))
 def test_vertex_blendshape_invalid_source_mapping_fails_closed(source_mapping: Any) -> None:
     _cmds, backend = _vertex_scene(source_mapping=source_mapping)
 

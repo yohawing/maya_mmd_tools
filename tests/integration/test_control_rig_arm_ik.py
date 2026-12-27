@@ -115,6 +115,21 @@ class TestControlRigArmIk(MayaTestBase):
                         for before, after in zip(curve['values'], actual[name]['values']):
                             self.assertAlmostEqual(before, after, delta=1e-5)
 
+    def test_unit_scale_allows_rounding_but_names_a_scaled_node(self):
+        root, _controls, joints = create_arm_case()
+        cmds.setAttr(joints[1] + '.scale', 1.00005, 0.99995, 1.00005)
+        before = arm_pose(joints)
+        row = enable_arm_ik(root, 'right')
+        self.assertLess(pose_delta(before, arm_pose(joints)), 1e-2)
+        target = move_target(row, joints)
+        wrist = cmds.xform(joints[2], query=True, worldSpace=True, translation=True)
+        self.assertLess(max(abs(a-b) for a, b in zip(wrist, target)), ccd_position_tolerance(joints))
+
+        other, _controls, _joints = create_arm_case()
+        cmds.setAttr(other + '.scale', 2, 2, 2)
+        with self.assertRaisesRegex(RuntimeError, other.rsplit('|', 1)[-1] + ' to 1 .now 2, 2, 2'):
+            enable_arm_ik(other, 'right')
+
     def test_enable_live_target_pole_and_disable_restore_fk(self):
         root, controls, joints = create_arm_case()
         before = arm_pose(joints)

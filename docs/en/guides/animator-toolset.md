@@ -59,7 +59,7 @@ The `Display` tab is a read-only picker. To add, remove, or reorder display fram
 The bottom bar provides pose actions and entry points for control rig operations.
 
 - **`Reset Pose`**: The circular arrow icon at the bottom left (shown on the `Body` and `Finger` tabs). Resets the selected bones or controllers to their initial pose, or resets the entire model when nothing is selected.
-- **`Mirror`**: The flip icon at the bottom left (shown on the `Body` and `Finger` tabs). Mirrors the current pose across left and right.
+- **`Mirror`**: The flip icon at the bottom left (shown on the `Body` and `Finger` tabs). Mirrors the pose of the selected bones or controllers onto the opposite side. If the opposite side is keyed, a key is set at the current frame. For keys on an animation layer, the key goes to the selected layer, or to the layer that already holds the keys if none is selected.
 - **`Manage rig`**: Opens the Control Rig Manager window.
 - **`Bake…`**: Opens the unified bake dialog to transfer motion between MMD and Control Rig, range-bake arm and leg `FK → IK` / `IK → FK`, or bake physics to controllers. See [Control Rig](/guides/control-rig) for details.
 

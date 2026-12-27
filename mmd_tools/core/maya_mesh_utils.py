@@ -12,19 +12,28 @@ logger = get_logger(__name__)
 
 
 def write_vertex_target_deltas(item, components, points, set_attr=None):
-    """Write sparse blendShape data; empty arrays require no count argument."""
+    """Write sparse blendShape data.
+
+    An empty target is stored as one zero delta. ``setAttr`` without values
+    keeps the previous deltas, and a zero-length component list crashes Maya
+    2024 when the target is sculpted, even after a .ma reload.
+    """
     if len(components) != len(points):
         raise ValueError(f"Vertex target {item!r} points/components lengths differ")
+    if not components:
+        components, points = ("vtx[0]",), ((0.0, 0.0, 0.0, 1.0),)
     if set_attr is None:
         set_attr = cmds.setAttr
     set_attr(
         f"{item}.inputComponentsTarget",
-        *((len(components), *components) if components else ()),
+        len(components),
+        *components,
         type="componentList",
     )
     set_attr(
         f"{item}.inputPointsTarget",
-        *((len(points), *points) if points else ()),
+        len(points),
+        *points,
         type="pointArray",
     )
 

@@ -86,18 +86,25 @@ class TestVmdSceneCurveExport(MayaTestBase):
         finally:
             cmds.currentUnit(time=old_unit)
 
-    def test_unrepresentable_edited_morph_fails_with_track_and_interval(self):
+    def test_unrepresentable_edited_morph_is_exported_and_reported(self):
         old_unit = cmds.currentUnit(query=True, time=True)
         cmds.currentUnit(time="ntsc")
         try:
             mesh = cmds.polyCube()[0]
             target = cmds.duplicate(mesh)[0]
             blend = cmds.blendShape(target, mesh)[0]
-            for t,value in ((0,0),(1,1)):
+            for t,value in ((0,0),(2,1)):
                 cmds.setKeyframe(blend, attribute="weight[0]", time=t, value=value)
             cmds.keyTangent(blend+".weight[0]", edit=True, inTangentType="flat", outTangentType="flat")
-            with self.assertRaisesRegex(ValueError,"frames 0..1"):
-                VmdSceneCollector().collect_morph_frames([blend])
+            collector = VmdSceneCollector()
+            rows = collector.collect_morph_frames([blend])
+            self.assertEqual([row["frame_number"] for row in rows], [0, 1, 2])
+            for row, expected in zip(rows, (0, .5, 1)):
+                self.assertAlmostEqual(row["weight"], expected, places=5)
+            (track, worst), = collector.diagnostics["curve_excess"].items()
+            self.assertTrue(track.startswith("morph "))
+            self.assertEqual(worst["frame"], 0)
+            self.assertGreater(worst["error_ratio"], 1)
         finally:
             cmds.currentUnit(time=old_unit)
 

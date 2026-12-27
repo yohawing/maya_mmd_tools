@@ -9,7 +9,7 @@ Shared, foreign, nested, or otherwise unknown graphs fail closed.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 
 class MmdControlRigAnimLayerError(RuntimeError):
@@ -69,10 +69,11 @@ def capture_mmd_control_rig_anim_layers(
             for plug in attributes
             if _under_target_scope(cmds, str(plug).split(".", 1)[0], root, scope_memo)
         )
+        scoped_lookup = set(scoped_attributes)
         shared_attributes = tuple(
             plug
             for plug in attributes
-            if plug not in scoped_attributes
+            if plug not in scoped_lookup
             and _touches_target_scope(cmds, str(plug).split(".", 1)[0], root)
         )
         # Layers belonging entirely to another model or scene object do not
@@ -126,6 +127,7 @@ def capture_mmd_control_rig_anim_layers(
             if wanted is None
             else wanted.intersection(scoped_attributes)
         )
+        captured_curves = set()
         for target in sorted(route_targets):
             route = _capture_route(cmds, layer, layer_row, target, blend_nodes)
             routes[target] = route
@@ -133,11 +135,16 @@ def capture_mmd_control_rig_anim_layers(
             if curve:
                 curve_node = curve.split(".", 1)[0]
                 known_nodes.add(curve_node)
-                if not any(row.get("uuid") == _node_uuid(cmds, curve_node) for row in layer_row["curves"]):
+                if curve_node not in captured_curves:
+                    captured_curves.add(curve_node)
                     layer_row["curves"].append(_capture_curve(cmds, curve_node, curve))
         layer_row["edges"] = _capture_edges(cmds, known_nodes)
+        edges_by_node: Dict[str, List[Dict[str, Any]]] = {}
+        for edge in layer_row["edges"]:
+            for node in {edge["sourceNode"], edge["targetNode"]}:
+                edges_by_node.setdefault(node, []).append(edge)
         for row in layer_row["blendNodes"]:
-            row["edges"] = [edge for edge in layer_row["edges"] if edge["sourceNode"] == row["name"] or edge["targetNode"] == row["name"]]
+            row["edges"] = edges_by_node.get(row["name"], [])
         layers.append(layer_row)
     return {"layers": layers, "routes": routes}
 
@@ -186,20 +193,34 @@ def apply_mmd_control_rig_anim_layer_route(
         operations.append(("disconnect", control_plug, layered))
 
 
+def anim_layer_base_plug(cmds, plug: str) -> str:
+    """Return the plug below any animation layers added on top of ``plug``."""
+    while True:
+        sources = cmds.listConnections(plug, source=True, destination=False, plugs=True) or []
+        node, _, attribute = str(sources[0]).partition(".") if sources else ("", "", "")
+        if not node or not str(cmds.nodeType(node)).startswith("animBlendNode"):
+            return plug
+        plug = f"{node}.inputA{attribute[len('output'):]}"
+
+
 def restore_mmd_control_rig_anim_layer_route(
     cmds,
     route: Mapping[str, Any],
     control_plug: str,
 ) -> None:
-    """Return one controller-routed layer source to its original inputB."""
+    """Return one controller-routed layer source to its original inputB.
+
+    Layers added on the controller during EDIT stay there, without the source.
+    """
     current = resolve_mmd_control_rig_anim_layer_route(cmds, route)
     curve = current.get("curve")
     layered = current.get("blend")
     if not layered:
         raise MmdControlRigAnimLayerError("animLayer route layered plug is missing")
+    base_plug = anim_layer_base_plug(cmds, control_plug)
     incoming = [
         str(source)
-        for source in (cmds.listConnections(control_plug, source=True, destination=False, plugs=True) or [])
+        for source in (cmds.listConnections(base_plug, source=True, destination=False, plugs=True) or [])
     ]
     if incoming and (not curve or incoming != [curve]):
         raise MmdControlRigAnimLayerError(
@@ -207,8 +228,8 @@ def restore_mmd_control_rig_anim_layer_route(
         )
     if cmds.isConnected(control_plug, layered):
         cmds.disconnectAttr(control_plug, layered)
-    if curve and cmds.isConnected(curve, control_plug):
-        cmds.disconnectAttr(curve, control_plug)
+    if curve and cmds.isConnected(curve, base_plug):
+        cmds.disconnectAttr(curve, base_plug)
     if curve and not cmds.isConnected(curve, layered):
         cmds.connectAttr(curve, layered, force=False)
 
@@ -407,6 +428,19 @@ def _under_target_scope(cmds, node, root, visited=None):
             active.discard(current)
             memo[current] = False
             return False
+        if node_type == "mmdMorphController":
+            # Its weights reach the model through blendShapes and morph
+            # network nodes, so use the owner link instead of the outputs.
+            owners = [
+                str(plug).rpartition(".")[0]
+                for plug in cmds.listConnections(
+                    f"{current}.message", source=False, destination=True, plugs=True
+                ) or []
+                if str(plug).endswith(".mmd_morph_controller")
+            ]
+            active.discard(current)
+            memo[current] = [cmds.ls(owner, long=True) for owner in owners] == [[root]]
+            return memo[current]
         is_vmd_proxy = _is_target_owned_vmd_proxy(cmds, current, root)
         # Foot IK also drives the thigh display. Only traverse helpers owned
         # by this rig and still check every downstream destination.

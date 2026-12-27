@@ -10,8 +10,6 @@ Bring MikuMikuDance (MMD) models and motions into a Maya scene while preserving 
 
 Credit: Model [Genoge-style Miku](https://bowlroll.net/file/320915)
 
-> **Note**: This tool is currently in alpha, and its UI and workflows may change.
-
 ## Quick start [#クイックスタート]
 
 1. Download the latest ZIP from the [GitHub releases page](https://github.com/yohawing/maya_mmd_tools/releases) and extract it to a temporary folder.

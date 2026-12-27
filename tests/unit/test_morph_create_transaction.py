@@ -76,6 +76,26 @@ def test_create_rejects_inconsistent_source_before_writes(raw):
     assert not any(call[0] == "create_node" for call in adapter.calls)
 
 
+def test_create_lists_morph_in_facial_display_frame_only() -> None:
+    adapter, registry = _setup_adapter()
+    key = ("|Model", "mmd_display_frames_json")
+    root_frame = {"name": "Root", "name_english": "Root", "special_flag": 1, "elements": [{"type": 0, "index": 0}]}
+    facial = {"name": "表情", "name_english": "Exp", "special_flag": 1, "elements": [{"type": 1, "index": 0}]}
+    adapter.attrs[key] = json.dumps([root_frame, facial])
+    apply_morph_create("|Model", MmdMorphSpec("New", morph_type="bone"), adapter, registry_api=registry)
+    assert json.loads(adapter.attrs[key]) == [
+        root_frame, {**facial, "elements": [{"type": 1, "index": 0}, {"type": 1, "index": 1}]}
+    ]
+
+
+def test_create_accepts_empty_display_frame_metadata() -> None:
+    adapter, registry = _setup_adapter()
+    key = ("|Model", "mmd_display_frames_json")
+    adapter.attrs[key] = ""
+    apply_morph_create("|Model", MmdMorphSpec("New", morph_type="bone"), adapter, registry_api=registry)
+    assert adapter.attrs[key] == ""
+
+
 def test_nonempty_create_fails_before_any_scene_write() -> None:
     adapter, registry = _setup_adapter()
     morph = MmdMorphSpec(

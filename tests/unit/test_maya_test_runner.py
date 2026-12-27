@@ -1,6 +1,6 @@
 """Verify the mayapy runner restores only the plugin instance it loaded."""
 
-from unittest import TestCase
+from unittest import TestCase, TestLoader
 from unittest.mock import MagicMock, patch
 
 from tests import maya_test_runner
@@ -62,3 +62,18 @@ class TestGlobalTestPluginLifecycle(TestCase):
             maya_test_runner.run_tests("gui")
 
         self.assertEqual(["settings", "discovery"], events)
+
+
+class TestShardSelection(TestCase):
+    """Test how a parallel run divides the suite."""
+
+    def test_shards_cover_every_test_once_in_order(self):
+        suite = TestLoader().loadTestsFromTestCase(TestGlobalTestPluginLifecycle)
+        expected = [test.id() for test in maya_test_runner.get_all_tests(suite)]
+
+        shards = [
+            [test.id() for test in maya_test_runner.select_shard(suite, index, 3)] for index in range(3)
+        ]
+
+        self.assertEqual(sorted(sum(shards, [])), sorted(expected))
+        self.assertEqual(shards[1], expected[1::3])

@@ -10,6 +10,7 @@ First, open the Maya Script Editor and look for the first error or warning. The 
 
 | Symptom | What to check first | Fix |
 | --- | --- | --- |
+| Installation reports `This download does not contain the plug-in binaries`, or a DLL fails to load | Where you got the ZIP | Use `maya_mmd_tools-*.zip` from the [releases page](https://github.com/yohawing/maya_mmd_tools/releases/latest), not `Code > Download ZIP` |
 | The `MMD` menu does not appear | `mmd_tools_plugin.py` in the Plug-in Manager, and `Plugin initialization failed` in the Script Editor | Select the `Loaded` checkbox. If you just installed the plugin, restart Maya as described in [Installation](/getting-started/installation) |
 | Model import fails with `PMX import requires C++ Fast Load` | Your Maya version, and the `maya_mmd_tools` folder in the installation location | Make sure you are using Maya 2024–2027, then reinstall from the release ZIP |
 | Selecting `MMD Render` leaves the standard display unchanged | `This model has no MMD render data` in the Script Editor | Make sure Maya is running in DirectX 11, then import the model again into a new scene |

@@ -205,6 +205,8 @@ class ResetPoseTransaction:
                 )
 
     def _capture_channels(self, cmds) -> tuple[_ChannelSnapshot, ...]:
+        from ..converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
+
         snapshots = []
         for target in self.targets:
             paths = cmds.ls(target, long=True) or []
@@ -213,6 +215,8 @@ class ResetPoseTransaction:
             resolved = str(paths[0])
             for plug in self._target_plugs(target, resolved):
                 try:
+                    # A VMD import moves the keys of rig inputs to a proxy transform.
+                    plug = authoring_proxy_channel(plug, cmds)
                     value = cmds.getAttr(plug)
                     incoming = self._incoming(cmds, plug)
                 except Exception as exc:

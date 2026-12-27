@@ -119,6 +119,16 @@ cmds.redo()
 assert equal(coordinator.read_material_value(root, 0, shader), target)
 current = coordinator.read_material_value(root, 0, shader)
 
+# Japanese text must survive the write and Undo on a non-UTF-8 Windows code page.
+for name in ("\u984f", "\u8868\u60c5\u30bd\u80fd\u2460\u2661"):
+    renamed = replace(current, name=name)
+    assert equal(coordinator.apply_material_value_patch(root, renamed), renamed)
+    cmds.undo()
+    assert equal(coordinator.read_material_value(root, 0, shader), current)
+    cmds.redo()
+    current = coordinator.read_material_value(root, 0, shader)
+    assert current.name == name, ascii(current.name)
+
 
 def raw(payload):
     return json.loads(cmds.mmdAuthoringSetMaterialValues(payload=json.dumps(payload, separators=(",", ":"))))

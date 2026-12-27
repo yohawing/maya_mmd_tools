@@ -93,6 +93,32 @@ def test_semistandard_template_matches_tda_structure_fixture_contract() -> None:
         assert bones[name].grant_parent_index is not None
 
 
+def test_semistandard_knee_limits_reach_pmx_export() -> None:
+    """The template must use the IK link keys that rigging and PMX export read."""
+    bones = load_model_template("pmx20-semistandard-v1").spec.bones
+    names = {bone.index: bone.name for bone in bones}
+    links = {names[link["bone"]]: link for bone in bones for link in bone.ik_links}
+    assert set(links) == {f"{side}{part}" for side in "左右" for part in ("足", "ひざ", "足首")}
+    for name, link in links.items():
+        assert set(link) <= {"bone", "limit_enabled", "lower_limit", "upper_limit"}
+        assert link["limit_enabled"] is name.endswith("ひざ")
+        if link["limit_enabled"]:
+            assert tuple(link["lower_limit"]) == (-3.14, 0, 0)
+            assert tuple(link["upper_limit"]) == (-0.01, 0, 0)
+
+
+def test_semistandard_ik_and_d_bones_deform_after_the_legs() -> None:
+    """MMD evaluates by layer then index; D bones must read the leg after IK."""
+    bones = load_model_template("pmx20-semistandard-v1").spec.bones
+    layers = {bone.name: bone.transform_layer for bone in bones}
+    order = sorted(bones, key=lambda bone: (bone.transform_layer, bone.index))
+    rank = {bone.name: position for position, bone in enumerate(order)}
+    late = {f"{side}{part}" for side in "左右" for part in ("足ＩＫ", "つま先ＩＫ", "足D", "ひざD", "足首D", "足先EX")}
+    assert {name for name, layer in layers.items() if layer} == late
+    for side in "左右":
+        assert rank[f"{side}足首"] < rank[f"{side}足ＩＫ"] < rank[f"{side}つま先ＩＫ"] < rank[f"{side}足D"]
+
+
 def test_instantiation_overrides_only_model_names_and_is_fresh() -> None:
     original = load_model_template("pmx20-basic-v1")
     instance = instantiate_model_template("pmx20-basic-v1", "モデル名", "Model Name")
