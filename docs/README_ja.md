@@ -45,7 +45,7 @@ VMDの読み込み時に、IKや付与をリグに残すか、各フレームの
 
 - Autodesk Maya 2024〜2027（Python 3.10以降を同梱）
 - Windows 11
-- macOS 向けバイナリも同梱しています
+- macOS向けバイナリも同梱しています。macOS版Mayaでの動作は未検証です。
 
 [リリースページ](https://github.com/yohawing/maya_mmd_tools/releases/latest)の`maya_mmd_tools-*.zip`を使ってください。`Code > Download ZIP`のZIPにはプラグイン本体が含まれません。
 
