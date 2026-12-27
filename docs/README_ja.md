@@ -3,8 +3,7 @@
 Maya MMD Toolsは、MikuMikuDance（MMD）のモデルとモーションをAutodesk Mayaで編集するプラグインです。編集したモデルはPMX、モーションはVMDで書き出せます。
 
 - [English README](../README.md)
-- [最新版をダウンロード](https://github.com/yohawing/maya_mmd_tools/releases/latest)
-- 公式サイト — [日本語](https://yohawing.github.io/maya_mmd_tools/) · [English](https://yohawing.github.io/maya_mmd_tools/en/) · [简体中文](https://yohawing.github.io/maya_mmd_tools/zh-CN/) · [繁體中文](https://yohawing.github.io/maya_mmd_tools/zh-TW/)
+- [ドキュメント](https://yohawing.github.io/maya_mmd_tools/)
 
 ![Mayaのビューポートに表示したモデルとMMD Editor](https://raw.githubusercontent.com/yohawing/maya_mmd_tools/e9b6d2c8767ee6b1da865059af6f7c4fcd099a37/docs/assets/feature.png)
 
@@ -46,7 +45,7 @@ VMDの読み込み時に、IKや付与をリグに残すか、各フレームの
 
 - Autodesk Maya 2024〜2027（Python 3.10以降を同梱）
 - Windows 11
-- macOS向けバイナリも同梱しています。macOS版Mayaでの動作は未検証です。
+- macOS 向けバイナリも同梱しています
 
 [リリースページ](https://github.com/yohawing/maya_mmd_tools/releases/latest)の`maya_mmd_tools-*.zip`を使ってください。`Code > Download ZIP`のZIPにはプラグイン本体が含まれません。
 
