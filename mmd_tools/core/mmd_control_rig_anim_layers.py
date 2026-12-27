@@ -193,20 +193,34 @@ def apply_mmd_control_rig_anim_layer_route(
         operations.append(("disconnect", control_plug, layered))
 
 
+def anim_layer_base_plug(cmds, plug: str) -> str:
+    """Return the plug below any animation layers added on top of ``plug``."""
+    while True:
+        sources = cmds.listConnections(plug, source=True, destination=False, plugs=True) or []
+        node, _, attribute = str(sources[0]).partition(".") if sources else ("", "", "")
+        if not node or not str(cmds.nodeType(node)).startswith("animBlendNode"):
+            return plug
+        plug = f"{node}.inputA{attribute[len('output'):]}"
+
+
 def restore_mmd_control_rig_anim_layer_route(
     cmds,
     route: Mapping[str, Any],
     control_plug: str,
 ) -> None:
-    """Return one controller-routed layer source to its original inputB."""
+    """Return one controller-routed layer source to its original inputB.
+
+    Layers added on the controller during EDIT stay there, without the source.
+    """
     current = resolve_mmd_control_rig_anim_layer_route(cmds, route)
     curve = current.get("curve")
     layered = current.get("blend")
     if not layered:
         raise MmdControlRigAnimLayerError("animLayer route layered plug is missing")
+    base_plug = anim_layer_base_plug(cmds, control_plug)
     incoming = [
         str(source)
-        for source in (cmds.listConnections(control_plug, source=True, destination=False, plugs=True) or [])
+        for source in (cmds.listConnections(base_plug, source=True, destination=False, plugs=True) or [])
     ]
     if incoming and (not curve or incoming != [curve]):
         raise MmdControlRigAnimLayerError(
@@ -214,8 +228,8 @@ def restore_mmd_control_rig_anim_layer_route(
         )
     if cmds.isConnected(control_plug, layered):
         cmds.disconnectAttr(control_plug, layered)
-    if curve and cmds.isConnected(curve, control_plug):
-        cmds.disconnectAttr(curve, control_plug)
+    if curve and cmds.isConnected(curve, base_plug):
+        cmds.disconnectAttr(curve, base_plug)
     if curve and not cmds.isConnected(curve, layered):
         cmds.connectAttr(curve, layered, force=False)
 

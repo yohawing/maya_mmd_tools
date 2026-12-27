@@ -258,6 +258,36 @@ class TestIkAnimationLayers(MayaTestBase):
         self.assertTrue(restore_and_remove_mmd_control_rig(root))
         self.assertFalse(cmds.ls(type="animCurveTT"))
 
+    def test_control_rig_built_after_motion_restores_under_added_layer(self):
+        """A motion stacked on the controls must not trap the rig in EDIT."""
+        from unittest.mock import patch
+
+        from mmd_tools.core import mmd_control_rig_motion as motion
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+
+        root = self._load_rig_scene(create_rig=False)
+        original = samples(root)
+        build_mmd_control_rig(root)
+        motion.enter_mmd_control_rig_edit(root)
+        editing = samples(root)
+        layer = self._stack_motion(root)
+        stacked = samples(root)
+        self.assertGreater(samples_delta(original, stacked), 1e-2)
+
+        # A failed restore must leave the edited pose and its connections alone.
+        with patch.object(motion, "_restore_offsets", side_effect=RuntimeError("forced")):
+            with self.assertRaisesRegex(RuntimeError, "forced"):
+                motion.restore_mmd_control_rig_attached(root)
+        self.assertLess(samples_delta(stacked, samples(root)), 1e-5)
+        cmds.setAttr(f"{layer}.mute", True)
+        self.assertLess(samples_delta(editing, samples(root)), 1e-5)
+        cmds.setAttr(f"{layer}.mute", False)
+
+        self.assertEqual(motion.restore_mmd_control_rig_attached(root)["state"], "ATTACHED")
+        self.assertLess(samples_delta(original, samples(root)), 1e-5)
+        self.assertTrue(motion.restore_and_remove_mmd_control_rig(root))
+        self.assertLess(samples_delta(original, samples(root)), 1e-5)
+
     def test_additive_and_override_addition_preserve_creation_frame(self):
         for override in (False, True):
             with self.subTest(override=override):
