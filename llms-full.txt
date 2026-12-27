@@ -11,8 +11,6 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 
 クレジット：モデル[げのげ式ミク](https://bowlroll.net/file/320915)
 
-> **注意**：本ツールは現在アルファ版で、UIや操作手順が変更される可能性があります。
-
 ## クイックスタート
 
 1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードし、一時フォルダへ解凍します。
@@ -59,8 +57,6 @@ Bring MikuMikuDance (MMD) models and motions into a Maya scene while preserving 
 ![Screenshot of Maya MMD Tools](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
 Credit: Model [Genoge-style Miku](https://bowlroll.net/file/320915)
-
-> **Note**: This tool is currently in alpha, and its UI and workflows may change.
 
 ## Quick start [#クイックスタート]
 
@@ -193,7 +189,7 @@ Each release includes Windows binaries and universal macOS binaries (Apple Silic
 
 ## Download the files [#ファイルをダウンロードする]
 
-1. Download the latest ZIP from the [GitHub releases page](https://github.com/yohawing/maya_mmd_tools/releases).
+1. Download the latest `maya_mmd_tools-*.zip` from the [GitHub releases page](https://github.com/yohawing/maya_mmd_tools/releases). The ZIP from `Code > Download ZIP` on the repository page does not contain the plug-in binaries and cannot be installed.
 2. Extract the ZIP file to a temporary folder.
 
 ## Install by drag and drop [#ドラッグドロップでインストールする]
@@ -251,7 +247,7 @@ Next, go to [Load your first model](/maya_mmd_tools/en/getting-started/first-mod
 # Guides
 Source: https://yohawing.github.io/maya_mmd_tools/en/guides
 
-This page collects task-based guides for common operations after you load a model and motion in [Getting Started](/maya_mmd_tools/en/getting-started). This tool is in alpha, so the UI and workflows may change. See [Feature Support](/maya_mmd_tools/en/reference/features) for the support status of each feature.
+This page collects task-based guides for common operations after you load a model and motion in [Getting Started](/maya_mmd_tools/en/getting-started). See [Feature Support](/maya_mmd_tools/en/reference/features) for the support status of each feature.
 
 | What you want to do | Guide |
 | --- | --- |
@@ -454,7 +450,7 @@ The `Display` tab is a read-only picker. To add, remove, or reorder display fram
 The bottom bar provides pose actions and entry points for control rig operations.
 
 - **`Reset Pose`**: The circular arrow icon at the bottom left (shown on the `Body` and `Finger` tabs). Resets the selected bones or controllers to their initial pose, or resets the entire model when nothing is selected.
-- **`Mirror`**: The flip icon at the bottom left (shown on the `Body` and `Finger` tabs). Mirrors the current pose across left and right.
+- **`Mirror`**: The flip icon at the bottom left (shown on the `Body` and `Finger` tabs). Mirrors the pose of the selected bones or controllers onto the opposite side. If the opposite side is keyed, a key is set at the current frame. For keys on an animation layer, the key goes to the selected layer, or to the layer that already holds the keys if none is selected.
 - **`Manage rig`**: Opens the Control Rig Manager window.
 - **`Bake…`**: Opens the unified bake dialog to transfer motion between MMD and Control Rig, range-bake arm and leg `FK → IK` / `IK → FK`, or bake physics to controllers. See [Control Rig](/maya_mmd_tools/en/guides/control-rig) for details.
 
@@ -586,7 +582,7 @@ Under `Create Controllers from Physics` in rig management, create controllers wi
 
 - The control rig is built for the semi-standard bone structure.
 - Leg rotations, and bones whose connections conflict with bone morphs, can be moved only on the control rig.
-- Baking the control rig may reject motion that exceeds the curve-fitting tolerance.
+- VMD export cannot always reproduce the motion between frames with VMD curves. When it cannot, a warning names the bone or morph with the largest difference. Values on whole frames are exact.
 - When you import from the UI with both `Create MMD Control Rig` and `Bake Motion` enabled, `Bake Motion` takes priority.
 - HumanIK and the MMD control rig can't edit the same model at the same time.
 
@@ -1267,12 +1263,11 @@ To display a model loaded under OpenGL with MMD Render, switch the rendering eng
 
 ## Known Limitations [#既知の制限]
 
-- This tool is in alpha. The UI and workflows may change.
 - QDEF and SDEF are converted to BDEF4 on import. Because their specific deformation methods are not preserved, meshes may look thinner with some combinations of models and motions.
 - Leg rotation, and bones whose connections conflict with bone morphs, only work under the control rig. When a bone morph's connection conflicts with a bone's, you may be unable to move the bone.
 - PMD is supported for import only. Models are exported as PMX 2.0.
 - In MMD Render, the self-shadow distance value is preserved but not applied when rendering.
-- Baking the control rig to the timeline may reject motions that exceed the curve-fitting tolerance.
+- VMD export cannot always reproduce the motion between frames with VMD curves. When it cannot, a warning names the bone or morph with the largest difference. Values on whole frames are exact.
 
 For feature-specific limitations, such as physics accuracy and export coverage, see the notes in the [Feature Support List](/maya_mmd_tools/en/reference/features).
 
@@ -1281,7 +1276,7 @@ For feature-specific limitations, such as physics accuracy and export coverage, 
 # Feature Support
 Source: https://yohawing.github.io/maya_mmd_tools/en/reference/features
 
-This page summarizes support status by feature for PMX/PMD models and VMD/VPD animations. This tool is in alpha, so the scope of support may change. For system requirements and known limitations, see [Compatibility](/maya_mmd_tools/en/reference/compatibility).
+This page summarizes support status by feature for PMX/PMD models and VMD/VPD animations. For system requirements and known limitations, see [Compatibility](/maya_mmd_tools/en/reference/compatibility).
 
 Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experimental
 
@@ -1387,6 +1382,7 @@ First, open the Maya Script Editor and look for the first error or warning. The 
 
 | Symptom | What to check first | Fix |
 | --- | --- | --- |
+| Installation reports `This download does not contain the plug-in binaries`, or a DLL fails to load | Where you got the ZIP | Use `maya_mmd_tools-*.zip` from the [releases page](https://github.com/yohawing/maya_mmd_tools/releases/latest), not `Code > Download ZIP` |
 | The `MMD` menu does not appear | `mmd_tools_plugin.py` in the Plug-in Manager, and `Plugin initialization failed` in the Script Editor | Select the `Loaded` checkbox. If you just installed the plugin, restart Maya as described in [Installation](/maya_mmd_tools/en/getting-started/installation) |
 | Model import fails with `PMX import requires C++ Fast Load` | Your Maya version, and the `maya_mmd_tools` folder in the installation location | Make sure you are using Maya 2024–2027, then reinstall from the release ZIP |
 | Selecting `MMD Render` leaves the standard display unchanged | `This model has no MMD render data` in the Script Editor | Make sure Maya is running in DirectX 11, then import the model again into a new scene |
@@ -1508,7 +1504,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/getting-started/installation
 
 ## ファイルをダウンロードする
 
-1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版のZIPをダウンロードします。
+1. [GitHubリリースページ](https://github.com/yohawing/maya_mmd_tools/releases)から最新版の`maya_mmd_tools-*.zip`をダウンロードします。リポジトリの`Code > Download ZIP`で入手したZIPにはプラグイン本体が含まれないため、インストールできません。
 2. ZIPファイルを一時フォルダへ解凍します。
 
 ## ドラッグ＆ドロップでインストールする
@@ -1566,7 +1562,7 @@ MMDシェーダーでの描画（MMD Render）はWindowsのDirectX 11専用で�
 # ガイド
 Source: https://yohawing.github.io/maya_mmd_tools/guides
 
-[はじめに](/maya_mmd_tools/getting-started)でモデルとモーションを読み込んだ後に、よく使う操作を目的別にまとめたガイドです。本ツールはアルファ版のため、UIや操作手順は変更される可能性があります。各機能の対応状況は[機能サポート一覧](/maya_mmd_tools/reference/features)を参照してください。
+[はじめに](/maya_mmd_tools/getting-started)でモデルとモーションを読み込んだ後に、よく使う操作を目的別にまとめたガイドです。各機能の対応状況は[機能サポート一覧](/maya_mmd_tools/reference/features)を参照してください。
 
 | やりたいこと | ガイド |
 | --- | --- |
@@ -1769,7 +1765,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/guides/animator-toolset
 ウィンドウ下部には、ポーズ調整とコントロールリグ操作のためのボタンが並びます。
 
 - **`Reset Pose`（ポーズをリセット）**：左下の回転矢印アイコン（`Body`・`Finger`タブで表示）。選択中のボーンやコントローラーを初期姿勢に戻します。何も選択していないときはモデル全体を戻します。
-- **`Mirror`（ミラー）**：左下の左右反転アイコン（`Body`・`Finger`タブで表示）。現在のポーズを左右反転します。
+- **`Mirror`（ミラー）**：左下の左右反転アイコン（`Body`・`Finger`タブで表示）。選択中のボーンやコントローラーのポーズを、反対側へ左右反転して写します。反対側にキーがある場合は、現在のフレームにキーを打ちます。キーがアニメーションレイヤーにあるときは、選択中のレイヤー、選択がなければ元のキーがあるレイヤーに打ちます。
 - **`Manage rig`（リグ管理）**：コントロールリグ管理ウィンドウを開きます。
 - **`Bake…`（ベイク…）**：統合ベイクダイアログを開き、MMDとコントロールリグの相互ベイク、腕や脚の`FK → IK`・`IK → FK`範囲ベイク、物理のコントローラーへのベイクを実行します。手順の詳細は[コントロールリグ](/maya_mmd_tools/guides/control-rig)を参照してください。
 
@@ -1901,7 +1897,7 @@ v0.9.0以降の機能です。肩やひじを順に回してポーズを作る�
 
 - コントロールリグは準標準ボーン構成に基づいて作成されます。
 - 脚の回転や、ボーンモーフと接続が競合するボーンは、コントロールリグ上でのみ動かせます。
-- コントロールリグのベイクは、カーブ当てはめの許容誤差を超えるモーションを拒否する場合があります。
+- VMDエクスポートでは、フレームとフレームの間の動きをVMDの曲線で再現しきれないことがあります。その場合は、最も差が大きいボーンまたはモーフの名前を警告に表示します。整数フレームの値は一致します。
 - UIからインポートするとき、`Create MMD Control Rig`（MMDコントロールリグを作成）と`Bake Motion`（モーションをベイク）を両方有効にすると、`Bake Motion`が優先されます。
 - HumanIKとMMDコントロールリグは、同じモデルを同時に編集できません。
 
@@ -2461,7 +2457,7 @@ Mayaのインストール先は、環境変数`MAYA_LOCATION_<バージョン>`�
 # Mayaを使わない単体テスト（CIと同じ）
 uvx nox -s ci_unit
 
-# mayapyでの単体テスト
+# 単体テスト（mayapyで実行した後、pytest形式のテストをuvxで実行）
 uvx nox -s tests
 
 # mayapyでの統合テスト
@@ -2582,12 +2578,11 @@ OpenGLで読み込んだモデルを後からMMD Renderで表示するには、�
 
 ## 既知の制限
 
-- 本ツールはアルファ版です。UIや操作手順は変更される可能性があります。
 - QDEF・SDEFはBDEF4へ変換して読み込みます。固有の変形方式を保持しないため、モデルとモーションの組み合わせによってはメッシュが痩せて見える場合があります。
 - 脚の回転や、ボーンモーフと接続が競合するボーンは、コントロールリグの下でしか動作しません。ボーンモーフとボーンの接続が競合すると、ボーンを動かせなくなる場合があります。
 - PMDはインポートのみに対応しています。モデルの書き出しはPMX 2.0です。
 - MMD Renderでは、セルフシャドウの距離の値は保持されますが描画には反映されません。
-- コントロールリグのタイムラインのベイクは、カーブ当てはめの許容誤差を超えるモーションを拒否する場合があります。
+- VMDエクスポートでは、フレームとフレームの間の動きをVMDの曲線で再現しきれないことがあります。その場合は、最も差が大きいボーンまたはモーフの名前を警告に表示します。整数フレームの値は一致します。
 
 物理演算の精度やエクスポートの対象範囲など、機能ごとの制限は[機能サポート一覧](/maya_mmd_tools/reference/features)の備考を参照してください。
 
@@ -2596,7 +2591,7 @@ OpenGLで読み込んだモデルを後からMMD Renderで表示するには、�
 # 機能サポート一覧
 Source: https://yohawing.github.io/maya_mmd_tools/reference/features
 
-PMX・PMDモデルとVMD・VPDアニメーションについて、機能ごとの対応状況をまとめています。本ツールはアルファ版のため、対応範囲は今後変わる可能性があります。動作環境と既知の制限は[互換性](/maya_mmd_tools/reference/compatibility)を参照してください。
+PMX・PMDモデルとVMD・VPDアニメーションについて、機能ごとの対応状況をまとめています。動作環境と既知の制限は[互換性](/maya_mmd_tools/reference/compatibility)を参照してください。
 
 凡例：✅ 対応 · ℹ️ 一部対応／制限あり · 🧪 試験的
 
@@ -2702,6 +2697,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/reference/troubleshooting
 
 | 症状 | 最初に調べる箇所 | 対処 |
 | --- | --- | --- |
+| インストール時に`This download does not contain the plug-in binaries`と表示される、またはDLLの読み込みエラーになる | ZIPの入手元 | `Code > Download ZIP`ではなく、[リリースページ](https://github.com/yohawing/maya_mmd_tools/releases/latest)の`maya_mmd_tools-*.zip`を使う |
 | `MMD`メニューが表示されない | プラグインマネージャーの`mmd_tools_plugin.py`、スクリプトエディタの`Plugin initialization failed` | `ロード`にチェックを入れる。インストール直後なら[インストール](/maya_mmd_tools/getting-started/installation)の手順どおりにMayaを再起動する |
 | モデルのインポートが`PMX import requires C++ Fast Load`で失敗する | Mayaのバージョン、インストール先の`maya_mmd_tools`フォルダ | Maya 2024〜2027で使っているか確かめ、リリースZIPから再インストールする |
 | `MMD Render`を選んでも標準表示のままになる | スクリプトエディタの`This model has no MMD render data` | DirectX 11の状態で、新しいシーンにモデルを読み込み直す |
@@ -2738,8 +2734,6 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN
 ![Maya MMD Tools 的屏幕截图](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
 致谢：模型 [げのげ式ミク](https://bowlroll.net/file/320915)
-
-> **注意**：本工具目前为 Alpha 版，UI 和操作步骤可能会有变更。
 
 ## 快速开始 [#クイックスタート]
 
@@ -2872,7 +2866,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/getting-started/installa
 
 ## 下载文件 [#ファイルをダウンロードする]
 
-1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 ZIP。
+1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 `maya_mmd_tools-*.zip`。通过仓库页面的 `Code > Download ZIP` 获得的 ZIP 不包含插件二进制文件，无法安装。
 2. 将 ZIP 文件解压到一个临时文件夹。
 
 ## 通过拖放安装 [#ドラッグドロップでインストールする]
@@ -2930,7 +2924,7 @@ MMD Editor 的显示语言可以在 `Settings`（设置）选项卡（图中 1�
 # 指南
 Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/guides
 
-本指南按用途整理了在[入门](/maya_mmd_tools/zh-CN/getting-started)中导入模型和动作之后的常用操作。本工具目前为 Alpha 版，UI 和操作步骤可能会有变更。各功能的支持情况请参阅[功能支持列表](/maya_mmd_tools/zh-CN/reference/features)。
+本指南按用途整理了在[入门](/maya_mmd_tools/zh-CN/getting-started)中导入模型和动作之后的常用操作。各功能的支持情况请参阅[功能支持列表](/maya_mmd_tools/zh-CN/reference/features)。
 
 | 想要做的事 | 指南 |
 | --- | --- |
@@ -3133,7 +3127,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset
 窗口底部排列着姿势调整和控制绑定相关操作的按钮。
 
 - **`Reset Pose`（重置姿势）**：左下角的旋转箭头图标（在 `Body` 和 `Finger` 选项卡中显示）。将选中的骨骼或控制器恢复到初始姿势；未选择任何对象时则重置整个模型。
-- **`Mirror`（镜像）**：左下角的左右翻转图标（在 `Body` 和 `Finger` 选项卡中显示）。将当前姿势左右镜像翻转。
+- **`Mirror`（镜像）**：左下角的左右翻转图标（在 `Body` 和 `Finger` 选项卡中显示）。将所选骨骼或控制器的姿势左右镜像到另一侧。如果另一侧已有关键帧，则在当前帧设置关键帧。关键帧位于动画层时，会写入所选的层；未选择层时，写入原有关键帧所在的层。
 - **`Manage rig`（管理绑定）**：打开控制绑定管理窗口。
 - **`Bake…`（烘焙…）**：打开统一烘焙对话框，执行 MMD 与控制绑定互转、手臂和腿部的 `FK → IK`／`IK → FK` 范围烘焙，以及物理到控制器的烘焙。详细步骤请参阅[控制绑定](/maya_mmd_tools/zh-CN/guides/control-rig)。
 
@@ -3265,7 +3259,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/control-rig
 
 - 控制绑定基于准标准骨骼结构创建。
 - 腿部旋转，以及连接与骨骼变形（Bone Morph）冲突的骨骼，只能在控制绑定上进行操作。
-- 控制绑定的烘焙可能会拒绝超出曲线拟合容差的动作。
+- VMD 导出有时无法用 VMD 曲线完全再现帧与帧之间的动作。此时会显示警告，并指出差异最大的骨骼或变形（morph）。整数帧上的值保持一致。
 - 通过 UI 导入时，如果同时启用 `Create MMD Control Rig`（创建 MMD 控制绑定）和 `Bake Motion`（烘焙动作），将优先执行 `Bake Motion`。
 - HumanIK 与 MMD 控制绑定不能同时编辑同一个模型。
 
@@ -3946,12 +3940,11 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/compatibility
 
 ## 已知限制 [#既知の制限]
 
-- 本工具为 Alpha 版。UI 和操作步骤可能会发生变化。
 - QDEF 和 SDEF 会转换为 BDEF4 后导入。由于不保留其特有的变形方式，根据模型与动作的组合，网格可能会显得变瘦。
 - 腿部旋转，以及与骨骼变形（Bone Morph）存在连接冲突的骨骼，只能在控制绑定（Control Rig）下工作。骨骼变形与骨骼的连接发生冲突时，可能导致骨骼无法移动。
 - PMD 仅支持导入。模型导出格式为 PMX 2.0。
 - 在 MMD Render 中，自阴影距离的值会被保留，但不会反映到渲染结果中。
-- 控制绑定的时间轴烘焙可能会拒绝超出曲线拟合容差的动作。
+- VMD 导出有时无法用 VMD 曲线完全再现帧与帧之间的动作。此时会显示警告，并指出差异最大的骨骼或变形（morph）。整数帧上的值保持一致。
 
 物理模拟精度、导出范围等各项功能的限制，请参阅[功能支持一览](/maya_mmd_tools/zh-CN/reference/features)中的备注。
 
@@ -3960,7 +3953,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/compatibility
 # 功能支持一览
 Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/features
 
-本页汇总了 PMX・PMD 模型与 VMD・VPD 动画各项功能的支持情况。本工具目前为 Alpha 版，支持范围今后可能会有变化。运行环境与已知限制请参阅[兼容性](/maya_mmd_tools/zh-CN/reference/compatibility)。
+本页汇总了 PMX・PMD 模型与 VMD・VPD 动画各项功能的支持情况。运行环境与已知限制请参阅[兼容性](/maya_mmd_tools/zh-CN/reference/compatibility)。
 
 图例：✅ 支持 · ℹ️ 部分支持／有限制 · 🧪 实验性
 
@@ -4066,6 +4059,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-CN/reference/troubleshootin
 
 | 症状 | 首先检查的位置 | 处理方法 |
 | --- | --- | --- |
+| 安装时提示`This download does not contain the plug-in binaries`，或 DLL 加载出错 | ZIP 的来源 | 使用[发布页面](https://github.com/yohawing/maya_mmd_tools/releases/latest)上的`maya_mmd_tools-*.zip`，而不是`Code > Download ZIP` |
 | 不显示`MMD`菜单 | 插件管理器（Plug-in Manager）中的`mmd_tools_plugin.py`，脚本编辑器中的`Plugin initialization failed` | 勾选`Loaded`。如果刚完成安装，请按照[安装](/maya_mmd_tools/zh-CN/getting-started/installation)中的步骤重启 Maya |
 | 模型导入失败并提示`PMX import requires C++ Fast Load` | Maya 版本、安装位置的`maya_mmd_tools`文件夹 | 确认使用的是 Maya 2024～2027，并从发布版 ZIP 重新安装 |
 | 选择`MMD Render`后仍保持标准显示 | 脚本编辑器中的`This model has no MMD render data` | 在 DirectX 11 下，于新场景中重新导入模型 |
@@ -4102,8 +4096,6 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW
 ![Maya MMD Tools 的螢幕截圖](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
 版權資訊：模型 [げのげ式ミク](https://bowlroll.net/file/320915)
-
-> **注意**：本工具目前為 Alpha 版，UI 與操作步驟可能會有所變更。
 
 ## 快速入門 [#クイックスタート]
 
@@ -4236,7 +4228,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/getting-started/installa
 
 ## 下載檔案 [#ファイルをダウンロードする]
 
-1. 從 [GitHub 發行頁面](https://github.com/yohawing/maya_mmd_tools/releases)下載最新版的 ZIP。
+1. 從 [GitHub 發行頁面](https://github.com/yohawing/maya_mmd_tools/releases)下載最新版的 `maya_mmd_tools-*.zip`。從儲存庫頁面的 `Code > Download ZIP` 取得的 ZIP 不含外掛程式二進位檔，無法安裝。
 2. 將 ZIP 檔解壓縮到暫存資料夾。
 
 ## 以拖放方式安裝 [#ドラッグドロップでインストールする]
@@ -4294,7 +4286,7 @@ MMD Editor 的顯示語言可在`Settings`（設定）分頁（圖中 1）的`La
 # 指南
 Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/guides
 
-本指南依目的整理了在[快速入門](/maya_mmd_tools/zh-TW/getting-started)中載入模型與動作之後的常用操作。本工具目前為 Alpha 版，UI 與操作步驟可能會有所變更。各功能的支援狀況請參閱[功能支援一覽](/maya_mmd_tools/zh-TW/reference/features)。
+本指南依目的整理了在[快速入門](/maya_mmd_tools/zh-TW/getting-started)中載入模型與動作之後的常用操作。各功能的支援狀況請參閱[功能支援一覽](/maya_mmd_tools/zh-TW/reference/features)。
 
 | 想做的事 | 指南 |
 | --- | --- |
@@ -4497,7 +4489,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset
 視窗下方排列著姿勢調整與控制骨架相關操作的按鈕。
 
 - **`Reset Pose`（重設姿勢）**：左下角的旋轉箭頭圖示（於 `Body` 與 `Finger` 分頁顯示）。將選取的骨骼或控制器恢復至初始姿勢；未選取任何項目時則重設整個模型。
-- **`Mirror`（鏡像）**：左下角的左右翻轉圖示（於 `Body` 與 `Finger` 分頁顯示）。將目前姿勢左右鏡像翻轉。
+- **`Mirror`（鏡像）**：左下角的左右翻轉圖示（於 `Body` 與 `Finger` 分頁顯示）。將所選骨骼或控制器的姿勢左右鏡像到另一側。如果另一側已有關鍵影格，則在目前影格設定關鍵影格。關鍵影格位於動畫圖層時，會寫入所選的圖層；未選擇圖層時，寫入原有關鍵影格所在的圖層。
 - **`Manage rig`（骨架管理）**：開啟控制骨架管理視窗。
 - **`Bake…`（烘焙…）**：開啟整合烘焙對話框，執行 MMD 與控制骨架之間的轉換、手臂與腿部的 `FK → IK`／`IK → FK` 範圍烘焙，以及將物理烘焙至控制器。詳細步驟請參閱[控制骨架](/maya_mmd_tools/zh-TW/guides/control-rig)。
 
@@ -4629,7 +4621,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/control-rig
 
 - 控制骨架是依據準標準骨骼結構建立的。
 - 腿部旋轉，以及與骨骼變形（bone morph）連接發生衝突的骨骼，只能在控制骨架上操作。
-- 控制骨架的烘焙可能會拒絕超出曲線擬合容許誤差的動作。
+- VMD 匯出有時無法用 VMD 曲線完全重現影格與影格之間的動作。此時會顯示警告，並指出差異最大的骨骼或變形（morph）。整數影格上的值保持一致。
 - 從 UI 匯入時，若同時啟用 `Create MMD Control Rig`（建立 MMD 控制骨架）與 `Bake Motion`（烘焙動作），會以 `Bake Motion` 為優先。
 - HumanIK 與 MMD 控制骨架無法同時編輯同一個模型。
 
@@ -5310,12 +5302,11 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/compatibility
 
 ## 已知限制 [#既知の制限]
 
-- 本工具為 Alpha 版，UI 與操作步驟可能會變更。
 - QDEF 與 SDEF 會轉換為 BDEF4 後匯入。由於不保留原有的變形方式，部分模型與動作的組合可能會讓網格看起來變瘦。
 - 腿部旋轉，以及連接與骨骼 Morph 衝突的骨骼，只有在控制骨架（Control Rig）底下才能正常運作。骨骼 Morph 與骨骼的連接發生衝突時，可能會無法移動該骨骼。
 - PMD 僅支援匯入，模型會匯出為 PMX 2.0。
 - 在 MMD Render 中，自陰影的距離值會保留，但不會反映在繪製結果上。
-- 控制骨架的時間軸烘焙（Bake），可能會拒絕處理超出曲線擬合容許誤差的動作。
+- VMD 匯出有時無法用 VMD 曲線完全重現影格與影格之間的動作。此時會顯示警告，並指出差異最大的骨骼或變形（morph）。整數影格上的值保持一致。
 
 物理運算的精度、匯出的適用範圍等各功能的限制，請參閱[功能支援一覽](/maya_mmd_tools/zh-TW/reference/features)的備註。
 
@@ -5324,7 +5315,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/compatibility
 # 功能支援一覽
 Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/features
 
-本頁彙整 PMX・PMD 模型與 VMD・VPD 動畫各項功能的支援狀況。本工具目前為 Alpha 版，支援範圍日後可能會有所變動。執行環境與已知限制請參閱[相容性](/maya_mmd_tools/zh-TW/reference/compatibility)。
+本頁彙整 PMX・PMD 模型與 VMD・VPD 動畫各項功能的支援狀況。執行環境與已知限制請參閱[相容性](/maya_mmd_tools/zh-TW/reference/compatibility)。
 
 圖例：✅ 支援 · ℹ️ 部分支援／有限制 · 🧪 實驗性
 
@@ -5430,6 +5421,7 @@ Source: https://yohawing.github.io/maya_mmd_tools/zh-TW/reference/troubleshootin
 
 | 症狀 | 優先檢查的位置 | 處理方式 |
 | --- | --- | --- |
+| 安裝時顯示 `This download does not contain the plug-in binaries`，或 DLL 載入錯誤 | ZIP 的來源 | 使用[發行頁面](https://github.com/yohawing/maya_mmd_tools/releases/latest)上的 `maya_mmd_tools-*.zip`，而不是 `Code > Download ZIP` |
 | 沒有顯示 `MMD` 選單 | Plug-in Manager（外掛程式管理員）中的 `mmd_tools_plugin.py`、Script Editor 中的 `Plugin initialization failed` | 勾選 `Loaded`（載入）。若是剛安裝完成，請依照[安裝](/maya_mmd_tools/zh-TW/getting-started/installation)的步驟重新啟動 Maya |
 | 模型匯入失敗並顯示 `PMX import requires C++ Fast Load` | Maya 的版本、安裝位置的 `maya_mmd_tools` 資料夾 | 確認使用的是 Maya 2024～2027，並從發行版 ZIP 重新安裝 |
 | 選擇 `MMD Render` 後仍維持標準顯示 | Script Editor 中的 `This model has no MMD render data` | 在 DirectX 11 的狀態下，於新場景中重新載入模型 |

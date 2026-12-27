@@ -4,7 +4,7 @@ description: >-
   Task-based guides covering everything from loading models to editing, physics,
   rendering, and export.
 ---
-This page collects task-based guides for common operations after you load a model and motion in [Getting Started](/maya_mmd_tools/en/getting-started). This tool is in alpha, so the UI and workflows may change. See [Feature Support](/maya_mmd_tools/en/reference/features) for the support status of each feature.
+This page collects task-based guides for common operations after you load a model and motion in [Getting Started](/maya_mmd_tools/en/getting-started). See [Feature Support](/maya_mmd_tools/en/reference/features) for the support status of each feature.
 
 | What you want to do | Guide |
 | --- | --- |
