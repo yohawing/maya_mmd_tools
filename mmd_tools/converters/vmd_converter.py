@@ -682,8 +682,9 @@ class VmdConverter:
 
             if (
                 control_rig_transaction is not None
+                # A new layer has its own curves, so earlier motions keep theirs.
                 and (
-                    not self.use_vmd_rotation_time_curve
+                    not (self.use_vmd_rotation_time_curve or self.use_animation_layers)
                     or import_context.clear_existing_motion
                 )
                 and getattr(import_context.vmd_data, "bone_frames", None)
@@ -906,7 +907,6 @@ class VmdConverter:
                     control_rig_transaction.get(
                         "staged_rotation_time_curve_nodes", []
                     ),
-                    clear_metadata=not bool(self._rotation_time_curve_records),
                 )
                 self._discard_mmd_control_rig_detached_motion_curves(
                     control_rig_transaction

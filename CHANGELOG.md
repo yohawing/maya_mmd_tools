@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 **Control Rig, HumanIK and motion import**
 
 - VMD import with MMD Control Rig and animation layers no longer refuses a third motion, motions with morph keys, a second model in the scene, or a model that already had a motion before its Control Rig was built. Layers it still cannot support are named in the message. (#197, #215)
+- Adding a second motion on a new layer with MMD Control Rig no longer removes the rotation interpolation of the first one, and deleting a motion's layer no longer blocks the next import or the removal of the rig.
 - HumanIK setup no longer reports a failed T-pose restore when Control Rig values were merely out of date. (#219)
 - HumanIK characterizes a model from its rest pose even when a VMD is already loaded, so retargeted motion is no longer turned by the current rotation of センター and other parent bones.
 - Deleting a Control Rig now also removes its physics controls and returns their keys to the bones. (#220)

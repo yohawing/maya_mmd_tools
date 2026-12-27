@@ -194,6 +194,61 @@ class TestIkAnimationLayers(MayaTestBase):
         self.assertLess(samples_delta(expected_morph, samples(morph[1], frames)), 1e-5)
         self.assertLess(samples_delta(expected_other, samples(other[1], frames)), 1e-5)
 
+    def _load_rig_scene(self, create_rig):
+        """Import the interpolated test motion on a model, with or without a rig."""
+        from mmd_tools.io.mmd_importer import import_mmd_file
+
+        cmds.file(new=True, force=True)
+        self.pmx = str(ROOT / "tests/data/mmt_test_model.pmx")
+        root = import_mmd_file(self.pmx, options=dict(
+            setup_rig=True, setup_bone_orientation=True, import_physics=False,
+            create_mmd_control_rig=create_rig, use_namespace=True,
+        ))
+        self._stack_motion(root, create_rig)
+        return root
+
+    def _stack_motion(self, root, create_rig=True):
+        """Add the test motion on a new layer and return that layer."""
+        from mmd_tools.io.mmd_importer import import_mmd_file
+
+        before = set(cmds.ls(type="animLayer") or [])
+        self.assertTrue(import_mmd_file(
+            str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"),
+            options=dict(
+                target_model=root, pmx_path=self.pmx, bake_mode=False,
+                create_mmd_control_rig=create_rig, clear_existing_motion=False,
+                use_animation_layers=True, start_frame=1,
+            ),
+        ))
+        layer, = set(cmds.ls(type="animLayer")) - before - {"BaseAnimation"}
+        return layer
+
+    def test_control_rig_second_motion_keeps_first_interpolation(self):
+        """A stacked motion must not delete the time curves of the first one."""
+        from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+
+        root = self._load_rig_scene(create_rig=True)
+        first_curves = set(cmds.ls(cmds.ls(type="animCurveTT"), uuid=True))
+        self.assertTrue(first_curves)
+        expected = samples(root)
+
+        layer = self._stack_motion(root)
+        curves = set(cmds.ls(cmds.ls(type="animCurveTT"), uuid=True))
+        self.assertLess(first_curves, curves)
+        records = read_mmd_control_rig_metadata(root)["rotationTimeCurves"]
+        self.assertEqual({row["rotationTimeCurveUuid"] for row in records}, curves)
+        cmds.setAttr(f"{layer}.mute", True)
+        self.assertLess(samples_delta(expected, samples(root)), 1e-5)
+
+        # Deleting a layer also deletes its time curves; that must not block
+        # the next motion or the removal of the rig.
+        from mmd_tools.core.mmd_control_rig_motion import restore_and_remove_mmd_control_rig
+
+        cmds.delete(layer)
+        self._stack_motion(root)
+        self.assertTrue(restore_and_remove_mmd_control_rig(root))
+        self.assertFalse(cmds.ls(type="animCurveTT"))
+
     def test_additive_and_override_addition_preserve_creation_frame(self):
         for override in (False, True):
             with self.subTest(override=override):
