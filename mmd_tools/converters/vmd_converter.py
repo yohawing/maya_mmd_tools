@@ -1648,8 +1648,9 @@ class VmdConverter:
         )
         from .vmd_rotation_time_curve import capture_vmd_rotation_time_curve_snapshot
 
-        prior_rotation_time_curve_snapshot = capture_vmd_rotation_time_curve_snapshot(
-            metadata
+        # Adding a layer never touches the curves of earlier motions.
+        prior_rotation_time_curve_snapshot = (
+            [] if only_adds_layer else capture_vmd_rotation_time_curve_snapshot(metadata)
         )
         outgoing_authored_routes = None
 
