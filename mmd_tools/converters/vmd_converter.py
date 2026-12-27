@@ -1614,10 +1614,15 @@ class VmdConverter:
             raise MMDImportException(message, reason_code=code)
 
         metadata = read_mmd_control_rig_metadata(target_model)
-        # Only entering EDIT rewires existing layers. A rig already in EDIT
-        # just receives another layer, whatever the current stack looks like.
-        already_editing = bool(metadata) and metadata.get("state") == CONTROL_RIG_EDIT
-        if not already_editing and cmds.objExists(target_model):
+        # Entering EDIT or replacing motion rewires existing layers. A rig in
+        # EDIT can receive another layer whatever the current stack looks like.
+        only_adds_layer = (
+            bool(metadata)
+            and metadata.get("state") == CONTROL_RIG_EDIT
+            and self.use_animation_layers
+            and not clear_existing_motion
+        )
+        if not only_adds_layer and cmds.objExists(target_model):
             try:
                 capture_mmd_control_rig_anim_layers(cmds, target_model)
             except MmdControlRigAnimLayerError as exc:

@@ -207,7 +207,7 @@ class TestIkAnimationLayers(MayaTestBase):
         self._stack_motion(root, create_rig)
         return root
 
-    def _stack_motion(self, root, create_rig=True):
+    def _stack_motion(self, root, create_rig=True, clear_existing_motion=False):
         """Add the test motion on a new layer and return that layer."""
         from mmd_tools.io.mmd_importer import import_mmd_file
 
@@ -216,7 +216,7 @@ class TestIkAnimationLayers(MayaTestBase):
             str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"),
             options=dict(
                 target_model=root, pmx_path=self.pmx, bake_mode=False,
-                create_mmd_control_rig=create_rig, clear_existing_motion=False,
+                create_mmd_control_rig=create_rig, clear_existing_motion=clear_existing_motion,
                 use_animation_layers=True, start_frame=1,
             ),
         ))
@@ -239,6 +239,15 @@ class TestIkAnimationLayers(MayaTestBase):
         self.assertEqual({row["rotationTimeCurveUuid"] for row in records}, curves)
         cmds.setAttr(f"{layer}.mute", True)
         self.assertLess(samples_delta(expected, samples(root)), 1e-5)
+
+        # Replacing motion under a stack is unsupported and must change nothing.
+        layers = cmds.ls(type="animLayer")
+        cmds.setAttr(f"{layer}.mute", False)
+        stacked = samples(root)
+        with self.assertRaisesRegex(Exception, "animation-layer ownership"):
+            self._stack_motion(root, clear_existing_motion=True)
+        self.assertEqual(cmds.ls(type="animLayer"), layers)
+        self.assertLess(samples_delta(stacked, samples(root)), 1e-5)
 
         # Deleting a layer also deletes its time curves; that must not block
         # the next motion or the removal of the rig.
