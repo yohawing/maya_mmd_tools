@@ -251,6 +251,29 @@ def test_create_semistandard_model_registers_full_rig_and_cube_intent() -> None:
     assert adapter.undo_open_count == adapter.undo_close_count == 1
 
 
+def test_follow_rig_factory_runs_once_after_bone_registration_inside_undo_chunk() -> None:
+    adapter = FakeMayaAdapter()
+    calls = []
+
+    def build(root: str) -> list[str]:
+        joints = adapter.list_relatives(root, allDescendents=True, type="joint")
+        names = {adapter.get_attr(f"{joint}.mmd_bone_name") for joint in joints}
+        calls.append((root, adapter.undo_open, names))
+        return []
+
+    initializer = MayaModelTemplateInitializer(
+        adapter,
+        metadata_backend_factory=_backend,
+        material_authoring_factory=FakeMaterialAuthoring,
+        mesh_factory=_mesh_factory,
+        follow_rig_factory=build,
+    )
+    result = initializer.create("pmx20-semistandard-v1", "準標準モデル", "Semi Model")
+
+    assert calls == [(result.root, True, {bone.name for bone in result.spec.bones})]
+    assert not adapter.undo_open
+
+
 def test_create_model_rolls_back_one_transaction_on_mesh_failure() -> None:
     adapter = FakeMayaAdapter()
 

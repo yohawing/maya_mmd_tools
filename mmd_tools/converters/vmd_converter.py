@@ -598,6 +598,24 @@ class VmdConverter:
         # refuse fail-closed while target_model is a HumanIK TARGET preview
         # or has an active Control Rig, with no implicit mode switching.
         self._enforce_humanik_import_gate(target_model)
+        if reduce_bake_keys and not self._preflight_reduced_bake_keys(
+            vmd_data=vmd_data,
+            vmd_bytes=vmd_bytes,
+            pmx_bytes=pmx_bytes,
+            pmx_path=pmx_path,
+            target_namespace=target_namespace,
+            bake_mode=bake_mode,
+        ):
+            return False
+        if getattr(vmd_data, "bone_frames", None):
+            from .authored_follow_rig import remove_authored_follow_rig
+
+            # Undo must not restore live grants on top of the imported keys.
+            undo_was_enabled, refresh_suspended = self._suspend_import_scene_updates()
+            try:
+                remove_authored_follow_rig(target_model)
+            finally:
+                self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
         registered_sparse_frames = self._resolve_registered_sparse_frames(
             vmd_data=vmd_data,
             vmd_bytes=vmd_bytes,
@@ -619,22 +637,6 @@ class VmdConverter:
                 clear_existing_motion=clear_existing_motion,
                 layer_name=layer_name,
             )
-        if reduce_bake_keys and not self._preflight_reduced_bake_keys(
-            vmd_data=vmd_data,
-            vmd_bytes=vmd_bytes,
-            pmx_bytes=pmx_bytes,
-            pmx_path=pmx_path,
-            target_namespace=target_namespace,
-            bake_mode=bake_mode,
-        ):
-            if control_rig_transaction is not None:
-                failure = MMDImportException(
-                    "MMD Control Rig import preflight failed",
-                    reason_code="control_rig_import_preflight_failed",
-                )
-                rollback_error = self._rollback_mmd_control_rig_import(control_rig_transaction)
-                self._raise_control_rig_import_failure(profile, failure, rollback_error)
-            return False
         import_start_time = None
         anim_layer_selection = None
         undo_was_enabled = True

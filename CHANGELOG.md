@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Newly created models now apply rotation grants by default, so D bones follow FK leg rotations. Importing VMD bone motion removes live follow from that model and bakes the grants into animation keys.
+
 ## [0.9.3] - 2026-12-27
 
 ### Changed
