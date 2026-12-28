@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- PMX models with bones whose local axis has a zero-length X or Z vector now import with a warning instead of being refused. Those bones are imported without a local axis. (#200)
+
 ## [0.9.3] - 2026-12-27
 
 ### Changed
