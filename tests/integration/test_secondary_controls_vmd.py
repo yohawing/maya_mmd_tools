@@ -10,6 +10,7 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
     ensure_redirected_authoring_proxy,
     resolve_redirected_authoring_proxy_authority,
 )
+from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core import secondary_bone_controls as controls
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
@@ -67,6 +68,48 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertAlmostEqual(cmds.getAttr(destination, time=5), expected)
         # A removed rig must leave nothing that blocks the next setup.
         build_mmd_control_rig(root)
+
+    def test_build_accepts_a_physics_bone_whose_vmd_proxy_feeds_ik(self):
+        """Hair IK links keep VMD rotation on the IK input, not on the driver."""
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+
+        fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
+        root = import_mmd_file(str(fixture), options={
+            "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
+        })
+        rows, world = controls._plan(cmds, root)
+        cmds.setAttr(f"{world}.enable", False)
+        row = next(item for item in rows if "rotateX" in item["channels"])
+        joint, driver = row["joint"], row["driver"]
+        solver = cmds.createNode("mmdCcdIk")
+        destinations = {
+            f"{kind}{axis}": (driver, controls._pre(driver, f"{kind}{axis}").split(".", 1)[1])
+            if kind == "translate" else (solver, f"inputRotate[0].inputRotateElement{axis}")
+            for kind in ("translate", "rotate") for axis in "XYZ"
+        }
+        proxy = ensure_redirected_authoring_proxy(joint, destinations)["rotateX"][0]
+        cmds.setKeyframe(proxy, attribute="rotateX", time=1, value=12.0)
+        cmds.currentTime(1, edit=True)
+        build_mmd_control_rig(root)
+
+        state = controls.build(root)
+        control = next(item for item in state["controls"] if item["joint"] == joint)["control"]
+        rotation = f"{solver}.inputRotate[0].inputRotateElementX"
+        self.assertAlmostEqual(cmds.getAttr(rotation), 12.0, places=4)
+        cmds.setKeyframe(control, attribute="rotateX", time=1, value=30.0)
+        cmds.currentTime(1, edit=True)
+        self.assertAlmostEqual(cmds.getAttr(rotation), 30.0, places=4)
+        routes = {joint: {
+            f"{kind}{axis}": controls.secondary_control_input_route(driver, joint, f"{kind}{axis}")
+            or destinations[f"{kind}{axis}"]
+            for kind in ("translate", "rotate") for axis in "XYZ"
+        }}
+        VmdSceneCollector()._merge_redirected_authoring_proxy_routes([joint], routes)
+        self.assertEqual(cmds.ls(routes[joint]["translateX"][0], long=True), [control])
+        self.assertEqual(routes[joint]["rotateX"], (proxy, "rotateX"))
+        controls.remove(root)
+        self.assertAlmostEqual(cmds.getAttr(f"{proxy}.rotateX"), 30.0, places=4)
+        self.assertEqual(resolve_redirected_authoring_proxy_authority(joint)[1], destinations)
 
     def test_build_import_remove_preserves_owned_proxy_and_layered_pose(self):
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"

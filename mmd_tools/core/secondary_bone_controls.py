@@ -228,9 +228,10 @@ def _plan(cmds, root):
         worlds.add(world[0])
         destinations = {channel: _pre(driver, channel) for channel in _CHANNELS}
         from mmd_tools.converters.vmd_redirected_authoring_proxy import resolve_redirected_authoring_proxy_authority
-        proxy_routes, authority, claimed = resolve_redirected_authoring_proxy_authority(joint)
+        proxy_routes, _authority, claimed = resolve_redirected_authoring_proxy_authority(joint)
         if claimed:
-            if not proxy_routes or any(f"{node}.{attr}" != destinations[channel] for channel, (node, attr) in authority.items()):
+            # A valid proxy may feed an IK solver instead of this driver.
+            if not proxy_routes:
                 raise ValueError(f"Stale VMD authoring proxy ownership: {joint}")
             destinations.update({channel: f"{node}.{attr}" for channel, (node, attr) in proxy_routes.items()})
         for channel in _CHANNELS:

@@ -3767,17 +3767,25 @@ class VmdSceneCollector:
                 ) if target[1] == _PHYSICS_PRE_INPUT_ATTRS.get(channel) else None
                 for channel, target in authority.items()
             }
-            if proxy_route and all(
-                secondary[channel] == current[channel] and secondary[channel]
-                for channel in authority
-            ):
+            # Only the driver channels can go through it: a hair IK link keeps
+            # its rotation on the solver input.
+            direct = [
+                channel for channel in authority
+                if not secondary[channel] or secondary[channel] != current[channel]
+            ]
+            if proxy_route and not direct:
                 continue
-            if not proxy_route or not redirected_authority_matches(current, authority):
+            if not proxy_route or not redirected_authority_matches(
+                {channel: current[channel] for channel in direct},
+                {channel: authority[channel] for channel in direct},
+            ):
                 raise ValueError(
                     "VMD collection blocked by stale redirected authoring proxy "
                     f"authority: {joint}; current={current!r}; authority={authority!r}"
                 )
-            routes.setdefault(route_key, {}).update(proxy_route)
+            routes.setdefault(route_key, {}).update(
+                {channel: proxy_route[channel] for channel in direct}
+            )
 
     def _merge_physics_authored_input_routes(
         self,
