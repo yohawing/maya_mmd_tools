@@ -21,12 +21,24 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
     def setUp(self):
         super().setUp()
         cmds.undoInfo(state=True)
-        import_mmd_file(str(DATA / "yw_test_model.pmx"), options={"setup_rig": True, "import_physics": False})
+        self._load_model()
+
+    def _load_model(self, **options):
+        options = {"setup_rig": True, "import_physics": False, **options}
+        import_mmd_file(str(DATA / "yw_test_model.pmx"), options=options)
         self.root = cmds.ls("*.mmd_model_name", objectsOnly=True, long=True)[0]
         self.joints = {
             cmds.getAttr(f"{joint}.mmd_bone_name"): joint
             for joint in cmds.listRelatives(self.root, allDescendents=True, type="joint", fullPath=True)
         }
+
+    def _presenter(self):
+        presenter = AnimationPresenter.__new__(AnimationPresenter)
+        presenter.maya_adapter = MayaCmdsAdapter()
+        presenter.app_state = SimpleNamespace(current_model_root=self.root)
+        presenter._bone_name_to_joint = self.joints
+        presenter._all_model_joints = list(self.joints.values())
+        return presenter
 
     def _import_motion(self):
         import_mmd_file(
@@ -35,13 +47,9 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
         )
         cmds.currentTime(10)
 
-    def _mirror(self, name):
-        presenter = AnimationPresenter.__new__(AnimationPresenter)
-        presenter.maya_adapter = MayaCmdsAdapter()
-        presenter.app_state = SimpleNamespace(current_model_root=self.root)
-        presenter._bone_name_to_joint = self.joints
-        presenter._all_model_joints = list(self.joints.values())
-        cmds.select(self.joints[name], replace=True)
+    def _mirror(self, name, node=None):
+        presenter = self._presenter()
+        cmds.select(node or self.joints[name], replace=True)
         mappings, _owner, model_uuid = presenter._mirror_mappings_for_selection()
         return MirrorPoseTransaction(
             presenter.maya_adapter, model_root=self.root, model_uuid=model_uuid, mappings=mappings
@@ -104,3 +112,19 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
 
         self._assert_close(self._values("右腕", TRANSLATE), attached)
         self._assert_close(self._values("右腕", ROTATE), (10, -20, -30))
+
+    def test_solver_result_is_not_written_to_the_opposite_control(self):
+        cmds.file(new=True, force=True)
+        self._load_model(create_mmd_control_rig=True)
+        presenter = self._presenter()
+        source, target = (presenter._preferred_rig_control(self.joints[name]) for name in ("左ひじ", "右ひじ"))
+        # Stand in for an IK, append or morph node between the control and its joint.
+        for channel in ROTATE:
+            plug = f"{self.joints['左ひじ']}.{channel}"
+            for driver in cmds.listConnections(plug, source=True, destination=False, plugs=True) or []:
+                cmds.disconnectAttr(driver, plug)
+        cmds.setAttr(f"{self.joints['左ひじ']}.rotate", 0, 40, 0)
+
+        self._mirror("左ひじ", source)
+
+        self._assert_close(cmds.getAttr(f"{target}.rotate")[0], (0, 0, 0))

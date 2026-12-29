@@ -342,8 +342,8 @@ class TestVmdSceneCollector(MayaTestBase):
         self.assertEqual(parsed.header.model_name, "カメラ・照明")
         self.assertEqual(
             [frame.frame_number for frame in parsed.camera_frames],
-            # Maya film (24 fps) samples 1/2/3 map to VMD 1/2/4 at 30 fps.
-            [1, 2, 4],
+            # Maya film (24 fps) range 1-3 covers VMD frames 1.25-3.75 at 30 fps.
+            [1, 2, 3, 4],
         )
         self.assertTrue(
             all(0.0 < abs(frame.distance) <= 1000.0 for frame in parsed.camera_frames)

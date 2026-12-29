@@ -64,6 +64,7 @@ from mmd_tools.converters.vmd_camera_animation import (
     ATTR_MMD_CAMERA_TARGET_NODE,
     MMD_CAMERA_EXPR_SCALE_ATTR,
     mmd_camera_rotation_from_maya_forward_up,
+    unwrap_mmd_camera_rotation,
 )
 from mmd_tools.converters.vmd_append_decomposition import collect_append_info
 from mmd_tools.converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
@@ -4690,8 +4691,8 @@ class VmdSceneCollector:
         with timeline_reader or nullcontext():
             try:
                 for camera in cameras:
-                    interpolation_by_time = (
-                        _camera_interpolation_by_time(camera)
+                    interpolation_by_frame = (
+                        _camera_interpolation_by_frame(camera, time_converter)
                         if preserve_interpolation
                         else {}
                     )
@@ -4723,8 +4724,15 @@ class VmdSceneCollector:
                         )
                     )
                     previous_rigless_distance = None
+                    previous_rotation = None
+                    # The sparse importer parents the camera to its rotating target.
+                    uses_orbit_rig = bool(
+                        camera_target
+                        and cmds.ls(camera_target, long=True)
+                        == cmds.listRelatives(camera, parent=True, fullPath=True)
+                    )
                     keyed_frames = (
-                        sorted(set(dense_frame_samples))
+                        _vmd_frame_sample_times(dense_frame_samples, time_converter)
                         if dense_sample
                         and dense_frame_samples is not None
                         else _filter_frame_range(
@@ -4778,6 +4786,15 @@ class VmdSceneCollector:
                                 (forward.x, forward.y, forward.z),
                                 (up.x, up.y, up.z),
                             )
+                            if uses_orbit_rig:
+                                previous_rotation = (
+                                    math.radians(read_value(camera_target, "rotateX", frame_number)),
+                                    math.radians(read_value(camera_target, "rotateY", frame_number)),
+                                    -math.radians(read_value(camera, "rotateZ", frame_number)),
+                                )
+                            if previous_rotation is not None:
+                                rotation = unwrap_mmd_camera_rotation(rotation, previous_rotation)
+                            previous_rotation = rotation
                             viewing_angle = _camera_viewing_angle(
                                 camera, camera_shape, frame_number, read_value
                             )
@@ -4825,6 +4842,9 @@ class VmdSceneCollector:
                                 (forward.x, forward.y, forward.z),
                                 (up.x, up.y, up.z),
                             )
+                            if previous_rotation is not None:
+                                rotation = unwrap_mmd_camera_rotation(rotation, previous_rotation)
+                            previous_rotation = rotation
                             viewing_angle = _camera_viewing_angle(
                                 camera, camera_shape, frame_number, read_value
                             )
@@ -4924,8 +4944,8 @@ class VmdSceneCollector:
                             "distance": distance,
                             "position": position,
                             "rotation": rotation,
-                            "interpolation": interpolation_by_time.get(
-                                float(frame_number),
+                            "interpolation": interpolation_by_frame.get(
+                                vmd_frame_number,
                                 _DEFAULT_CAMERA_INTERPOLATION,
                             ),
                             "viewing_angle": viewing_angle,
@@ -4972,7 +4992,7 @@ class VmdSceneCollector:
                     _key_times(color_node, color_attrs)
                 )
                 keyed_frames = (
-                    sorted(set(dense_frame_samples))
+                    _vmd_frame_sample_times(dense_frame_samples, time_converter)
                     if dense_sample
                     and dense_frame_samples is not None
                     else _filter_frame_range(
@@ -5424,6 +5444,18 @@ def _scene_maya_time_to_vmd_frame():
 def _vmd_frame_number(maya_time: float, time_converter) -> int:
     """Convert a Maya time to one integer VMD frame number."""
     return int(round(float(time_converter(maya_time))))
+
+
+def _vmd_frame_sample_times(maya_frames: Iterable[float], time_converter) -> list[float]:
+    """Return the Maya times of every whole VMD frame covering a dense range."""
+    samples = sorted(set(maya_frames))
+    if not samples:
+        return samples
+    offset = float(time_converter(0.0))
+    rate = float(time_converter(1.0)) - offset
+    first = math.floor(float(time_converter(samples[0])) + 1e-6)
+    last = math.ceil(float(time_converter(samples[-1])) - 1e-6)
+    return [(frame - offset) / rate for frame in range(first, last + 1)]
 
 
 def _deduplicate_frames(frames: Iterable[dict], key_fields: Sequence[str]) -> list[dict]:
@@ -6079,8 +6111,8 @@ def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
     raise RuntimeError(f"MMD light {light} has no supported color channels")
 
 
-def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
-    """Read optional sparse-import interpolation without making it mandatory."""
+def _camera_interpolation_by_frame(camera: str, time_converter) -> dict[int, bytes]:
+    """Read optional sparse-import interpolation by VMD frame number."""
     if not _has_attr(camera, _ATTR_MMD_CAMERA_INTERPOLATION_JSON):
         return {}
     try:
@@ -6091,17 +6123,22 @@ def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
         return {}
     if not isinstance(payload, Mapping) or payload.get("schema_version") != 1:
         return {}
-    result: dict[float, bytes] = {}
+    result: dict[int, bytes] = {}
     for record in payload.get("frames") or ():
         if not isinstance(record, Mapping):
             continue
         try:
-            maya_time = float(record["maya_time"])
+            seconds = record.get("seconds")
+            vmd_frame = (
+                float(time_converter(float(record["maya_time"])))
+                if seconds is None
+                else float(seconds) * 30.0
+            )
             interpolation = bytes(record["bytes"])
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if math.isfinite(maya_time) and maya_time >= 0 and len(interpolation) == 24:
-            result[maya_time] = interpolation
+        if math.isfinite(vmd_frame) and vmd_frame >= 0 and len(interpolation) == 24:
+            result[int(round(vmd_frame))] = interpolation
     return result
 
 
