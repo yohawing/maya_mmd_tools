@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MMD Control Rig controls are no longer huge on models that keep unused vertices far away from the body, such as TDA Rabbit Hole Miku. (#200)
 - PMX models with bones whose local axis has a zero-length X or Z vector now import with a warning instead of being refused. Those bones are imported without a local axis. (#200)
+- Restore MMD Rig in the HumanIK window no longer stops with "MMD-native ownership changed while active" after the MMD Control Rig was added or deleted. Setup in the Control Rig window is now refused with an explanation while HumanIK drives the model. (#199, #220)
 
 ## [0.9.3] - 2026-12-27
 

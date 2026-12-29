@@ -1,7 +1,7 @@
 """Pure contracts for the UUID-authoritative Control Rig Manager surface."""
 
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
@@ -135,6 +135,17 @@ def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
         call.assert_not_called()
         error = manager._set_status.call_args.kwargs["error"]
         assert "Time Editor clips" in str(error)
+
+
+def test_setup_is_refused_while_humanik_drives_the_model():
+    manager = _manager()
+    with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
+        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        return_value=SimpleNamespace(blocked="control_rig"),
+    ):
+        manager.perform_action("setup")
+    build.assert_not_called()
+    assert manager._set_status.call_args.kwargs["error"].reason_code == "rig_humanik"
 
 
 def test_show_manager_reuses_one_modeless_instance(monkeypatch):
