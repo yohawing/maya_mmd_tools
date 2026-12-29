@@ -292,6 +292,23 @@ class TestVmdParser(TestBase):
             # IK状態のリストが正しく設定されていることを確認
             self.assertIsInstance(ik_frame.ik_states, list)
 
+    def test_parse_ik_names_like_bone_names(self):
+        """IK名もCP932として読み、文字の途中で切れていても読込を止めないことを確認する。"""
+        names = {
+            "①髙ＩＫ": "①髙ＩＫ".encode("cp932"),
+            "あああああああああa\ufffd": "あああああああああaい".encode("cp932")[:20],
+        }
+        for expected, raw in names.items():
+            with self.subTest(expected=expected):
+                with tempfile.TemporaryDirectory() as directory:
+                    path = os.path.join(directory, "ik.vmd")
+                    data = VmdMock.create_custom_vmd(bone_frame_count=0, morph_frame_count=0, light_frame_count=0)
+                    record = struct.pack("<IIBI20sB", 1, 0, 1, 1, raw, 1)
+                    with open(path, "wb") as f:
+                        f.write(data[:-4] + record)
+                    parsed = mmd_parser.parse_mmd_file(path)
+                self.assertEqual(parsed.ik_show_hide_frames[0].ik_states, [(expected, 1)])
+
     def test_parse_morph_only_vmd(self):
         """camera/light/shadow/IK をすべて省略した morph-only VMD を読み込めることを確認する。"""
         fixture = os.path.join(os.path.dirname(__file__), "..", "data", "vmd", "morph_only.vmd")

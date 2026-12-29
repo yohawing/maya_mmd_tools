@@ -318,6 +318,18 @@ def clear_existing_motion(
                     translate["XYZ".index(channel[-1])]
                     if channel.startswith("translate") else 0.0
                 )
+    # An emptied curve would hold the joint behind a proxy at zero, not at rest.
+    for joint, translate in fallback_translates.items():
+        try:
+            proxy_route, _claimed = resolve_redirected_authoring_proxy(joint)
+        except Exception as exc:
+            context.logger.debug("Failed to resolve redirected VMD route for %s: %s", joint, exc)
+            continue
+        for channel, destination in proxy_route.items():
+            secondary_defaults[tuple(destination)] = (
+                translate["XYZ".index(channel[-1])]
+                if channel.startswith("translate") else 0.0
+            )
     routed_attrs = collect_clearable_authoring_attrs(
         authored_routes,
         target_joints,
@@ -494,6 +506,8 @@ def clear_existing_motion(
     # Restore the authored rest values without introducing new motion keys.
     for (node, attr), value in secondary_defaults.items():
         plug = f"{node}.{attr}"
+        if cmds.connectionInfo(plug, isDestination=True):
+            continue  # a retained layer already returns to its rest base
         locked = bool(cmds.getAttr(plug, lock=True))
         try:
             if locked:
