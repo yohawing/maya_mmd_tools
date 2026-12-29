@@ -7,6 +7,7 @@ The imported skeleton hierarchy and solver-owned output joints are untouched.
 
 from __future__ import annotations
 
+from collections import deque
 from contextlib import contextmanager
 import json
 import math
@@ -3682,40 +3683,40 @@ def _plug_reaches_owned_converter(
     )
 
 
-def _plug_reaches_control(
-    cmds, plug: str, control: str, *, _visited: Optional[Set[str]] = None
-) -> bool:
-    """Return whether an incoming wrapper is ultimately driven by ``control``."""
+def _plug_reaches_control(cmds, plug: str, control: str) -> bool:
+    """Return whether an incoming wrapper is ultimately driven by ``control``.
 
-    if _canonical_plug(cmds, plug) == _canonical_plug(cmds, control):
-        return True
+    The control sits a few nodes upstream, so search nearest first instead of
+    walking the rest of the rig behind another input.
+    """
+
     parent, axis = control[:-1], control[-1:].lower()
-    output = str(plug).rsplit(".", 1)[-1]
-    # A baseline sum takes the whole compound; its output axis selects the channel.
-    from_compound = parent.endswith((".translate", ".rotate")) and output[:-1] == "output3D"
-    if from_compound and output[-1] != axis:
-        return False
-    visited = _visited if _visited is not None else set()
-    node = str(plug).split(".", 1)[0]
-    if node in visited or not cmds.objExists(node):
-        return False
-    visited.add(node)
-    try:
-        upstream = cmds.listConnections(
-            node, source=True, destination=False, plugs=True
-        ) or []
-    except Exception:
-        return False
-    if from_compound and any(
-        _canonical_plug(cmds, _skip_unit_conversion(cmds, str(source)))
-        == _canonical_plug(cmds, parent)
-        for source in upstream
-    ):
-        return True
-    return any(
-        _plug_reaches_control(cmds, str(source), control, _visited=visited)
-        for source in upstream
-    )
+    control = _canonical_plug(cmds, control)
+    canonical_parent = _canonical_plug(cmds, parent)
+    pending = deque([str(plug)])
+    visited: Set[str] = set()
+    while pending:
+        plug = pending.popleft()
+        if _canonical_plug(cmds, plug) == control:
+            return True
+        node, _, output = plug.partition(".")
+        output = output.rsplit(".", 1)[-1]
+        # A baseline sum takes the whole compound; its output axis selects the channel.
+        from_compound = parent.endswith((".translate", ".rotate")) and output[:-1] == "output3D"
+        if (from_compound and output[-1] != axis) or node in visited or not cmds.objExists(node):
+            continue
+        visited.add(node)
+        try:
+            upstream = cmds.listConnections(node, source=True, destination=False, plugs=True) or []
+        except Exception:
+            continue
+        if from_compound and any(
+            _canonical_plug(cmds, _skip_unit_conversion(cmds, str(source))) == canonical_parent
+            for source in upstream
+        ):
+            return True
+        pending.extend(str(source) for source in upstream)
+    return False
 
 
 def _skip_unit_conversion(cmds, plug: str) -> str:

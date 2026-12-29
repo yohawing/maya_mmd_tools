@@ -18,6 +18,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
 from mmd_tools.core.mmd_control_rig_motion import (
     bake_mmd_control_rig,
     enter_mmd_control_rig_edit,
+    _plug_reaches_control,
     resolve_control_rig_direct_vmd_export_routes,
     restore_mmd_control_rig_attached,
 )
@@ -144,6 +145,21 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         cmds.connectAttr(f"{other}.translate", f"{baseline}.input3D[0]", force=True)
         with self.assertRaisesRegex(MmdControlRigBuildError, "Control Rig writer mismatch"):
             resolve_control_rig_direct_vmd_export_routes(root)
+
+    def test_control_search_does_not_walk_the_rig_behind_other_inputs(self):
+        control = cmds.createNode("transform", name="ctl")
+        blend = cmds.createNode("addDoubleLinear")
+        source = blend + ".input1"
+        for _ in range(40):
+            node = cmds.createNode("addDoubleLinear")
+            cmds.connectAttr(node + ".output", source)
+            source = node + ".input1"
+        cmds.connectAttr(control + ".translateX", blend + ".input2")
+        original = cmds.listConnections
+        with mock.patch.object(cmds, "listConnections", side_effect=original) as connections:
+            self.assertTrue(_plug_reaches_control(cmds, blend + ".output", control + ".translateX"))
+        self.assertLess(connections.call_count, 5)
+        self.assertFalse(_plug_reaches_control(cmds, blend + ".output", control + ".translateY"))
 
 
 if __name__ == "__main__":
