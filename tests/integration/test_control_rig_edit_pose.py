@@ -1,10 +1,16 @@
 """Entering EDIT must not change a motion that is keyed on the MMD joints."""
+import tempfile
 from pathlib import Path
 
 from maya import cmds
 
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit, restore_mmd_control_rig_attached
+from mmd_tools.core.mmd_control_rig_motion import (
+    enter_mmd_control_rig_edit,
+    restore_and_remove_mmd_control_rig,
+    restore_mmd_control_rig_attached,
+)
+from mmd_tools.core.mmd_control_rig_range import bake_rig_range
 from tests.common.maya_test_base import MayaTestBase
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,6 +52,41 @@ class TestControlRigEditPose(MayaTestBase):
                 # The controllers now own the motion; handing it back keeps it as well.
                 restore_mmd_control_rig_attached(root)
                 self._assert_poses(joints, expected)
+
+    def test_motion_survives_reopening_the_scene_between_setup_and_removal(self):
+        """Maya saves wrong values for linked rotation curves that drive nothing."""
+        from mmd_tools.io.mmd_importer import import_mmd_file
+
+        root = import_mmd_file(str(ROOT / "tests/data/mmt_test_model.pmx"), options={
+            "setup_rig": True, "setup_bone_orientation": True, "import_physics": False,
+        })
+        build_mmd_control_rig(root)
+        joint = cmds.ls(read_mmd_control_rig_metadata(root)["bindings"]["right_elbow"]["jointUuid"], long=True)[0]
+        for frame, angles in KEYS:
+            for axis, value in zip("XYZ", angles):
+                cmds.setKeyframe(joint, attribute="rotate" + axis, time=frame, value=value)
+        cmds.rotationInterpolation(*[f"{joint}.rotate{axis}" for axis in "XYZ"], convert="quaternionSlerp")
+        expected = self._poses([joint], (1, 7, 14, 20))
+
+        def reopen():
+            path = str(Path(folder) / "rig.ma")
+            cmds.file(rename=path)
+            cmds.file(save=True, type="mayaAscii", force=True)
+            cmds.file(new=True, force=True)
+            cmds.file(path, open=True, force=True)
+
+        with tempfile.TemporaryDirectory() as folder:
+            for index, change in enumerate((
+                enter_mmd_control_rig_edit, restore_mmd_control_rig_attached, enter_mmd_control_rig_edit,
+                lambda root: bake_rig_range(root, to_control=False, frame_range=(1, 20), cmds_module=cmds),
+                enter_mmd_control_rig_edit, restore_and_remove_mmd_control_rig,
+            )):
+                with self.subTest(step=index):
+                    change(root)
+                    self._assert_poses([joint], expected)
+                    reopen()
+                    self._assert_poses([joint], expected)
+            cmds.file(new=True, force=True)
 
     @staticmethod
     def _ease_like_vmd(joint):

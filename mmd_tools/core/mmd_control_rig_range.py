@@ -160,6 +160,7 @@ def _to_mmd(cmds, root, metadata, span):
         if rep["target"] in baselines:
             rep["rangeBaseline"] = baselines[rep["target"]]
     result["state"] = motion.CONTROL_RIG_BAKED
+    motion._park_rotation_curves(cmds, result)
     _write_metadata(cmds, root, result)
     return result
 

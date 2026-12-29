@@ -1097,6 +1097,7 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
             metadata["routeDiagnostics"] = _route_diagnostics(journal)
             metadata["state"] = CONTROL_RIG_EDIT
             metadata["owner"] = CONTROL_RIG_CONTROL_OWNED
+            _park_rotation_curves(cmds, metadata)
             _write_metadata(cmds, root, metadata)
     except Exception as exc:
         rollback_error = _rollback_enter_edit(
@@ -1222,6 +1223,7 @@ def restore_mmd_control_rig_attached(model_root: str, *, cmds_module=None) -> Di
             metadata["state"] = CONTROL_RIG_ATTACHED
             metadata["owner"] = CONTROL_RIG_MMD_OWNED
             _remove_rotation_converters(cmds, rotation_converters)
+            _park_rotation_curves(cmds, metadata)
             _write_metadata(cmds, root, metadata)
             _remove_translate_baseline_nodes(cmds, ik_rows + channel_rows)
     return metadata
@@ -1428,6 +1430,7 @@ def bake_mmd_control_rig(
             metadata["state"] = CONTROL_RIG_BAKED
             metadata["owner"] = CONTROL_RIG_MMD_OWNED
             _remove_rotation_converters(cmds, rotation_converters)
+            _park_rotation_curves(cmds, metadata)
             _write_metadata(cmds, root, metadata)
             _remove_translate_baseline_nodes(cmds, rows)
     return metadata
@@ -2960,6 +2963,52 @@ def _record_curve_representation(
         rows.append(payload)
     else:
         existing.update(payload)
+
+
+def _park_rotation_curves(cmds, metadata) -> None:
+    """Keep the rotation curves of the inactive owner connected.
+
+    Maya resolves linked quaternion curves through the node they drive. While
+    they drive nothing it reports other key values, and saving writes those.
+    """
+    groups: Dict[Tuple[str, str, str], Dict[str, str]] = {}
+    for row in metadata.get("curveRepresentations", []):
+        target = row.get("targetRef") or {}
+        attribute = str(target.get("attribute") or "")
+        if attribute[-1:] not in {"X", "Y", "Z"}:
+            continue
+        for owner in ("mmdRef", "controlRef"):
+            try:
+                plug = _resolve_plug_reference(cmds, row.get(owner), owner)
+            except MmdControlRigBuildError:
+                continue
+            if cmds.nodeType(plug.split(".", 1)[0]) == "animCurveTA":
+                key = (str(target.get("nodeUuid")), attribute[:-1], owner)
+                groups.setdefault(key, {})[attribute[-1]] = plug
+    detached = [
+        group for group in groups.values()
+        if len(group) == 3
+        and str(cmds.rotationInterpolation(group["X"].split(".", 1)[0], query=True)).startswith("quaternion")
+        and not any(cmds.listConnections(plug, source=False, destination=True) for plug in group.values())
+    ]
+    if not detached:
+        return
+    parked = cmds.ls(metadata.get("curveParkUuid") or [])
+    if parked:
+        node = parked[0]
+    else:
+        node = cmds.createNode("network", name="mmdControlRigCurvePark", skipSelect=True)
+        cmds.addAttr(node, longName="rotation", attributeType="double3", multi=True)
+        for axis in "XYZ":
+            cmds.addAttr(node, longName="rotation" + axis, attributeType="doubleAngle", parent="rotation")
+        uuid = str(cmds.ls(node, uuid=True)[0])
+        metadata["curveParkUuid"] = uuid
+        metadata["nodes"].append({"uuid": uuid, "name": node})
+        metadata["helperNodes"].append(uuid)
+    index = max(cmds.getAttr(node + ".rotation", multiIndices=True) or [-1]) + 1
+    for offset, group in enumerate(detached):
+        for axis, plug in group.items():
+            cmds.connectAttr(plug, f"{node}.rotation[{index + offset}].rotation{axis}")
 
 
 def _capture_curve_snapshots(cmds, plugs):
