@@ -125,7 +125,7 @@ def _to_mmd(cmds, root, metadata, span):
     targets = []
     for row in rows:
         if row.get("layerRoute"):
-            raise rig_refusal(MmdControlRigBuildError("Merge animation layers before a range bake"), "range_bake_layer")
+            raise rig_refusal(MmdControlRigBuildError("Merge animation layers before a range bake"), "rig_layer")
         plug = row["control"]
         curve = _source(cmds, plug)
         if curve:
@@ -179,7 +179,7 @@ def _to_control(cmds, root, metadata, span):
     ik, channels, _ = motion._resolve_edit_journal(cmds, result)
     rows = ik + channels
     if any(row.get("layerRoute") for row in rows):
-        raise rig_refusal(MmdControlRigBuildError("Merge animation layers before a range bake"), "range_bake_layer")
+        raise rig_refusal(MmdControlRigBuildError("Merge animation layers before a range bake"), "rig_layer")
     samples = _read(cmds, [row["control"] for row in rows
                            if row.get("controlSource") and row["target"] not in original], span)
     for row, saved in zip(channels, result["journal"]["channels"]):

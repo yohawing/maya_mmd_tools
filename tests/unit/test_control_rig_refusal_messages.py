@@ -150,7 +150,7 @@ class TestControlRigRefusalMessages(TestCase):
         catalogs = {}
         for locale in ("ja", "en", "zh_cn", "zh_tw"):
             data = json.loads((directory / (locale + ".json")).read_text(encoding="utf-8"))
-            sections = [group for group in data.values() if isinstance(group, dict) and "arm_ik_layer" in group]
+            sections = [group for group in data.values() if isinstance(group, dict) and "rig_layer" in group]
             self.assertEqual(len(sections), 1, locale)
             messages = dict(sections[0], arm_bake_conflict=data["animation_toolset"]["arm_bake_conflict"])
             messages["bake_skipped_ik"] = data["animation_toolset"]["bake_skipped_ik"]

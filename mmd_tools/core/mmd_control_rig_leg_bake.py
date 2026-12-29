@@ -186,7 +186,7 @@ def validate_leg_bake_inputs(cmds, metadata, side, to_ik):
     for plug in switches + [prefix + axis for prefix, _, _ in targets for axis in "XYZ"]:
         source = cmds.connectionInfo(plug, sourceFromDestination=True)
         if cmds.getAttr(plug, lock=True) or (source and not cmds.nodeType(source.split(".")[0]).startswith("animCurveT")):
-            reason = "leg_bake_layer" if layer_drives(cmds, plug, source) else "leg_bake_direct_channels"
+            reason = "rig_layer" if layer_drives(cmds, plug, source) else "leg_bake_direct_channels"
             raise rig_refusal(MmdControlRigBuildError("Leg bake requires direct animation channels: " + plug), reason)
         if to_ik and plug not in switches and source:
             keyed_targets.append(plug)

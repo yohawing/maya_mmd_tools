@@ -25,20 +25,6 @@ from .mmd_control_rig_ik_common import (
 _UNIT_SCALE_TOLERANCE = 1e-4
 
 
-def _has_layered_input(cmds, node):
-    for channel in ("translate", "rotate", "visibility", "scale"):
-        for axis in (("",) if channel == "visibility" else "XYZ"):
-            plug = node + "." + channel + axis
-            if layer_drives(cmds, plug, cmds.connectionInfo(plug, sourceFromDestination=True)):
-                return True
-    return False
-
-
-def _layer_replaced_output(cmds, item):
-    plug = resolve_arm_plug(cmds, item["controlRef"])
-    return layer_drives(cmds, plug, cmds.connectionInfo(plug, sourceFromDestination=True))
-
-
 def validate_arm_ik(cmds, metadata, side):
     """Reject missing/replaced owned nodes or modified live input connections."""
     row = metadata.get("armIk", {}).get(side)
@@ -52,13 +38,8 @@ def validate_arm_ik(cmds, metadata, side):
     actual_graph = _graph_snapshot(cmds, row)
     if row.get("graph") != actual_graph:
         changed = [_node(cmds, uuid) for uuid in row["nodes"] if row.get("graph", {}).get(uuid) != actual_graph.get(uuid)]
-        layered = any(node in changed and _has_layered_input(cmds, node)
-                      for node in (_node(cmds, row["targetUuid"]), _node(cmds, row["poleUuid"])))
-        if row["active"] and not layered:
-            layered = any(_layer_replaced_output(cmds, item) for item in row["inputs"]
-                          if _node(cmds, item["outputRef"]["nodeUuid"]) in changed)
         error = MmdControlRigBuildError("arm IK graph ownership or connections changed: " + ", ".join(changed))
-        raise rig_refusal(error, "arm_ik_layer" if layered else "arm_ik_graph_changed")
+        raise rig_refusal(error, "arm_ik_graph_changed")
     for uuid in (row["targetUuid"], row["poleUuid"]):
         node = _node(cmds, uuid)
         for channel in ("translate", "rotate"):
@@ -67,7 +48,7 @@ def validate_arm_ik(cmds, metadata, side):
                 if writer and cmds.nodeType(writer.split(".", 1)[0]) not in ("animCurveTA", "animCurveTL"):
                     layered = layer_drives(cmds, node + "." + channel + axis, writer)
                     error = MmdControlRigBuildError("arm IK wrist/upper-arm require direct time animation curves")
-                    raise rig_refusal(error, "arm_ik_layer" if layered else "arm_ik_direct_curve")
+                    raise rig_refusal(error, "rig_layer" if layered else "arm_ik_direct_curve")
     for item in row["inputs"]:
         if item["sourceRef"]:
             resolve_arm_plug(cmds, item["sourceRef"])
@@ -77,8 +58,7 @@ def validate_arm_ik(cmds, metadata, side):
     if row["active"]:
         for item in row["inputs"]:
             if not cmds.isConnected(resolve_arm_plug(cmds, item["outputRef"]), resolve_arm_plug(cmds, item["controlRef"])):
-                reason = "arm_ik_layer" if _layer_replaced_output(cmds, item) else "arm_ik_graph_changed"
-                raise rig_refusal(MmdControlRigBuildError("arm IK control writer was modified"), reason)
+                raise rig_refusal(MmdControlRigBuildError("arm IK control writer was modified"), "arm_ik_graph_changed")
     else:
         for item in row["inputs"]:
             if cmds.isConnected(resolve_arm_plug(cmds, item["outputRef"]), resolve_arm_plug(cmds, item["controlRef"])):
@@ -126,7 +106,7 @@ def new_arm_routes(cmds, metadata, side):
         if item["control"].split(".")[0] not in controls:
             continue
         if item.get("layerRoute") or item.get("twistController") or item.get("fixedAxisTwist"):
-            reason = "arm_ik_layer_route" if item.get("layerRoute") else "arm_ik_twist_route"
+            reason = "rig_layer" if item.get("layerRoute") else "arm_ik_twist_route"
             raise rig_refusal(MmdControlRigBuildError("arm IK does not support layered or twist control routes"), reason)
     return controls, journal
 
@@ -555,7 +535,7 @@ def _graph_snapshot(cmds, row):
 def _require_fk_curve(cmds, plug):
     writer = cmds.connectionInfo(plug, sourceFromDestination=True)
     if writer and cmds.nodeType(writer.split(".", 1)[0]) != "animCurveTA":
-        reason = "arm_ik_layer" if layer_drives(cmds, plug, writer) else "arm_ik_direct_curve"
+        reason = "rig_layer" if layer_drives(cmds, plug, writer) else "arm_ik_direct_curve"
         raise rig_refusal(MmdControlRigBuildError("arm IK requires a direct time animation curve: " + plug), reason)
     return writer
 

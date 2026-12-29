@@ -728,17 +728,6 @@ def _ik_visibility_control_groups(
     return visible, hidden
 
 
-def capture_edit_layers(cmds, root):
-    """Capture layers, keeping the refusal reason on the build error."""
-    try:
-        return capture_mmd_control_rig_anim_layers(cmds, root, None)
-    except MmdControlRigAnimLayerError as exc:
-        error = MmdControlRigBuildError(str(exc))
-        if hasattr(exc, "reason_code"):
-            error.reason_code = exc.reason_code
-        raise error from exc
-
-
 def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
     """Route MMD authored inputs through owned controls without recreating keys."""
     cmds = cmds_module or maya_cmds()
@@ -775,7 +764,10 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
     offset_controls = set()
     translate_nodes = {}
     transaction_plugs = _entry_transaction_plugs(cmds, metadata, controls)
-    layer_journal = capture_edit_layers(cmds, root)
+    try:
+        layer_journal = capture_mmd_control_rig_anim_layers(cmds, root, None)
+    except MmdControlRigAnimLayerError as exc:
+        raise rig_refusal(MmdControlRigBuildError(str(exc)), getattr(exc, "reason_code", None)) from exc
     layer_blend_plugs = tuple(
         str(route["blend"])
         for route in (layer_journal.get("routes", {}) or {}).values()
@@ -1948,7 +1940,7 @@ def _assert_bake_route_supported(
                 continue
             raise rig_refusal(MmdControlRigBuildError(
                 f"active animLayer is unsupported for control-rig bake: {name}"
-            ), "range_bake_layer")
+            ), "rig_layer")
 
     for binding in metadata.get("bindings", {}).values():
         for target in _expanded_authored_plugs(binding, cmds_module=cmds):
@@ -1962,7 +1954,7 @@ def _assert_bake_route_supported(
                         continue
                     raise rig_refusal(MmdControlRigBuildError(
                         f"animBlend input is unsupported for control-rig bake: {source} -> {target}"
-                    ), "range_bake_layer")
+                    ), "rig_layer")
 
 
 _BASIS_ATTRIBUTES = tuple(

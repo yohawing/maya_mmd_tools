@@ -140,7 +140,7 @@ class TestControlRigRefusals(MayaTestBase):
         for action in ("toggle", "to_fk", "bake_mmd", "restore", "delete"):
             with self.subTest(action=action):
                 self.assert_layer_refusal(root, "right", action)
-        self.assertEqual(caught.exception.reason_code, "arm_ik_layer")
+        self.assertEqual(caught.exception.reason_code, "arm_ik_graph_changed")
 
     def test_layer_added_to_fk_arm_before_creation_and_reactivation(self):
         for existing in (False, True):
@@ -173,7 +173,7 @@ class TestControlRigRefusals(MayaTestBase):
                         bake_arm_fk_to_ik(root, "right", frame_range=(1, 5))
                     self.assertIs(type(caught.exception), MmdControlRigBuildError)
                     self.assertEqual(str(caught.exception), "arm IK requires a direct time animation curve: " + plug)
-                    self.assertEqual(caught.exception.reason_code, "arm_ik_layer")
+                    self.assertEqual(caught.exception.reason_code, "rig_layer")
 
     def test_layered_foot_and_toe_reject_before_any_limb_is_sampled(self):
         for role in ("foot_ik", "toe_ik"):
@@ -193,7 +193,7 @@ class TestControlRigRefusals(MayaTestBase):
                     leg_bake.bake_leg_fk_to_ik(root, "right", frame_range=(1, 5), cmds_module=cmds)
                 self.assertIs(type(caught.exception), MmdControlRigBuildError)
                 self.assertEqual(str(caught.exception), "Leg bake requires direct animation channels: " + plug)
-                self.assertEqual(caught.exception.reason_code, "leg_bake_layer")
+                self.assertEqual(caught.exception.reason_code, "rig_layer")
 
     def test_non_layer_input_and_locked_leg_keep_direct_channel_advice(self):
         root, controls, _ = _leg_case("right", ik=False)
@@ -242,9 +242,9 @@ class TestControlRigRefusals(MayaTestBase):
             inspect_arm_ik(root, "right")
         self.assertIs(type(caught.exception), MmdControlRigBuildError)
         self.assertEqual(str(caught.exception), "arm IK graph ownership or connections changed: " + wrist)
-        self.assertEqual(getattr(caught.exception, "reason_code", None), "arm_ik_layer")
+        self.assertEqual(getattr(caught.exception, "reason_code", None), "arm_ik_graph_changed")
 
-    def test_other_layer_does_not_explain_a_changed_arm_connection(self):
+    def test_changed_arm_connection_suggests_restoring_it(self):
         root, _, _ = create_arm_case()
         wrist = enable_arm_ik(root, "right")["target"]
         other = cmds.createNode("transform")
@@ -256,8 +256,7 @@ class TestControlRigRefusals(MayaTestBase):
         message = animator_action(root, "right", "toggle")
         self.assertEqual(before, scene_state(root))
         self.assertIn("接続", message)
-        self.assertIn("戻", message)
-        self.assertNotIn("レイヤー", message)
+        self.assertIn("元に戻", message)
 
     def test_layered_vmd_toggle_and_bake(self):
         root, _ = import_model()
@@ -279,7 +278,7 @@ class TestControlRigRefusals(MayaTestBase):
                 bake_arm_fk_to_ik(root, side, frame_range=(1, 5))
             self.assertEqual(str(caught.exception), "arm IK does not support layered or twist control routes")
             sample.assert_not_called()
-            self.assertEqual(caught.exception.reason_code, "arm_ik_layer_route")
+            self.assertEqual(caught.exception.reason_code, "rig_layer")
 
     def test_later_layered_arm_prevents_sampling_first_arm(self):
         root, _, _ = create_arm_case()
