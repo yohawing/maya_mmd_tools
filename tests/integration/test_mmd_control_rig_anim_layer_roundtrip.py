@@ -1,5 +1,6 @@
 """Real PMX Control Rig animLayer ownership roundtrip coverage."""
 
+import tempfile
 from pathlib import Path
 from unittest import mock
 
@@ -23,7 +24,10 @@ from mmd_tools.core.mmd_control_rig_motion import (
     restore_mmd_control_rig_attached,
 )
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
+from mmd_tools.core.vmd_data import VmdData
+from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
+from mmd_tools.services.settings_service import SettingsService
 from tests.common.maya_test_base import MayaTestBase
 
 
@@ -58,6 +62,32 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         cmds.setKeyframe(joint, attribute="translateX", time=2.0, value=1.25, animLayer=layer)
         cmds.animLayer(layer, edit=True, weight=0.7, selected=True, preferred=True)
         return root, rig, joint, layer
+
+    def test_one_key_vmd_rotation_survives_edit_and_restore(self):
+        """Rerouting X, Y and Z one by one must not leave stale curve outputs."""
+        root = import_mmd_file(
+            _PMX_PATH,
+            options={"setup_rig": True, "setup_bone_orientation": True, "import_physics": False},
+        )
+        frame = VmdBoneFrame()
+        frame.bone_name = "左人指１"
+        frame.rotation = (0.0718, 0.5392, 0.2662, 0.7958)
+        motion = VmdData()
+        motion.bone_frames.append(frame)
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / "one_key.vmd")
+            motion.write_file(path)
+            import_mmd_file(path, options=SettingsService({}).build_vmd_import_options(root))
+        joint = "left_finger_index_1"
+        expected = cmds.getAttr(f"{joint}.rotate")[0]
+        self.assertGreater(max(map(abs, expected)), 10.0)
+
+        build_mmd_control_rig(root)
+        for transition in (enter_mmd_control_rig_edit, restore_mmd_control_rig_attached):
+            transition(root)
+            actual = cmds.getAttr(f"{joint}.rotate")[0]
+            for value, reference in zip(actual, expected):
+                self.assertAlmostEqual(value, reference, places=4)
 
     def test_target_exclusive_layer_survives_edit_bake_restore_and_failure(self):
         root, _rig, joint, layer = self._scene()

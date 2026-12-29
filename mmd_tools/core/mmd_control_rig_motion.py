@@ -1075,6 +1075,7 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                 node = unused.split(".", 1)[0]
                 cmds.delete(node)
                 created_curve_nodes.remove(node)
+            _refresh_rerouted_layer_curves(cmds, journal["channels"])
             _rebase_new_control_curves(
                 cmds,
                 journal["channels"],
@@ -1157,6 +1158,18 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
         _relock_fixed_twist_passthroughs(cmds, locked_twist_plugs)
         cmds.undoInfo(closeChunk=True)
     return metadata
+
+
+def _refresh_rerouted_layer_curves(cmds, rows) -> None:
+    """Drop curve outputs cached while a quaternion XYZ set was half rerouted.
+
+    Maya rewrites the keys of a quaternion-interpolated curve while its siblings
+    are disconnected.  The keys come back once X, Y and Z are reconnected, but a
+    curve with one key has no time input and keeps the intermediate output.
+    """
+    curves = {str(row["source"]) for row in rows if row.get("layerRoute") and row.get("source")}
+    if curves:
+        cmds.dgdirty(*sorted(curves))
 
 
 def _detach_edit_row(cmds, row, rotation_converters) -> bool:
