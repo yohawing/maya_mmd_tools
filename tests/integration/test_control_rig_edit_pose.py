@@ -47,15 +47,24 @@ class TestControlRigEditPose(MayaTestBase):
                         self._ease_like_vmd(joint)
 
                 expected = self._poses(joints, frames)
+                user = cmds.createNode("animCurveTA")
+                cmds.setKeyframe(user, time=1, value=13)
                 curves = set(cmds.ls(type="animCurve"))
+                original_ids = set(cmds.ls(list(curves), uuid=True))
                 enter_mmd_control_rig_edit(root)
                 self._assert_poses(joints, expected)
                 # The controllers now own the motion; handing it back keeps it as well.
                 restore_mmd_control_rig_attached(root)
                 self._assert_poses(joints, expected)
-                restore_and_remove_mmd_control_rig(root)
-                if interpolation == "quaternionSlerp":
-                    self.assertEqual(self._undriven(set(cmds.ls(type="animCurve")) - curves), [])
+                rows = read_mmd_control_rig_metadata(root)["curveRepresentations"]
+                copies = {row["controlRef"]["nodeUuid"] for row in rows if row.get("controlRef")}
+                self.assertTrue(restore_and_remove_mmd_control_rig(root))
+                self._assert_poses(joints, expected)
+                self.assertEqual(cmds.keyframe(user, query=True, valueChange=True), [13.0])
+                remaining = set(cmds.ls(cmds.ls(type="animCurve"), uuid=True))
+                self.assertLessEqual(original_ids, remaining)
+                self.assertFalse(copies & remaining, cmds.ls(list(copies & remaining)))
+                self.assertEqual(self._undriven(set(cmds.ls(type="animCurve")) - curves), [])
 
     def test_motion_survives_reopening_the_scene_between_setup_and_removal(self):
         """Maya saves wrong values for linked rotation curves that drive nothing."""

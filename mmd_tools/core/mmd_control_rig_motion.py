@@ -1095,8 +1095,12 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                 metadata,
                 journal.get("ikVisibilityInverters", ()),
             )
+            created = set(created_curve_nodes)
             for row in curve_representations:
                 row["activeOwner"] = CONTROL_RIG_CONTROL_OWNED
+                # Baking can later replace controlRef with a user-authored curve.
+                if row.get("control") and row["control"].partition(".")[0] in created:
+                    row["createdControlCurveUuid"] = row["controlRef"]["nodeUuid"]
             metadata["curveRepresentations"] = curve_representations
             metadata["animLayerJournal"] = layer_journal
             metadata["routeDiagnostics"] = _route_diagnostics(journal)

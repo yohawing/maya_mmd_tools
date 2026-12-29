@@ -10,6 +10,7 @@ Phase 1 以降:
 
 from __future__ import annotations
 
+import hashlib
 import math
 from functools import partial
 import struct
@@ -229,6 +230,7 @@ class VmdConverter:
         self.use_vmd_rotation_time_curve = False
         self._rotation_time_curve_records: List[Dict[str, Any]] = []
         self.anim_layer = None  # 現在のアニメーションレイヤー名
+        self._replacing_layer = False
         self._reuse_cleared_anim_layer = False
         self._cleared_anim_layer_position = None
         self.use_animation_layers = True  # アニメーションレイヤーの使用フラグ
@@ -264,6 +266,7 @@ class VmdConverter:
             bone_index_to_joint=getattr(self, "bone_index_to_joint", {}),
             bone_bind_poses=self._bone_bind_poses,
             failed_bones=self._failed_bones,
+            replacing_layer=self._replacing_layer,
             use_animation_layers=self.use_animation_layers,
             anim_layer=self.anim_layer,
             motion_scale=self.motion_scale,
@@ -748,10 +751,30 @@ class VmdConverter:
                 and not (import_context.create_mmd_control_rig and import_context.clear_existing_motion)
             )
 
+            # Names are user-editable. Match only the layer created by this
+            # model's last import, even if a user has duplicated that layer.
+            motion_id = None
+            previous_layer = None
+            if use_animation_layers_for_import and import_context.vmd_bytes and motion_kind in {"model", "mixed"}:
+                digest = hashlib.sha256(import_context.vmd_bytes).hexdigest()
+                motion_id = f"{cmds.ls(target_model, uuid=True)[0]}:{digest}"
+                last_motion = f"{target_model}.mmdLastVmdLayer"
+                if (not import_context.clear_existing_motion
+                        and cmds.objExists(f"{target_model}.mmdSecondaryControls")
+                        and cmds.objExists(last_motion)):
+                    previous_id, _, layer_id = cmds.getAttr(last_motion).rpartition(":")
+                    if previous_id == motion_id:
+                        matches = cmds.ls(layer_id, type="animLayer") or []
+                        if len(matches) == 1:
+                            previous_layer = matches[0]
+
             # アニメーションレイヤーの作成
+            self._replacing_layer = previous_layer is not None
             if use_animation_layers_for_import:
                 with vmd_profile.scope("anim_layer_create"):
-                    if (
+                    if previous_layer:
+                        self.anim_layer = previous_layer
+                    elif (
                         self._reuse_cleared_anim_layer
                         and cmds.objExists(import_context.layer_name)
                         and cmds.nodeType(import_context.layer_name) == "animLayer"
@@ -914,6 +937,10 @@ class VmdConverter:
             self._discard_mmd_control_rig_detached_motion_curves(
                 {"detached_motion_curve_nodes": detached_motion_curves}
             )
+            if motion_id and not previous_layer:
+                if not cmds.objExists(last_motion):
+                    cmds.addAttr(target_model, longName="mmdLastVmdLayer", dataType="string", hidden=True)
+                cmds.setAttr(last_motion, f"{motion_id}:{cmds.ls(self.anim_layer, uuid=True)[0]}", type="string")
             self.logger.info("VMD animation conversion completed")
             return True
 

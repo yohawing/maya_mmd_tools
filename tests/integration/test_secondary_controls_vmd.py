@@ -1,5 +1,7 @@
 """Real Maya coverage for secondary controls added after layered VMD authoring."""
 
+import struct
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -25,6 +27,59 @@ class SecondaryControlsVmdTests(MayaTestBase):
         super().setUpClass()
         plugin = Path(__file__).resolve().parents[2] / "mmd_tools" / "plugin_main.py"
         cls.load_plugin(str(plugin))
+
+    def test_reload_motion_after_building_secondary_controls(self):
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from tests.integration.test_ik_animation_layers import samples, samples_delta
+
+        data = Path(__file__).resolve().parents[1] / "data"
+        model = data / "yw_test_model.pmx"
+        original = (data / "yw_test_model_control_rig_vmd.vmd").read_bytes()
+        for secondary in (False, True):
+            with self.subTest(secondary=secondary), tempfile.TemporaryDirectory() as folder:
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(str(model), options={
+                    "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
+                })
+                rows, world = controls._plan(cmds, root)
+                cmds.setAttr(world + ".enable", False)
+                joint = next(row["joint"] for row in rows if "rotateX" in row["channels"])
+                name = cmds.getAttr(joint + ".mmd_bone_name")
+                motion = Path(folder) / "motion.vmd"
+                keys = b"".join(
+                    struct.pack("<15sI7f", bone.encode("cp932"), frame, x, 0, 0, rx, 0, 0, w)
+                    + original[101:165]
+                    for bone in ("センター", name)
+                    for frame, x, rx, w in ((0, 0, 0, 1), (10, 2, 0.28, 0.96))
+                )
+                motion.write_bytes(original[:50] + struct.pack("<I", 4) + keys + bytes(20))
+                options = dict(target_model=root, pmx_path=str(model), use_animation_layers=True,
+                               clear_existing_motion=False, bake_mode=False, start_frame=1)
+                self.assertTrue(import_mmd_file(str(motion), options=options))
+                build_mmd_control_rig(root)
+                if secondary:
+                    state = controls.build(root)
+                    control = next(item["control"] for item in state["controls"] if item["joint"] == joint)
+                    self.assertNotAlmostEqual(cmds.getAttr(control + ".rotateX", time=11), 0)
+                    layer = cmds.animLayer("VMD_Motion_user", override=False)
+                    cmds.animLayer(layer, edit=True, attribute=control + ".rotateX")
+                    cmds.setKeyframe(control, attribute="rotateX", time=6, value=17, animLayer=layer)
+                    curve, = cmds.animLayer(layer, query=True, animCurves=True)
+                    values = cmds.keyframe(curve, query=True, valueChange=True)
+                frames = (1, 6, 11)
+                layers = set(cmds.ls(type="animLayer"))
+                before = samples(root, frames)
+                self.assertTrue(import_mmd_file(str(motion), options=options))
+                after = samples(root, frames)
+                delta = samples_delta(before, after)
+                if secondary:
+                    self.assertEqual(set(cmds.ls(type="animLayer")), layers)
+                    self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [6.0])
+                    self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), values)
+                    self.assertLess(delta, 1e-5)
+                else:
+                    self.assertEqual(len(set(cmds.ls(type="animLayer")) - layers), 1)
+                    self.assertGreater(delta, 1e-5)
 
     def test_duplicate_cannot_remove_original_secondary_controls(self):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig

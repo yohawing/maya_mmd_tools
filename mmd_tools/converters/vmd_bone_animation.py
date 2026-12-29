@@ -413,7 +413,14 @@ def _set_bone_keyframes_impl(
     static_inputs = {}
     if use_layer:
         cmds.animLayer(context.anim_layer, edit=True, selected=True)
+        existing = {}
         for target_node, target_attrs in keyed_attrs_by_node.items():
+            if context.replacing_layer:
+                for attr in target_attrs:
+                    plug = f"{target_node}.{attr}"
+                    curve = cmds.animLayer(context.anim_layer, query=True, findCurveForPlug=plug)
+                    if curve:
+                        existing[target_node, attr] = curve
             # Check before layer membership inserts blend nodes on otherwise static plugs.
             if key_route.get("secondary_control_channels"):
                 for attr in target_attrs:
@@ -421,6 +428,9 @@ def _set_bone_keyframes_impl(
                     if not cmds.connectionInfo(plug, isDestination=True):
                         static_inputs[target_node, attr] = cmds.getAttr(plug)
             context.add_attrs_to_anim_layer(target_node, target_attrs)
+        if existing:
+            # Clear the old rotation triplet together before inserting new keys.
+            cmds.cutKey(list(existing.values()), clear=True)
 
     bind_pos = context.bone_bind_poses.get(
         vmd_bone_name,
@@ -506,6 +516,11 @@ def _set_bone_keyframes_impl(
             # Secondary controls author absolute pre-physics inputs over the existing pose.
             keyed_samples = {}
             for attr, samples in target_samples.items():
+                # Replacing this layer must not subtract its own motion or
+                # compensate for edits on the user's other layers.
+                if (target_node, attr) in existing:
+                    keyed_samples.update(context.samples_as_anim_layer_deltas(target_node, {attr: samples}))
+                    continue
                 base = static_inputs.get((target_node, attr))
                 keyed_samples[attr] = [
                     (frame, value - (base if base is not None else _base_ui_value_at_frame(target_node, attr, frame)))
