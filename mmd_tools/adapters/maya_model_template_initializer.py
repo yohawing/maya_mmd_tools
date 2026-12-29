@@ -61,11 +61,13 @@ class MayaModelTemplateInitializer:
         metadata_backend_factory: Callable[[Any], Any] | None = None,
         material_authoring_factory: Callable[[Any], Any] | None = None,
         mesh_factory: Callable[[str, str, str, str, Any], Any] | None = None,
+        follow_rig_factory: Callable[[str], list[str]] | None = None,
     ) -> None:
         self._cmds = cmds_adapter
         self._metadata_backend_factory = metadata_backend_factory
         self._material_authoring_factory = material_authoring_factory
         self._mesh_factory = mesh_factory
+        self._follow_rig_factory = follow_rig_factory
 
     def create(
         self,
@@ -86,6 +88,7 @@ class MayaModelTemplateInitializer:
 
             bound_bones = self._create_bones(root, template)
             self._register_bones(root, bound_bones)
+            self._create_follow_rig(root)
 
             bound_materials, shader, shading_group = self._create_materials(root, template)
             root_joint = next(
@@ -264,6 +267,14 @@ class MayaModelTemplateInitializer:
                 first_shader, first_shading_group = shader, shading_group
         assert first_shader is not None and first_shading_group is not None
         return tuple(bound_materials), first_shader, first_shading_group
+
+    def _create_follow_rig(self, root: str) -> None:
+        if self._follow_rig_factory is not None:
+            self._follow_rig_factory(root)
+        elif getattr(self._cmds, "_cmds", None) is not None:
+            from mmd_tools.converters.authored_follow_rig import build_authored_follow_rig
+
+            build_authored_follow_rig(root)
 
     def _create_mesh(self, root: str, joint: str, shader: str, shading_group: str) -> None:
         if self._mesh_factory is not None:
