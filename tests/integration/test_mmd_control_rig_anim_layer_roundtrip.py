@@ -22,6 +22,7 @@ from mmd_tools.core.mmd_control_rig_motion import (
     resolve_control_rig_direct_vmd_export_routes,
     restore_mmd_control_rig_attached,
 )
+from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
@@ -117,6 +118,29 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
                 enter_mmd_control_rig_edit(root)
         self.assertEqual(cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}"), metadata_before_failure)
         self.assertEqual(capture_mmd_control_rig_anim_layers(cmds, root, None), before)
+
+    def test_direct_export_samples_a_layer_on_a_bone_without_a_controller(self):
+        root = import_mmd_file(_PMX_PATH, options={
+            "setup_rig": True, "setup_bone_orientation": True, "import_physics": False,
+        })
+        build_mmd_control_rig(root)
+        bindings = read_mmd_control_rig_metadata(root)["bindings"].values()
+        bound = {resolve_mmd_control_rig_binding_joint(cmds, binding) for binding in bindings}
+        joint = next(
+            node for node in cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True)
+            if node not in bound and not cmds.listConnections(node, source=True, destination=False)
+        )
+        enter_mmd_control_rig_edit(root)
+        other = cmds.createNode("transform", name="other_model")
+        for layer in ("VMD_Motion", "fix_layer"):
+            cmds.animLayer(layer)
+            for attribute in (group + axis for group in ("translate", "rotate") for axis in "XYZ"):
+                cmds.animLayer(layer, edit=True, attribute=[f"{joint}.{attribute}", f"{other}.{attribute}"])
+                cmds.setKeyframe(joint, attribute=attribute, time=1, value=2, animLayer=layer)
+
+        plan = VmdSceneCollector()._control_rig_direct_export_plan(root, [joint])
+
+        self.assertEqual(plan["diagnostics"]["selected"]["dependency_baked"], [joint])
 
     def test_direct_export_accepts_only_the_controls_own_translate_axis(self):
         root, rig, joint, _layer = self._scene()

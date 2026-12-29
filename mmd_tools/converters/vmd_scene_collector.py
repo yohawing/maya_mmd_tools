@@ -889,6 +889,9 @@ def _classify_unsupported_bone_dependency(
                 "unknown dependency closure: source node is not unique",
                 source=source_plug,
             )
+        if source_path == canonical(joint) and _source_attr == "rotateOrder":
+            # Rotation layers read the static order of the bone they drive.
+            return None
         if source_path in visiting:
             return reject(
                 "dependency cycle detected in unsupported bone closure",
@@ -909,6 +912,9 @@ def _classify_unsupported_bone_dependency(
                 source=source_plug,
             )
         node_types[source_path] = node_type
+        if node_type == "animLayer":
+            # Layers only hand scene-wide weights to the blend nodes.
+            return None
         plug_provenance.append(
             {
                 "source": str(source_plug),
@@ -958,6 +964,7 @@ def _classify_unsupported_bone_dependency(
                     )
                 if destination_type not in _MAYA_DAG_NODE_TYPES and not (
                     destination_type.startswith("animCurve")
+                    or destination_type == "animLayer"
                     or destination_type in _SUPPORTED_DEPENDENCY_NODE_TYPES
                 ):
                     return reject(
@@ -992,6 +999,8 @@ def _classify_unsupported_bone_dependency(
                     f"unknown dependency closure: destination type query failed ({exc})",
                     source=source_path,
                 )
+            if destination_type == "animLayer":
+                continue
             if destination_type in _MAYA_DAG_NODE_TYPES:
                 if not _dependency_node_model_local(destination_path, target_model):
                     return reject(
