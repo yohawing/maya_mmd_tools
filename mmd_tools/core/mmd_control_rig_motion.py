@@ -712,6 +712,8 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
     }
     operations: List[Tuple[str, str, str]] = []
     created_curve_nodes: List[str] = []
+    duplicated_sources: Dict[str, str] = {}
+    quaternion_curves: Set[str] = set()
     curve_representations = _curve_representations(metadata)
     journal: Dict[str, Any] = {
         "channels": [],
@@ -935,9 +937,18 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                     source = str(incoming[0]) if incoming else None
                     duplicated_control_source = False
                     if source and control_source is None:
-                        control_source = _duplicate_animation_source(
-                            cmds, source, created_curve_nodes
-                        )
+                        if source not in duplicated_sources:
+                            _duplicate_quaternion_siblings(
+                                cmds,
+                                source,
+                                target,
+                                created_curve_nodes,
+                                duplicated_sources,
+                                quaternion_curves,
+                            )
+                        control_source = duplicated_sources.pop(
+                            source, None
+                        ) or _duplicate_animation_source(cmds, source, created_curve_nodes)
                         duplicated_control_source = True
                     elif source and control_source is not None:
                         # A previous EDIT/BAKE cycle already owns a detached
@@ -1026,11 +1037,16 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                         hidden_when_enabled_controls=hidden_when_enabled_controls,
                     )
 
-            _rebase_new_ik_link_control_curves(
+            for unused in duplicated_sources.values():
+                node = unused.split(".", 1)[0]
+                cmds.delete(node)
+                created_curve_nodes.remove(node)
+            _rebase_new_control_curves(
                 cmds,
                 journal["channels"],
                 created_curve_nodes,
                 curve_representations,
+                quaternion_curves,
             )
             _zero_control_display_offsets(
                 cmds,
@@ -1049,7 +1065,11 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                 share_vmd_rotation_time_curve,
             )
 
-            for group in _rotation_channel_groups(journal["channels"]):
+            for group in _rotation_channel_groups(
+                journal["channels"],
+                include_sampled_direct=True,
+                include_sampled_passthrough=True,
+            ):
                 rows_by_attr = {
                     _rotation_attr_for_target(row["target"]): row for row in group
                 }
@@ -3094,6 +3114,36 @@ def _duplicate_animation_source(cmds, source: str, created_nodes: List[str]) -> 
     return plug
 
 
+def _duplicate_quaternion_siblings(
+    cmds,
+    source: str,
+    target: str,
+    created_nodes: List[str],
+    duplicated_sources: Dict[str, str],
+    quaternion_curves: Set[str],
+) -> None:
+    """Clone a quaternion XYZ triplet before any of its channels is detached.
+
+    Maya evaluates the triplet jointly: once one sibling is disconnected, the
+    key values read from the other two are no longer the authored ones.
+    """
+    node = source.split(".", 1)[0]
+    if target[-1:] not in {"X", "Y", "Z"} or cmds.nodeType(node) != "animCurveTA":
+        return
+    if cmds.rotationInterpolation(node, query=True) != "quaternionSlerp":
+        return
+    siblings = [_incoming_plugs(cmds, f"{target[:-1]}{axis}") for axis in "XYZ"]
+    if any(
+        len(incoming) != 1 or cmds.nodeType(incoming[0].split(".", 1)[0]) != "animCurveTA"
+        for incoming in siblings
+    ):
+        return
+    for (sibling,) in siblings:
+        duplicate = _duplicate_animation_source(cmds, sibling, created_nodes)
+        duplicated_sources[sibling] = duplicate
+        quaternion_curves.add(_canonical_node(cmds, duplicate.split(".", 1)[0]))
+
+
 def _create_live_rotation_converters(
     cmds,
     rows: List[Mapping[str, Any]],
@@ -3255,33 +3305,43 @@ def _create_live_rotation_converters(
     return converters
 
 
-def _rebase_new_ik_link_control_curves(
+def _rebase_new_control_curves(
     cmds,
     rows: List[Mapping[str, Any]],
     created_curve_nodes: List[str],
     curve_representations: List[Dict[str, Any]],
+    quaternion_curves: Set[str],
 ) -> None:
-    """Convert first-entry IK-link curves from solver XYZ into control basis.
+    """Convert first-entry rotation curves from bone XYZ into control basis.
 
-    Legacy VMD import owns ``mmdCcdIk.inputRotate`` in solver-local space.
+    Motion loaded before the rig is keyed in joint (or IK solver) local space.
     Entering EDIT duplicates those curves before installing the reciprocal live
     converter.  Only freshly duplicated curves are rebased here; UUID-backed
     control curves from an earlier EDIT/BAKE cycle are already in control space.
+    ``quaternion_curves`` names duplicates whose source used quaternion Slerp.
     """
 
     created = {_canonical_node(cmds, node) for node in created_curve_nodes}
-    for group in _rotation_channel_groups(rows, include_sampled_direct=True):
-        if not all(
-            "ik_link_input" in set(row.get("routeReasons") or ())
-            for row in group
-        ):
-            continue
-        if not group[0].get("authoringBasis"):
-            # Legacy metadata without a persisted display basis retains the
-            # historical direct XYZ route.
-            continue
-        basis = _consistent_rotation_group_basis(group)
-        if basis.quaternion == (0.0, 0.0, 0.0, 1.0):
+    for group in _rotation_channel_groups(
+        rows, include_sampled_direct=True, include_sampled_passthrough=True
+    ):
+        # Mirrors the groups that _create_live_rotation_converters converts.
+        # Legacy metadata without a persisted display basis retains the
+        # historical direct XYZ route.
+        basis = (
+            _consistent_rotation_group_basis(group)
+            if group[0].get("authoringBasis")
+            and all(_supports_live_authoring_basis(row) for row in group)
+            else None
+        )
+        if basis is None or basis.quaternion == (0.0, 0.0, 0.0, 1.0):
+            nodes = [
+                _canonical_node(cmds, str(row["controlSource"]).split(".", 1)[0])
+                for row in group
+                if row.get("controlSource")
+            ]
+            if len(nodes) == 3 and quaternion_curves.issuperset(nodes):
+                _apply_quaternion_interpolation_to_plugs(cmds, nodes)
             continue
         attrs = ("rotateX", "rotateY", "rotateZ")
         rows_by_attr = {
@@ -3323,17 +3383,18 @@ def _rebase_new_ik_link_control_curves(
         if not times:
             times = [float(cmds.currentTime(query=True))]
         source_uses_quaternion = all(
-            str(cmds.rotationInterpolation(node, query=True)) == "quaternionSlerp"
+            node in quaternion_curves
+            or str(cmds.rotationInterpolation(node, query=True)) == "quaternionSlerp"
             for node in curve_nodes
             if node
         )
         if not source_uses_quaternion and len(times) > 1:
-            # Legacy IK-link curves are solver-local Euler channels. Basis
+            # These curves are independent bone-local Euler channels. Basis
             # conjugation does not commute with independent Euler interpolation,
             # so converting only their sparse endpoints changes the evaluated
             # pose between keys. Preserve every authored animation frame before
             # switching the artist-facing XYZ triplet to quaternion Slerp. This
-            # density is intentionally limited to non-identity IK-link routes.
+            # density is intentionally limited to non-identity Euler routes.
             first_frame = int(math.ceil(times[0]))
             last_frame = int(math.floor(times[-1]))
             times = sorted(set(times).union(range(first_frame, last_frame + 1)))
