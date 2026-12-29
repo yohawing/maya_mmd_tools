@@ -12,11 +12,10 @@ from .mmd_control_rig_builder import (
     read_mmd_control_rig_metadata,
 )
 from .mmd_control_rig_analyzer import rotation_composer_source
-from .mmd_control_rig_basis import matrix_from_quaternion
 from .mmd_control_rig_ik_common import (
     _node, _uuid, _ref, _transaction, _numeric_equal, _match_world_pose,
     resolve_ik_plug as resolve_arm_plug, snapshot_ik_graph,
-    create_fk_storage, release_fk_storage,
+    create_fk_storage, live_control_bases, release_fk_storage,
 )
 
 # The solver ignores scale, so a scaled arm misses its target. Rounding left on
@@ -84,7 +83,11 @@ def _rotation_composers(cmds, joint, targets):
             raise MmdControlRigBuildError("arm IK requires XYZ bone morph rotation order")
         chain.append(node)
         destination = node + ".baseRotate"
-        if targets == {destination + axis for axis in "XYZ"}:
+        # An imported VMD keys an authoring proxy that feeds the base rotation.
+        if targets == {destination + axis for axis in "XYZ"} or targets and all(
+            any(cmds.isConnected(target, destination + axis, ignoreUnitConversion=True) for target in targets)
+            for axis in "XYZ"
+        ):
             return list(reversed(chain))
 
 
@@ -225,14 +228,12 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         edges = []
         grants = list(driven)
         converters = [anchor_matrix] + segment_nodes
+        bases = live_control_bases(metadata)
         for role, joint, control, helper in zip(roles, joints, controls, helpers):
             storage = create_fk_storage(cmds, control, group, role + "_FK_storage", static)
-            basis = om.MMatrix(matrix_from_quaternion(metadata["authoringBases"][role]["quaternion"]))
-
             chain = composers.get(role, ())
-            if chain and metadata["bindings"][role]["inputKind"] == "append_base":
-                # EDIT connects ordinary append base axes in bone space.
-                basis = om.MMatrix()
+            # Without a live converter, EDIT connects the control axes in bone space.
+            basis = bases.get(metadata["controls"][role], om.MMatrix())
 
             def orientation(attribute):
                 return om.MEulerRotation(
