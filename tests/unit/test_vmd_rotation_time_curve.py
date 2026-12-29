@@ -81,7 +81,7 @@ class TestVmdRotationTimeCurve(MayaTestBase):
             self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 5, 30])
 
     def test_long_tracks_send_every_tangent_in_the_payload(self):
-        """The -tangentHex flag is intermittently ignored by Maya, losing the VMD easing."""
+        """Version 3 receives all tangent runs in one payload even for long tracks."""
         _, plugs = self._quaternion_control()
         frames = [
             {"frame_number": i * 3, "interpolation": {"rotation": (.2, .3 + i % 2 / 10, .8, .4)}} for i in range(60)

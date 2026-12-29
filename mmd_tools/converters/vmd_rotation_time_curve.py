@@ -183,8 +183,8 @@ def _author_vmd_rotation_time_curve(
             pass
         payload = {"curve": time_curve, "times": times}
         if version >= 2:
-            # Do not use the command's -tangentHex flag: for some key times Maya
-            # intermittently reports it as unset, which silently drops all tangents.
+            # Send tangents inside the payload: Maya intermittently reported a separate
+            # tangent flag as unset, which silently dropped the easing.
             payload["tangent_runs"] = tangent_runs
         native_keys(payload=json.dumps(payload, allow_nan=False))
     else:
