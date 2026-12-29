@@ -64,6 +64,7 @@ from mmd_tools.converters.vmd_camera_animation import (
     ATTR_MMD_CAMERA_TARGET_NODE,
     MMD_CAMERA_EXPR_SCALE_ATTR,
     mmd_camera_rotation_from_maya_forward_up,
+    unwrap_mmd_camera_rotation,
 )
 from mmd_tools.converters.vmd_append_decomposition import collect_append_info
 from mmd_tools.converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
@@ -4723,6 +4724,13 @@ class VmdSceneCollector:
                         )
                     )
                     previous_rigless_distance = None
+                    previous_rotation = None
+                    # The sparse importer parents the camera to its rotating target.
+                    uses_orbit_rig = bool(
+                        camera_target
+                        and cmds.ls(camera_target, long=True)
+                        == cmds.listRelatives(camera, parent=True, fullPath=True)
+                    )
                     keyed_frames = (
                         sorted(set(dense_frame_samples))
                         if dense_sample
@@ -4778,6 +4786,15 @@ class VmdSceneCollector:
                                 (forward.x, forward.y, forward.z),
                                 (up.x, up.y, up.z),
                             )
+                            if uses_orbit_rig:
+                                previous_rotation = (
+                                    math.radians(read_value(camera_target, "rotateX", frame_number)),
+                                    math.radians(read_value(camera_target, "rotateY", frame_number)),
+                                    -math.radians(read_value(camera, "rotateZ", frame_number)),
+                                )
+                            if previous_rotation is not None:
+                                rotation = unwrap_mmd_camera_rotation(rotation, previous_rotation)
+                            previous_rotation = rotation
                             viewing_angle = _camera_viewing_angle(
                                 camera, camera_shape, frame_number, read_value
                             )
@@ -4825,6 +4842,9 @@ class VmdSceneCollector:
                                 (forward.x, forward.y, forward.z),
                                 (up.x, up.y, up.z),
                             )
+                            if previous_rotation is not None:
+                                rotation = unwrap_mmd_camera_rotation(rotation, previous_rotation)
+                            previous_rotation = rotation
                             viewing_angle = _camera_viewing_angle(
                                 camera, camera_shape, frame_number, read_value
                             )

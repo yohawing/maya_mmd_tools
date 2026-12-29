@@ -194,6 +194,28 @@ def mmd_camera_rotation_from_maya_forward_up(
     return -euler.x, -euler.y, -euler.z
 
 
+def unwrap_mmd_camera_rotation(
+    rotation: Tuple[float, float, float],
+    reference: Tuple[float, float, float],
+) -> Tuple[float, float, float]:
+    """Return the Euler solution of ``rotation`` nearest to ``reference``.
+
+    VMD interpolates the raw angles, so full turns must survive the matrix that
+    ``rotation`` was read from.
+    """
+
+    # MMD camera angles are negated Maya angles.
+    order = om.MEulerRotation.kZXY
+    nearest = om.MEulerRotation(*(-value for value in rotation), order)
+    target = om.MEulerRotation(*(-value for value in reference), order)
+    # At a vertical pitch infinitely many solutions exist; keep the reference.
+    if target.asMatrix().isEquivalent(nearest.asMatrix(), 1.0e-5):
+        nearest = target
+    else:
+        nearest = nearest.closestSolution(target)
+    return -float(nearest.x), -float(nearest.y), -float(nearest.z)
+
+
 def _mmd_camera_rotation_matrix(rotation: Tuple[float, float, float]) -> om.MMatrix:
     """Return the MMD camera orbit rotation matrix.
 

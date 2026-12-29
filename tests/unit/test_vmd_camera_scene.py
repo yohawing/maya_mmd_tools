@@ -141,6 +141,47 @@ class TestVmdCameraScene(MayaTestBase):
             [expected[0], expected[30]],
         )
 
+    def test_camera_export_keeps_turns_beyond_half_a_revolution(self):
+        """Preserve Keys keeps full turns, so the motion between keys survives."""
+        from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame
+
+        rotations = {
+            0: (0.0, 0.0, 0.0),
+            30: (0.1, 4.0 * math.pi, 0.3),
+            60: (1.8, -4.0, 6.5),
+            90: (math.pi / 2.0, 0.4, 0.2),
+        }
+        source = []
+        for frame_number, rotation in rotations.items():
+            frame = VmdCameraFrame()
+            frame.frame_number = frame_number
+            frame.rotation = rotation
+            frame.distance = -25.0
+            frame.viewing_angle = 45
+            source.append(frame)
+
+        self.assertTrue(self.converter._convert_camera_animation(source))
+        camera = self.converter._get_or_create_camera()
+        exported = VmdSceneCollector().collect_camera_frames(
+            [camera], preserve_interpolation=True, time_converter=float
+        )
+
+        self.assertEqual([frame["frame_number"] for frame in exported], list(rotations))
+        for frame in exported:
+            for actual, expected in zip(frame["rotation"], rotations[frame["frame_number"]]):
+                self.assertAlmostEqual(actual, expected, places=5)
+
+    def test_baked_plain_camera_rotation_has_no_wraparound(self):
+        """A Maya camera turning past 180 degrees exports a continuous yaw."""
+        camera = cmds.camera()[0]
+        cmds.setKeyframe(camera, attribute="rotateY", time=0, value=170)
+        cmds.setKeyframe(camera, attribute="rotateY", time=10, value=190)
+        frames = VmdSceneCollector().collect_camera_frames(
+            [camera], dense_sample=True, dense_frame_samples=list(range(11))
+        )
+        yaws = [frame["rotation"][1] for frame in frames]
+        self.assertLess(max(abs(b - a) for a, b in zip(yaws, yaws[1:])), 0.2)
+
     def test_convert_camera_animation(self):
         """カメラアニメーション変換テスト"""
         from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame
