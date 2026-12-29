@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from uuid import uuid4
 
 from .exceptions import rig_refusal
+from .mmd_control_rig_basis import matrix_from_quaternion
 from .mmd_control_rig_builder import MmdControlRigBuildError
 
 
@@ -28,6 +29,18 @@ def _ref(cmds, plug):
 def resolve_ik_plug(cmds, ref):
     """Resolve a saved IK plug without relying on names or namespaces."""
     return _node(cmds, ref["nodeUuid"]) + "." + ref["attribute"]
+
+
+def live_control_bases(metadata):
+    """Map control UUIDs to the basis of their live converter.
+
+    Other rotation routes, such as legs keyed by an imported VMD, connect the
+    control in bone space even though a display basis is recorded for them.
+    """
+    from maya.api import OpenMaya as om
+
+    return {row["controlNodeUuid"]: om.MMatrix(matrix_from_quaternion(row["basis"]["quaternion"]))
+            for row in metadata.get("rotationConverters") or ()}
 
 
 def create_fk_storage(cmds, control, parent, name, static):

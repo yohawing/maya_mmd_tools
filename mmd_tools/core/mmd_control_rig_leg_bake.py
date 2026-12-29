@@ -6,9 +6,8 @@ import math
 from .exceptions import rig_refusal
 from .mmd_control_rig_anim_layers import layer_drives
 from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, _edit_metadata, _model_key_times
-from .mmd_control_rig_basis import matrix_from_quaternion
 from .mmd_control_rig_builder import MmdControlRigBuildError
-from .mmd_control_rig_ik_common import _node, _transaction
+from .mmd_control_rig_ik_common import _node, _transaction, live_control_bases
 from .mmd_control_rig_range import _split_time_curve
 from .mmd_control_rig_rotation_bake import _dense_sample_times
 
@@ -64,9 +63,10 @@ def _targets(cmds, metadata, side, controls, to_ik):
     from maya.api import OpenMaya as om
 
     targets = []
+    bases = live_control_bases(metadata)
     for name in ("leg", "knee"):
         role = side + "_" + name
-        basis = om.MMatrix(matrix_from_quaternion(metadata["authoringBases"][role]["quaternion"]))
+        basis = bases.get(metadata["controls"][role], om.MMatrix())
         targets.append((controls[name] + ".rotate", _node(cmds, bindings[role]["jointUuid"]), basis))
     # The ankle has no separate FK control. Its pre-solver XYZ are the toe link.
     links = data["links"]
