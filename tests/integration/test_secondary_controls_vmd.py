@@ -1,5 +1,6 @@
 """Real Maya coverage for secondary controls added after layered VMD authoring."""
 
+import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -113,6 +114,103 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertAlmostEqual(cmds.getAttr(f"{proxy}.rotateX"), 30.0, places=4)
         self.assertEqual(resolve_redirected_authoring_proxy_authority(joint)[1], destinations)
 
+    def _physics_with_ik(self, *, all_links=False):
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+
+        fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
+        root = import_mmd_file(str(fixture), options={
+            "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
+        })
+        rows, world = controls._plan(cmds, root)
+        cmds.setAttr(f"{world}.enable", False)
+        self.assertGreater(len(rows), 1)
+        for row in rows if all_links else rows[-1:]:
+            driver = row["driver"]
+            ik = cmds.createNode("mmdCcdIk")
+            cmds.setAttr(f"{ik}.chainJson", json.dumps({
+                "bones": [{"rest_position": position, "parent_slot": parent}
+                          for position, parent in [([1, 1, 0], -1), ([0, 0, 0], -1), ([0, 1, 0], 1)]],
+                "controllerBoneSlot": 0, "targetBoneSlot": 2, "links": [{"bone_slot": 1}],
+                "iterationCount": 10, "limitAngle": 1.0,
+            }), type="string")
+            cmds.setAttr(f"{ik}.inputTranslate[0]", 1, 1, 0)
+            cmds.setAttr(f"{ik}.inputTranslate[2]", 0, 1, 0)
+            destinations = {channel: (driver, controls._pre(driver, channel).split(".", 1)[1])
+                            if channel.startswith("translate") else (ik, "inputRotate[1].inputRotateElement" + channel[-1])
+                            for channel in controls._CHANNELS}
+            proxy = ensure_redirected_authoring_proxy(row["joint"], destinations)["rotateX"][0]
+            for axis in "XYZ":
+                cmds.connectAttr(f"{ik}.outputRotate[0].outputRotateElement{axis}", f"{driver}.inPreRotate{axis}")
+            cmds.setKeyframe(proxy, attribute="rotateX", time=2, value=12)
+            cmds.setAttr(f"{ik}.enabled", True)
+        cmds.currentTime(1)
+        build_mmd_control_rig(root)
+        state = controls.build(root)
+        controls.set_physics_enabled(root, True)
+        return root, state["controls"], ik
+
+    def _animation(self, row):
+        control = row["control"]
+        keys = {curve: (cmds.keyframe(curve, query=True, timeChange=True),
+                        cmds.keyframe(curve, query=True, valueChange=True))
+                for curve in cmds.listConnections(control, source=True, destination=False, type="animCurve") or []}
+        connections = [sorted(cmds.listConnections(node, plugs=True, connections=True) or [])
+                       for node in (control, row["destinations"]["rotateX"].split(".")[0], row["driver"])]
+        return keys, connections
+
+    def test_mixed_bake_keeps_ik_animation_and_reproduces_physics(self):
+        from mmd_tools.core.physics_preroll import run_physics_preroll
+
+        root, rows, ik = self._physics_with_ik()
+        link, ordinary = rows[-1], rows[0]
+        before = self._animation(link)
+        self.assertIn([2.0], [times for times, _ in before[0].values()])
+        self.assertTrue(cmds.getAttr(f"{ik}.enabled"))
+        self.assertAlmostEqual(cmds.getAttr(f"{ik}.inputRotate[1].inputRotateElementX"), 12)
+        world = controls.inspect(root)["world"]
+        solvers = sorted({cmds.listConnections(row["driver"] + ".inSolverBoneMatrices")[0] for row in rows})
+        run_physics_preroll(world, solvers, maya_cmds=cmds)
+
+        def pose(row):
+            return [cmds.getAttr(row["joint"] + "." + channel) for channel in controls._CHANNELS]
+
+        simulated = {}
+        for frame in range(1, 6):
+            cmds.currentTime(frame)
+            simulated[frame] = pose(ordinary), pose(link)
+        result = controls.bake(root, 1, 5)
+        self.assertEqual(self._animation(link), before)
+        self.assertEqual(result["skipped_ik_bones"], [link["joint"].split("|")[-1].split(":")[-1]])
+        self.assertFalse(result["physics_enabled"])
+        changes = []
+        for frame, (normal_pose, link_pose) in simulated.items():
+            cmds.currentTime(frame)
+            for actual, expected in zip(pose(ordinary), normal_pose):
+                self.assertAlmostEqual(actual, expected, delta=0.01)
+            for channel, actual, previous in zip(controls._CHANNELS, pose(link), link_pose):
+                self.assertAlmostEqual(actual, cmds.getAttr(controls._pre(link["driver"], channel)), delta=0.01)
+                changes.append(abs(actual - previous))
+        self.assertGreater(max(changes), 0.01)
+
+    def test_all_links_refuse_without_changing_scene(self):
+        root, rows, _ = self._physics_with_ik(all_links=True)
+        cmds.currentTime(3)
+        before = [self._animation(row) for row in rows]
+        with self.assertRaises(ValueError) as caught:
+            controls.bake(root, 1, 5)
+        self.assertEqual(caught.exception.reason_code, "secondary_all_ik_links")
+        self.assertTrue(controls.inspect(root)["physics_enabled"])
+        self.assertEqual(cmds.currentTime(query=True), 3)
+        self.assertEqual([self._animation(row) for row in rows], before)
+
+    def test_disabled_ik_link_is_baked(self):
+        root, rows, ik = self._physics_with_ik()
+        cmds.setAttr(f"{ik}.enabled", False)
+        result = controls.bake(root, 1, 5)
+        self.assertEqual(result, controls.inspect(root))
+        self.assertEqual(cmds.keyframe(rows[-1]["control"], attribute="rotateX", query=True, timeChange=True),
+                         [1, 2, 3, 4, 5])
+
     def test_bake_keys_the_sampled_pose_over_vmd_rotation_curves(self):
         """VMD rotation curves are linked quaternions, with a retimed input when eased."""
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
@@ -160,7 +258,8 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
                 outside = [cmds.getAttr(f"{control}.rotateY", time=time) for time in (2, 16)]
                 with patch.object(mmd_control_rig_range, "key_samples", side_effect=record):
-                    controls.bake(root, 5, 12)
+                    result = controls.bake(root, 5, 12)
+                self.assertEqual(result, controls.inspect(root))
                 for plug, values in expected.items():
                     self.assertEqual(len(values), 8)
                     for time, value in values:

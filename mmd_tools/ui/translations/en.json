@@ -39,6 +39,7 @@
     "secondary_rig_required": "The Control Rig is missing. Set it up before creating physics controllers.",
     "secondary_no_driver": "No bones have an active physics driver. Check the model's physics and import settings.",
     "secondary_physics_required": "Physics baking requires controllers and active physics. Create the controllers and enable physics.",
+    "secondary_all_ik_links": "Cannot bake because all physics bones are active CCD IK links. Physics and keys are unchanged.",
     "secondary_range_invalid": "Invalid physics bake range. Enter numeric frames with the end at or after the start."
   },
   "control_rig_manager": {
@@ -80,6 +81,7 @@
     "to_fk_requires": "Requires a limb in IK.",
     "to_ik_hint": "Key the selected IK controls. Switching applies outside the range too.",
     "to_fk_hint": "Replace FK keys in the range with the IK poses. Switching also affects other frames.",
+    "bake_skipped_ik": "Bake complete. Skipped {count} CCD IK links ({names}). Physics is now off. These bones return to their pre-physics motion, including IK, without simulated sway.",
     "bake_complete": "Baked frames {start:g}–{end:g}",
     "bake_open": "Choose a bake operation and target.",
     "bake_target": "Target",

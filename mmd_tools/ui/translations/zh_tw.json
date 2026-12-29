@@ -39,6 +39,7 @@
     "secondary_rig_required": "缺少控制綁定。請先設定控制綁定，再建立物理控制器。",
     "secondary_no_driver": "沒有由有效物理驅動器控制的骨骼。請檢查模型的物理和匯入設定。",
     "secondary_physics_required": "物理烘焙需要物理控制器和物理模擬。請建立控制器並啟用物理模擬。",
+    "secondary_all_ik_links": "所有物理骨骼都是已啟用的 CCD IK 鏈節，無法烘焙。物理模擬和關鍵影格均未變更。",
     "secondary_range_invalid": "物理烘焙範圍無效。請輸入數字，結束影格不得早於開始影格。"
   },
   "control_rig_manager": {
@@ -80,6 +81,7 @@
     "to_fk_requires": "請選擇 IK 狀態的手臂或腿。",
     "to_ik_hint": "為所選部位建立 IK 關鍵影格。切換也影響範圍外。",
     "to_fk_hint": "用 IK 姿勢更新範圍內的 FK 關鍵影格。切換也影響範圍外。",
+    "bake_skipped_ik": "烘焙完成。已略過共 {count} 個 CCD IK 鏈節（{names}）。物理模擬已關閉，這些骨骼不再隨物理模擬擺動，恢復為套用物理模擬前的動作（含 IK）。",
     "bake_complete": "烘焙完成（{start:g}–{end:g} 影格）",
     "bake_open": "選擇烘焙類型和目標。",
     "bake_target": "目標",

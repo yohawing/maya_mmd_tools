@@ -413,6 +413,8 @@ class _FakeView:
             "bake_left_arm": "Left",
             "arm_bake_conflict": "{side} has existing IK keys",
             "bake_complete": "Frames baked {start:g}-{end:g}",
+            "bake_skipped_ik": "Skipped {count} IK links ({names}). Physics is off.",
+            "secondary_all_ik_links": "All bones are CCD IK links.",
             "bake_failed": "Bake failed: {error}",
             "cleaned_curves": "Cleaned curves",
             "clean_failed": "Clean failed: {error}",
@@ -1635,11 +1637,27 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter.on_bake_clicked()
             bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
             self.assertIn("Frames baked 0-685", view.status_label.text())
-            with patch("mmd_tools.core.secondary_bone_controls.bake") as physics:
+            with patch("mmd_tools.core.secondary_bone_controls.bake", return_value={"physics_enabled": False}) as physics:
                 options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
                 presenter.on_bake_clicked()
                 physics.assert_called_once_with("test_model", 12, 48, cmds_module=cmds)
                 cmds.currentTime.assert_called_once_with(12, update=True)
+                self.assertIn("Frames baked 12-48", view.status_label.text())
+                physics.return_value["skipped_ik_bones"] = ["hairA", "hairB", "hairC", "hairD"]
+                with patch("mmd_tools.ui.control_rig_manager.ControlRigManagerWindow._instance") as manager:
+                    presenter.on_bake_clicked()
+                    message = view.status_label.text()
+                    self.assertIn("Skipped 4 IK links", message)
+                    self.assertIn("hairA", message)
+                    self.assertNotIn("hairD", message)
+                    manager.show_bake_status.assert_called_once_with("test_model", message)
+                from mmd_tools.core.exceptions import rig_refusal
+                physics.side_effect = rig_refusal(ValueError("cannot bake"), "secondary_all_ik_links")
+                cmds.currentTime.reset_mock()
+                with self.assertLogs(level="WARNING"):
+                    presenter.on_bake_clicked()
+                cmds.currentTime.assert_not_called()
+                self.assertIn("All bones are CCD IK links", view.status_label.text())
             for mode in ("bake_mmd", "bake_control"):
                 with patch("mmd_tools.core.mmd_control_rig_range.bake_rig_range") as convert:
                     options.return_value = BakeRequest("test_model", mode, (), (15, 25), False)

@@ -153,6 +153,11 @@ class TestControlRigRefusalMessages(TestCase):
             sections = [group for group in data.values() if isinstance(group, dict) and "arm_ik_layer" in group]
             self.assertEqual(len(sections), 1, locale)
             messages = dict(sections[0], arm_bake_conflict=data["animation_toolset"]["arm_bake_conflict"])
+            messages["bake_skipped_ik"] = data["animation_toolset"]["bake_skipped_ik"]
+            self.assertIn("IK", messages["secondary_all_ik_links"])
+            notice = messages["bake_skipped_ik"].format(count=7, names="髪A")
+            self.assertIn("髪A", notice)
+            self.assertIn("7", notice)
             catalogs[locale] = {}
             for key, value in messages.items():
                 self.assertTrue(value.strip(), (locale, key))

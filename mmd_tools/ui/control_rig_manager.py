@@ -500,6 +500,11 @@ class ControlRigManagerWindow(QWidget):
             logger.error("Secondary controller action failed", exc_info=True)
             self._set_status("status_error", error=exc)
 
+    def show_bake_status(self, root: str, message: str) -> None:
+        selected = self.selected_uuid()
+        if selected and selected == self._node_uuid(root):
+            self.message_label.setText(message)
+
     def _set_status(self, key: str, **values) -> None:
         if "error" in values:
             values["error"] = rig_error_message(values["error"], self._translator.translate)

@@ -2,6 +2,7 @@
 
 import sys
 from types import ModuleType
+from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 from tests.common.maya_stub import install_headless_ui_stubs
@@ -162,6 +163,16 @@ def test_status_message_stays_inside_the_manager():
     manager._set_status("status_transition")
 
     manager.message_label.setText.assert_called_once_with("operation complete")
+
+
+class BakeStatusTests(TestCase):
+    def test_bake_status_only_reaches_the_selected_model(self):
+        manager = _manager()
+        manager._cmds.ls.side_effect = lambda root, **kwargs: [root + "-uuid"]
+        manager.show_bake_status("other", "other hair")
+        manager.message_label.setText.assert_not_called()
+        manager.show_bake_status("model", "hair IK")
+        manager.message_label.setText.assert_called_once_with("hair IK")
 
 
 def test_manager_has_no_internal_metadata_or_diagnostics_surface():

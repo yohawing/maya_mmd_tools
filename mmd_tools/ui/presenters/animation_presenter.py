@@ -623,6 +623,7 @@ class AnimationPresenter:
         cmds = self.maya_adapter._cmds
         root = self.app_state.current_model_root
         mode = None
+        skipped = []
         try:
             request = ask_bake_options(self.view, root, cmds, self._bake_state)
             if request is None:
@@ -634,7 +635,8 @@ class AnimationPresenter:
             if mode in ("to_ik", "to_fk"):
                 bake_limbs(root, targets, to_ik=mode == "to_ik", frame_range=span, cmds_module=cmds)
             elif mode == "physics":
-                secondary_bone_controls.bake(root, *span, cmds_module=cmds)
+                result = secondary_bone_controls.bake(root, *span, cmds_module=cmds)
+                skipped = result.get("skipped_ik_bones", [])
             elif mode in ("bake_control", "bake_mmd"):
                 bake_rig_range(root, to_control=mode == "bake_control", frame_range=span, cmds_module=cmds)
             else:
@@ -653,9 +655,17 @@ class AnimationPresenter:
             elif mode in ("bake_control", "bake_mmd"):
                 self.refresh_for_scene_change()
             manager = ControlRigManagerWindow._instance
-            if manager is not None and manager.isVisible():
+            manager_visible = manager is not None and manager.isVisible()
+            if manager_visible:
                 manager.refresh()
-            self._set_status("bake_complete", start=span[0], end=span[1])
+            if skipped:
+                names = ", ".join(skipped[:3]) + ("…" if len(skipped) > 3 else "")
+                message = self.view.tr("bake_skipped_ik", "animation_toolset").format(count=len(skipped), names=names)
+                self._set_status_text(message)
+                if manager_visible:
+                    manager.show_bake_status(root, message)
+            else:
+                self._set_status("bake_complete", start=span[0], end=span[1])
         finally:
             self.view.bake_btn.setEnabled(True)
             self._sync_ik_picker_state(force=True)
