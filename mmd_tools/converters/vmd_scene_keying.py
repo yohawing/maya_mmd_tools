@@ -260,6 +260,15 @@ def _create_scalar_channel_curves(
             with vmd_profile.scope("curve_setup", count=len(complex_attrs)):
                 for attr in complex_attrs:
                     curves[attr] = _create_anim_curve_for_plug(f"{node_name}.{attr}")
+        # Quaternion curves reinterpret an axis when its siblings are keyed later.
+        quaternion_curves = [
+            curve.name()
+            for attr, curve in curves.items()
+            if "rotate" in attr.lower()
+            and str(cmds.rotationInterpolation(curve.name(), query=True)).startswith("quaternion")
+        ]
+        if quaternion_curves:
+            cmds.rotationInterpolation(*quaternion_curves, convert="none")
         return curves
 
     curves: Dict[str, oma.MFnAnimCurve] = {}
