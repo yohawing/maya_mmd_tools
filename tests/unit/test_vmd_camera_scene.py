@@ -11,6 +11,7 @@ from unittest.mock import patch
 import maya.cmds as cmds
 import maya.api.OpenMaya as om
 
+from mmd_tools.converters.light_converter import create_mmd_light_controller
 import mmd_tools.converters.vmd_camera_animation as vmd_camera_animation_module
 from mmd_tools.converters.vmd_camera_animation import (
     maya_camera_eye_from_vmd_state,
@@ -170,6 +171,30 @@ class TestVmdCameraScene(MayaTestBase):
                     [(frame["frame_number"], frame["interpolation"]) for frame in exported],
                     [(frame.frame_number, frame.interpolation) for frame in source],
                 )
+
+    def test_bake_samples_camera_and_light_once_per_vmd_frame(self):
+        """Dense bakes sample at VMD frame times for any scene frame rate."""
+        camera = cmds.camera(name="plain_camera")[0]
+        light = create_mmd_light_controller()
+        for unit, fps in (("film", 24), ("ntscf", 60)):
+            cmds.currentUnit(time=unit)
+            last = fps // 3
+            for node, attr in ((camera, "translateX"), (light, "rotateY")):
+                cmds.cutKey(node, attribute=attr)
+                # One unit per VMD frame.
+                cmds.setKeyframe(node, attribute=attr, time=0, value=0, inTangentType="linear", outTangentType="linear")
+                cmds.setKeyframe(node, attribute=attr, time=last, value=10, inTangentType="linear", outTangentType="linear")
+            options = {"dense_sample": True, "dense_frame_samples": list(range(last + 1)), "timeline_evaluation": True}
+            with self.subTest(unit=unit):
+                frames = VmdSceneCollector().collect_camera_frames([camera], **options)
+                self.assertEqual([frame["frame_number"] for frame in frames], list(range(11)))
+                for frame in frames:
+                    self.assertAlmostEqual(frame["position"][0], frame["frame_number"], places=4)
+                lights = VmdSceneCollector().collect_light_frames([light], **options)
+                self.assertEqual([frame["frame_number"] for frame in lights], list(range(11)))
+                for frame in lights:
+                    x, _y, z = frame["position"]
+                    self.assertAlmostEqual(abs(math.degrees(math.atan2(x, z))) % 180.0, frame["frame_number"], places=3)
 
     def test_camera_export_keeps_turns_beyond_half_a_revolution(self):
         """Preserve Keys keeps full turns, so the motion between keys survives."""

@@ -4732,7 +4732,7 @@ class VmdSceneCollector:
                         == cmds.listRelatives(camera, parent=True, fullPath=True)
                     )
                     keyed_frames = (
-                        sorted(set(dense_frame_samples))
+                        _vmd_frame_sample_times(dense_frame_samples, time_converter)
                         if dense_sample
                         and dense_frame_samples is not None
                         else _filter_frame_range(
@@ -4992,7 +4992,7 @@ class VmdSceneCollector:
                     _key_times(color_node, color_attrs)
                 )
                 keyed_frames = (
-                    sorted(set(dense_frame_samples))
+                    _vmd_frame_sample_times(dense_frame_samples, time_converter)
                     if dense_sample
                     and dense_frame_samples is not None
                     else _filter_frame_range(
@@ -5444,6 +5444,18 @@ def _scene_maya_time_to_vmd_frame():
 def _vmd_frame_number(maya_time: float, time_converter) -> int:
     """Convert a Maya time to one integer VMD frame number."""
     return int(round(float(time_converter(maya_time))))
+
+
+def _vmd_frame_sample_times(maya_frames: Iterable[float], time_converter) -> list[float]:
+    """Return the Maya times of every whole VMD frame covering a dense range."""
+    samples = sorted(set(maya_frames))
+    if not samples:
+        return samples
+    offset = float(time_converter(0.0))
+    rate = float(time_converter(1.0)) - offset
+    first = math.floor(float(time_converter(samples[0])) + 1e-6)
+    last = math.ceil(float(time_converter(samples[-1])) - 1e-6)
+    return [(frame - offset) / rate for frame in range(first, last + 1)]
 
 
 def _deduplicate_frames(frames: Iterable[dict], key_fields: Sequence[str]) -> list[dict]:
