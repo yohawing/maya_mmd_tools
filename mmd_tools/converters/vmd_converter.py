@@ -755,7 +755,8 @@ class VmdConverter:
             # model's last import, even if a user has duplicated that layer.
             motion_id = None
             previous_layer = None
-            if use_animation_layers_for_import and import_context.vmd_bytes and motion_kind in {"model", "mixed"}:
+            if (use_animation_layers_for_import and import_context.vmd_bytes and motion_kind in {"model", "mixed"}
+                    and cmds.objExists(target_model)):
                 digest = hashlib.sha256(import_context.vmd_bytes).hexdigest()
                 motion_id = f"{cmds.ls(target_model, uuid=True)[0]}:{digest}"
                 last_motion = f"{target_model}.mmdLastVmdLayer"
