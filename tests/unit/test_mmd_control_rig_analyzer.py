@@ -105,6 +105,9 @@ class _HierarchyFake:
         self.joint_parents = dict(joint_parents or {})
         self.constraints = []
 
+    def ls(self, node, **kwargs):
+        return [node]
+
     def parent(self, child, parent):
         ancestor = parent
         while ancestor in self.parent_by_child:
