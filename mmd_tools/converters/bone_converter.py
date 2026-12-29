@@ -1,3 +1,4 @@
+import math
 import time
 from typing import List, Optional, Tuple, Union
 
@@ -744,7 +745,7 @@ class BoneConverter:
         ])
 
     def validate_pmx_local_axes(self, bones):
-        """Disable empty Local Axis declarations, then validate before scene creation.
+        """Disable zero-length Local Axis declarations, then validate before scene creation.
 
         Clear the flag on parsed bones so joint orientation, scene metadata and
         downstream Control Rig/export agree. The source PMX file is unchanged.
@@ -753,13 +754,13 @@ class BoneConverter:
             if not bone.get_flag(PmxBoneFlag.LOCAL_AXIS):
                 continue
             try:
-                if (
-                    tuple(float(value) for value in bone.x_axis_direction) == (0.0, 0.0, 0.0)
-                    and tuple(float(value) for value in bone.z_axis_direction) == (0.0, 0.0, 0.0)
-                ):
+                x_axis = tuple(float(value) for value in bone.x_axis_direction)
+                z_axis = tuple(float(value) for value in bone.z_axis_direction)
+                finite = all(math.isfinite(value) for value in (*x_axis, *z_axis))
+                if finite and (0.0, 0.0, 0.0) in (x_axis, z_axis):
                     self.logger.warning(
                         "Ignoring empty LOCAL_AXIS for bone[%d] %r: "
-                        "X and Z axes are both zero; importing without Local Axis",
+                        "X or Z axis is zero; importing without Local Axis",
                         index,
                         getattr(bone, "name", ""),
                     )

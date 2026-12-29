@@ -325,13 +325,13 @@ class TestPmxImporter(MayaTestBase):
         self.assertEqual(set(cmds.ls(long=True) or []), nodes_before)
 
     def test_invalid_local_axis_fails_before_real_import_scene_mutation(self):
-        """Importer rejects degenerate LOCAL_AXIS before root or mesh creation."""
+        """Importer rejects parallel LOCAL_AXIS before root or mesh creation."""
         pmx_file = self.fixture_provider.get_pmx_file("mmt_test_model")
         parser = parse_pmx_file(pmx_file)
         bone = parser.bones[1]
         bone.bone_flag |= PmxBoneFlag.LOCAL_AXIS
-        bone.x_axis_direction = (0.0, 0.0, 0.0)
-        bone.z_axis_direction = (0.0, 0.0, 1.0)
+        bone.x_axis_direction = (1.0, 0.0, 0.0)
+        bone.z_axis_direction = (2.0, 0.0, 0.0)
         nodes_before = set(cmds.ls(long=True) or [])
 
         with self.assertRaisesRegex(MMDImportException, "Invalid LOCAL_AXIS"):
