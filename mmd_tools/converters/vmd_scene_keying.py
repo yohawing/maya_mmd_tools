@@ -17,16 +17,8 @@ class VmdKeyingError(RuntimeError):
 
 
 def _layer_base_value(node_name: str, attr: str) -> float:
-    """Return the current base value in the units expected by API anim curves."""
-    try:
-        value = cmds.getAttr(f"{node_name}.{attr}")
-        if isinstance(value, (list, tuple)):
-            value = value[0]
-        if isinstance(value, (list, tuple)):
-            value = value[0]
-        value = float(value)
-    except Exception:
-        return 0.0
+    """Return the additive stack's base in the units expected by API anim curves."""
+    value = _layer_base_ui_value(node_name, attr)
     return math.radians(value) if "rotate" in attr.lower() else value
 
 
@@ -56,7 +48,9 @@ def _layer_base_ui_value(node_name: str, attr: str) -> float:
         kind = cmds.nodeType(blend)
         if kind == "animBlendNodeAdditiveRotation" and output in ("outputX", "outputY", "outputZ"):
             plug = f"{blend}.inputA{output[-1]}"
-        elif kind in ("animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF"):
+        elif kind in (
+            "animBlendNodeAdditive", "animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF",
+        ):
             plug = f"{blend}.inputA"
         else:
             break
@@ -282,6 +276,15 @@ def _create_scalar_channel_curves(
                 cleared.add(curve_name)
             except Exception as exc:
                 context.logger.debug(f"Failed to clear animLayer seed keys for {node_name}.{attr}: {exc}")
+        # A reused layer keeps quaternion curves, which reinterpret an axis when its siblings are keyed later.
+        quaternion_curves = [
+            curve.name()
+            for attr, curve in curves.items()
+            if "rotate" in attr.lower()
+            and str(cmds.rotationInterpolation(curve.name(), query=True)).startswith("quaternion")
+        ]
+        if quaternion_curves:
+            cmds.rotationInterpolation(*quaternion_curves, convert="none")
     return curves
 
 

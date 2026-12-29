@@ -488,12 +488,22 @@ def build_mmd_control_rig(
             # added afterwards and must never be interpreted as new DAG
             # edges (e.g. groove_ZERO aliasing center_ZERO would otherwise
             # attempt to parent center_ZERO below its own child).
+            node_maps = (controls, zero_groups, aim_spaces)
+            node_uuids = [
+                {role: _node_uuid(cmds, node) for role, node in nodes.items()}
+                for nodes in node_maps
+            ]
             helper_nodes = _parent_zero_groups(
                 cmds,
                 zero_groups,
                 controls,
                 role_joints,
             )
+            # Names shared with another model's rig are DAG paths, which the
+            # parenting above has changed.
+            for nodes, uuids in zip(node_maps, node_uuids):
+                for role, uuid in uuids.items():
+                    nodes[role] = _resolve_uuid_node(cmds, uuid, f"control {role}")
             created_roots.extend(helper_nodes)
             helper_nodes += tuple(display_nodes)
             _fit_foot_ik_shapes(cmds, controls)
@@ -1586,6 +1596,8 @@ def _parent_zero_groups(
         Constraint nodes owned by the Control Rig lifecycle.
     """
     helper_nodes = []
+    # Reparenting a zero changes the DAG path of its control.
+    control_uuids = {role: _node_uuid(cmds, node) for role, node in controls.items()}
     for role, zero in zero_groups.items():
         parent_role = _available_parent_role(role, controls)
         concrete_parent = _actual_joint_parent(cmds, role, role_joints)
@@ -1612,7 +1624,7 @@ def _parent_zero_groups(
             helper_nodes.append(str(constraint[0]))
             continue
         if parent_role:
-            cmds.parent(zero, controls[parent_role])
+            cmds.parent(zero, _resolve_uuid_node(cmds, control_uuids[parent_role], f"control {parent_role}"))
     return tuple(helper_nodes)
 
 
