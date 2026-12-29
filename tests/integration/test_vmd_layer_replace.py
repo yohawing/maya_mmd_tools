@@ -47,3 +47,6 @@ class TestVmdLayerReplace(MayaTestBase):
     def test_reused_layer_keeps_rotations(self):
         # The motion's morph weights are zero at frame 0.
         self._replace_with_same_motion(0)
+
+    def test_reused_layer_keeps_morph_weights_at_any_current_frame(self):
+        self._replace_with_same_motion(10)

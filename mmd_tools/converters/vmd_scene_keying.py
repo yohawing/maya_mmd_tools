@@ -17,16 +17,8 @@ class VmdKeyingError(RuntimeError):
 
 
 def _layer_base_value(node_name: str, attr: str) -> float:
-    """Return the current base value in the units expected by API anim curves."""
-    try:
-        value = cmds.getAttr(f"{node_name}.{attr}")
-        if isinstance(value, (list, tuple)):
-            value = value[0]
-        if isinstance(value, (list, tuple)):
-            value = value[0]
-        value = float(value)
-    except Exception:
-        return 0.0
+    """Return the additive stack's base in the units expected by API anim curves."""
+    value = _layer_base_ui_value(node_name, attr)
     return math.radians(value) if "rotate" in attr.lower() else value
 
 
@@ -56,7 +48,9 @@ def _layer_base_ui_value(node_name: str, attr: str) -> float:
         kind = cmds.nodeType(blend)
         if kind == "animBlendNodeAdditiveRotation" and output in ("outputX", "outputY", "outputZ"):
             plug = f"{blend}.inputA{output[-1]}"
-        elif kind in ("animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF"):
+        elif kind in (
+            "animBlendNodeAdditive", "animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF",
+        ):
             plug = f"{blend}.inputA"
         else:
             break
