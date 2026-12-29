@@ -4105,17 +4105,14 @@ class VmdSceneCollector:
                     iter_morph_network_metadata(root_group=target_model)
                 )
                 metadata_by_index = {}
-                metadata_by_name = {}
                 metadata_by_node = {}
                 for entry in metadata:
                     if not entry.name or entry.index is None:
                         continue
                     index = int(entry.index)
-                    name = str(entry.name)
-                    # Duplicate index/name providers are ambiguous.  Skip all
+                    # Duplicate index providers are ambiguous.  Skip all
                     # contenders instead of guessing which network is active.
                     metadata_by_index.setdefault(index, []).append(entry)
-                    metadata_by_name.setdefault(name, []).append(entry)
                     provider = str(getattr(entry, "node", "") or "")
                     if provider:
                         metadata_by_node.setdefault(provider, []).append(entry)
@@ -4147,32 +4144,22 @@ class VmdSceneCollector:
                             "Bake Timeline morph metadata has duplicate controller index "
                             f"{index}: {providers}"
                         )
-                    duplicate_names = sorted(
-                        name
-                        for name, entries in metadata_by_name.items()
-                        if len(entries) != 1
-                    )
-                    if duplicate_names:
-                        name = duplicate_names[0]
-                        providers = sorted(
-                            str(getattr(entry, "node", ""))
-                            for entry in metadata_by_name[name]
-                        )
-                        raise ValueError(
-                            "Bake Timeline morph metadata has duplicate controller name "
-                            f"{name!r}: {providers}"
-                        )
 
+                written_attrs = {}
                 for index, entries in sorted(metadata_by_index.items()):
                     if len(entries) != 1:
                         continue
                     entry = entries[0]
-                    if len(metadata_by_name.get(str(entry.name), ())) != 1:
-                        continue
                     attr = f"inputWeight[{index}]"
                     source_frames = _key_times(controller, (attr,))
                     if source_frames or bake_timeline_dense_sampling:
-                        channels.append((controller, attr, str(entry.name), source_frames))
+                        # VMD addresses morphs by name only, so morphs sharing a
+                        # name get one track: the first one in PMX order.
+                        written_attr = written_attrs.setdefault(str(entry.name), attr)
+                        if written_attr == attr:
+                            channels.append((controller, attr, str(entry.name), source_frames))
+                        elif _keyed_weights(controller, attr) != _keyed_weights(controller, written_attr):
+                            self._diagnostics.setdefault("omitted_same_name_morphs", {})[str(index)] = str(entry.name)
                         controller_nodes.add(controller)
                         controller_channel_morph_types[(controller, attr)] = str(
                             getattr(entry, "morph_type", "") or ""
@@ -5224,6 +5211,15 @@ def _morph_controller_for_model(target_model: str) -> Optional[str]:
     except Exception:
         return None
     return controller
+
+
+def _keyed_weights(node: str, attr: str) -> list[tuple[Optional[float], float]]:
+    """Return ``(time, value)`` for every key, or the static value without keys."""
+    plug = f"{node}.{attr}"
+    times = _key_times(node, (attr,))
+    if not times:
+        return [(None, float(cmds.getAttr(plug)))]
+    return [(time, float(cmds.getAttr(plug, time=time))) for time in times]
 
 
 def _key_times(node: str, attrs: Iterable[str]) -> list[float]:
