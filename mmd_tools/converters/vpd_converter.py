@@ -9,11 +9,11 @@ import maya.api.OpenMaya as om
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.constants import ATTR_MMD_BONE_NAME
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
-from mmd_tools.core.maya_distance import ui_distance_scale
+from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
 from mmd_tools.core.vpd_data.bone_pose import BonePose
-from mmd_tools.converters.vmd_anim_layer import add_transform_attrs_to_anim_layer
 from mmd_tools.converters.vmd_import_state import resolve_bind_translate
 from mmd_tools.converters.vmd_scene_collector import _build_rotation_export_context
+from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 
 logger = get_logger(__name__)
 
@@ -61,6 +61,7 @@ class VpdConverter:
             self._rotation_export_context = _build_rotation_export_context(joints)
         except Exception as exc:
             raise ValueError(f"VPD rotation context could not be built: {exc}") from exc
+        self._input_plugs = resolve_vpd_input_plugs(joints, target_model)
         self._validate_pose_conversions(vpd_data.bone_poses, joints, target_namespace)
 
         # オプションからレイヤー設定を取得
@@ -74,18 +75,11 @@ class VpdConverter:
 
         # ボーンポーズを適用
         applied_count = 0
-        applied_joints: List[str] = []  # アニメーションを適用したジョイントのリスト
 
         for bone_pose in vpd_data.bone_poses:
             joint = self._apply_bone_pose(bone_pose, joints, target_namespace, create_keyframe, current_frame)
             if joint:
                 applied_count += 1
-                if joint not in applied_joints:
-                    applied_joints.append(joint)
-
-        # アニメーションレイヤーにジョイントを追加
-        if self.use_animation_layers and self.anim_layer and applied_joints and create_keyframe:
-            self._add_objects_to_layer(applied_joints)
 
         logger.info(f"VPD pose conversion completed: applied {applied_count}/{len(vpd_data.bone_poses)} bones")
 
@@ -193,61 +187,34 @@ class VpdConverter:
             return None
 
         try:
-            # アニメーションレイヤーが有効な場合、レイヤーを選択
-            if create_keyframe and self.use_animation_layers and self.anim_layer:
-                cmds.animLayer(self.anim_layer, edit=True, selected=True)
+            layer = self.anim_layer if create_keyframe and self.use_animation_layers else None
+            plugs = self._input_plugs[maya_joint]
 
             # VPD position is a bind-relative motion delta, matching VMD.
             position_delta = self._convert_position_mmd_to_maya(bone_pose.position)
             bind_position = resolve_bind_translate(maya_joint)
             unit_scale = ui_distance_scale()
             position = [
-                float(bind) + float(delta) / unit_scale
-                for bind, delta in zip(bind_position, position_delta)
+                (float(bind) * unit_scale + float(delta)) / plug_distance_scale(plug)
+                for bind, delta, plug in zip(bind_position, position_delta, plugs)
             ]
-            current_position = [
-                float(cmds.getAttr(f"{maya_joint}.translate{axis}")) for axis in "XYZ"
-            ]
-            if any(abs(current - desired) > 1.0e-5 for current, desired in zip(current_position, position)):
-                cmds.setAttr(f"{maya_joint}.translateX", position[0])
-                cmds.setAttr(f"{maya_joint}.translateY", position[1])
-                cmds.setAttr(f"{maya_joint}.translateZ", position[2])
-
-                # キーフレームを作成
+            rotation = self._convert_quaternion_to_joint_rotate(maya_joint, bone_pose.quaternion)
+            time = frame_time if frame_time is not None else cmds.currentTime(query=True)
+            for channel_plugs, values in ((plugs[:3], position), (plugs[3:], rotation)):
+                if all(
+                    abs(float(cmds.getAttr(plug)) - value) <= 1.0e-5
+                    for plug, value in zip(channel_plugs, values)
+                ):
+                    continue
+                if not all(cmds.getAttr(plug, settable=True) for plug in channel_plugs):
+                    raise RuntimeError(f"{channel_plugs[0]} is locked or driven by another node")
+                if layer:
+                    cmds.animLayer(layer, edit=True, attribute=channel_plugs)
+                for plug, value in zip(channel_plugs, values):
+                    cmds.setAttr(plug, value)
                 if create_keyframe:
-                    for i, attr in enumerate(["translateX", "translateY", "translateZ"]):
-                        cmds.setKeyframe(
-                            maya_joint,
-                            attribute=attr,
-                            time=frame_time if frame_time is not None else cmds.currentTime(query=True),
-                            animLayer=self.anim_layer if self.anim_layer else None,
-                        )
-
-            # 回転の適用
-            rotation = self._convert_quaternion_to_joint_rotate(
-                maya_joint, bone_pose.quaternion
-            )
-            current_rotation = [
-                float(cmds.getAttr(f"{maya_joint}.rotate{axis}")) for axis in "XYZ"
-            ]
-            rotation_changed = any(
-                abs(current - desired) > 1.0e-5
-                for current, desired in zip(current_rotation, rotation)
-            )
-            if rotation_changed:
-                cmds.setAttr(f"{maya_joint}.rotateX", rotation[0])
-                cmds.setAttr(f"{maya_joint}.rotateY", rotation[1])
-                cmds.setAttr(f"{maya_joint}.rotateZ", rotation[2])
-
-            # キーフレームを作成
-            if create_keyframe and rotation_changed:
-                for i, attr in enumerate(["rotateX", "rotateY", "rotateZ"]):
-                    cmds.setKeyframe(
-                        maya_joint,
-                        attribute=attr,
-                        time=frame_time if frame_time is not None else cmds.currentTime(query=True),
-                        animLayer=self.anim_layer if self.anim_layer else None,
-                    )
+                    for plug in channel_plugs:
+                        cmds.setKeyframe(plug, time=time, **({"animLayer": layer} if layer else {}))
 
             logger.debug(f"Applying bone '{bone_pose.bone_name}' to '{maya_joint}'")
             return maya_joint
@@ -303,8 +270,8 @@ class VpdConverter:
         euler.reorderIt(order_map[order])
         reference = om.MEulerRotation(
             *(
-                math.radians(float(cmds.getAttr(f"{joint}.rotate{axis}")))
-                for axis in "XYZ"
+                math.radians(float(cmds.getAttr(plug)))
+                for plug in self._input_plugs[joint][3:]
             ),
             order_map[order],
         )
@@ -347,11 +314,3 @@ class VpdConverter:
             # 新しいレイヤーを作成
             self.anim_layer = cmds.animLayer(layer_name, override=False, weight=1.0)
             logger.debug(f"Created new animation layer: {layer_name}")
-
-    def _add_objects_to_layer(self, objects: Sequence[str]) -> None:
-        """オブジェクトをアニメーションレイヤーに追加
-
-        Args:
-            objects (list): 追加するオブジェクトのリスト
-        """
-        add_transform_attrs_to_anim_layer(self.anim_layer, objects)
