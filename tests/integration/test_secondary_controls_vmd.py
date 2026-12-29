@@ -31,6 +31,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
     def test_reload_motion_after_building_secondary_controls(self):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
         from tests.integration.test_ik_animation_layers import samples, samples_delta
 
         data = Path(__file__).resolve().parents[1] / "data"
@@ -59,6 +60,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 self.assertTrue(import_mmd_file(str(motion), options=options))
                 build_mmd_control_rig(root)
                 if secondary:
+                    enter_mmd_control_rig_edit(root)
                     state = controls.build(root)
                     control = next(item["control"] for item in state["controls"] if item["joint"] == joint)
                     self.assertNotAlmostEqual(cmds.getAttr(control + ".rotateX", time=11), 0)
@@ -67,7 +69,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                     cmds.setKeyframe(control, attribute="rotateX", time=6, value=17, animLayer=layer)
                     curve, = cmds.animLayer(layer, query=True, animCurves=True)
                     values = cmds.keyframe(curve, query=True, valueChange=True)
-                frames = (1, 6, 11)
+                frames = range(1, 12)
                 layers = set(cmds.ls(type="animLayer"))
                 before = samples(root, frames)
                 self.assertTrue(import_mmd_file(str(motion), options=options))

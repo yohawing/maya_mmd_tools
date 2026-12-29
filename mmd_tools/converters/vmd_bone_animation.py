@@ -420,7 +420,7 @@ def _set_bone_keyframes_impl(
                     plug = f"{target_node}.{attr}"
                     curve = cmds.animLayer(context.anim_layer, query=True, findCurveForPlug=plug)
                     if curve:
-                        existing[target_node, attr] = curve
+                        existing[target_node, attr] = curve[0]
             # Check before layer membership inserts blend nodes on otherwise static plugs.
             if key_route.get("secondary_control_channels"):
                 for attr in target_attrs:
@@ -512,8 +512,9 @@ def _set_bone_keyframes_impl(
     routed_success = False
     for target_node, target_samples in routed_samples.items():
         keyed_samples = target_samples
-        if animation_layer and key_route.get("secondary_control_channels"):
+        if animation_layer and (context.replacing_layer or key_route.get("secondary_control_channels")):
             # Secondary controls author absolute pre-physics inputs over the existing pose.
+            # Setup also moves the replaced motion onto the controllers, so key only the difference.
             keyed_samples = {}
             for attr, samples in target_samples.items():
                 # Replacing this layer must not subtract its own motion or
