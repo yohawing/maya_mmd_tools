@@ -3370,6 +3370,14 @@ class VmdSceneCollector:
         selector_key_times_by_joint = {}
         selected_bone_names = {}
         control_candidates = {}
+        # Active arm IK drives the FK controls, so their motion is keyed on the
+        # IK controls (or only follows the body) instead of on the selector.
+        arm_ik_controls = {
+            item["controlRef"]["nodeUuid"]: cmds.ls([arm["targetUuid"], arm["poleUuid"]], long=True)
+            for arm in metadata.get("armIk", {}).values()
+            if arm["active"]
+            for item in arm["inputs"]
+        }
 
         for joint, candidate in resolved["candidates"].items():
             joint = str(joint)
@@ -3385,6 +3393,10 @@ class VmdSceneCollector:
                         path="scene.control_rig.direct_vmd_export.selector_plug",
                     )
                 key_times.update(_key_times(node, (attribute,)))
+            control = str(candidate["selectorPlugs"][0]).partition(".")[0]
+            ik_controls = arm_ik_controls.get((cmds.ls(control, uuid=True) or [""])[0])
+            for node in ik_controls or ():
+                key_times.update(_key_times(node, _BONE_EXPORT_ATTRS))
             key_times = sorted(key_times)
             bone_name = str(candidate.get("boneName") or self._mmd_bone_name(joint))
             prior = selected_bone_names.get(bone_name)
@@ -3402,7 +3414,7 @@ class VmdSceneCollector:
             # unsupported dependency with the same VMD name must not bypass
             # Control ownership merely because this candidate emits no track.
             selected_bone_names[bone_name] = joint
-            if not key_times:
+            if not key_times and ik_controls is None:
                 diagnostics["omitted"]["keyless_control"].append(joint)
                 continue
             selected_joints.append(joint)

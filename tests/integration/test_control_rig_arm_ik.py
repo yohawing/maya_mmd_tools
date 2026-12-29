@@ -991,6 +991,48 @@ class TestControlRigArmIk(MayaTestBase):
             self.assertLess(pose_delta(pose, arm_pose([by_name[n] for n in names])), 1e-4,
                             'VMD reimport frame '+str(frame))
 
+    def test_export_keeps_active_arm_ik_motion(self):
+        from mmd_tools.adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
+        from mmd_tools.io.mmd_importer import import_mmd_file
+        from mmd_tools.services.export_workflow_service import ExportWorkflowRequest, ExportWorkflowService
+
+        for keyed in (False, True):
+            with self.subTest(keyed=keyed):
+                root, _controls, joints = create_arm_case()
+                row = enable_arm_ik(root, "right")
+                if keyed:
+                    for frame in (1, 10):
+                        cmds.currentTime(frame)
+                        if frame == 10:
+                            move_target(row, joints)
+                        cmds.setKeyframe(row["target"], attribute=("translate", "rotate"))
+                else:
+                    move_target(row, joints)
+                expected = {}
+                for frame in range(1, 11):
+                    cmds.currentTime(frame)
+                    expected[frame] = arm_pose(joints)
+                names = [cmds.getAttr(joint + ".mmd_bone_name") for joint in joints]
+                output = self.get_temp_filename("arm_ik_live_%d.vmd" % keyed)
+                result = ExportWorkflowService(vmd_action=create_maya_bake_timeline_vmd_action()).execute(
+                    ExportWorkflowRequest(output, {
+                        "export_format": "vmd", "export_strategy": "bake_timeline", "current_model_root": root,
+                        "target_model": root, "frame_range": (1, 10), "frame_step": 1.0,
+                    }),
+                    warning_callback=lambda _report: True,
+                )
+                self.assertTrue(result.succeeded, result.error)
+                model = str(ROOT / "tests/data/mmt_test_model.pmx")
+                fresh = import_mmd_file(model, options={
+                    "setup_rig": True, "setup_bone_orientation": True, "import_physics": False, "use_namespace": True,
+                })
+                self.assertTrue(import_mmd_file(output, options={"target_model": fresh, "pmx_path": model}))
+                by_name = {cmds.getAttr(joint + ".mmd_bone_name"): joint for joint in
+                           cmds.listRelatives(fresh, allDescendents=True, type="joint", fullPath=True)}
+                for frame, pose in expected.items():
+                    cmds.currentTime(frame)
+                    self.assertLess(pose_delta(pose, arm_pose([by_name[name] for name in names])), 5e-3, frame)
+
     def test_default_bake_range_includes_animated_torso(self):
         from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
         root, _controls, joints = create_arm_case()
