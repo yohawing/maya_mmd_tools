@@ -13,6 +13,7 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 MODEL = str(DATA / "mmt_test_model.pmx")
 MOTION = str(DATA / "mmt_test_model_test_motion.vmd")
 MORPH_MODEL = str(DATA / "for_unit_test" / "test_vmd_morph_real_gate.pmx")
+MORPH_MOTION = str(DATA / "for_unit_test" / "test_vmd_morph_real_gate.vmd")
 
 
 class TestVmdReimport(MayaTestBase):
@@ -79,3 +80,19 @@ class TestVmdReimport(MayaTestBase):
         cmds.currentTime(10)
         weights = cmds.getAttr(f"{controller}.inputWeight", multiIndices=True) or []
         self.assertIn(1.0, [cmds.getAttr(f"{controller}.inputWeight[{index}]") for index in weights])
+
+    def test_cleared_layer_import_keeps_morph_weights(self):
+        root = import_mmd_file(MORPH_MODEL, options={"setup_rig": True, "import_morphs": True})
+        options = {
+            "target_model": root,
+            "pmx_path": MORPH_MODEL,
+            "use_animation_layers": True,
+            "clear_existing_motion": True,
+        }
+        controller = cmds.listConnections(f"{root}.mmd_morph_controller", source=True, destination=False)[0]
+        # A non-zero expression on the current frame must not become the base of the new motion.
+        cmds.currentTime(10)
+        for _ in range(3):
+            import_mmd_file(MORPH_MOTION, options=dict(options))
+            cmds.currentTime(10)
+            self.assertAlmostEqual(cmds.getAttr(f"{controller}.inputWeight[0]"), 0.75, places=5)

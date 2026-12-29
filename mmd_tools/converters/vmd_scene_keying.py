@@ -56,7 +56,7 @@ def _layer_base_ui_value(node_name: str, attr: str) -> float:
         kind = cmds.nodeType(blend)
         if kind == "animBlendNodeAdditiveRotation" and output in ("outputX", "outputY", "outputZ"):
             plug = f"{blend}.inputA{output[-1]}"
-        elif kind in ("animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF"):
+        elif kind in ("animBlendNodeAdditive", "animBlendNodeAdditiveDL", "animBlendNodeAdditiveDA", "animBlendNodeAdditiveF"):
             plug = f"{blend}.inputA"
         else:
             break
