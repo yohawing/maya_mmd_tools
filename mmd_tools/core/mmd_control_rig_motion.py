@@ -3132,15 +3132,18 @@ def _duplicate_animation_source(cmds, source: str, created_nodes: List[str]) -> 
     if not node or not attribute:
         raise MmdControlRigBuildError(f"invalid animation source: {source}")
     _require_animation_source(cmds, source, source)
-    try:
-        duplicates = cmds.duplicate(node, upstreamNodes=True, returnRootsOnly=True)
-    except Exception:
-        duplicates = []
+    is_curve = str(cmds.nodeType(node)).startswith("animCurve")
+    duplicates = []
+    if not is_curve:
+        try:
+            duplicates = cmds.duplicate(node, upstreamNodes=True, returnRootsOnly=True)
+        except Exception:
+            pass
     if duplicates:
         duplicate = str(duplicates[0])
-    elif str(cmds.nodeType(node)).startswith("animCurve"):
-        # Dependency-only animCurve nodes are not duplicated by Maya's DAG
-        # duplicate command. Create a same-typed node and copy its keys.
+    elif is_curve:
+        # Maya's duplicate command returns nothing for animCurve nodes but may
+        # leave copies behind. Create a same-typed node and copy its keys.
         try:
             duplicate = str(cmds.createNode(cmds.nodeType(node)))
             _copy_animation_curve(cmds, f"{node}.{attribute}", f"{duplicate}.{attribute}")

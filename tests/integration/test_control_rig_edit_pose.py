@@ -47,11 +47,15 @@ class TestControlRigEditPose(MayaTestBase):
                         self._ease_like_vmd(joint)
 
                 expected = self._poses(joints, frames)
+                curves = set(cmds.ls(type="animCurve"))
                 enter_mmd_control_rig_edit(root)
                 self._assert_poses(joints, expected)
                 # The controllers now own the motion; handing it back keeps it as well.
                 restore_mmd_control_rig_attached(root)
                 self._assert_poses(joints, expected)
+                restore_and_remove_mmd_control_rig(root)
+                if interpolation == "quaternionSlerp":
+                    self.assertEqual(self._undriven(set(cmds.ls(type="animCurve")) - curves), [])
 
     def test_motion_survives_reopening_the_scene_between_setup_and_removal(self):
         """Maya saves wrong values for linked rotation curves that drive nothing."""
@@ -87,6 +91,11 @@ class TestControlRigEditPose(MayaTestBase):
                     reopen()
                     self._assert_poses([joint], expected)
             cmds.file(new=True, force=True)
+
+    @staticmethod
+    def _undriven(curves):
+        return [curve for curve in curves
+                if not cmds.listConnections(f"{curve}.output", source=False, destination=True)]
 
     @staticmethod
     def _ease_like_vmd(joint):
