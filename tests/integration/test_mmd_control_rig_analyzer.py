@@ -587,6 +587,20 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 direction = (om.MVector(*matrix[12:15]) - om.MVector(*start)).normal()
                 self.assertGreater(om.MVector(*matrix[8:11]).normal() * direction, 0.9999)
 
+    def test_control_size_ignores_stray_vertices(self):
+        """Vertices parked far from the body do not enlarge the controls."""
+        root = self._import_fixture()
+        mesh = next(
+            node
+            for node in cmds.listRelatives(root, allDescendents=True, type="mesh", fullPath=True)
+            if not cmds.getAttr(f"{node}.intermediateObject")
+        )
+        cmds.xform(f"{mesh}.vtx[0]", worldSpace=True, translation=(0.0, -30000.0, 0.0))
+        self.assertLess(cmds.exactWorldBoundingBox(root)[1], -29000.0)
+        rig = build_mmd_control_rig(root)
+        bounds = cmds.exactWorldBoundingBox(cmds.listRelatives(rig.controls["center"], shapes=True, fullPath=True))
+        self.assertLess(max(bounds[3] - bounds[0], bounds[5] - bounds[2]), 30.0)
+
     def test_foot_ik_parent_square_covers_foot_and_toe_ik(self):
         """The foot IK parent is a flat square around the foot and toe IK shapes."""
         root = self._import_fixture()
