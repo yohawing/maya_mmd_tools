@@ -10,6 +10,7 @@ transaction boundary are exercised directly before any HIK MEL setup.
 from pathlib import Path
 import json
 import os
+from unittest.mock import patch
 
 from maya import cmds, mel
 
@@ -28,7 +29,10 @@ from mmd_tools.core.mmd_control_rig_builder import (
     build_mmd_control_rig,
     read_mmd_control_rig_metadata,
 )
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import (
+    enter_mmd_control_rig_edit,
+    restore_and_remove_mmd_control_rig,
+)
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
@@ -151,13 +155,12 @@ class TestHumanIkMmdControlRigInterop(MayaTestBase):
             hik_nodes_before,
         )
 
-    def test_native_owner_drift_is_rejected_before_humanik_stop(self):
-        self._build_attached_native_rig()
+    def _transaction(self):
         lease = require_humanik_mmd_control_rig_interop(
             self.root,
             cmds_module=cmds,
         ).to_dict()
-        transaction = HumanIkControlRigTransaction(
+        return HumanIkControlRigTransaction(
             ownership_id="interop:test",
             character="not_a_scene_character",
             restore_state=HumanIkRestoreState(
@@ -169,6 +172,23 @@ class TestHumanIkMmdControlRigInterop(MayaTestBase):
             mmd_control_rig_interop=lease,
         )
 
+    def test_idle_native_rig_changes_do_not_block_humanik_stop(self):
+        """Adding or deleting an idle MMD rig must not strand HumanIK (#199, #220)."""
+        for change in (self._build_attached_native_rig,
+                       lambda: restore_and_remove_mmd_control_rig(self.root)):
+            transaction = self._transaction()
+            change()
+            with patch("mmd_tools.core.humanik_control_rig._delete_control_rig") as delete, patch(
+                "mmd_tools.core.humanik_control_rig.apply_humanik_restore_state"
+            ) as restore:
+                stop_humanik_control_rig(transaction, cmds_module=cmds, mel_module=mel)
+            delete.assert_called_once()
+            restore.assert_called_once()
+            self.assertFalse(transaction.active)
+
+    def test_native_owner_drift_is_rejected_before_humanik_stop(self):
+        self._build_attached_native_rig()
+        transaction = self._transaction()
         self._enter_native_edit_state()
         with self.assertRaisesRegex(RuntimeError, "ownership lease"):
             stop_humanik_control_rig(transaction, cmds_module=cmds, mel_module=mel)

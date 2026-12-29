@@ -30,6 +30,7 @@
     "bake_mmd_state": "当前状态无法烘焙到 MMD 绑定。请将控制绑定切换到编辑模式。",
     "rig_not_buildable": "缺少所需骨骼或连接。请检查模型的骨骼结构和输入连接。",
     "rig_shared_layer": "动画层被共享或嵌套。请为此模型使用独立的顶层动画层。",
+    "rig_humanik": "此模型正由 HumanIK 驱动。请先在 HumanIK 窗口中执行“恢复 MMD 装备”。",
     "rig_time_editor": "此模型由时间编辑器片段驱动。请先删除该模型的片段。",
     "rig_undo_required": "Maya 的撤销功能已禁用。请启用撤销后重试。",
     "secondary_exists": "物理控制器已存在。请先删除再重建。",

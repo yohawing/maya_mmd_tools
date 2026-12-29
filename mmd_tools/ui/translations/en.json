@@ -30,6 +30,7 @@
     "bake_mmd_state": "Cannot bake to the MMD rig in this state. Switch the Control Rig to edit mode.",
     "rig_not_buildable": "Required bones or connections are missing. Check the model's skeleton and input connections.",
     "rig_shared_layer": "An animation layer is shared or nested. Use a separate, top-level layer for this model only.",
+    "rig_humanik": "HumanIK is driving this model. Click Restore MMD Rig in the HumanIK window first.",
     "rig_time_editor": "Time Editor clips drive this model. Remove its clips in the Time Editor first.",
     "rig_undo_required": "Maya Undo is disabled. Enable Undo and try again.",
     "secondary_exists": "Physics controllers already exist. Remove them before rebuilding.",

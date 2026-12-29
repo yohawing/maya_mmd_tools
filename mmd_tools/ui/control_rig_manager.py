@@ -8,6 +8,7 @@ scene mutation happens exclusively after an explicit action button click.
 
 from __future__ import annotations
 
+from ..core.exceptions import rig_refusal
 from ..core.logger import get_logger
 from ..services.scene_model_service import SceneModelService
 from .combo_box_utils import add_combo_item_with_tooltip, configure_model_combo_width
@@ -339,6 +340,12 @@ class ControlRigManagerWindow(QWidget):
             if action == "setup":
                 from maya import cmds
 
+                from ..core.humanik_retarget import describe_humanik_import_lock
+
+                if describe_humanik_import_lock(root).blocked:
+                    raise rig_refusal(ValueError(
+                        "HumanIK is driving this model. Restore the MMD rig in the HumanIK window first"
+                    ), "rig_humanik")
                 with _undo_chunk(cmds, "Setup MMD Control Rig"):
                     rig = build_mmd_control_rig(root)
                     try:
