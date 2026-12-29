@@ -1,11 +1,12 @@
 """Reading motions again must give the same result as reading them once."""
 
+import math
 import struct
 from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.vmd_data import VmdData, VmdMorphFrame
+from mmd_tools.core.vmd_data import VmdBoneFrame, VmdData, VmdMorphFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
@@ -96,3 +97,51 @@ class TestVmdReimport(MayaTestBase):
             import_mmd_file(MORPH_MOTION, options=dict(options))
             cmds.currentTime(10)
             self.assertAlmostEqual(cmds.getAttr(f"{controller}.inputWeight[0]"), 0.75, places=5)
+
+    def _bone_motion(self, filename, bone, position, half_angle, base=None):
+        """Write a motion that moves one bone from rest, on top of an optional motion."""
+        motion = VmdData().parse_file(base) if base else VmdData()
+        axis = math.sin(half_angle) / math.sqrt(3.0)
+        for number, value, rotation in (
+            (0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
+            (10, position, (axis, axis, axis, math.cos(half_angle))),
+        ):
+            frame = VmdBoneFrame()
+            frame.bone_name, frame.frame_number = bone, number
+            frame.position, frame.rotation = value, rotation
+            motion.bone_frames.append(frame)
+        path = self.get_temp_filename(filename)
+        motion.write_file(path)
+        return path
+
+    def test_cleared_layer_import_keeps_bone_morph_rotations(self):
+        motion = self._bone_motion("turn.vmd", "gate_bone", (0.0, 0.0, 0.0), 0.6, base=MORPH_MOTION)
+        root = import_mmd_file(MORPH_MODEL, options={"setup_rig": True, "import_morphs": True})
+        options = {
+            "target_model": root,
+            "pmx_path": MORPH_MODEL,
+            "use_animation_layers": True,
+            "clear_existing_motion": True,
+        }
+        import_mmd_file(motion, options=dict(options))
+        expected = self._pose(root, 10)
+        import_mmd_file(motion, options=dict(options))
+        self._assert_same_pose(self._pose(root, 10), expected)
+
+    def test_cleared_bone_morph_joint_returns_to_rest(self):
+        first = self._bone_motion("first.vmd", "gate_bone", (1.0, 2.0, 3.0), 0.6)
+        second = self._bone_motion("second.vmd", "root", (0.0, 0.0, 0.0), 0.0)
+        for layers in (False, True):
+            with self.subTest(use_animation_layers=layers):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(MORPH_MODEL, options={"setup_rig": True, "import_morphs": True})
+                expected = self._pose(root, 10)
+                options = {
+                    "target_model": root,
+                    "pmx_path": MORPH_MODEL,
+                    "use_animation_layers": layers,
+                    "clear_existing_motion": True,
+                }
+                import_mmd_file(first, options=dict(options))
+                import_mmd_file(second, options=dict(options))
+                self._assert_same_pose(self._pose(root, 10), expected)
