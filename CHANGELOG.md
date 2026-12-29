@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- MMD Control Rig controls are no longer huge on models that keep unused vertices far away from the body, such as TDA Rabbit Hole Miku. (#200)
+
 ## [0.9.3] - 2026-12-27
 
 ### Changed

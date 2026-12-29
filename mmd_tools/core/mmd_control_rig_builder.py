@@ -14,7 +14,7 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from mmd_tools.core.constants import (
     ATTR_MMD_BONE_FLAGS,
@@ -360,7 +360,7 @@ def build_mmd_control_rig(
             created_roots.append(control_group)
             selection_set = cmds.sets(empty=True, name=f"{namespace}Controls_SET")
             created_roots.append(selection_set)
-            scale = _controller_scale(cmds, root)
+            scale = _controller_scale(cmds, [bone.joint for bone in rig_spec.bones])
             display_reference_time = _current_time(cmds)
             controls: Dict[str, str] = {}
             zero_groups: Dict[str, str] = {}
@@ -1815,10 +1815,15 @@ def _apply_fallback_role_aliases(
         )
 
 
-def _controller_scale(cmds, root: str) -> float:
+def _controller_scale(cmds, joints: Sequence[str]) -> float:
+    """Size controls from the skeleton height.
+
+    The mesh bounds are not used because some models park unused vertices far
+    away from the body.
+    """
     try:
-        bounds = [float(value) for value in cmds.exactWorldBoundingBox(root)]
-        height = abs(bounds[4] - bounds[1])
+        heights = [cmds.xform(joint, query=True, worldSpace=True, translation=True)[1] for joint in joints]
+        height = max(heights) - min(heights)
         return max(height * 0.04, 0.25)
     except Exception:
         return 1.0
