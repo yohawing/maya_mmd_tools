@@ -146,6 +146,31 @@ def control_rig_edit_routes_for_joints(joints, *, cmds_module=None) -> Dict[str,
     return routes
 
 
+def control_rig_edit_translate_baselines(*, cmds_module=None) -> Dict[str, float]:
+    """Map control plugs in EDIT to the joint translation that reads as zero.
+
+    Setup zeroes controllers at the displayed frame, so this is the bind
+    position only when the joint had no motion at that frame.
+    """
+    cmds = cmds_module or maya_cmds()
+    baselines: Dict[str, float] = {}
+    for root in cmds.ls(
+        f"*.{ATTR_MMD_CONTROL_RIG_JSON}", objectsOnly=True, long=True, recursive=True
+    ) or []:
+        metadata = read_mmd_control_rig_metadata(str(root), cmds_module=cmds)
+        if not metadata or metadata.get("owner") != CONTROL_RIG_CONTROL_OWNED:
+            continue
+        for row in (metadata.get("journal") or {}).get("channels", ()):
+            if "translateBaseline" in row:
+                plug = _resolve_plug_reference(cmds, row.get("controlRef"), "control channel")
+                baselines[plug] = _translate_baseline(row)
+                if row.get("translateBaselineTargetRef"):
+                    # A layer route offsets only the layer; the rest is the blend's lower input.
+                    blend = _resolve_uuid(cmds, row["translateBaselineTargetRef"]["nodeUuid"])
+                    baselines[plug] += float(cmds.getAttr(f"{blend}.inputA"))
+    return baselines
+
+
 def resolve_control_rig_direct_vmd_export_routes(
     model_root: str,
     *,
@@ -408,6 +433,9 @@ def control_rig_edit_authoring_bases_for_joints(
     route. Complete IK-link ``inputRotateElement`` and optional primary-twist
     Append inputs are valid authored XYZ routes because EDIT installs their
     reciprocal live basis converters.
+
+    Motion that was keyed before Setup can keep its curves in bone space with
+    no converter, so a role recorded without a live converter has no basis here.
     """
 
     cmds = cmds_module or maya_cmds()
@@ -427,8 +455,12 @@ def control_rig_edit_authoring_bases_for_joints(
         if not metadata or metadata.get("owner") != CONTROL_RIG_CONTROL_OWNED:
             continue
         bases = metadata.get("authoringBases") or {}
+        converters = metadata.get("rotationConverters")
+        converted = {row.get("controlNodeUuid") for row in converters or ()}
         for role, binding in metadata.get("bindings", {}).items():
             if not isinstance(binding, Mapping):
+                continue
+            if converters is not None and metadata.get("controls", {}).get(role) not in converted:
                 continue
             is_twist = bool(binding.get("twistController")) or str(role) in {
                 "left_arm_twist",

@@ -494,8 +494,9 @@ def _set_bone_keyframes_impl(
         for attr in (attrs[:3] if skip_rotate else attrs):
             node, target = attr_targets.get(attr, (joint, attr))
             destinations.append(routed_samples.setdefault(node, {}).setdefault(target, []))
-        # Control Rig EDIT adds the bind pose back. Other routes need absolute translations.
-        offsets = [(i, float(bind_pos[i])) for i, attr in enumerate(attrs[:3]) if attr in control_owned_channels]
+        # Control Rig EDIT adds its baseline back. Other routes need absolute translations.
+        baselines = key_route.get("translate_baselines", {})
+        offsets = [(i, float(baselines.get(attr, bind_pos[i]))) for i, attr in enumerate(attrs[:3]) if attr in control_owned_channels]
     with vmd_profile.scope("channel_sample_build", count=len(frames)):
         for frame in frames:
             maya_time, tx, ty, tz = _frame_translate_sample(context, frame, bind_pos)

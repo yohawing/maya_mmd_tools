@@ -51,10 +51,10 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 keys = b"".join(
                     struct.pack("<15sI7f", bone.encode("cp932"), frame, x, 0, 0, rx, 0, 0, w)
                     + original[101:165]
-                    for bone in ("センター", name)
+                    for bone in ("センター", "左腕", "左足", name)
                     for frame, x, rx, w in ((0, 0, 0, 1), (10, 2, 0.28, 0.96))
                 )
-                motion.write_bytes(original[:50] + struct.pack("<I", 4) + keys + bytes(20))
+                motion.write_bytes(original[:50] + struct.pack("<I", 8) + keys + bytes(20))
                 options = dict(target_model=root, pmx_path=str(model), use_animation_layers=True,
                                clear_existing_motion=False, bake_mode=False, start_frame=1)
                 self.assertTrue(import_mmd_file(str(motion), options=options))
@@ -83,6 +83,43 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 else:
                     self.assertEqual(len(set(cmds.ls(type="animLayer")) - layers), 1)
                     self.assertGreater(delta, 1e-5)
+
+    def test_new_motion_on_a_moving_rig_matches_a_plain_import(self):
+        """Setup on a moving model shifts the controllers' zero; a new motion must still land."""
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+        from tests.integration.test_ik_animation_layers import samples, samples_delta
+
+        data = Path(__file__).resolve().parents[1] / "data"
+        model = data / "yw_test_model.pmx"
+        original = (data / "yw_test_model_control_rig_vmd.vmd").read_bytes()
+        frames = range(1, 12, 2)
+        with tempfile.TemporaryDirectory() as folder:
+            motions = []
+            for sign in (1, -1):
+                keys = b"".join(
+                    struct.pack("<15sI7f", bone.encode("cp932"), frame, x * sign, 0, 0, rx * sign, 0, 0, w)
+                    + original[101:165]
+                    for bone in ("センター", "左腕", "左足", "左足ＩＫ")
+                    for frame, x, rx, w in ((0, 1, 0, 1), (10, 2, 0.28, 0.96))
+                )
+                motions.append(Path(folder) / f"motion{sign}.vmd")
+                motions[-1].write_bytes(original[:50] + struct.pack("<I", 8) + keys + bytes(20))
+            results = []
+            for rigged in (False, True):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(str(model), options={
+                    "import_physics": False, "create_mmd_shaders": False, "setup_rig": True,
+                })
+                options = dict(target_model=root, pmx_path=str(model), use_animation_layers=False,
+                               clear_existing_motion=False, bake_mode=False, start_frame=1)
+                if rigged:
+                    self.assertTrue(import_mmd_file(str(motions[0]), options=options))
+                    build_mmd_control_rig(root)
+                    enter_mmd_control_rig_edit(root)
+                self.assertTrue(import_mmd_file(str(motions[1]), options=options))
+                results.append(samples(root, frames))
+        self.assertLess(samples_delta(*results), 1e-4)
 
     def test_duplicate_cannot_remove_original_secondary_controls(self):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
