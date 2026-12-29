@@ -282,6 +282,15 @@ def _create_scalar_channel_curves(
                 cleared.add(curve_name)
             except Exception as exc:
                 context.logger.debug(f"Failed to clear animLayer seed keys for {node_name}.{attr}: {exc}")
+        # A reused layer keeps quaternion curves, which reinterpret an axis when its siblings are keyed later.
+        quaternion_curves = [
+            curve.name()
+            for attr, curve in curves.items()
+            if "rotate" in attr.lower()
+            and str(cmds.rotationInterpolation(curve.name(), query=True)).startswith("quaternion")
+        ]
+        if quaternion_curves:
+            cmds.rotationInterpolation(*quaternion_curves, convert="none")
     return curves
 
 
