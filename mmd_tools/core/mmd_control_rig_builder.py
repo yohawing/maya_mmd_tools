@@ -625,13 +625,13 @@ def remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
                 detach_and_delete_vmd_rotation_time_curve(cmds, node)
         if cmds.objExists(control_group):
             cmds.delete(control_group)
-        # Unlike parked quaternion curves, detached Euler copies have no
+        # Unlike parked quaternion curves, the other detached copies have no
         # downstream node whose deletion would remove them automatically.
         rows = metadata.get("curveRepresentations", [])
         originals = {row["mmdRef"]["nodeUuid"] for row in rows if row.get("mmdRef")}
         copies = {row["createdControlCurveUuid"] for row in rows if row.get("createdControlCurveUuid")}
         for identifier in copies - originals:
-            for curve in cmds.ls(identifier, type="animCurveTA") or []:
+            for curve in cmds.ls(identifier, type="animCurve") or []:
                 if not cmds.listConnections(curve, source=False, destination=True):
                     cmds.delete(curve)
         if cmds.attributeQuery(ATTR_MMD_CONTROL_RIG_JSON, node=root, exists=True):
