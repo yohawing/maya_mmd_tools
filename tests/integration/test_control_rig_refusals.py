@@ -293,6 +293,30 @@ class TestControlRigRefusals(MayaTestBase):
         self.assertEqual(before, scene_state(root))
         self.assertFalse([call for call in time.call_args_list if call.args])
 
+    def test_setup_is_one_undo_and_redo(self):
+        from tests.integration.test_ik_animation_layers import samples, samples_delta
+
+        root, joints = import_model()
+        center = next(j for j in joints if cmds.getAttr(j + ".mmd_bone_name") == "センター")
+        for frame in (1, 10):
+            cmds.setKeyframe(center, attribute="translateX", time=frame, value=frame)
+        frames = (1, 5, 10)
+        cmds.undoInfo(state=True)
+        before = samples(root, frames)
+        original = set(cmds.ls(long=True))
+        message = manager_action(root, "setup")
+        self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "EDIT", message)
+        after = samples(root, frames)
+        built = set(cmds.ls(long=True))
+        self.assertNotEqual(original, built)
+        cmds.undo()
+        self.assertEqual(set(cmds.ls(long=True)), original)
+        self.assertLess(samples_delta(before, samples(root, frames)), 1e-5)
+        cmds.redo()
+        self.assertEqual(set(cmds.ls(long=True)), built)
+        self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "EDIT")
+        self.assertLess(samples_delta(after, samples(root, frames)), 1e-5)
+
     def test_setup_rejects_shared_layer_without_leaving_new_rig(self):
         root, joints = import_model()
         center = next(j for j in joints if cmds.getAttr(j + ".mmd_bone_name") == "センター")

@@ -359,7 +359,8 @@ def build_mmd_control_rig(
                 group_kwargs["parent"] = control_group_parent
             control_group = cmds.group(**group_kwargs)
             created_roots.append(control_group)
-            selection_set = cmds.sets(empty=True, name=f"{namespace}Controls_SET")
+            # Maya's sets command drops the namespace on Redo.
+            selection_set = cmds.rename(cmds.sets(empty=True), f"{namespace}Controls_SET")
             created_roots.append(selection_set)
             scale = _controller_scale(cmds, root)
             display_reference_time = _current_time(cmds)
@@ -614,6 +615,15 @@ def remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
                 detach_and_delete_vmd_rotation_time_curve(cmds, node)
         if cmds.objExists(control_group):
             cmds.delete(control_group)
+        # Unlike parked quaternion curves, detached Euler copies have no
+        # downstream node whose deletion would remove them automatically.
+        rows = metadata.get("curveRepresentations", [])
+        originals = {row["mmdRef"]["nodeUuid"] for row in rows if row.get("mmdRef")}
+        copies = {row["createdControlCurveUuid"] for row in rows if row.get("createdControlCurveUuid")}
+        for identifier in copies - originals:
+            for curve in cmds.ls(identifier, type="animCurveTA") or []:
+                if not cmds.listConnections(curve, source=False, destination=True):
+                    cmds.delete(curve)
         if cmds.attributeQuery(ATTR_MMD_CONTROL_RIG_JSON, node=root, exists=True):
             cmds.deleteAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
     return True

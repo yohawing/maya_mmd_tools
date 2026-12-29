@@ -325,7 +325,7 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core.mmd_control_rig_builder import build_mmd_control_rig, remove_mmd_control_rig
+            from ..core.mmd_control_rig_builder import _undo_chunk, build_mmd_control_rig, remove_mmd_control_rig
             from ..core.mmd_control_rig_motion import (
                 enter_mmd_control_rig_edit,
                 restore_and_remove_mmd_control_rig,
@@ -337,13 +337,16 @@ class ControlRigManagerWindow(QWidget):
 
                 require_direct_rig_edit(root)
             if action == "setup":
-                rig = build_mmd_control_rig(root)
-                try:
-                    metadata = enter_mmd_control_rig_edit(root)
-                except Exception:
-                    if rig.created:
-                        remove_mmd_control_rig(root)
-                    raise
+                from maya import cmds
+
+                with _undo_chunk(cmds, "Setup MMD Control Rig"):
+                    rig = build_mmd_control_rig(root)
+                    try:
+                        metadata = enter_mmd_control_rig_edit(root)
+                    except Exception:
+                        if rig.created:
+                            remove_mmd_control_rig(root)
+                        raise
             elif action == "restore":
                 metadata = restore_mmd_control_rig_attached(root)
             elif action == "delete":
