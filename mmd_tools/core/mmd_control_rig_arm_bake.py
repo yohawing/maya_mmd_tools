@@ -2,6 +2,7 @@
 
 import math
 
+from .exceptions import rig_refusal
 from .mmd_control_rig_builder import MmdControlRigBuildError, _write_metadata, read_mmd_control_rig_metadata
 from .mmd_control_rig_ik_common import _node, _ref, _transaction, _uuid, resolve_ik_plug
 from .mmd_control_rig_rotation_bake import _dense_sample_times
@@ -14,7 +15,7 @@ class ArmBakeKeyConflict(MmdControlRigBuildError):
 def _edit_metadata(cmds, model_root):
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)
     if not metadata or metadata["state"] != "EDIT" or metadata.get("owner") != "CONTROL_OWNED":
-        raise MmdControlRigBuildError("FK to IK bake requires Control Rig EDIT")
+        raise rig_refusal(MmdControlRigBuildError("FK to IK bake requires Control Rig EDIT"), "arm_ik_edit_required")
     return metadata
 
 
@@ -106,7 +107,7 @@ def _write_samples(cmds, metadata, row, side, samples):
 
 def bake_fk_arm(cmds, model_root, side, frame_range):
     """One undo step for the FK samples, IK activation and complete key set."""
-    from .mmd_control_rig_arm_ik import _graph_snapshot, enable_arm_ik, inspect_arm_ik
+    from .mmd_control_rig_arm_ik import _graph_snapshot, enable_arm_ik, inspect_arm_ik, validate_fk_arm_inputs
 
     metadata = _edit_metadata(cmds, model_root)
     if side not in ("left", "right"):
@@ -116,7 +117,8 @@ def bake_fk_arm(cmds, model_root, side, frame_range):
         raise MmdControlRigBuildError("FK to IK bake requires arm, elbow and wrist controls")
     existing = inspect_arm_ik(model_root, side, cmds_module=cmds)
     if existing["active"]:
-        raise MmdControlRigBuildError("Switch the arm to FK before baking FK to IK")
+        raise rig_refusal(MmdControlRigBuildError("Switch the arm to FK before baking FK to IK"), "arm_bake_fk_required")
+    validate_fk_arm_inputs(cmds, metadata, side)
     original = cmds.currentTime(query=True)
     times = _dense_sample_times(_model_key_times(cmds, metadata), frame_range) or [original]
     span = (times[0], times[-1])
@@ -156,7 +158,7 @@ def bake_arm_ik_to_fk(model_root, side, *, frame_range, cmds_module):
     metadata = _edit_metadata(cmds, model_root)
     arm = validate_arm_ik(cmds, metadata, side)
     if not arm["active"]:
-        raise MmdControlRigBuildError("Switch the arm to IK before baking IK to FK")
+        raise rig_refusal(MmdControlRigBuildError("Switch the arm to IK before baking IK to FK"), "arm_bake_ik_required")
     plugs = [resolve_arm_plug(cmds, item["controlRef"]) for item in arm["inputs"]]
     axes = [resolve_arm_plug(cmds, item["controlRef"])[:-1] + axis
             for item in arm["inputs"] if "baselineRef" in item for axis in "XY"

@@ -5,6 +5,8 @@ import math
 from contextlib import contextmanager
 from uuid import uuid4
 
+from .exceptions import rig_refusal
+from .mmd_control_rig_basis import matrix_from_quaternion
 from .mmd_control_rig_builder import MmdControlRigBuildError
 
 
@@ -29,6 +31,18 @@ def resolve_ik_plug(cmds, ref):
     return _node(cmds, ref["nodeUuid"]) + "." + ref["attribute"]
 
 
+def live_control_bases(metadata):
+    """Map control UUIDs to the basis of their live converter.
+
+    Other rotation routes, such as legs keyed by an imported VMD, connect the
+    control in bone space even though a display basis is recorded for them.
+    """
+    from maya.api import OpenMaya as om
+
+    return {row["controlNodeUuid"]: om.MMatrix(matrix_from_quaternion(row["basis"]["quaternion"]))
+            for row in metadata.get("rotationConverters") or ()}
+
+
 def create_fk_storage(cmds, control, parent, name, static):
     """Keep detached quaternion XYZ curves grouped so Maya preserves their W."""
     storage = cmds.createNode("transform", name=name, parent=parent)
@@ -51,7 +65,7 @@ def release_fk_storage(cmds, row):
 @contextmanager
 def _transaction(cmds, label):
     if not cmds.undoInfo(query=True, state=True):
-        raise MmdControlRigBuildError("IK requires Maya Undo to be enabled")
+        raise rig_refusal(MmdControlRigBuildError("IK requires Maya Undo to be enabled"), "rig_undo_required")
     chunk_name = label + "_" + uuid4().hex
     cmds.undoInfo(openChunk=True, chunkName=chunk_name)
     try:

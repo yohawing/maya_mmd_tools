@@ -176,3 +176,13 @@ class UITranslator:
         self._translations.clear()
         self._load_translations()
         logger.info("Reloaded translation files")
+
+
+def rig_error_message(error, translate):
+    """Use the display language without replacing the exception used by callers and logs."""
+    code = getattr(error, "reason_code", None)
+    if code:
+        message = translate(code, "control_rig_errors")
+        if message != code:
+            return message
+    return str(error)

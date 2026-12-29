@@ -9,6 +9,18 @@ from mmd_tools.core import secondary_bone_controls as controls
 
 
 class SecondaryBoneControlsTests(unittest.TestCase):
+    def test_only_link_slots_enabled_during_bake_are_excluded(self):
+        cmds = Mock()
+        cmds.nodeType.return_value = "mmdCcdIk"
+        chain = json.dumps({"links": [{"bone_slot": 2}]})
+        cmds.getAttr.side_effect = lambda plug, **kw: chain if plug == "ik.chainJson" else kw["time"] == 3.5
+        with patch("mmd_tools.converters.vmd_redirected_authoring_proxy.resolve_redirected_authoring_proxy_authority") as resolve:
+            for slot, frames, expected in ((0, [3.5], False), (2, [1, 2], False), (2, [3, 3.5], True)):
+                authority = {"rotateX": ("ik", f"inputRotate[{slot}].inputRotateElementX")}
+                resolve.return_value = {"rotateX": ("proxy", "rotateX")}, authority, True
+                self.assertEqual(controls._active_ik_link(cmds, "|model|hair", frames), expected)
+        cmds.currentTime.assert_not_called()
+
     def test_copied_metadata_cannot_remove_another_models_controls(self):
         cmds = Mock()
         data = {"world": "world", "nodes": ["|original|control"], "groups": [],

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from unittest.mock import patch
 
@@ -78,6 +79,24 @@ class TestVmdRotationTimeCurve(MayaTestBase):
             self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 10, 30])
             cmds.redo()
             self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [0, 5, 30])
+
+    def test_long_tracks_send_every_tangent_in_the_payload(self):
+        """Version 3 receives all tangent runs in one payload even for long tracks."""
+        _, plugs = self._quaternion_control()
+        frames = [
+            {"frame_number": i * 3, "interpolation": {"rotation": (.2, .3 + i % 2 / 10, .8, .4)}} for i in range(60)
+        ]
+        calls = []
+
+        def native(**kwargs):
+            calls.append(kwargs)
+            return 3
+
+        with patch.object(cmds, "mmdVmdTimeCurveKeys", native, create=True):
+            apply_vmd_rotation_time_curve(frames, plugs, "bone")
+        (call,) = [kwargs for kwargs in calls if "payload" in kwargs]
+        self.assertEqual(set(call), {"payload"})
+        self.assertEqual(len(json.loads(call["payload"])["tangent_runs"]), 59)
 
     def test_split_marked_time_curves_are_rejected_before_editing(self):
         _, plugs = self._quaternion_control()

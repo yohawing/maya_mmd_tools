@@ -7,6 +7,7 @@ import maya.cmds as cmds
 
 from ..core.morph_metadata_reader import blendshape_weight_indices
 from ..core.morph_topology import MorphTopologyError, parse_group_topology
+from ..core.utils import decodePMDString, encodeCp932String, encodePMDString
 
 from ..core.model_registry import (
     ModelRegistryError,
@@ -307,6 +308,21 @@ def build_morph_mappings(converter, target_model: Optional[str] = None) -> None:
             "morph_index": metadata.index,
             "final_input_plugs": tuple(final_plugs),
         })
+    _add_truncated_track_names(converter.morph_name_mapping)
+
+
+def _add_truncated_track_names(mapping) -> None:
+    """Let the 15-byte VMD track names reach longer PMX names when unambiguous."""
+    owners = defaultdict(list)
+    for name, entry in mapping.items():
+        encoded = encodeCp932String(name)
+        if len(encoded) > 15:
+            # Writers either cut inside a CP932 character or drop it.
+            for track in {decodePMDString(encoded[:15]), decodePMDString(encodePMDString(name, 15))}:
+                owners[track].append(entry)
+    for track, entries in owners.items():
+        if track and track not in mapping and all(entry == entries[0] for entry in entries):
+            mapping[track] = entries[0]
 
 
 def get_original_morph_name_candidates(alias: str) -> List[str]:

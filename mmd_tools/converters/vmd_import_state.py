@@ -318,6 +318,18 @@ def clear_existing_motion(
                     translate["XYZ".index(channel[-1])]
                     if channel.startswith("translate") else 0.0
                 )
+    # An emptied curve would hold the joint behind a proxy at zero, not at rest.
+    for joint, translate in fallback_translates.items():
+        try:
+            proxy_route, _claimed = resolve_redirected_authoring_proxy(joint)
+        except Exception as exc:
+            context.logger.debug("Failed to resolve redirected VMD route for %s: %s", joint, exc)
+            continue
+        for channel, destination in proxy_route.items():
+            secondary_defaults[tuple(destination)] = (
+                translate["XYZ".index(channel[-1])]
+                if channel.startswith("translate") else 0.0
+            )
     routed_attrs = collect_clearable_authoring_attrs(
         authored_routes,
         target_joints,
@@ -494,6 +506,8 @@ def clear_existing_motion(
     # Restore the authored rest values without introducing new motion keys.
     for (node, attr), value in secondary_defaults.items():
         plug = f"{node}.{attr}"
+        if cmds.connectionInfo(plug, isDestination=True):
+            continue  # a retained layer already returns to its rest base
         locked = bool(cmds.getAttr(plug, lock=True))
         try:
             if locked:
@@ -840,6 +854,20 @@ _LIGHT_MMD_COLOR_ATTRS = ("mmd_light_colorR", "mmd_light_colorG", "mmd_light_col
 _LIGHT_SELF_SHADOW_ATTRS = (MMD_SELF_SHADOW_MODE_ATTR, MMD_SELF_SHADOW_DISTANCE_ATTR)
 
 
+def _clear_layered_attrs(node: str, attrs: Tuple[str, ...]) -> int:
+    """Delete keys on every animation layer without leaving layer offsets.
+
+    ``cutKey`` keeps the last evaluated layer value as a constant offset, which
+    would shift the next imported motion.
+    """
+    for layer in cmds.ls(type="animLayer") or []:
+        members = cmds.animLayer(layer, query=True, attribute=True) or []
+        for attr in attrs:
+            if f"{node}.{attr}" in members:
+                cmds.animLayer(layer, edit=True, removeAttribute=f"{node}.{attr}")
+    return cut_keyable_attrs(node, attrs)
+
+
 def clear_existing_camera_motion(logger: Any = None) -> int:
     """Delete existing MMD camera animation keys.
 
@@ -860,21 +888,21 @@ def clear_existing_camera_motion(logger: Any = None) -> int:
 
     cleared = 0
     for camera_transform in cameras:
-        cleared += cut_keyable_attrs(camera_transform, _CAMERA_TRANSFORM_ATTRS)
+        cleared += _clear_layered_attrs(camera_transform, _CAMERA_TRANSFORM_ATTRS)
 
         camera_shapes = cmds.listRelatives(camera_transform, shapes=True, type="camera") or []
         for shape in camera_shapes:
-            cleared += cut_keyable_attrs(shape, _CAMERA_SHAPE_ATTRS)
+            cleared += _clear_layered_attrs(shape, _CAMERA_SHAPE_ATTRS)
 
         if cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera_transform, exists=True):
             targets = cmds.listConnections(f"{camera_transform}.{ATTR_MMD_CAMERA_TARGET_NODE}", source=True) or []
             for target in targets:
-                cleared += cut_keyable_attrs(target, _CAMERA_TRANSFORM_ATTRS)
+                cleared += _clear_layered_attrs(target, _CAMERA_TRANSFORM_ATTRS)
 
         if cmds.attributeQuery(ATTR_MMD_CAMERA_ROOT_NODE, node=camera_transform, exists=True):
             roots = cmds.listConnections(f"{camera_transform}.{ATTR_MMD_CAMERA_ROOT_NODE}", source=True) or []
             for root in roots:
-                cleared += cut_keyable_attrs(root, _CAMERA_TRANSFORM_ATTRS)
+                cleared += _clear_layered_attrs(root, _CAMERA_TRANSFORM_ATTRS)
 
     if logger:
         logger.info("Cleared existing camera motion: %d attribute channels from %d camera(s)", cleared, len(cameras))
@@ -899,14 +927,14 @@ def clear_existing_light_motion(logger: Any = None) -> int:
 
     cleared = 0
     for light_transform in lights:
-        cleared += cut_keyable_attrs(light_transform, _LIGHT_ROTATE_ATTRS)
-        cleared += cut_keyable_attrs(light_transform, _LIGHT_SELF_SHADOW_ATTRS)
+        cleared += _clear_layered_attrs(light_transform, _LIGHT_ROTATE_ATTRS)
+        cleared += _clear_layered_attrs(light_transform, _LIGHT_SELF_SHADOW_ATTRS)
 
         if cmds.attributeQuery("mmd_light_color", node=light_transform, exists=True):
-            cleared += cut_keyable_attrs(light_transform, _LIGHT_MMD_COLOR_ATTRS)
+            cleared += _clear_layered_attrs(light_transform, _LIGHT_MMD_COLOR_ATTRS)
         light_shapes = cmds.listRelatives(light_transform, shapes=True, type="directionalLight") or []
         for shape in light_shapes:
-            cleared += cut_keyable_attrs(shape, _LIGHT_COLOR_ATTRS)
+            cleared += _clear_layered_attrs(shape, _LIGHT_COLOR_ATTRS)
 
     if logger:
         logger.info("Cleared existing light motion: %d attribute channels from %d light(s)", cleared, len(lights))
@@ -922,7 +950,7 @@ def clear_existing_shadow_motion(logger: Any = None) -> int:
         return 0
 
     cleared = sum(
-        cut_keyable_attrs(light_transform, _LIGHT_SELF_SHADOW_ATTRS)
+        _clear_layered_attrs(light_transform, _LIGHT_SELF_SHADOW_ATTRS)
         for light_transform in lights
     )
     if logger:

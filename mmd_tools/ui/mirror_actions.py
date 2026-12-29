@@ -354,12 +354,13 @@ class MirrorPoseTransaction:
                     raise MirrorActionError(f"mirror channel unavailable: {plug}") from exc
             self._snapshots[str(node)] = (values, incoming, locks)
 
-    @staticmethod
-    def _mirrored_local_transform(cmds, mapping: MirrorMapping):
+    def _mirrored_local_transform(self, cmds, mapping: MirrorMapping):
         """Reflect the source's motion relative to its parent onto the target.
 
         Working relative to the parent keeps the target attached to the body
-        when the motion has moved or turned the whole model.
+        when the motion has moved or turned the whole model. A control is read
+        from its own channels: its joint also holds the IK result, which must
+        not end up on the opposite control.
         """
 
         try:
@@ -374,9 +375,19 @@ class MirrorPoseTransaction:
                 )
             )
             source, target = mapping.source, mapping.target
-            source_local = om.MMatrix(
-                cmds.xform(source.joint, query=True, matrix=True, objectSpace=True)
-            )
+            if source.node == source.joint:
+                source_local = om.MMatrix(
+                    cmds.xform(source.joint, query=True, matrix=True, objectSpace=True)
+                )
+            else:
+                values = self._snapshots[source.node][0]
+                control_rotation = _quaternion_from_euler_degrees(
+                    values[channel] for channel in _CHANNELS[3:]
+                )
+                bone_rotation = om.MQuaternion(
+                    *control_to_bone(control_rotation, source.authoring_basis)
+                )
+                source_local = (bone_rotation * om.MQuaternion(*source.joint_orient)).asMatrix()
             source_delta = (
                 om.MMatrix(source.bind_world_matrix).inverse()
                 * source_local

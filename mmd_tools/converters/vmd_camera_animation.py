@@ -194,6 +194,28 @@ def mmd_camera_rotation_from_maya_forward_up(
     return -euler.x, -euler.y, -euler.z
 
 
+def unwrap_mmd_camera_rotation(
+    rotation: Tuple[float, float, float],
+    reference: Tuple[float, float, float],
+) -> Tuple[float, float, float]:
+    """Return the Euler solution of ``rotation`` nearest to ``reference``.
+
+    VMD interpolates the raw angles, so full turns must survive the matrix that
+    ``rotation`` was read from.
+    """
+
+    # MMD camera angles are negated Maya angles.
+    order = om.MEulerRotation.kZXY
+    nearest = om.MEulerRotation(*(-value for value in rotation), order)
+    target = om.MEulerRotation(*(-value for value in reference), order)
+    # At a vertical pitch infinitely many solutions exist; keep the reference.
+    if target.asMatrix().isEquivalent(nearest.asMatrix(), 1.0e-5):
+        nearest = target
+    else:
+        nearest = nearest.closestSolution(target)
+    return -float(nearest.x), -float(nearest.y), -float(nearest.z)
+
+
 def _mmd_camera_rotation_matrix(rotation: Tuple[float, float, float]) -> om.MMatrix:
     """Return the MMD camera orbit rotation matrix.
 
@@ -467,13 +489,16 @@ def _store_camera_interpolation(
             continue
         if len(raw) != 24:
             continue
+        maya_time = float(
+            context.vmd_frame_to_maya_time(
+                vmd_frame_value(frame, "frame_number", "frame", 0)
+            )
+        )
         records.append(
             {
-                "maya_time": float(
-                    context.vmd_frame_to_maya_time(
-                        vmd_frame_value(frame, "frame_number", "frame", 0)
-                    )
-                ),
+                "maya_time": maya_time,
+                # Stays valid when the scene frame rate changes later.
+                "seconds": om.MTime(maya_time, om.MTime.uiUnit()).asUnits(om.MTime.kSeconds),
                 "bytes": list(raw),
             }
         )

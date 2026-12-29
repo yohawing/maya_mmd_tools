@@ -1,13 +1,14 @@
 """Collect one current Maya character pose for VPD export.
 
-VPD is a single-pose format.  The current evaluated MMD joint transforms are
-the only value source; imported VPD/VMD payloads are intentionally not read.
+VPD is a single-pose format.  The current scene pose is the only value source;
+imported VPD/VMD payloads are intentionally not read.  Bones driven by IK or
+append are read before the solver, because MMD solves them again.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Optional
 
 from maya import cmds
@@ -17,7 +18,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_BONE_NAME,
 )
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.maya_distance import ui_distance_scale
+from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
 from mmd_tools.core.mmd_control_rig_builder import (
     CONTROL_RIG_CONTROL_OWNED,
     read_mmd_control_rig_metadata,
@@ -25,8 +26,10 @@ from mmd_tools.core.mmd_control_rig_builder import (
 from mmd_tools.core.mmd_control_rig_motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
+from mmd_tools.converters.vmd_anim_layer import TRANSFORM_LAYER_ATTRS
 from mmd_tools.converters.vmd_import_state import resolve_bind_translate
 from mmd_tools.converters.vmd_scene_collector import (
+    VmdSceneCollector,
     _build_rotation_export_context,
     _maya_joint_rotate_to_vmd_quaternion,
     _maya_translate_to_vmd_position,
@@ -61,6 +64,18 @@ def _finite_values(values, *, field: str) -> list[float]:
     if not all(math.isfinite(value) for value in result):
         raise VpdSceneCollectionError(f"VPD {field} contains a non-finite value")
     return result
+
+
+def resolve_vpd_input_plugs(joints: Sequence[str], root: Optional[str]) -> dict[str, tuple[str, ...]]:
+    """Return each joint's translate and rotate plugs that hold its motion before IK and append."""
+    routes = VmdSceneCollector()._scene_authored_input_routes(joints, root)
+    return {
+        joint: tuple(
+            ".".join(routes.get(joint, {}).get(channel, (joint, channel)))
+            for channel in TRANSFORM_LAYER_ATTRS
+        )
+        for joint in joints
+    }
 
 
 class VpdSceneCollector:
@@ -151,10 +166,15 @@ class VpdSceneCollector:
             raise VpdSceneCollectionError(
                 f"MMD joint rotation context could not be built for VPD export: {exc}"
             ) from exc
+        input_plugs = resolve_vpd_input_plugs([joint for _index, _name, joint in candidates], root)
         bones = []
         for _source_index, name, joint in candidates:
+            plugs = input_plugs[joint]
             translate = _finite_values(
-                [cmds.getAttr(f"{joint}.translate{axis}") for axis in "XYZ"],
+                [
+                    cmds.getAttr(plug) * plug_distance_scale(plug) / ui_distance_scale()
+                    for plug in plugs[:3]
+                ],
                 field=f"{joint}.translate",
             )
             bind_translate = resolve_bind_translate(joint)
@@ -166,7 +186,7 @@ class VpdSceneCollector:
                 )
             )
             rotate = _finite_values(
-                [cmds.getAttr(f"{joint}.rotate{axis}") for axis in "XYZ"],
+                [cmds.getAttr(plug) for plug in plugs[3:]],
                 field=f"{joint}.rotate",
             )
             if len(rotate) != 3:
@@ -218,4 +238,4 @@ class VpdSceneCollector:
             )
 
 
-__all__ = ["VpdSceneCollectionError", "VpdSceneCollector"]
+__all__ = ["VpdSceneCollectionError", "VpdSceneCollector", "resolve_vpd_input_plugs"]

@@ -32,3 +32,9 @@ class MMDExportException(Exception):
     """Custom exception for MMD export failures."""
 
     pass
+
+
+def rig_refusal(error, reason_code):
+    """Keep the original exception type and args for Python callers."""
+    error.reason_code = reason_code
+    return error

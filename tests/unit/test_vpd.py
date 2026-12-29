@@ -285,7 +285,7 @@ class TestVpdConverter(unittest.TestCase):
             s.enter_context(patch.object(self.converter, "_validate_pose_conversions"))
             s.enter_context(patch.object(self.converter, "_setup_animation_layer"))
             s.enter_context(patch.object(self.converter, "_apply_bone_pose", return_value="model:上半身"))
-            s.enter_context(patch.object(self.converter, "_add_objects_to_layer"))
+            s.enter_context(patch(_CVT + ".resolve_vpd_input_plugs", return_value={}))
             result = self.converter.convert(SimpleNamespace(bone_poses=[bone]), "model", {"create_keyframe": True})
         self.assertTrue(result)
         _assert_level(
@@ -305,6 +305,7 @@ class TestVpdConverter(unittest.TestCase):
                 patch.object(self.converter, "_get_target_joints", return_value=["model:上半身"])
             )
             s.enter_context(patch(_CVT + "._build_rotation_export_context", return_value={}))
+            s.enter_context(patch(_CVT + ".resolve_vpd_input_plugs", return_value={}))
             s.enter_context(
                 patch.object(
                     self.converter,
