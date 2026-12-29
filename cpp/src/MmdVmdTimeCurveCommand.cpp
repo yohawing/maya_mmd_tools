@@ -1,5 +1,4 @@
 #include "MmdVmdTimeCurveCommand.h"
-#include "MmdVmdHex.h"
 
 #include <maya/MArgDatabase.h>
 #include <maya/MArgList.h>
@@ -109,7 +108,6 @@ MSyntax MmdVmdTimeCurveCommand::newSyntax()
 {
     MSyntax syntax;
     syntax.addFlag("-p", "-payload", MSyntax::kString);
-    syntax.addFlag("-th", "-tangentHex", MSyntax::kString);
     syntax.addFlag("-v", "-version");
     syntax.enableEdit(false);
     syntax.enableQuery(false);
@@ -145,23 +143,9 @@ MStatus MmdVmdTimeCurveCommand::doIt(const MArgList& args)
                 return MS::kFailure;
             }
         }
-        // Packed runs contain eight native doubles each, produced in this Maya process.
-        const bool packed = arguments.isFlagSet("-tangentHex");
-        authorTangents = packed || request.contains("tangent_runs");
-        if (packed) {
-            MString hex;
-            if (request.contains("tangent_runs") || !arguments.getFlagArgument("-tangentHex", 0, hex))
-                return MS::kInvalidParameter;
-            int length = 0;
-            const auto* src = reinterpret_cast<const unsigned char*>(hex.asUTF8(length));
-            constexpr auto runSize = sizeof(std::array<double, 8>);
-            if (!src || length <= 0 || length % (2 * runSize)) return MS::kInvalidParameter;
-            segments.resize(length / (2 * runSize));
-            if (!mmdDecodeVmdHex(src, segments.data(), length / 2)) return MS::kInvalidParameter;
-        } else if (authorTangents) {
-            segments = request.at("tangent_runs").get<std::vector<std::array<double, 8>>>();
-        }
+        authorTangents = request.contains("tangent_runs");
         if (authorTangents) {
+            segments = request.at("tangent_runs").get<std::vector<std::array<double, 8>>>();
             for (const auto& segment : segments) {
                 if (!std::all_of(segment.begin(), segment.end(), [](double v) { return std::isfinite(v); }) ||
                     segment[0] > segment[1] || segment[2] > segment[3] ||
