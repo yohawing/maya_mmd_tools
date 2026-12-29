@@ -162,12 +162,16 @@ def control_rig_edit_translate_baselines(*, cmds_module=None) -> Dict[str, float
             continue
         for row in (metadata.get("journal") or {}).get("channels", ()):
             if "translateBaseline" in row:
-                plug = _resolve_plug_reference(cmds, row.get("controlRef"), "control channel")
-                baselines[plug] = _translate_baseline(row)
-                if row.get("translateBaselineTargetRef"):
-                    # A layer route offsets only the layer; the rest is the blend's lower input.
-                    blend = _resolve_uuid(cmds, row["translateBaselineTargetRef"]["nodeUuid"])
-                    baselines[plug] += float(cmds.getAttr(f"{blend}.inputA"))
+                try:
+                    plug = _resolve_plug_reference(cmds, row.get("controlRef"), "control channel")
+                    baseline = _translate_baseline(row)
+                    if row.get("translateBaselineTargetRef"):
+                        # A layer route offsets only the layer; the rest is the blend's lower input.
+                        blend = _resolve_uuid(cmds, row["translateBaselineTargetRef"]["nodeUuid"])
+                        baseline += float(cmds.getAttr(f"{blend}.inputA"))
+                except MmdControlRigBuildError:
+                    continue  # Another model's rig may be damaged.
+                baselines[plug] = baseline
     return baselines
 
 

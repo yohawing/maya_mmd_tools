@@ -26,3 +26,17 @@ class TestMultiModel(MayaTestBase):
             group = cmds.ls(metadata["controlGroupUuid"], long=True)[0]
             for uuid in metadata["controls"].values():
                 self.assertTrue(cmds.ls(uuid, long=True)[0].startswith(group + "|"))
+
+    def test_broken_rig_does_not_block_motion_import_on_another_model(self):
+        motion = str(Path(MODEL).with_name("yw_test_model_control_rig_vmd.vmd"))
+        model = str(Path(MODEL).with_name("yw_test_model.pmx"))
+        roots = [import_mmd_file(model, options={"setup_rig": True, "import_physics": False}) for _ in range(2)]
+        for root in roots:
+            build_mmd_control_rig(root)
+            enter_mmd_control_rig_edit(root)
+        journal = read_mmd_control_rig_metadata(roots[0])["journal"]["channels"]
+        row = next(row for row in journal if "translateBaseline" in row)
+        cmds.delete(cmds.ls(row["controlRef"]["nodeUuid"], long=True)[0])
+        before = len(cmds.ls(type="animCurve"))
+        self.assertTrue(import_mmd_file(motion, options={"target_model": roots[1], "pmx_path": model}))
+        self.assertGreater(len(cmds.ls(type="animCurve")), before)
