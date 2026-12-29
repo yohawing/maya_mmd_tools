@@ -2,6 +2,7 @@
 
 import unittest
 import tempfile
+import re
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -36,6 +37,18 @@ class TestDragDropInstall(unittest.TestCase):
         self.assertIn("plug-ins: plug-ins", text)
         self.assertIn("icons: resources/icons", text)
         self.assertIn("PYTHONPATH +:= .", text)
+        for version in ("2024", "2026"):
+            self.assertIn(f"MAYA_PLUG_IN_PATH +:= plug-ins/{version}/Release", text)
+            self.assertIn(f"PATH +:= plug-ins/{version}/Release", text)
+
+    def test_shipped_module_file_matches_the_installer(self):
+        root = Path(drag_drop_install.__file__).resolve().parent
+        shipped = (root / "maya_mmd_tools.mod").read_text(encoding="utf-8")
+        version = re.search(r"maya_mmd_tools (\S+) \.", shipped).group(1)
+
+        text = drag_drop_install._module_text(root, ("2024", "2025", "2026", "2027"), version)
+
+        self.assertEqual(shipped.split(), text.replace(root.as_posix(), ".").split())
 
     def test_discover_maya_versions_prefers_bundled_release_plugins(self):
         with tempfile.TemporaryDirectory() as tmp:

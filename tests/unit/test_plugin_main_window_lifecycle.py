@@ -564,6 +564,31 @@ class TestPluginMainWindowLifecycle(unittest.TestCase):
 
         soft_check.assert_called_once_with()
 
+    def test_initialize_loads_cpp_plugin_before_python_rig_nodes(self):
+        """The first plug-in to register mmdAppend keeps it (#216)."""
+        from mmd_tools.core import cpp_plugin_locator
+
+        cmds = self.plugin_main.cmds
+        cmds.pluginInfo.return_value = []
+        for loads in (True, False):
+            with self.subTest(loads=loads):
+                types_registered = []
+                cmds.allNodeTypes.side_effect = lambda: list(types_registered)
+
+                def load(_path, _cmds):
+                    if not loads:
+                        raise RuntimeError("missing DLL")
+                    types_registered.extend(("mmdAppend", "mmdCcdIk"))
+
+                with unittest.mock.patch.dict("os.environ", {"MMD_TOOLS_CPP_AUTOLOAD": "1"}), \
+                        unittest.mock.patch.object(cpp_plugin_locator, "plugin_candidate_paths", return_value=[]), \
+                        unittest.mock.patch.object(cpp_plugin_locator, "find_plugin_path", return_value="cpp.mll"), \
+                        unittest.mock.patch.object(cpp_plugin_locator, "load_plugin", side_effect=load), \
+                        unittest.mock.patch.object(self.plugin_main, "mmd_append_node") as append:
+                    self.plugin_main.initializePlugin(MagicMock())
+                self.assertEqual(append.register.called, not loads)
+        cmds.allNodeTypes.side_effect = None
+
     def test_initialize_installs_menu_only_outside_batch(self):
         self.plugin_main.install_drag_drop_importer = MagicMock()
         self.plugin_main.cmds.allNodeTypes.return_value = []

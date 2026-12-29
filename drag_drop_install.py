@@ -106,6 +106,10 @@ def _module_text(root: Path, maya_versions: Sequence[str], package_version: str)
                     "icons: resources/icons",
                     "MMD_TOOLS_ROOT:= .",
                     "PYTHONPATH +:= .",
+                    # Scenes that need the C++ plug-in can be opened before userSetup loads it.
+                    # PATH lets Windows find the runtime DLL next to the plug-in.
+                    f"MAYA_PLUG_IN_PATH +:= plug-ins/{maya_version}/Release",
+                    f"PATH +:= plug-ins/{maya_version}/Release",
                 ]
             )
         )
