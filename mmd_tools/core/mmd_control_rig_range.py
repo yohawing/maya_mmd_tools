@@ -42,6 +42,14 @@ def _split_time_curve(cmds, curve, guards):
                                stem + "Weight": math.hypot(x, y)})
 
 
+def _layer_curve(cmds, plug):
+    """Return the curve keyed on a plug that an animation layer drives."""
+    source = _source(cmds, plug)
+    if not source or not cmds.nodeType(source.split(".")[0]).startswith("animBlendNode"):
+        return None
+    return (cmds.keyframe(plug, query=True, name=True) or [None])[0]
+
+
 def key_samples(cmds, samples):
     """Key scene-time samples. VMD's shared rotation time must map these frames to themselves."""
     time_keys = {}
@@ -55,7 +63,8 @@ def key_samples(cmds, samples):
                 for edge in (values[0][0] - 1, values[-1][0] + 1):
                     if keys and edge not in keys and min(keys) < edge < max(keys):
                         cmds.setKeyframe(plug, time=edge, insert=True)
-            clock = _source(cmds, source.split(".")[0] + ".input")
+            curve = _layer_curve(cmds, plug) or source.split(".")[0]
+            clock = _source(cmds, curve + ".input")
             if clock and cmds.nodeType(clock.split(".")[0]) == "animCurveTT":
                 curve = clock.split(".")[0]
                 if not cmds.objExists(curve + ".mmdVmdRotationTimeCurve") or not cmds.getAttr(curve + ".mmdVmdRotationTimeCurve"):
@@ -72,11 +81,23 @@ def key_samples(cmds, samples):
         for time in [*guards, *times]:
             if not cmds.keyframe(curve, query=True, time=(time, time), keyframeCount=True):
                 cmds.setKeyframe(curve, time=time, value=time)
-    for plug, values in samples.items():
+    # Keying frame by frame is much faster than finishing one curve at a time.
+    keys = sorted(((time, plug, value) for plug, values in samples.items() for time, value in values),
+                  key=lambda key: key[0])
+    curves, layered = {}, []
+    for time, plug, value in keys:
         node, attr = plug.split(".", 1)
-        for time, value in values:
-            if not cmds.setKeyframe(node, attribute=attr, time=time, value=value):
-                raise MmdControlRigBuildError("Cannot key " + plug)
+        if not cmds.setKeyframe(node, attribute=attr, time=time, value=value):
+            raise MmdControlRigBuildError("Cannot key " + plug)
+        if plug not in curves:
+            curve = _layer_curve(cmds, plug)
+            curves[plug] = curve if curve and cmds.nodeType(curve) == "animCurveTA" else None
+        if curves[plug]:
+            layered.append((curves[plug], time, cmds.keyframe(
+                curves[plug], query=True, time=(time, time), valueChange=True)[0]))
+    # On a layer, keying one axis of linked quaternion curves resets the other two.
+    for curve, time, value in layered:
+        cmds.keyframe(curve, edit=True, time=(time, time), valueChange=value)
 
 
 def _read(cmds, plugs, span):

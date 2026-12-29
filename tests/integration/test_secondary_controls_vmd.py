@@ -1,6 +1,7 @@
 """Real Maya coverage for secondary controls added after layered VMD authoring."""
 
 from pathlib import Path
+from unittest.mock import patch
 
 from maya import cmds
 
@@ -11,6 +12,7 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
     resolve_redirected_authoring_proxy_authority,
 )
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
+from mmd_tools.core import mmd_control_rig_range
 from mmd_tools.core import secondary_bone_controls as controls
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
@@ -110,6 +112,63 @@ class SecondaryControlsVmdTests(MayaTestBase):
         controls.remove(root)
         self.assertAlmostEqual(cmds.getAttr(f"{proxy}.rotateX"), 30.0, places=4)
         self.assertEqual(resolve_redirected_authoring_proxy_authority(joint)[1], destinations)
+
+    def test_bake_keys_the_sampled_pose_over_vmd_rotation_curves(self):
+        """VMD rotation curves are linked quaternions, with a retimed input when eased."""
+        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+
+        fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
+        for layered, eased in ((False, False), (False, True), (True, False), (True, True)):
+            with self.subTest(layered=layered, eased=eased):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(str(fixture), options={
+                    "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
+                })
+                build_mmd_control_rig(root)
+                state = controls.build(root)
+                control = next(item for item in state["controls"] if "rotateX" in item["channels"])["control"]
+                converter = VmdConverter()
+                converter.use_quaternion_interpolation = True
+                converter.use_vmd_rotation_time_curve = eased
+                if layered:
+                    converter.anim_layer = cmds.animLayer("VMD_Motion", override=False)
+                converter._bone_bind_poses["bone"] = (0.0, 0.0, 0.0)
+                frames = []
+                for number, rotation in ((0, (0.0, 0.0, 0.0, 1.0)), (20, (0.1, 0.2, 0.3, 0.927))):
+                    frame = VmdBoneFrame()
+                    frame.bone_name, frame.frame_number, frame.rotation = "bone", number, rotation
+                    if eased:
+                        frame.interpolation = bytes([100] * 4 + [10] * 4 + [120] * 4 + [60] * 4) * 4
+                    frames.append(frame)
+                controls.set_physics_enabled(root, False)
+                set_bone_keyframes(converter._bone_animation_context(), control, frames, "bone", {
+                    "attr_targets": {channel: (control, channel) for channel in controls._CHANNELS},
+                    "secondary_control_channels": controls._CHANNELS,
+                    "quaternion_interpolation_safe": True,
+                })
+                controls.set_physics_enabled(root, True)
+                expected = {}
+                real = mmd_control_rig_range.key_samples
+
+                def record(module, samples):
+                    # Physics may leave an axis at zero; make every axis visible.
+                    for channel, first, step in (("rotateX", -5, -1), ("rotateY", 2, 1), ("rotateZ", 19, -1)):
+                        plug = f"{control}.{channel}"
+                        samples[plug] = [(time, first + step * time) for time, _ in samples[plug]]
+                        expected[plug] = list(samples[plug])
+                    real(module, samples)
+
+                outside = [cmds.getAttr(f"{control}.rotateY", time=time) for time in (2, 16)]
+                with patch.object(mmd_control_rig_range, "key_samples", side_effect=record):
+                    controls.bake(root, 5, 12)
+                for plug, values in expected.items():
+                    self.assertEqual(len(values), 8)
+                    for time, value in values:
+                        cmds.currentTime(time, edit=True)
+                        self.assertAlmostEqual(cmds.getAttr(plug), value, places=3, msg=f"{plug} at {time}")
+                for time, value in zip((2, 16), outside if eased else ()):
+                    cmds.currentTime(time, edit=True)
+                    self.assertAlmostEqual(cmds.getAttr(f"{control}.rotateY"), value, places=3)
 
     def test_build_import_remove_preserves_owned_proxy_and_layered_pose(self):
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"

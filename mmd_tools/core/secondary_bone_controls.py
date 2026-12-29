@@ -497,6 +497,7 @@ def bake(root, start, end, cmds_module=None):
     frames = [start + step for step in range(int(math.floor(end - start)) + 1)]
     if frames[-1] < end:
         frames.append(end)
+    from mmd_tools.core.mmd_control_rig_range import key_samples
     from mmd_tools.core.physics_preroll import _capture_scene, _restore_interaction, _rollback_physics, run_physics_preroll
     solvers = sorted({solver for row in data["controls"] for solver in (
         cmds.listConnections(f"{row['driver']}.inSolverBoneMatrices", source=True,
@@ -524,10 +525,10 @@ def bake(root, start, end, cmds_module=None):
             for row in data["controls"]:
                 for channel in _CHANNELS:
                     cmds.setAttr(f"{row['control']}.{channel}", lock=False)
-            for frame, values in samples:
-                for row, channels in zip(data["controls"], values):
-                    for channel, value in zip(_CHANNELS, channels):
-                        cmds.setKeyframe(row["control"], attribute=channel, time=frame, value=value)
+            key_samples(cmds, {
+                f"{row['control']}.{channel}": [(frame, values[i][j]) for frame, values in samples]
+                for i, row in enumerate(data["controls"]) for j, channel in enumerate(_CHANNELS)
+            })
         except Exception:
             failed = True
             raise
