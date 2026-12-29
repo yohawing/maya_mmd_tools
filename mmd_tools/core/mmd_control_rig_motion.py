@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
+from .exceptions import rig_refusal
 from mmd_tools.core.animation_curve_snapshot import (
     capture_animation_curve_payload as _capture_animation_curve_payload,
     clear_animation_curve_keys as _clear_animation_curve_keys,
@@ -691,6 +692,17 @@ def _ik_visibility_control_groups(
     return visible, hidden
 
 
+def capture_edit_layers(cmds, root):
+    """Capture layers, keeping the refusal reason on the build error."""
+    try:
+        return capture_mmd_control_rig_anim_layers(cmds, root, None)
+    except MmdControlRigAnimLayerError as exc:
+        error = MmdControlRigBuildError(str(exc))
+        if hasattr(exc, "reason_code"):
+            error.reason_code = exc.reason_code
+        raise error from exc
+
+
 def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
     """Route MMD authored inputs through owned controls without recreating keys."""
     cmds = cmds_module or maya_cmds()
@@ -727,14 +739,7 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
     offset_controls = set()
     translate_nodes = {}
     transaction_plugs = _entry_transaction_plugs(cmds, metadata, controls)
-    try:
-        layer_journal = capture_mmd_control_rig_anim_layers(
-            cmds,
-            root,
-            None,
-        )
-    except MmdControlRigAnimLayerError as exc:
-        raise MmdControlRigBuildError(str(exc)) from exc
+    layer_journal = capture_edit_layers(cmds, root)
     layer_blend_plugs = tuple(
         str(route["blend"])
         for route in (layer_journal.get("routes", {}) or {}).values()
@@ -1246,6 +1251,8 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     if metadata is None:
         return False
     inspect_mmd_control_rig(model_root, cmds_module=cmds)
+    if metadata["state"] == CONTROL_RIG_EDIT:
+        validate_active_arms(cmds, metadata)
     with _undo_chunk(cmds, "Restore and Remove MMD Control Rig"):
         secondary_bone_controls.remove(model_root, cmds)
         restore_mmd_control_rig_attached(model_root, cmds_module=cmds)
@@ -1436,6 +1443,13 @@ def bake_mmd_control_rig(
     return metadata
 
 
+def validate_active_arms(cmds, metadata):
+    from .mmd_control_rig_arm_ik import validate_arm_ik
+
+    return [validate_arm_ik(cmds, metadata, side)
+            for side, arm in metadata.get("armIk", {}).items() if arm.get("active")]
+
+
 @contextmanager
 def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=None):
     """Stage validated arm IK writers as animation for EDIT exit.
@@ -1444,13 +1458,12 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
     restores the live arm edges if staging or that transaction fails. Helpers
     remain present; successful sample curves become curve representations.
     """
-    active = [side for side, arm in metadata.get("armIk", {}).items() if arm.get("active")]
-    if not active:
+    arms = validate_active_arms(cmds, metadata)
+    if not arms:
         yield ()
         return
-    from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug, validate_arm_ik
+    from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug
 
-    arms = [validate_arm_ik(cmds, metadata, side) for side in active]
     controls = {row["control"]: row for row in rows}
     inputs = []
     twist_axes = []
@@ -1499,10 +1512,10 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
     if bake and frame_range is not None:
         start, end = frame_range
         if any(time < start or time > end for time in source_times):
-            raise MmdControlRigBuildError(
+            raise rig_refusal(MmdControlRigBuildError(
                 "Arm IK partial bake cannot preserve keys outside frame_range; "
                 "bake the full animation range or disable Arm IK first"
-            )
+            ), "arm_bake_full_range")
     sample_times = _dense_sample_times(sorted(times), frame_range)
     if not sample_times:
         sample_times = [float(cmds.currentTime(query=True))]
@@ -1553,9 +1566,8 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
             if bake:
                 # The wrist solver supplies poses on the bake grid. Interpolate
                 # each arm rotation along the same shortest arc used by VMD.
-                for side in active:
-                    plugs = [resolve_arm_plug(cmds, item["controlRef"])
-                             for item in metadata["armIk"][side]["inputs"]]
+                for arm in arms:
+                    plugs = [resolve_arm_plug(cmds, item["controlRef"]) for item in arm["inputs"]]
                     for control in dict.fromkeys(plug.rsplit(".", 1)[0] for plug in plugs):
                         _apply_quaternion_interpolation_to_plugs(cmds, [control + ".rotate" + axis for axis in "XYZ"])
             from .mmd_control_rig_arm_twist import release_auto_twist, set_twist_controls_visible
@@ -1894,9 +1906,9 @@ def _assert_bake_route_supported(
                 for node in {str(attr).split(".", 1)[0] for attr in attrs}
             ):
                 continue
-            raise MmdControlRigBuildError(
+            raise rig_refusal(MmdControlRigBuildError(
                 f"active animLayer is unsupported for control-rig bake: {name}"
-            )
+            ), "range_bake_layer")
 
     for binding in metadata.get("bindings", {}).values():
         for target in _expanded_authored_plugs(binding, cmds_module=cmds):
@@ -1908,9 +1920,9 @@ def _assert_bake_route_supported(
                 if node_type.startswith("animBlendNode"):
                     if target in supported_routes:
                         continue
-                    raise MmdControlRigBuildError(
+                    raise rig_refusal(MmdControlRigBuildError(
                         f"animBlend input is unsupported for control-rig bake: {source} -> {target}"
-                    )
+                    ), "range_bake_layer")
 
 
 _BASIS_ATTRIBUTES = tuple(

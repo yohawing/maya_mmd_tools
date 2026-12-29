@@ -11,6 +11,7 @@ from contextlib import contextmanager
 import json
 import math
 
+from .exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
 from mmd_tools.core.logger import get_logger
 
@@ -242,7 +243,7 @@ def _plan(cmds, root):
         rows.append(dict(joint=joint, driver=driver, collider=shape,
                          group_id=int(cmds.getAttr(f"{shape}.collisionGroup")), channels=allowed_channels(flags), destinations=destinations))
     if not rows:
-        raise ValueError("No physics-driven bones with a live physics driver were found")
+        raise rig_refusal(ValueError("No physics-driven bones with a live physics driver were found"), "secondary_no_driver")
     if len(worlds) != 1:
         raise ValueError("Secondary controls require one shared physics world")
     return rows, next(iter(worlds))
@@ -303,11 +304,11 @@ def build(root, cmds_module=None):
         raise ValueError(f"Expected one model root: {root}")
     root = matches[0]
     if _read(cmds, root):
-        raise ValueError("Secondary controls already exist")
+        raise rig_refusal(ValueError("Secondary controls already exist"), "secondary_exists")
     from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, _namespace_prefix
     base = inspect_mmd_control_rig(root, cmds_module=cmds)
     if base is None:
-        raise ValueError("Set up the Control Rig before creating physics controllers")
+        raise rig_refusal(ValueError("Set up the Control Rig before creating physics controllers"), "secondary_rig_required")
     namespace = _namespace_prefix(base.control_group)
     rows, world = _plan(cmds, root)
     # Geometry is evaluated before any input connection is changed.
@@ -490,10 +491,10 @@ def bake(root, start, end, cmds_module=None):
     cmds = _cmds(cmds_module)
     data = _read(cmds, root)
     if not data or not cmds.getAttr(f"{data['world']}.enable"):
-        raise ValueError("Enable physics before baking secondary controls")
+        raise rig_refusal(ValueError("Enable physics before baking secondary controls"), "secondary_physics_required")
     start, end = float(start), float(end)
     if not math.isfinite(start) or not math.isfinite(end) or end < start:
-        raise ValueError("Bake end must not precede start")
+        raise rig_refusal(ValueError("Bake end must not precede start"), "secondary_range_invalid")
     frames = [start + step for step in range(int(math.floor(end - start)) + 1)]
     if frames[-1] < end:
         frames.append(end)

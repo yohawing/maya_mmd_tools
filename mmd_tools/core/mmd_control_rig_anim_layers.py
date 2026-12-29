@@ -12,6 +12,9 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 
+from .exceptions import rig_refusal
+
+
 class MmdControlRigAnimLayerError(RuntimeError):
     """Raised when an animation-layer graph is outside the safe contract."""
 
@@ -81,20 +84,20 @@ def capture_mmd_control_rig_anim_layers(
         # target with foreign members remains unsafe because its settings and
         # internal graph are shared across both scopes.
         if shared_attributes:
-            raise MmdControlRigAnimLayerError(
+            raise rig_refusal(MmdControlRigAnimLayerError(
                 f"animLayer contains foreign/shared target attributes: {layer}"
-            )
+            ), "rig_shared_layer")
         if not scoped_attributes:
             continue
         if len(scoped_attributes) != len(attributes):
-            raise MmdControlRigAnimLayerError(
+            raise rig_refusal(MmdControlRigAnimLayerError(
                 f"animLayer contains foreign/shared target attributes: {layer}"
-            )
+            ), "rig_shared_layer")
         parent = _query_parent(cmds, layer)
         if parent and parent not in _BASE_LAYER_NAMES:
-            raise MmdControlRigAnimLayerError(
+            raise rig_refusal(MmdControlRigAnimLayerError(
                 f"nested/shared animLayer is unsupported: {layer}"
-            )
+            ), "rig_shared_layer")
         layer_uuid = _node_uuid(cmds, layer)
         layer_row: Dict[str, Any] = {
             "name": layer,
@@ -349,6 +352,13 @@ def _capture_edges(cmds, nodes):
                 }
             )
     return result
+
+
+def layer_drives(cmds, plug, writer):
+    if not writer or not cmds.nodeType(writer.split(".", 1)[0]).startswith("animBlendNode"):
+        return False
+
+    return any(plug in _layer_attributes(cmds, layer) for layer in cmds.ls(type="animLayer") or [])
 
 
 def _layer_attributes(cmds, layer):

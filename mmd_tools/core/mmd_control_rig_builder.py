@@ -16,6 +16,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .exceptions import rig_refusal
 from mmd_tools.core.constants import (
     ATTR_MMD_BONE_FLAGS,
     ATTR_MMD_BONE_OFFSET,
@@ -341,7 +342,7 @@ def build_mmd_control_rig(
         raise MmdControlRigBuildError("control-rig spec belongs to a different model root")
     if not rig_spec.can_build_mvp:
         detail = "; ".join(rig_spec.blockers) or "MVP role binding is incomplete"
-        raise MmdControlRigBuildError(f"MMD control rig is not buildable: {detail}")
+        raise rig_refusal(MmdControlRigBuildError(f"MMD control rig is not buildable: {detail}"), "rig_not_buildable")
 
     metadata_before = _raw_metadata(cmds, root)
     created_roots: List[str] = []

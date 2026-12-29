@@ -7,6 +7,7 @@ import json
 import math
 from typing import TYPE_CHECKING
 
+from ..translations.translator import rig_error_message
 from ...converters.vmd_import_state import resolve_bind_translate
 from ...core.constants import (
     ATTR_MMD_PMX_REST_POSITION,
@@ -680,6 +681,8 @@ class AnimationPresenter:
     def _set_status(self, key: str, **values) -> None:
         """Show a localized Animator status message."""
 
+        if key in ("ik_toggle_failed", "bake_failed"):
+            values["error"] = rig_error_message(values["error"], self.view.tr)
         message = self.view.tr(key, "animation_toolset")
         self._set_status_text(message.format(**values))
 

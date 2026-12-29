@@ -2,6 +2,7 @@
 
 import math
 
+from .exceptions import rig_refusal
 from . import mmd_control_rig_motion as motion
 from .mmd_control_rig_builder import MmdControlRigBuildError, read_mmd_control_rig_metadata, _write_metadata
 from .mmd_control_rig_ik_common import _transaction
@@ -109,6 +110,8 @@ def _read(cmds, plugs, span):
 def _to_mmd(cmds, root, metadata, span):
     from .mmd_control_rig_arm_bake import bake_arm_ik_to_fk
 
+    if sum(arm["active"] for arm in metadata.get("armIk", {}).values()) > 1:
+        motion.validate_active_arms(cmds, metadata)
     for side, arm in metadata.get("armIk", {}).items():
         if arm["active"]:
             bake_arm_ik_to_fk(root, side, frame_range=span, cmds_module=cmds)
@@ -122,7 +125,7 @@ def _to_mmd(cmds, root, metadata, span):
     targets = []
     for row in rows:
         if row.get("layerRoute"):
-            raise MmdControlRigBuildError("Merge animation layers before a range bake")
+            raise rig_refusal(MmdControlRigBuildError("Merge animation layers before a range bake"), "range_bake_layer")
         plug = row["control"]
         curve = _source(cmds, plug)
         if curve:
@@ -176,7 +179,7 @@ def _to_control(cmds, root, metadata, span):
     ik, channels, _ = motion._resolve_edit_journal(cmds, result)
     rows = ik + channels
     if any(row.get("layerRoute") for row in rows):
-        raise MmdControlRigBuildError("Merge animation layers before a range bake")
+        raise rig_refusal(MmdControlRigBuildError("Merge animation layers before a range bake"), "range_bake_layer")
     samples = _read(cmds, [row["control"] for row in rows
                            if row.get("controlSource") and row["target"] not in original], span)
     for row, saved in zip(channels, result["journal"]["channels"]):
@@ -226,7 +229,9 @@ def bake_rig_range(root, *, to_control, frame_range, cmds_module):
     metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
     states = ("ATTACHED", "BAKED") if to_control else ("EDIT",)
     if not span or not metadata or metadata["state"] not in states:
-        raise MmdControlRigBuildError("Invalid rig state or frame range for bake")
+        reason = "bake_control_state" if to_control else "bake_mmd_state"
+        raise rig_refusal(MmdControlRigBuildError("Invalid rig state or frame range for bake"),
+                          reason if span else "bake_range_invalid")
     with _transaction(cmds, "Bake Rig Range"):
         result = (_to_control if to_control else _to_mmd)(cmds, root, metadata, span)
         cmds.currentTime(cmds.currentTime(query=True), update=True)
@@ -235,9 +240,9 @@ def bake_rig_range(root, *, to_control, frame_range, cmds_module):
 
 def bake_limbs(root, targets, *, to_ik, frame_range, cmds_module):
     """One undo step, including rollback if a later limb cannot be converted."""
-    from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, bake_arm_ik_to_fk
-    from .mmd_control_rig_arm_ik import bake_arm_fk_to_ik
-    from .mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk
+    from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, _edit_metadata, bake_arm_ik_to_fk
+    from .mmd_control_rig_arm_ik import bake_arm_fk_to_ik, validate_arm_ik, validate_fk_arm_inputs
+    from .mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk, validate_leg_bake_inputs
 
     from .mmd_time_editor import require_direct_rig_edit
 
@@ -245,6 +250,20 @@ def bake_limbs(root, targets, *, to_ik, frame_range, cmds_module):
     operations = {"arm": bake_arm_fk_to_ik if to_ik else bake_arm_ik_to_fk,
                   "leg": bake_leg_fk_to_ik if to_ik else bake_leg_ik_to_fk}
     with _transaction(cmds_module, "Bake FK to IK" if to_ik else "Bake IK to FK"):
+        targets = tuple(targets)
+        # The first limb checks itself before sampling. Later limbs must not force a costly rollback.
+        if len(targets) > 1:
+            metadata = _edit_metadata(cmds_module, root)
+            for target in targets[1:]:
+                side, limb = target.split("_")
+                if limb == "leg":
+                    validate_leg_bake_inputs(cmds_module, metadata, side, to_ik)
+                elif limb == "arm":
+                    arm = metadata.get("armIk", {}).get(side)
+                    if arm:
+                        validate_arm_ik(cmds_module, metadata, side)
+                    if to_ik and not (arm and arm["active"]):
+                        validate_fk_arm_inputs(cmds_module, metadata, side)
         for target in targets:
             side, limb = target.split("_")
             try:

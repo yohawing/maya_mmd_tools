@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from .exceptions import rig_refusal
 from mmd_tools.core.animation_curve_snapshot import (
     clear_animation_curve_keys as _clear_animation_curve_keys,
     copy_animation_curve as _copy_animation_curve,
@@ -40,13 +41,13 @@ def _normalize_dense_frame_range(frame_range) -> Optional[Tuple[float, float]]:
             raise ValueError("expected exactly two values")
         start, end = (float(value) for value in values)
     except (TypeError, ValueError, OverflowError) as exc:
-        raise MmdControlRigBuildError(
+        raise rig_refusal(MmdControlRigBuildError(
             "automatic Control Rig bake frame_range must contain two numbers"
-        ) from exc
+        ), "bake_range_invalid") from exc
     if not math.isfinite(start) or not math.isfinite(end) or start > end:
-        raise MmdControlRigBuildError(
+        raise rig_refusal(MmdControlRigBuildError(
             "automatic Control Rig bake frame_range must be finite and ordered"
-        )
+        ), "bake_range_invalid")
     return start, end
 
 

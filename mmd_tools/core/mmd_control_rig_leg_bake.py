@@ -3,6 +3,8 @@
 import json
 import math
 
+from .exceptions import rig_refusal
+from .mmd_control_rig_anim_layers import layer_drives
 from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, _edit_metadata, _model_key_times
 from .mmd_control_rig_basis import matrix_from_quaternion
 from .mmd_control_rig_builder import MmdControlRigBuildError
@@ -173,21 +175,32 @@ def _key_rotation_times(cmds, targets, times, guards):
                 cmds.setKeyframe(curve, time=time, value=time)
 
 
-def _bake(cmds, root, side, frame_range, to_ik):
-    metadata = _edit_metadata(cmds, root)
+def validate_leg_bake_inputs(cmds, metadata, side, to_ik):
+    """Resolve and check only the channels written in this direction."""
     if side not in leg_bake_sides(metadata, cmds, to_ik=to_ik):
-        raise MmdControlRigBuildError("Leg and toe must both be in the source mode before baking")
+        raise rig_refusal(MmdControlRigBuildError("Leg and toe must both be in the source mode before baking"), "leg_bake_source_mode")
     controls = _roles(metadata, side, cmds)
     targets = _targets(cmds, metadata, side, controls, to_ik)
-    original = cmds.currentTime(query=True)
-    times = _dense_sample_times(_model_key_times(cmds, metadata), frame_range) or [original]
-    span = times[0], times[-1]
     switches = _switches(controls)
+    keyed_targets = []
     for plug in switches + [prefix + axis for prefix, _, _ in targets for axis in "XYZ"]:
         source = cmds.connectionInfo(plug, sourceFromDestination=True)
         if cmds.getAttr(plug, lock=True) or (source and not cmds.nodeType(source.split(".")[0]).startswith("animCurveT")):
-            raise MmdControlRigBuildError("Leg bake requires direct animation channels: " + plug)
-        if to_ik and plug not in switches and source and cmds.keyframe(plug, query=True, time=span, keyframeCount=True):
+            reason = "leg_bake_layer" if layer_drives(cmds, plug, source) else "leg_bake_direct_channels"
+            raise rig_refusal(MmdControlRigBuildError("Leg bake requires direct animation channels: " + plug), reason)
+        if to_ik and plug not in switches and source:
+            keyed_targets.append(plug)
+    return controls, targets, switches, keyed_targets
+
+
+def _bake(cmds, root, side, frame_range, to_ik):
+    metadata = _edit_metadata(cmds, root)
+    controls, targets, switches, keyed_targets = validate_leg_bake_inputs(cmds, metadata, side, to_ik)
+    original = cmds.currentTime(query=True)
+    times = _dense_sample_times(_model_key_times(cmds, metadata), frame_range) or [original]
+    span = times[0], times[-1]
+    for plug in keyed_targets:
+        if cmds.keyframe(plug, query=True, time=span, keyframeCount=True):
             raise ArmBakeKeyConflict("FK to IK bake would overwrite existing IK keys: " + plug)
     with _transaction(cmds, "Bake Leg FK to IK" if to_ik else "Bake Leg IK to FK"):
         try:

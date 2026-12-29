@@ -5,6 +5,7 @@ import math
 from contextlib import contextmanager
 from uuid import uuid4
 
+from .exceptions import rig_refusal
 from .mmd_control_rig_builder import MmdControlRigBuildError
 
 
@@ -51,7 +52,7 @@ def release_fk_storage(cmds, row):
 @contextmanager
 def _transaction(cmds, label):
     if not cmds.undoInfo(query=True, state=True):
-        raise MmdControlRigBuildError("IK requires Maya Undo to be enabled")
+        raise rig_refusal(MmdControlRigBuildError("IK requires Maya Undo to be enabled"), "rig_undo_required")
     chunk_name = label + "_" + uuid4().hex
     cmds.undoInfo(openChunk=True, chunkName=chunk_name)
     try:

@@ -3,6 +3,8 @@
 import math
 import json
 
+from .exceptions import rig_refusal
+from .mmd_control_rig_anim_layers import layer_drives
 from .mmd_control_rig_builder import (
     MmdControlRigBuildError,
     _write_metadata,
@@ -24,6 +26,20 @@ from .mmd_control_rig_ik_common import (
 _UNIT_SCALE_TOLERANCE = 1e-4
 
 
+def _has_layered_input(cmds, node):
+    for channel in ("translate", "rotate", "visibility", "scale"):
+        for axis in (("",) if channel == "visibility" else "XYZ"):
+            plug = node + "." + channel + axis
+            if layer_drives(cmds, plug, cmds.connectionInfo(plug, sourceFromDestination=True)):
+                return True
+    return False
+
+
+def _layer_replaced_output(cmds, item):
+    plug = resolve_arm_plug(cmds, item["controlRef"])
+    return layer_drives(cmds, plug, cmds.connectionInfo(plug, sourceFromDestination=True))
+
+
 def validate_arm_ik(cmds, metadata, side):
     """Reject missing/replaced owned nodes or modified live input connections."""
     row = metadata.get("armIk", {}).get(side)
@@ -37,28 +53,37 @@ def validate_arm_ik(cmds, metadata, side):
     actual_graph = _graph_snapshot(cmds, row)
     if row.get("graph") != actual_graph:
         changed = [_node(cmds, uuid) for uuid in row["nodes"] if row.get("graph", {}).get(uuid) != actual_graph.get(uuid)]
-        raise MmdControlRigBuildError("arm IK graph ownership or connections changed: " + ", ".join(changed))
+        layered = any(node in changed and _has_layered_input(cmds, node)
+                      for node in (_node(cmds, row["targetUuid"]), _node(cmds, row["poleUuid"])))
+        if row["active"] and not layered:
+            layered = any(_layer_replaced_output(cmds, item) for item in row["inputs"]
+                          if _node(cmds, item["outputRef"]["nodeUuid"]) in changed)
+        error = MmdControlRigBuildError("arm IK graph ownership or connections changed: " + ", ".join(changed))
+        raise rig_refusal(error, "arm_ik_layer" if layered else "arm_ik_graph_changed")
     for uuid in (row["targetUuid"], row["poleUuid"]):
         node = _node(cmds, uuid)
         for channel in ("translate", "rotate"):
             for axis in "XYZ":
                 writer = cmds.connectionInfo(node + "." + channel + axis, sourceFromDestination=True)
                 if writer and cmds.nodeType(writer.split(".", 1)[0]) not in ("animCurveTA", "animCurveTL"):
-                    raise MmdControlRigBuildError("arm IK wrist/upper-arm require direct time animation curves")
+                    layered = layer_drives(cmds, node + "." + channel + axis, writer)
+                    error = MmdControlRigBuildError("arm IK wrist/upper-arm require direct time animation curves")
+                    raise rig_refusal(error, "arm_ik_layer" if layered else "arm_ik_direct_curve")
     for item in row["inputs"]:
         if item["sourceRef"]:
             resolve_arm_plug(cmds, item["sourceRef"])
     for edge in row["edges"]:
         if not cmds.isConnected(resolve_arm_plug(cmds, edge[0]), resolve_arm_plug(cmds, edge[1])):
-            raise MmdControlRigBuildError("arm IK graph connection was modified")
+            raise rig_refusal(MmdControlRigBuildError("arm IK graph connection was modified"), "arm_ik_graph_changed")
     if row["active"]:
         for item in row["inputs"]:
             if not cmds.isConnected(resolve_arm_plug(cmds, item["outputRef"]), resolve_arm_plug(cmds, item["controlRef"])):
-                raise MmdControlRigBuildError("arm IK control writer was modified")
+                reason = "arm_ik_layer" if _layer_replaced_output(cmds, item) else "arm_ik_graph_changed"
+                raise rig_refusal(MmdControlRigBuildError("arm IK control writer was modified"), reason)
     else:
         for item in row["inputs"]:
             if cmds.isConnected(resolve_arm_plug(cmds, item["outputRef"]), resolve_arm_plug(cmds, item["controlRef"])):
-                raise MmdControlRigBuildError("inactive arm IK bridge was reconnected")
+                raise rig_refusal(MmdControlRigBuildError("inactive arm IK bridge was reconnected"), "arm_ik_graph_changed")
     for item in row["static"]:
         node = _node(cmds, item["uuid"])
         for attribute, value in item["values"].items():
@@ -88,29 +113,56 @@ def _rotation_composers(cmds, joint, targets):
             return list(reversed(chain))
 
 
+def new_arm_routes(cmds, metadata, side):
+    """Resolve the same EDIT inputs for switching and pre-sampling validation."""
+    from .mmd_control_rig_motion import _resolve_edit_journal
+
+    controls = [_node(cmds, metadata["controls"][side + suffix]) for suffix in ("_arm", "_elbow", "_wrist")]
+    _, journal, _ = _resolve_edit_journal(cmds, metadata)
+    for item in journal:
+        if item["control"].split(".")[0] not in controls:
+            continue
+        if item.get("layerRoute") or item.get("twistController") or item.get("fixedAxisTwist"):
+            reason = "arm_ik_layer_route" if item.get("layerRoute") else "arm_ik_twist_route"
+            raise rig_refusal(MmdControlRigBuildError("arm IK does not support layered or twist control routes"), reason)
+    return controls, journal
+
+
+def _rotation_plugs(controls):
+    return [control + ".rotate" + axis for control in controls for axis in "XYZ"]
+
+
+def validate_fk_arm_inputs(cmds, metadata, side):
+    """Check live FK inputs before sampling. Matching still reads the pose at the sampled time."""
+    row = metadata.get("armIk", {}).get(side)
+    if row:
+        plugs = [resolve_arm_plug(cmds, item["controlRef"]) for item in row["inputs"]]
+    else:
+        controls, _ = new_arm_routes(cmds, metadata, side)
+        plugs = _rotation_plugs(controls)
+        for role in (side + "_arm_twist", side + "_wrist_twist"):
+            if role in metadata["controls"]:
+                plugs.append(_node(cmds, metadata["controls"][role]) + ".rotateZ")
+    for plug in plugs:
+        _require_fk_curve(cmds, plug)
+
+
 def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
     """Match a wrist target and a pre-IK upper-arm rotation to the FK pose."""
     from maya import cmds as maya_cmds
     from maya.api import OpenMaya as om
-    from . import mmd_control_rig_motion as motion
 
     cmds = cmds_module or maya_cmds
     if side not in ("left", "right"):
         raise MmdControlRigBuildError("arm IK side must be left or right")
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)
     if not metadata or metadata["state"] != "EDIT" or metadata.get("owner") != "CONTROL_OWNED":
-        raise MmdControlRigBuildError("arm IK requires Control Rig EDIT")
+        raise rig_refusal(MmdControlRigBuildError("arm IK requires Control Rig EDIT"), "arm_ik_edit_required")
     if metadata.get("armIk", {}).get(side):
         return _reenable(cmds, model_root, metadata, side, select_wrist)
     roles = [side + suffix for suffix in ("_arm", "_elbow", "_wrist")]
     joints = [_node(cmds, metadata["bindings"][role]["jointUuid"]) for role in roles]
-    controls = [_node(cmds, metadata["controls"][role]) for role in roles]
-    _, journal, _ = motion._resolve_edit_journal(cmds, metadata)
-    for item in journal:
-        if item["control"].split(".")[0] in controls and (
-            item.get("layerRoute") or item.get("twistController") or item.get("fixedAxisTwist")
-        ):
-            raise MmdControlRigBuildError("arm IK does not support layered or twist control routes")
+    controls, journal = new_arm_routes(cmds, metadata, side)
     composers = {}
     scale_nodes = set()
     for control in controls:
@@ -135,31 +187,25 @@ def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
         scale_nodes.update(ancestors)
         for node in ancestors:
             if cmds.listConnections(node + ".scale", source=True, destination=False):
-                raise MmdControlRigBuildError("arm IK requires static unit scale")
+                raise rig_refusal(MmdControlRigBuildError("arm IK requires static unit scale"), "arm_ik_scale")
             scale = cmds.getAttr(node + ".scale")[0]
             if any(abs(value - 1) > _UNIT_SCALE_TOLERANCE for value in scale):
-                raise MmdControlRigBuildError(
+                raise rig_refusal(MmdControlRigBuildError(
                     "arm IK requires unit scale; reset the scale of %s to 1 (now %s)"
                     % (node.rsplit("|", 1)[-1], ", ".join("%.6g" % value for value in scale))
-                )
+                ), "arm_ik_scale")
     segments, driven = _segment_intermediates(cmds, metadata, joints)
     reach = _arm_reach(cmds, joints)
     if reach < 1e-6:
         raise MmdControlRigBuildError("arm IK chain has zero reach")
     inputs = []
-    for control in controls:
-        for axis_name in "XYZ":
-            plug = control + ".rotate" + axis_name
-            writer = cmds.connectionInfo(plug, sourceFromDestination=True)
-            if writer:
-                _require_fk_curve(cmds, writer, plug)
-            inputs.append(
-                {
-                    "controlRef": _ref(cmds, plug),
-                    "sourceRef": _ref(cmds, writer) if writer else None,
-                    "value": cmds.getAttr(plug),
-                }
-            )
+    for plug in _rotation_plugs(controls):
+        writer = _require_fk_curve(cmds, plug)
+        inputs.append({
+            "controlRef": _ref(cmds, plug),
+            "sourceRef": _ref(cmds, writer) if writer else None,
+            "value": cmds.getAttr(plug),
+        })
     previous_cycles = set(cmds.cycleCheck(all=True, list=True) or [])
     with _transaction(cmds, "Enable Arm IK"):
         group = cmds.createNode("transform", name=side + "_arm_IK", parent=_node(cmds, metadata["controlGroupUuid"]))
@@ -388,7 +434,7 @@ def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds
     if not row["active"]:
         return row
     if metadata.get("state") != "EDIT" or metadata.get("owner") != "CONTROL_OWNED":
-        raise MmdControlRigBuildError("arm IK requires Control Rig EDIT ownership")
+        raise rig_refusal(MmdControlRigBuildError("arm IK requires Control Rig EDIT ownership"), "arm_ik_edit_required")
     values = [cmds.getAttr(resolve_arm_plug(cmds, item["controlRef"])) for item in row["inputs"]]
     with _transaction(cmds, "Disable Arm IK"):
         if match_fk:
@@ -437,15 +483,15 @@ def _reenable(cmds, root, metadata, side, select_wrist):
 
     row = validate_arm_ik(cmds, metadata, side)
     if row.get("poleGuideUuid") or not row.get("solverUuid"):
-        raise MmdControlRigBuildError(
+        raise rig_refusal(MmdControlRigBuildError(
             "arm IK with a legacy RP solver or temporal pole filter requires rebuilding; "
             "restore the MMD rig and rebuild the Control Rig"
-        )
+        ), "arm_ik_rebuild")
     if any("storageRef" not in item for item in row["inputs"] if "baselineRef" not in item):
-        raise MmdControlRigBuildError(
+        raise rig_refusal(MmdControlRigBuildError(
             "arm IK without FK rotation storage requires rebuilding; "
             "restore the MMD rig and rebuild the Control Rig"
-        )
+        ), "arm_ik_rebuild")
     joints = [_node(cmds, uuid) for uuid in row["jointUuids"]]
     _, driven = _segment_intermediates(cmds, metadata, joints)
     if row["active"]:
@@ -454,9 +500,7 @@ def _reenable(cmds, root, metadata, side, select_wrist):
     fresh = []
     for item in row["inputs"]:
         plug = resolve_arm_plug(cmds, item["controlRef"])
-        writer = cmds.connectionInfo(plug, sourceFromDestination=True)
-        if writer:
-            _require_fk_curve(cmds, writer, plug)
+        writer = _require_fk_curve(cmds, plug)
         fresh.append(dict(item, sourceRef=_ref(cmds, writer) if writer else None, value=cmds.getAttr(plug)))
     if _arm_reach(cmds, joints) < 1e-6:
         raise MmdControlRigBuildError("arm IK chain has zero reach")
@@ -507,9 +551,12 @@ def _graph_snapshot(cmds, row):
     return snapshot_ik_graph(cmds, row, (row["targetUuid"], row["poleUuid"]))
 
 
-def _require_fk_curve(cmds, writer, plug):
-    if cmds.nodeType(writer.split(".", 1)[0]) != "animCurveTA":
-        raise MmdControlRigBuildError("arm IK requires a direct time animation curve: " + plug)
+def _require_fk_curve(cmds, plug):
+    writer = cmds.connectionInfo(plug, sourceFromDestination=True)
+    if writer and cmds.nodeType(writer.split(".", 1)[0]) != "animCurveTA":
+        reason = "arm_ik_layer" if layer_drives(cmds, plug, writer) else "arm_ik_direct_curve"
+        raise rig_refusal(MmdControlRigBuildError("arm IK requires a direct time animation curve: " + plug), reason)
+    return writer
 
 
 def _create_ccd_solver(cmds, helpers, anchor, target, direction, side):
