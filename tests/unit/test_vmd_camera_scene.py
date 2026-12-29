@@ -141,6 +141,36 @@ class TestVmdCameraScene(MayaTestBase):
             [expected[0], expected[30]],
         )
 
+    def test_camera_interpolation_survives_scene_frame_rates(self):
+        """Interpolation follows its VMD key at 24 fps and after a rate change."""
+        from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame
+
+        source = []
+        for frame_number in range(60):
+            frame = VmdCameraFrame()
+            frame.frame_number = frame_number
+            frame.position = (frame_number / 10.0, 2.0, -3.0)
+            frame.rotation = (0.1, 0.2, 0.3)
+            frame.distance = -25.0
+            frame.viewing_angle = 45
+            frame.perspective = 0
+            frame.interpolation = bytes((frame_number + index) % 128 for index in range(24))
+            source.append(frame)
+        cmds.currentUnit(time="film")
+        self.converter.fps = 24.0
+
+        self.assertTrue(self.converter._convert_camera_animation(source))
+
+        camera = self.converter._get_or_create_camera()
+        for unit in ("film", "ntscf"):
+            cmds.currentUnit(time=unit)
+            exported = VmdSceneCollector().collect_camera_frames([camera], preserve_interpolation=True)
+            with self.subTest(unit=unit):
+                self.assertEqual(
+                    [(frame["frame_number"], frame["interpolation"]) for frame in exported],
+                    [(frame.frame_number, frame.interpolation) for frame in source],
+                )
+
     def test_camera_export_keeps_turns_beyond_half_a_revolution(self):
         """Preserve Keys keeps full turns, so the motion between keys survives."""
         from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame

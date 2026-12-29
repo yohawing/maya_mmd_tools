@@ -489,13 +489,16 @@ def _store_camera_interpolation(
             continue
         if len(raw) != 24:
             continue
+        maya_time = float(
+            context.vmd_frame_to_maya_time(
+                vmd_frame_value(frame, "frame_number", "frame", 0)
+            )
+        )
         records.append(
             {
-                "maya_time": float(
-                    context.vmd_frame_to_maya_time(
-                        vmd_frame_value(frame, "frame_number", "frame", 0)
-                    )
-                ),
+                "maya_time": maya_time,
+                # Stays valid when the scene frame rate changes later.
+                "seconds": om.MTime(maya_time, om.MTime.uiUnit()).asUnits(om.MTime.kSeconds),
                 "bytes": list(raw),
             }
         )

@@ -4691,8 +4691,8 @@ class VmdSceneCollector:
         with timeline_reader or nullcontext():
             try:
                 for camera in cameras:
-                    interpolation_by_time = (
-                        _camera_interpolation_by_time(camera)
+                    interpolation_by_frame = (
+                        _camera_interpolation_by_frame(camera, time_converter)
                         if preserve_interpolation
                         else {}
                     )
@@ -4944,8 +4944,8 @@ class VmdSceneCollector:
                             "distance": distance,
                             "position": position,
                             "rotation": rotation,
-                            "interpolation": interpolation_by_time.get(
-                                float(frame_number),
+                            "interpolation": interpolation_by_frame.get(
+                                vmd_frame_number,
                                 _DEFAULT_CAMERA_INTERPOLATION,
                             ),
                             "viewing_angle": viewing_angle,
@@ -6099,8 +6099,8 @@ def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
     raise RuntimeError(f"MMD light {light} has no supported color channels")
 
 
-def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
-    """Read optional sparse-import interpolation without making it mandatory."""
+def _camera_interpolation_by_frame(camera: str, time_converter) -> dict[int, bytes]:
+    """Read optional sparse-import interpolation by VMD frame number."""
     if not _has_attr(camera, _ATTR_MMD_CAMERA_INTERPOLATION_JSON):
         return {}
     try:
@@ -6111,17 +6111,22 @@ def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
         return {}
     if not isinstance(payload, Mapping) or payload.get("schema_version") != 1:
         return {}
-    result: dict[float, bytes] = {}
+    result: dict[int, bytes] = {}
     for record in payload.get("frames") or ():
         if not isinstance(record, Mapping):
             continue
         try:
-            maya_time = float(record["maya_time"])
+            seconds = record.get("seconds")
+            vmd_frame = (
+                float(time_converter(float(record["maya_time"])))
+                if seconds is None
+                else float(seconds) * 30.0
+            )
             interpolation = bytes(record["bytes"])
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if math.isfinite(maya_time) and maya_time >= 0 and len(interpolation) == 24:
-            result[maya_time] = interpolation
+        if math.isfinite(vmd_frame) and vmd_frame >= 0 and len(interpolation) == 24:
+            result[int(round(vmd_frame))] = interpolation
     return result
 
 
