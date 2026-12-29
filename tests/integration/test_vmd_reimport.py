@@ -1,15 +1,18 @@
 """Reading motions again must give the same result as reading them once."""
 
+import struct
 from pathlib import Path
 
 from maya import cmds
 
+from mmd_tools.core.vmd_data import VmdData, VmdMorphFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 MODEL = str(DATA / "mmt_test_model.pmx")
 MOTION = str(DATA / "mmt_test_model_test_motion.vmd")
+MORPH_MODEL = str(DATA / "for_unit_test" / "test_vmd_morph_real_gate.pmx")
 
 
 class TestVmdReimport(MayaTestBase):
@@ -45,3 +48,34 @@ class TestVmdReimport(MayaTestBase):
                     expected = self._pose(root, 5)
                     import_mmd_file(MOTION, options=dict(options))
                     self._assert_same_pose(self._pose(root, 5), expected)
+
+    def _renamed_model(self, source, names):
+        """Copy a PMX and replace length-prefixed names."""
+        data = Path(source).read_bytes()
+        encoding = "utf-8" if data[9] else "utf-16-le"
+        for old, new in names.items():
+            old_bytes, new_bytes = (
+                struct.pack("<i", len(name.encode(encoding))) + name.encode(encoding) for name in (old, new)
+            )
+            self.assertIn(old_bytes, data)
+            data = data.replace(old_bytes, new_bytes, 1)
+        path = self.get_temp_filename("renamed.pmx")
+        Path(path).write_bytes(data)
+        return path
+
+    def test_track_names_cut_to_fifteen_bytes_reach_long_morph_names(self):
+        name = "とても長い表情の名前"
+        model = self._renamed_model(MORPH_MODEL, {"vertex_leaf": name})
+        root = import_mmd_file(model, options={"setup_rig": True, "import_morphs": True})
+        motion = VmdData()
+        for number, value in ((0, 0.0), (10, 1.0)):
+            frame = VmdMorphFrame()
+            frame.morph_name, frame.frame_number, frame.value = name, number, value
+            motion.morph_frames.append(frame)
+        path = self.get_temp_filename("morph.vmd")
+        motion.write_file(path)
+        import_mmd_file(path, options={"target_model": root, "pmx_path": model})
+        controller = cmds.listConnections(f"{root}.mmd_morph_controller", source=True, destination=False)[0]
+        cmds.currentTime(10)
+        weights = cmds.getAttr(f"{controller}.inputWeight", multiIndices=True) or []
+        self.assertIn(1.0, [cmds.getAttr(f"{controller}.inputWeight[{index}]") for index in weights])
