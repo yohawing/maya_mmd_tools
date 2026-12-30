@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Newly created models now apply rotation grants by default, so D bones follow FK leg rotations. Importing VMD bone motion removes live follow from that model and bakes the grants into animation keys.
-- Reading the same VMD again after creating physics controllers now replaces the earlier import and keeps layers you added.
+- Reading the VMD you last imported again after creating physics controllers now replaces that import and keeps layers you added.
 - VMD export of a model with a Control Rig is faster.
 
 ### Fixed
@@ -37,9 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **VMD and VPD import**
 
-- VMD import no longer fails on models whose bone morphs contain a zero rotation or move physics bones, or on IK names with characters such as circled digits.
+- VMD import no longer fails on models whose bone morphs contain a zero rotation, or on IK names with characters such as circled digits.
+- Bone morphs that move physics bones no longer block VMD import, VMD export or bone morph edits.
 - Rotation easing is no longer lost on motions with many keys.
-- Reading or replacing a motion on a model that already has one keeps rotations and morphs correct, with and without animation layers, and returns bones without keys to their rest pose.
+- Reading or replacing a motion on a model that already has one keeps rotations and morphs correct, with and without animation layers. With Clear Existing Motion, bones the new motion does not key return to their rest pose.
 - Replacing a light motion or a baked camera motion no longer adds the previous one on top.
 - Morph tracks whose names were cut to 15 bytes are applied when they match exactly one morph.
 - VPD import and export include bones that are driven by IK, rotation grants or bone morphs.
