@@ -167,6 +167,24 @@ class TestAuthoredFollowRig(MayaTestBase):
         self.assertEqual(len(_appends()), 24)
         self._assert_follow(20)
 
+    def test_failed_vmd_import_preserves_follow(self):
+        data = VmdData()
+        frame = VmdBoneFrame()
+        frame.bone_name = "左足"
+        frame.rotation = (0.0, 0.0, 0.0, 1.0)
+        data.bone_frames.append(frame)
+        target = f"{self._joint('左足D')}.rotateX"
+        cmds.setAttr(f"{_input(target).split('.')[0]}.baseRotateX", 7)
+        # The unexported model has no PMX source, so the preflight refuses the Control Rig.
+        with self.assertRaises(MMDImportException):
+            VmdConverter().convert(data, target_model=self.root, create_mmd_control_rig=True)
+        self.assertEqual(len(_appends()), 24)
+        self.assertAlmostEqual(cmds.getAttr(target), 7, delta=1e-4)
+        with patch.object(VmdConverter, "_convert_legacy_bone_frames", side_effect=RuntimeError("late failure")):
+            self.assertFalse(VmdConverter().convert(data, target_model=self.root))
+        self.assertEqual(len(_appends()), 24)
+        self.assertAlmostEqual(cmds.getAttr(target), 7, delta=1e-4)
+
     def test_missing_node_type_warns_once_and_allows_creation(self):
         types = [name for name in cmds.allNodeTypes() if name != "mmdAppend"]
         with patch.object(cmds, "allNodeTypes", return_value=types), patch.object(cmds, "warning") as warning:
