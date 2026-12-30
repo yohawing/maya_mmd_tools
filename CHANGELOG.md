@@ -7,16 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-30
+
 ### Changed
 
 - Newly created models now apply rotation grants by default, so D bones follow FK leg rotations. Importing VMD bone motion removes live follow from that model and bakes the grants into animation keys.
+- Reading the same VMD again after creating physics controllers now replaces the earlier import and keeps layers you added.
+- VMD export of a model with a Control Rig is faster.
 
 ### Fixed
 
-- MMD Control Rig controls are no longer huge on models that keep unused vertices far away from the body, such as TDA Rabbit Hole Miku. (#200)
-- PMX models with bones whose local axis has a zero-length X or Z vector now import with a warning instead of being refused. Those bones are imported without a local axis. (#200)
-- Restore MMD Rig in the HumanIK window no longer stops with "MMD-native ownership changed while active" after the MMD Control Rig was added or deleted. Setup in the Control Rig window is now refused with an explanation while HumanIK drives the model. (#199, #220)
+**Opening scenes and importing models**
+
 - Scenes with an MMD rig can now be opened right after Maya starts, or by double-clicking the file. Previously Maya could not find the C++ plug-in yet, so the rig's IK and rotation-grant nodes were lost. Reinstall with the drag-and-drop installer to apply this fix. (#216)
+- PMX models with bones whose local axis has a zero-length X or Z vector now import with a warning instead of being refused. Those bones are imported without a local axis. (#200)
+
+**Control Rig and HumanIK**
+
+- MMD Control Rig controls are no longer huge on models that keep unused vertices far away from the body, such as TDA Rabbit Hole Miku. (#200)
+- Restore MMD Rig in the HumanIK window no longer stops with "MMD-native ownership changed while active" after the MMD Control Rig was added or deleted. Setup in the Control Rig window is now refused with an explanation while HumanIK drives the model. (#199, #220)
+- Control Rig setup keeps the pose of a motion that was imported without animation layers, and of fingers and sleeves that have a single key.
+- Control Rig setup is one undo step, works when another model in the scene already has a rig, and no longer leaves duplicate curves behind.
+- Restoring or deleting a Control Rig after saving and reopening the scene returns the original motion.
+- Baking physics keeps the simulated pose on animation layers and eased keys. Bones that an active IK also drives are left out of the bake and named in the window.
+- Physics controllers can be created on hair that is driven by its own IK.
+- Baking a leg from IK to FK keeps the leg pose after a VMD import, and arm IK works on models whose arms have a bone morph.
+- Mirroring all controls while IK is active no longer writes the solved leg pose onto the opposite controls.
+- Refused rig operations explain the reason and the next step in the language of the window.
+
+**VMD and VPD import**
+
+- VMD import no longer fails on models whose bone morphs contain a zero rotation or move physics bones, or on IK names with characters such as circled digits.
+- Rotation easing is no longer lost on motions with many keys.
+- Reading or replacing a motion on a model that already has one keeps rotations and morphs correct, with and without animation layers, and returns bones without keys to their rest pose.
+- Replacing a light motion or a baked camera motion no longer adds the previous one on top.
+- Morph tracks whose names were cut to 15 bytes are applied when they match exactly one morph.
+- VPD import and export include bones that are driven by IK, rotation grants or bone morphs.
+
+**VMD and PMX export**
+
+- VMD export no longer stops on models whose bone names standard VMD cannot hold, such as Chinese names. Those bones are left out and named in a warning.
+- Models that use one morph name twice can be exported. PMX keeps both morphs. VMD writes the first one and warns when the other one moves differently.
+- VMD export keeps arm motion while arm IK is active, and accepts layers added to bones that have no controller.
+- Camera export keeps turns past 180 degrees and the interpolation in scenes that do not run at 30 fps. Baked cameras and lights are sampled at whole VMD frames, so 24 fps and 60 fps scenes no longer skip or repeat frames.
 
 ## [0.9.3] - 2026-12-27
 
