@@ -71,6 +71,17 @@ class DependencyBakeWarningTests(unittest.TestCase):
         self.assertEqual(issue.details["names"], ["-﹏-|||", "腹显"])
         self.assertEqual(issue.details["nonzero_frame_count"], 1)
 
+    def test_omitted_unencodable_bones_require_warning_acknowledgement(self):
+        report = _augment_dependency_bake_report(
+            ExportValidationReport("vmd", ()),
+            {"diagnostics": {"omitted_unencodable_bones": ["右侧", "??1", "??1"]}},
+        )
+
+        self.assertTrue(report.requires_warning_ack)
+        self.assertEqual(len(report.issues), 1)
+        self.assertIn("右侧", report.issues[0].reason)
+        self.assertEqual(report.issues[0].details["names"], ["??1", "右侧"])
+
     def test_omitted_same_name_morph_requires_warning_acknowledgement(self):
         report = _augment_dependency_bake_report(
             ExportValidationReport("vmd", ()),

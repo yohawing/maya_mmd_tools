@@ -17,6 +17,7 @@ import math
 import struct
 import tempfile
 import time
+from collections import Counter
 from contextlib import nullcontext
 from functools import partial
 from operator import itemgetter
@@ -1250,7 +1251,11 @@ def _dense_track_decision(
 def _should_emit_morph_frame(frame: Mapping[str, Any]) -> bool:
     """Return whether a Morph frame has a name representable by standard VMD."""
 
-    name = str(frame.get("morph_name", frame.get("name", "")))
+    return _is_vmd_name(str(frame.get("morph_name", frame.get("name", ""))))
+
+
+def _is_vmd_name(name: str) -> bool:
+    """Return whether standard VMD, which stores names as CP932, can hold ``name``."""
     try:
         name.encode("cp932")
     except UnicodeEncodeError:
@@ -1472,6 +1477,9 @@ class VmdSceneCollector:
                     nonzero_frame_count=int(value != 0.0),
                 )
                 return
+            if section == "ik":
+                states = [state for state in frame["ik_states"] if _is_vmd_name(state[0])]
+                frame = {**frame, "ik_states": states}
             _write_stream_frame(sink, section, frame)
             section_counts[section] += 1
             frame_number = int(frame.get("frame_number", frame.get("frame", 0)))
@@ -1505,6 +1513,7 @@ class VmdSceneCollector:
                 else []
             )
             rotation_context_joints = list(joints)
+            joints = self._joints_with_vmd_names(joints)
             blend_shapes = list(
                 options.get("blend_shapes") or self._find_blend_shapes(target_model)
             ) if include_character else []
@@ -5156,6 +5165,22 @@ class VmdSceneCollector:
             if value:
                 return str(value)
         return str(target_model or "")
+
+    def _joints_with_vmd_names(self, joints: Sequence[str]) -> list[str]:
+        """Drop and record joints whose names VMD cannot hold.
+
+        Maya ASCII scenes replace characters outside CP932 with ``?``, so
+        different bones can come back with one name.
+        """
+        names = {joint: self._mmd_bone_name(joint) for joint in joints}
+        counts = Counter(names.values())
+        kept = []
+        for joint, name in names.items():
+            if _is_vmd_name(name) and not ("?" in name and counts[name] > 1):
+                kept.append(joint)
+            else:
+                self._diagnostics.setdefault("omitted_unencodable_bones", []).append(name)
+        return kept
 
     def _mmd_bone_name(self, joint: str) -> str:
         if _has_attr(joint, ATTR_MMD_BONE_NAME):
