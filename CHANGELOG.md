@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Newly created models now apply rotation grants by default, so D bones follow FK leg rotations. Importing VMD bone motion removes live follow from that model and bakes the grants into animation keys.
 - Reading the VMD you last imported again after creating physics controllers now replaces that import and keeps layers you added.
-- VMD export of a model with a Control Rig is faster.
+- VMD export is faster on models that have a Control Rig and animation layers.
 
 ### Fixed
 
