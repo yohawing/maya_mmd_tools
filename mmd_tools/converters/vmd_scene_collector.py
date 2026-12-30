@@ -1477,6 +1477,9 @@ class VmdSceneCollector:
                     nonzero_frame_count=int(value != 0.0),
                 )
                 return
+            if section == "ik":
+                states = [state for state in frame["ik_states"] if _is_vmd_name(state[0])]
+                frame = {**frame, "ik_states": states}
             _write_stream_frame(sink, section, frame)
             section_counts[section] += 1
             frame_number = int(frame.get("frame_number", frame.get("frame", 0)))
@@ -5164,7 +5167,7 @@ class VmdSceneCollector:
         return str(target_model or "")
 
     def _joints_with_vmd_names(self, joints: Sequence[str]) -> list[str]:
-        """Drop joints whose names VMD cannot hold, recording those that move.
+        """Drop and record joints whose names VMD cannot hold.
 
         Maya ASCII scenes replace characters outside CP932 with ``?``, so
         different bones can come back with one name.
@@ -5175,10 +5178,7 @@ class VmdSceneCollector:
         for joint, name in names.items():
             if _is_vmd_name(name) and not ("?" in name and counts[name] > 1):
                 kept.append(joint)
-            elif any(
-                _unique_nonphysics_source(f"{joint}.{attr}")
-                for attr in ("translate", "rotate", *_BONE_EXPORT_ATTRS)
-            ):
+            else:
                 self._diagnostics.setdefault("omitted_unencodable_bones", []).append(name)
         return kept
 

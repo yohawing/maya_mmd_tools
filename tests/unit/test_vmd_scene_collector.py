@@ -4165,20 +4165,37 @@ class TestVmdSceneCollector(unittest.TestCase):
 
     def test_bones_whose_names_vmd_cannot_hold_are_left_out(self):
         # Maya ASCII turns "右侧" and "左侧" into the same "??".
-        names = {"a": "センター", "b": "右侧", "c": "??1", "d": "??1", "e": "??2",
-                 "still": "左侧", "simulated": "左侧1"}
-        self.cmds.node_types.update(curve="animCurveTA", driver="mmdPhysicsBoneDriver")
+        names = {"a": "センター", "b": "右侧", "c": "??1", "d": "??1", "e": "??2"}
         for joint, name in names.items():
             self.cmds.node_types[joint] = "joint"
             self.cmds.attrs[joint, ATTR_MMD_BONE_NAME] = name
-            if joint != "still":
-                source = "driver" if joint == "simulated" else "curve"
-                self.cmds.connections[joint, "rotateX", True, False] = [f"{source}.output"]
         collector = VmdSceneCollector()
         self.assertEqual(collector._joints_with_vmd_names(list(names)), ["a", "e"])
         self.assertEqual(
             collector.diagnostics["omitted_unencodable_bones"], ["右侧", "??1", "??1"]
         )
+
+    def test_ik_states_whose_names_vmd_cannot_hold_are_left_out(self):
+        self._configure_static_morph(0.5)
+        self.cmds.node_types["model_root"] = "transform"
+        payload = {"frame_number": 0, "visible": True,
+                   "ik_states": [("左侧足ＩＫ", False), ("右足ＩＫ", False)]}
+
+        def collect_ik(*_args, frame_sink, **_kwargs):
+            frame_sink(payload)
+            return []
+
+        with mock.patch.object(
+            VmdSceneCollector, "collect_ik_show_hide_frames", side_effect=collect_ik
+        ):
+            _collector, _result, sink = self._collect_to_sink(
+                {"target_model": "model_root", "export_strategy": "bake_timeline",
+                 "frame_range": (0, 2)},
+                self._timeline_sampler(),
+            )
+
+        ik = [frame["ik_states"] for section, frame in sink.frames if section == "ik"]
+        self.assertEqual(ik, [[("右足ＩＫ", False)]])
 
     def test_public_bake_timeline_omits_unencodable_nonzero_morph_with_diagnostics(self):
         self._configure_static_morph(0.5)
