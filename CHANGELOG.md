@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bone morphs that move physics bones no longer block VMD import, VMD export or bone morph edits.
 - Rotation easing is no longer lost on motions with many keys.
 - Reading or replacing a motion on a model that already has one keeps rotations and morphs correct, with and without animation layers. With Clear Existing Motion, bones the new motion does not key return to their rest pose.
+- VMD import without animation layers now applies IK on/off to models that have an MMD Control Rig. Previously leg IK stayed on for motions that turn it off, so the feet were in the wrong place.
 - Replacing a light motion or a baked camera motion no longer adds the previous one on top.
 - Morph tracks whose names were cut to 15 bytes are applied when they match exactly one morph.
 - VPD import and export include bones that are driven by IK, rotation grants or bone morphs.

@@ -1,8 +1,10 @@
 """Maya regressions for transferring keyed leg motion between FK and MMD IK."""
 from pathlib import Path
+from types import SimpleNamespace
 
 from maya import cmds
 
+from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk
@@ -150,6 +152,28 @@ class TestControlRigLegBake(MayaTestBase):
         poses = _motion(joints)
         bake_leg_ik_to_fk(root, "right", frame_range=(1, 7), cmds_module=cmds)
         self._assert_motion(joints, poses)
+
+    def test_layerless_vmd_ik_states_reach_the_rig(self):
+        """The rig drives the solvers, so layerless IK states are keyed on its controls."""
+        root, controls, _joints = _leg_case("left", ik=True)
+        names = ("左足ＩＫ", "左つま先ＩＫ")
+        converter = VmdConverter()
+        converter.use_animation_layers = False
+        solvers = converter._collect_ik_nodes_by_bone_name(target_model=root)
+        # The second motion has to replace the keys of the first one.
+        for states in (((0, False), (10, True)), ((0, True), (10, False))):
+            frames = [
+                SimpleNamespace(frame_number=frame, ik_states=[(name, enabled) for name in names])
+                for frame, enabled in states
+            ]
+            converter._apply_ik_enabled_animation(
+                SimpleNamespace(ik_show_hide_frames=frames, bone_frames=[]), target_model=root
+            )
+            for frame, enabled in states:
+                cmds.currentTime(converter.vmd_frame_to_maya_time(frame), update=True)
+                for role, name in zip(("foot_ik", "toe_ik"), names):
+                    self.assertEqual(cmds.getAttr(controls[role] + ".ikEnabled"), enabled)
+                    self.assertEqual(cmds.getAttr(solvers[name] + ".enabled"), enabled)
 
     def test_leg_ik_to_fk_preserves_solved_motion(self):
         root, controls, joints = _leg_case("right", ik=True)
