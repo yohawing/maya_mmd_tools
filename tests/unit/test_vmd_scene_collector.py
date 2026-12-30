@@ -4163,6 +4163,23 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(morph_evidence[0]["decision"], "omitted_default")
         self.assertEqual(morph_evidence[0]["reason"], "dense_exact_zero")
 
+    def test_bones_whose_names_vmd_cannot_hold_are_left_out(self):
+        # Maya ASCII turns "右侧" and "左侧" into the same "??".
+        names = {"a": "センター", "b": "右侧", "c": "??1", "d": "??1", "e": "??2",
+                 "still": "左侧", "simulated": "左侧1"}
+        self.cmds.node_types.update(curve="animCurveTA", driver="mmdPhysicsBoneDriver")
+        for joint, name in names.items():
+            self.cmds.node_types[joint] = "joint"
+            self.cmds.attrs[joint, ATTR_MMD_BONE_NAME] = name
+            if joint != "still":
+                source = "driver" if joint == "simulated" else "curve"
+                self.cmds.connections[joint, "rotateX", True, False] = [f"{source}.output"]
+        collector = VmdSceneCollector()
+        self.assertEqual(collector._joints_with_vmd_names(list(names)), ["a", "e"])
+        self.assertEqual(
+            collector.diagnostics["omitted_unencodable_bones"], ["右侧", "??1", "??1"]
+        )
+
     def test_public_bake_timeline_omits_unencodable_nonzero_morph_with_diagnostics(self):
         self._configure_static_morph(0.5)
         self.cmds.node_types["model_root"] = "transform"

@@ -235,6 +235,26 @@ def _augment_dependency_bake_report(
                     },
                 )
             )
+    omitted_bones = diagnostics.get("omitted_unencodable_bones")
+    if omitted_bones:
+        names = sorted(set(map(str, omitted_bones)))
+        appended_issues.append(
+            ExportValidationIssue(
+                "UNSUPPORTED_FEATURE",
+                "warning",
+                False,
+                "scene.bones.vmd_name_encoding",
+                "Some bones were left out because standard VMD names require CP932: "
+                + ", ".join(names),
+                "Rename these bones to CP932-compatible names if their animation must be retained.",
+                details={
+                    "encoding": "cp932",
+                    "names": names,
+                    "track_count": len(omitted_bones),
+                    "aggregation_discriminator": "bones",
+                },
+            )
+        )
     same_name_morphs = diagnostics.get("omitted_same_name_morphs")
     if isinstance(same_name_morphs, Mapping) and same_name_morphs:
         names = sorted(set(map(str, same_name_morphs.values())))
