@@ -2622,7 +2622,8 @@ class ExportSceneCollector:
             else:
                 merged_material_groups.extend(mesh_material_groups)
             for morph in mesh_data.get("morphs", []):
-                key = (morph.get("type"), morph.get("name"))
+                # One PMX morph spans several meshes; morphs that only share a name stay apart.
+                key = (morph.get("type"), morph.get("index"), morph.get("name"))
                 if key not in vertex_morphs_by_name:
                     vertex_morphs_by_name[key] = dict(morph)
                     vertex_morphs_by_name[key]["offsets"] = []

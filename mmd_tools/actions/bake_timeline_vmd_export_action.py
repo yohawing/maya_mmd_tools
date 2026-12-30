@@ -235,6 +235,25 @@ def _augment_dependency_bake_report(
                     },
                 )
             )
+    same_name_morphs = diagnostics.get("omitted_same_name_morphs")
+    if isinstance(same_name_morphs, Mapping) and same_name_morphs:
+        names = sorted(set(map(str, same_name_morphs.values())))
+        appended_issues.append(
+            ExportValidationIssue(
+                "UNSUPPORTED_FEATURE",
+                "warning",
+                False,
+                "scene.morphs.vmd_same_name",
+                "VMD cannot tell Morphs with the same name apart, so only the first one's animation was written: "
+                + ", ".join(names),
+                "Rename the Morphs if each one needs its own animation.",
+                details={
+                    "names": names,
+                    "morph_indices": sorted(map(int, same_name_morphs)),
+                    "aggregation_discriminator": "morphs",
+                },
+            )
+        )
     curve_excess = diagnostics.get("curve_excess")
     if isinstance(curve_excess, Mapping) and curve_excess:
         track, worst = max(curve_excess.items(), key=lambda item: item[1]["error_ratio"])

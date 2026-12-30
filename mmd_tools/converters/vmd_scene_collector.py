@@ -4042,6 +4042,7 @@ class VmdSceneCollector:
             dense_frame_samples = _dense_frame_samples((), start_frame, end_frame)
         frames = [] if frame_sink is None else None
         channels = []
+        same_name_channels = []
         controller_nodes = set()
         controller_channel_morph_types = {}
         keyless_dependency_channels = set()
@@ -4105,17 +4106,14 @@ class VmdSceneCollector:
                     iter_morph_network_metadata(root_group=target_model)
                 )
                 metadata_by_index = {}
-                metadata_by_name = {}
                 metadata_by_node = {}
                 for entry in metadata:
                     if not entry.name or entry.index is None:
                         continue
                     index = int(entry.index)
-                    name = str(entry.name)
-                    # Duplicate index/name providers are ambiguous.  Skip all
+                    # Duplicate index providers are ambiguous.  Skip all
                     # contenders instead of guessing which network is active.
                     metadata_by_index.setdefault(index, []).append(entry)
-                    metadata_by_name.setdefault(name, []).append(entry)
                     provider = str(getattr(entry, "node", "") or "")
                     if provider:
                         metadata_by_node.setdefault(provider, []).append(entry)
@@ -4147,32 +4145,22 @@ class VmdSceneCollector:
                             "Bake Timeline morph metadata has duplicate controller index "
                             f"{index}: {providers}"
                         )
-                    duplicate_names = sorted(
-                        name
-                        for name, entries in metadata_by_name.items()
-                        if len(entries) != 1
-                    )
-                    if duplicate_names:
-                        name = duplicate_names[0]
-                        providers = sorted(
-                            str(getattr(entry, "node", ""))
-                            for entry in metadata_by_name[name]
-                        )
-                        raise ValueError(
-                            "Bake Timeline morph metadata has duplicate controller name "
-                            f"{name!r}: {providers}"
-                        )
 
+                written_attrs = {}
                 for index, entries in sorted(metadata_by_index.items()):
                     if len(entries) != 1:
                         continue
                     entry = entries[0]
-                    if len(metadata_by_name.get(str(entry.name), ())) != 1:
-                        continue
                     attr = f"inputWeight[{index}]"
                     source_frames = _key_times(controller, (attr,))
                     if source_frames or bake_timeline_dense_sampling:
-                        channels.append((controller, attr, str(entry.name), source_frames))
+                        # VMD addresses morphs by name only, so morphs sharing a
+                        # name get one track: the first one in PMX order.
+                        written_attr = written_attrs.setdefault(str(entry.name), attr)
+                        if written_attr == attr:
+                            channels.append((controller, attr, str(entry.name), source_frames))
+                        else:
+                            same_name_channels.append((controller, attr, str(entry.name), index))
                         controller_nodes.add(controller)
                         controller_channel_morph_types[(controller, attr)] = str(
                             getattr(entry, "morph_type", "") or ""
@@ -4438,15 +4426,26 @@ class VmdSceneCollector:
                 if morph_channel_sampler is not None:
                     native_morph_samples = morph_channel_sampler.sample_dense_scalar_channels(
                         sample_times, [(str(name), str(node), str(attr))
-                                       for node, attr, name, _frames, _direct in channels])
+                                       for node, attr, name, _frames, _direct in channels]
+                        + [(f"{node}.{attr}", node, attr) for node, attr, *_ in same_name_channels])
                     self._diagnostics["native_morph_sampler"] = dict(native_morph_samples.diagnostics or {})
                 else:
-                    sampled = {(node, attr): [] for node, attr, *_ in channels}
+                    sampled = {(node, attr): [] for node, attr, *_ in [*channels, *same_name_channels]}
                     with _MayaTimelineReader() as timeline_reader:
                         for frame in sample_times:
                             timeline_reader.set_frame(frame)
-                            for node, attr, *_ in channels:
+                            for node, attr in sampled:
                                 sampled[node, attr].append(_plug_float(node, attr))
+
+                def sampled_values(node, attr, name):
+                    if native_morph_samples is not None:
+                        return native_morph_samples.scalar_track(name).values
+                    return sampled[node, attr]
+
+                for node, attr, name, index in same_name_channels:
+                    written = sampled_values(node, written_attrs[name], name)
+                    if sampled_values(node, attr, f"{node}.{attr}") != written:
+                        self._diagnostics.setdefault("omitted_same_name_morphs", {})[str(index)] = name
             else:
                 sample_index = {}
             offset = float(time_converter(0.))

@@ -1232,6 +1232,28 @@ class TestBoneMorphRuntime(MayaTestBase):
         self.assertListAlmostEqual(cmds.getAttr(f"{append_node}.baseTranslate")[0], (4.0, 0.0, 0.0), places=5)
         self.assertAlmostEqual(cmds.getAttr(f"{append_node}.baseRotateX"), -85.0, delta=0.1)
 
+    def test_physics_driven_joint_leaves_the_accumulator_detached(self):
+        """A simulated bone with a bone morph must not block VMD routes or a rebuild."""
+        self._require_accumulator_node()
+        root, joint = self._create_indexed_joint()
+        self._create_bone_morph_node(
+            "simulated_boneMorph",
+            0,
+            [{"bone_index": 0, "translation": [1.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}],
+        )
+        self.assertTrue(build_bone_morph_graph(root)["success"])
+        # PMX import connects the physics driver after the bone morph graph.
+        driver = cmds.createNode("mmdPhysicsBoneDriver")
+        for output, attribute in (("outTranslate", "translate"), ("outRotate", "rotate")):
+            cmds.connectAttr(f"{driver}.{output}", f"{joint}.{attribute}", force=True)
+
+        resolution = bone_morph_runtime.resolve_owned_bone_morph_base_routes([joint])
+        self.assertEqual((resolution.routes, resolution.blocked), ({}, {}))
+        self.assertTrue(build_bone_morph_graph(root)["success"])
+        self.assertEqual(
+            cmds.listConnections(f"{joint}.translate", s=True, d=False, p=True), [f"{driver}.outTranslate"]
+        )
+
     def test_accumulator_feeds_mmd_ccd_ik_input_not_joint_rotate(self):
         """When mmdCcdIk drives joint.rotate, bone morph feeds inputRotate[bone_slot]."""
         self._require_accumulator_node()

@@ -4235,26 +4235,33 @@ class TestVmdSceneCollector(unittest.TestCase):
                     timeline_evaluation=True,
                 )
 
-    def test_bake_timeline_duplicate_morph_controller_name_fails_closed(self):
+    def test_bake_timeline_same_name_morphs_write_the_first_one(self):
         self.cmds.node_types["morph_controller"] = "mmdMorphController"
         metadata = [
-            SimpleNamespace(name="same", index=0, node="provider_a"),
-            SimpleNamespace(name="same", index=1, node="provider_b"),
+            SimpleNamespace(name="same", index=index, node=f"provider_{index}")
+            for index in (2, 0, 1)
         ]
+        # Index 1 differs from the written animation only after the exported range.
+        for index, end_weight, later in ((0, 0.5, 0.5), (1, 0.5, 1.0), (2, 1.0, 1.0)):
+            self.cmds.keys["morph_controller", f"inputWeight[{index}]"] = {0.0: 0.25, 2.0: end_weight, 3.0: later}
         with mock.patch.object(
             collector_module, "_morph_controller_for_model", return_value="morph_controller"
         ), mock.patch.object(
             collector_module, "iter_morph_network_metadata", return_value=metadata
         ):
-            with self.assertRaisesRegex(ValueError, "duplicate controller name"):
-                VmdSceneCollector().collect_morph_frames(
-                    [],
-                    target_model="model_root",
-                    start_frame=0,
-                    end_frame=2,
-                    dense_sample=True,
-                    timeline_evaluation=True,
-                )
+            collector = VmdSceneCollector()
+            frames = collector.collect_morph_frames(
+                [],
+                target_model="model_root",
+                start_frame=0,
+                end_frame=2,
+                dense_sample=True,
+                timeline_evaluation=True,
+            )
+        weights = {frame["frame_number"]: frame["weight"] for frame in frames}
+        self.assertEqual(len(weights), len(frames))
+        self.assertEqual((weights[0], weights[2]), (0.25, 0.5))
+        self.assertEqual(collector.diagnostics["omitted_same_name_morphs"], {"2": "same"})
 
     def test_bake_timeline_vertex_controller_owns_duplicate_blendshape_output(self):
         self.cmds.node_types.update(

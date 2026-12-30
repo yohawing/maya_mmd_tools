@@ -11,6 +11,7 @@ mmd-anim runtime (Python ctypes ラッパー) の基本動作を検証するユ�
 """
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -24,7 +25,11 @@ from mmd_tools.core.native import (
     get_mmd_runtime_library,
 )
 from mmd_tools.core.native.native_pmx_parser import is_native_parser_available, parse_pmx_native
-from mmd_tools.core.pmx_data.morph import PmxMorphType
+from mmd_tools.core.pmx_data.legacy_parser import (
+    parse_pmx_file_legacy,
+    replace_zero_bone_morph_rotations,
+)
+from mmd_tools.core.pmx_data.morph import PmxMorph, PmxMorphType
 
 _THIS_DIR = Path(__file__).resolve().parent
 _TEST_DATA_DIR = _THIS_DIR.parent / "data"
@@ -175,6 +180,41 @@ class TestMmdAnimRuntimeAvailability(unittest.TestCase):
         model.__del__()
 
 
+def _pmx_bytes_with_bone_morph(rotation) -> bytes:
+    """Return the shared test model with one extra two-offset bone morph."""
+    pmx = parse_pmx_file_legacy(str(_MMT_PMX_PATH))
+    header = pmx.header
+    morph = PmxMorph(
+        header.vertex_index_size,
+        header.material_index_size,
+        header.bone_index_size,
+        header.morph_index_size,
+        header.rigid_body_index_size,
+        header.encoding,
+    )
+    morph.name = "move"
+    morph.morph_type = PmxMorphType.BoneMorph
+    morph.offsets = [
+        {"bone_index": 1, "translation": (1.0, 2.0, 3.0), "rotation": (0.0, 1.0, 0.0, 0.0)},
+        {"bone_index": 2, "translation": (4.0, 5.0, 6.0), "rotation": rotation},
+    ]
+    pmx.morphs.append(morph)
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "bone_morph.pmx"
+        pmx.write_file(str(path))
+        return path.read_bytes()
+
+
+class TestZeroBoneMorphRotation(unittest.TestCase):
+    def test_zero_rotation_becomes_identity_and_nothing_else_changes(self):
+        identity = _pmx_bytes_with_bone_morph((0.0, 0.0, 0.0, 1.0))
+        self.assertEqual(
+            replace_zero_bone_morph_rotations(_pmx_bytes_with_bone_morph((0.0, 0.0, 0.0, 0.0))),
+            identity,
+        )
+        self.assertIs(replace_zero_bone_morph_rotations(identity), identity)
+
+
 class TestMmdAnimRuntimeWhenAvailable(unittest.TestCase):
     """
     ネイティブランタイムが実際に利用可能な環境での基本動作テスト。
@@ -191,6 +231,12 @@ class TestMmdAnimRuntimeWhenAvailable(unittest.TestCase):
     def test_create_model_from_minimal_pmx(self):
         """最小の PMX データでモデル作成ができること (実在の有効 PMX が必要)。"""
         self.assertTrue(is_mmd_runtime_available())
+
+    def test_create_model_with_zero_bone_morph_rotation(self):
+        """All-zero bone morph rotations found in published models are accepted (#140)."""
+        model = MmdRuntimeModel.from_pmx_bytes(_pmx_bytes_with_bone_morph((0.0, 0.0, 0.0, 0.0)))
+        self.assertIsNotNone(model)
+        model.free()
 
     def test_basic_lifecycle_does_not_crash(self):
         """モデル→クリップ→インスタンス→評価→解放の一連の流れでクラッシュしないこと。"""

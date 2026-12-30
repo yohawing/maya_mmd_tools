@@ -68,6 +68,7 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MmdRuntimeReducedPoseResult,
     MmdRuntimeReductionTolerances,
 )
+from mmd_tools.core.pmx_data.legacy_parser import replace_zero_bone_morph_rotations
 
 logger = get_logger(__name__)
 
@@ -210,6 +211,12 @@ class MmdRuntimeModel:
         try:
             buf = (c_uint8 * len(pmx_bytes)).from_buffer_copy(pmx_bytes)
             handle = lib.mmd_runtime_model_create_from_pmx_bytes(buf, len(pmx_bytes))
+            if not handle:
+                # The runtime rejects zero-length bone morph rotations (#140).
+                repaired = replace_zero_bone_morph_rotations(pmx_bytes)
+                if repaired is not pmx_bytes:
+                    buf = (c_uint8 * len(repaired)).from_buffer_copy(repaired)
+                    handle = lib.mmd_runtime_model_create_from_pmx_bytes(buf, len(repaired))
             if not handle:
                 logger.error("mmd_runtime_model_create_from_pmx_bytes returned NULL")
                 return None
