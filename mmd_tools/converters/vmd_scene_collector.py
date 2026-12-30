@@ -4042,6 +4042,7 @@ class VmdSceneCollector:
             dense_frame_samples = _dense_frame_samples((), start_frame, end_frame)
         frames = [] if frame_sink is None else None
         channels = []
+        same_name_channels = []
         controller_nodes = set()
         controller_channel_morph_types = {}
         keyless_dependency_channels = set()
@@ -4158,8 +4159,8 @@ class VmdSceneCollector:
                         written_attr = written_attrs.setdefault(str(entry.name), attr)
                         if written_attr == attr:
                             channels.append((controller, attr, str(entry.name), source_frames))
-                        elif _keyed_weights(controller, attr) != _keyed_weights(controller, written_attr):
-                            self._diagnostics.setdefault("omitted_same_name_morphs", {})[str(index)] = str(entry.name)
+                        else:
+                            same_name_channels.append((controller, attr, str(entry.name), index))
                         controller_nodes.add(controller)
                         controller_channel_morph_types[(controller, attr)] = str(
                             getattr(entry, "morph_type", "") or ""
@@ -4425,15 +4426,26 @@ class VmdSceneCollector:
                 if morph_channel_sampler is not None:
                     native_morph_samples = morph_channel_sampler.sample_dense_scalar_channels(
                         sample_times, [(str(name), str(node), str(attr))
-                                       for node, attr, name, _frames, _direct in channels])
+                                       for node, attr, name, _frames, _direct in channels]
+                        + [(f"{node}.{attr}", node, attr) for node, attr, *_ in same_name_channels])
                     self._diagnostics["native_morph_sampler"] = dict(native_morph_samples.diagnostics or {})
                 else:
-                    sampled = {(node, attr): [] for node, attr, *_ in channels}
+                    sampled = {(node, attr): [] for node, attr, *_ in [*channels, *same_name_channels]}
                     with _MayaTimelineReader() as timeline_reader:
                         for frame in sample_times:
                             timeline_reader.set_frame(frame)
-                            for node, attr, *_ in channels:
+                            for node, attr in sampled:
                                 sampled[node, attr].append(_plug_float(node, attr))
+
+                def sampled_values(node, attr, name):
+                    if native_morph_samples is not None:
+                        return native_morph_samples.scalar_track(name).values
+                    return sampled[node, attr]
+
+                for node, attr, name, index in same_name_channels:
+                    written = sampled_values(node, written_attrs[name], name)
+                    if sampled_values(node, attr, f"{node}.{attr}") != written:
+                        self._diagnostics.setdefault("omitted_same_name_morphs", {})[str(index)] = name
             else:
                 sample_index = {}
             offset = float(time_converter(0.))
@@ -5211,15 +5223,6 @@ def _morph_controller_for_model(target_model: str) -> Optional[str]:
     except Exception:
         return None
     return controller
-
-
-def _keyed_weights(node: str, attr: str) -> list[tuple[Optional[float], float]]:
-    """Return ``(time, value)`` for every key, or the static value without keys."""
-    plug = f"{node}.{attr}"
-    times = _key_times(node, (attr,))
-    if not times:
-        return [(None, float(cmds.getAttr(plug)))]
-    return [(time, float(cmds.getAttr(plug, time=time))) for time in times]
 
 
 def _key_times(node: str, attrs: Iterable[str]) -> list[float]:

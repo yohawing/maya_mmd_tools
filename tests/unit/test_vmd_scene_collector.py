@@ -4241,9 +4241,9 @@ class TestVmdSceneCollector(unittest.TestCase):
             SimpleNamespace(name="same", index=index, node=f"provider_{index}")
             for index in (2, 0, 1)
         ]
-        # Index 1 repeats the written animation; index 2 differs from it.
-        for index, end_weight in ((0, 0.5), (1, 0.5), (2, 1.0)):
-            self.cmds.keys["morph_controller", f"inputWeight[{index}]"] = {0.0: 0.25, 2.0: end_weight}
+        # Index 1 differs from the written animation only after the exported range.
+        for index, end_weight, later in ((0, 0.5, 0.5), (1, 0.5, 1.0), (2, 1.0, 1.0)):
+            self.cmds.keys["morph_controller", f"inputWeight[{index}]"] = {0.0: 0.25, 2.0: end_weight, 3.0: later}
         with mock.patch.object(
             collector_module, "_morph_controller_for_model", return_value="morph_controller"
         ), mock.patch.object(
