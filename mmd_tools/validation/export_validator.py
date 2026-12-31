@@ -259,7 +259,7 @@ def _build_issue_groups(
 
 @dataclass(frozen=True)
 class ExportValidationReport:
-    """Structured result of PMX model-data preflight."""
+    """Issues found before an export. ``is_blocking`` is True when the file cannot be written."""
 
     export_format: Optional[str]
     issues: Tuple[ExportValidationIssue, ...]

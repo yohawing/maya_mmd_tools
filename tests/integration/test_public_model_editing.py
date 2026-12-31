@@ -1,4 +1,5 @@
 """Maya checks for bone registration, reordering and display frames called from Python."""
+from dataclasses import replace
 from pathlib import Path
 
 from maya import cmds
@@ -75,6 +76,36 @@ class TestPublicModelEditing(MayaTestBase):
         self.editor.unregister_bone(self.root, added.index)
         self.assertEqual(self._names("bones"), bones)
         self.assertTrue(cmds.objExists(joint))
+
+    def test_model_info_is_one_undo_step_and_is_exported(self):
+        before = self.editor.read_spec(self.root).model
+        info = replace(before, name="新しい名前", comment="1行目\r\n2行目")
+        self.assertEqual(self.editor.update_model_info(self.root, info), info)
+        self.assertEqual(self.editor.read_spec(self.root).model, info)
+        path = self.get_temp_filename("info.pmx")
+        self.assertTrue(Exporter().export(ExportRequest(file_path=path, model_root=self.root)).succeeded)
+        header = parse_mmd_file(path).header
+        self.assertEqual((header.model_name, header.comment), (info.name, info.comment))
+        cmds.undo()
+        self.assertEqual(self.editor.read_spec(self.root).model, before)
+
+    def test_bones_follow_the_joints_in_the_scene(self):
+        parent = self.editor.read_spec(self.root).bones[-1]
+        cmds.select(parent.maya_node)
+        joint = cmds.ls(cmds.joint(name="ribbon", relative=True, position=(0, 1, 0)), long=True)[0]
+        plan = self.editor.plan_bone_reset(self.root)
+        self.assertEqual((plan.added_bindings, plan.removed_bindings, plan.is_valid), ((joint,), (), True))
+        self.assertEqual(self.editor.reset_bones(self.root, plan).bones[-1].name, "ribbon")
+        self.assertEqual(self.editor.plan_bone_reset(self.root).added_bindings, ())
+        with self.assertRaises(ModelEditorError):
+            self.editor.reset_bones(self.root, plan)
+        cmds.delete(joint)
+        self.assertNotIn("ribbon", [bone.name for bone in self.editor.reset_bones(self.root).bones])
+
+    def test_group_morph_data_is_repaired(self):
+        self.assertTrue(self.editor.inspect_morph_topology(self.root).valid)
+        with self.assertRaises(ModelEditorError):
+            self.editor.repair_morph_topology(self.root)
 
     def test_display_frames_are_read_and_replaced(self):
         frames = self.editor.read_display_frames(self.root)

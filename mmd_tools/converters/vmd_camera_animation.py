@@ -373,11 +373,16 @@ def _sparse_camera_samples_from_frames(context: VmdCameraAnimationContext, camer
     return samples
 
 
+def find_mmd_camera() -> Optional[str]:
+    """Return the transform of the scene's MMD camera, or None when there is none."""
+    existing = cmds.ls(f"*.{ATTR_MMD_CAMERA}", objectsOnly=True)
+    return existing[0] if existing else None
+
+
 def get_or_create_mmd_camera() -> str:
     """Return the transform of the scene's MMD camera, which is created if there is none."""
-    existing = cmds.ls(f"*.{ATTR_MMD_CAMERA}", objectsOnly=True)
-    if existing:
-        camera_transform = existing[0]
+    camera_transform = find_mmd_camera()
+    if camera_transform:
         if not cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera_transform, exists=True):
             return _ensure_mmd_camera_rig(camera_transform)
         return camera_transform

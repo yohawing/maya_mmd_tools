@@ -76,9 +76,9 @@ def _has_upstream(root, node_type):
     return bool(_upstream(root, node_type))
 
 
-def is_time_editor_driven(root=None):
-    """Return whether a Time Editor interpolator drives the model or camera."""
-    return _has_upstream(root, "timeEditorInterpolator")
+def is_time_editor_driven(model_root: Optional[str] = None) -> bool:
+    """Return whether Time Editor clips drive a model, or the MMD camera without ``model_root``."""
+    return _has_upstream(model_root, "timeEditorInterpolator")
 
 
 def require_direct_rig_edit(root):
@@ -90,9 +90,9 @@ def require_direct_rig_edit(root):
         ), "rig_time_editor")
 
 
-def clip_import_blocker(root):
-    """Return why ``root`` cannot get a Time Editor clip, or None when it can."""
-    if root and _has_upstream(root, "animBlendNodeBase"):
+def clip_import_blocker(model_root: Optional[str]) -> Optional[str]:
+    """Return why a model cannot get a Time Editor clip, or None when it can."""
+    if model_root and _has_upstream(model_root, "animBlendNodeBase"):
         return ("This model's motion is on an animation layer, which a Time Editor clip cannot take. "
                 "Delete the layer, or re-import the VMD with Animation Layers turned off, then try again")
     return None
@@ -490,7 +490,8 @@ def convert_scene_animation_to_clip(
 ) -> TimeEditorClip:
     """Move the keys of a model, or of the MMD camera without ``model_root``, into a Time Editor clip.
 
-    Motion on an animation layer cannot be converted.
+    Motion on an animation layer cannot be converted. The change cannot be undone, and locked
+    attributes that clips drive are unlocked.
 
     Raises:
         ValueError: There is no animation that can be converted.

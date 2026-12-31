@@ -64,8 +64,8 @@ def _direction_to_euler(dx: float, dy: float, dz: float):
     return (math.degrees(rx), math.degrees(ry), 0.0)
 
 
-def find_mmd_light():
-    """既存の MMD ライトコントローラ transform を返す（無ければ None）。"""
+def find_mmd_light() -> Optional[str]:
+    """Return the transform of the scene's MMD light, or None when there is none."""
     existing = cmds.ls(f"*.{ATTR_MMD_LIGHT}", objectsOnly=True, long=True) or []
     root_lights = [
         node
@@ -121,7 +121,11 @@ def _add_arrow_shape(parent: str, length: float = 8.0) -> None:
 
 
 def get_or_create_mmd_light() -> str:
-    """Return the transform of the scene's MMD light, which is created if there is none."""
+    """Return the transform of the scene's MMD light, which is created if there is none.
+
+    Its attributes hold what a VMD can animate: ``mmd_light_color``, ``mmd_self_shadow_mode``
+    (0 is off) and ``mmd_self_shadow_distance``.
+    """
     existing = find_mmd_light()
     if existing:
         ensure_mmd_light_shadow_attrs(existing)

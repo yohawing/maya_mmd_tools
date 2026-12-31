@@ -454,20 +454,35 @@ def install_scene_callbacks(cmds_module=None):
             _LOGGER.error("Could not restore secondary control callbacks for %s", root, exc_info=True)
 
 
-def set_group_visibility(root, group_id, visible, cmds_module=None):
+def _find_group(data, group_id):
+    for group in data["groups"] if data else ():
+        if group["id"] == group_id:
+            return group
+    raise ValueError(f"Physics control group not found: {group_id}")
+
+
+def set_group_visibility(model_root: str, group_id: int, visible: bool, *, cmds_module=None) -> None:
+    """Show or hide one group of physics controls.
+
+    Raises:
+        ValueError: The model has no such group.
+    """
     cmds = _cmds(cmds_module)
-    data = _read(cmds, root)
-    group = next(group for group in data["groups"] if group["id"] == group_id)
+    group = _find_group(_read(cmds, model_root), group_id)
     cmds.setAttr(f"{group['node']}.visibility", bool(visible))
 
 
-def rename_group(root, group_id, label, cmds_module=None):
-    """Change only the display label, never the collision configuration."""
+def rename_group(model_root: str, group_id: int, label: str, *, cmds_module=None) -> None:
+    """Change the display name of one group of physics controls.
+
+    Raises:
+        ValueError: The model has no such group.
+    """
     cmds = _cmds(cmds_module)
-    data = _read(cmds, root)
-    group = next(group for group in data["groups"] if group["id"] == group_id)
+    data = _read(cmds, model_root)
+    group = _find_group(data, group_id)
     group["label"] = str(label).strip() or f"Group {group_id + 1}"
-    _write(cmds, root, data)
+    _write(cmds, model_root, data)
 
 
 def _active_ik_link(cmds, joint, frames):

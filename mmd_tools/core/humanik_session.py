@@ -979,22 +979,16 @@ class HumanIkSession:
         return {"character": character, "external": True, "locked": True}
 
     def disconnect_retarget(self) -> bool:
-        """Clear the selected SOURCE without destroying a baked Control Rig.
+        """Clear the source. Return False when there was none.
 
-        Before a Control Rig bake, disconnecting an active SOURCE/TARGET
-        preview restores the TARGET's pre-preview input and writer ownership.
-        After :meth:`bake_to_control_rig`, Maya has already switched the
-        TARGET input to the Control Rig.  In that state the preview object is
-        retained only as the reversible bake context required by
-        :meth:`bake_from_control_rig`; deleting the Control Rig here would
-        discard the animation the user just baked.  The same decision is used
-        after scene reopen because ``HumanIkControlRigTransaction.baked`` is
-        persisted with the transaction.
-
-        Returns:
-            ``True`` when a preview or SOURCE selection was cleared, otherwise
-            ``False``.
+        A running preview is undone. Motion that was baked to a HumanIK Control Rig stays on it.
         """
+        # After ``bake_to_control_rig``, Maya has already switched the TARGET
+        # input to the Control Rig.  The preview object is then retained only as
+        # the reversible bake context required by ``bake_from_control_rig``;
+        # deleting the Control Rig here would discard the baked animation.  The
+        # same decision is used after scene reopen because
+        # ``HumanIkControlRigTransaction.baked`` is persisted.
         preview = self._preview
         target_root = self._target_model_root
         transaction = (
@@ -1303,7 +1297,11 @@ class HumanIkSession:
         )
 
     def restore_mmd_rig(self, delete_baked_control_rig: bool = False) -> bool:
-        """Undo the preview and return the model to its MMD rig. Return False when there is nothing to restore."""
+        """Undo the preview and delete the HumanIK Control Rigs, so that all models of this session use their MMD rig.
+
+        When motion was baked to a HumanIK Control Rig, only the source is cleared, unless
+        ``delete_baked_control_rig`` is True. Return False when there is nothing to restore.
+        """
         if not delete_baked_control_rig and self._has_active_baked_control_rig():
             return self.disconnect_retarget()
         preview = self._preview
@@ -1543,11 +1541,10 @@ class HumanIkSession:
         profile: Optional[str] = None,
         include_fingers: Optional[bool] = None,
     ) -> Dict[str, Any]:
-        """Resolve a model into the requested body-only or full assignment profile.
+        """Check which joints of a model HumanIK can use, without changing anything.
 
-        The returned report is JSON-safe and does not create, lock, or mutate a
-        HumanIK character.  UI callers can display it before requesting the
-        automatic snapshot/canonical-pose/characterize/restore transaction.
+        ``assignments`` lists the ``joint``, ``mmdBone`` and ``hikBone`` of each match, and
+        ``missingMmdBones`` the bones that the model lacks.
         """
         key = self._require_model_root(model_root)
         existing = self._bindings.get(key)
@@ -1590,7 +1587,11 @@ class HumanIkSession:
         profile: Optional[str] = None,
         include_fingers: Optional[bool] = None,
     ) -> Dict[str, Any]:
-        """Classify target writers without starting a HumanIK preview."""
+        """Check whether a preview can start on a model, without changing anything.
+
+        Adds ``blockers`` to the result of :meth:`inspect_model`: the ``node`` and ``classification`` of
+        everything that drives the joints and must be removed first.
+        """
         key = self._require_model_root(model_root)
         existing = self._bindings.get(key)
         if profile is None and include_fingers is None and existing is not None:

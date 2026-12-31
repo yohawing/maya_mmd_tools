@@ -18,9 +18,13 @@ PUBLIC = [
         "frame_range motion_scale model_name cameras lights "
         "reduce_constant_keys model_file",
         "Exporter": "validate export",
-        "ExportResult": "state succeeded report issues metadata error",
+        "ExportResult": "state succeeded report issues metadata error validation_report_artifacts",
     }),
-    ("validation.export_validator", {"ExportValidationIssue": "code severity blocking path reason action"}),
+    ("validation.export_validator", {
+        "ExportValidationReport": "issues is_blocking summary",
+        "ExportValidationIssue": "code severity blocking path reason action",
+    }),
+    ("validation.report_artifacts", {"ValidationReportArtifactPaths": "run_directory json_path markdown_path"}),
     ("core.mmd_parser", {"parse_mmd_file": ""}),
     ("core.pmx_data", {
         "PmxData": "header vertices faces materials bones morphs display_frames rigid_bodies joints textures",
@@ -74,14 +78,15 @@ PUBLIC = [
         "SceneModels": "list_model_roots get_selected_model_root get_model_skeleton",
     }),
     ("model_editor", {
-        "ModelEditor": "create_model read_spec update_material update_bone update_morph "
+        "ModelEditor": "create_model read_spec update_model_info update_material update_bone update_morph "
         "create_material duplicate_material delete_material reindex_materials register_joint unregister_bone "
-        "replace_bone capture_rest reindex_bones create_morph replace_morph_offsets delete_morph reindex_morphs "
-        "read_display_frames replace_display_frames",
+        "replace_bone capture_rest reindex_bones plan_bone_reset reset_bones create_morph replace_morph_offsets delete_morph reindex_morphs "
+        "inspect_morph_topology repair_morph_topology read_display_frames replace_display_frames",
     }),
     ("core.model_template", {"list_model_templates": "", "ModelTemplateOption": "template_id label"}),
     ("core.model_spec", {
-        "MmdModelSpec": "materials bones morphs",
+        "MmdModelSpec": "model materials bones morphs",
+        "MmdModelInfo": "name name_english comment comment_english",
         "MmdMaterialSpec": "index name name_english diffuse specular specular_coefficient ambient draw_flags "
         "edge_color edge_size texture_path sphere_texture_path sphere_mode shared_toon toon_texture_index "
         "toon_texture_path memo maya_node",
@@ -96,6 +101,12 @@ PUBLIC = [
         "pmx_rotation_degrees translation_limit_min translation_limit_max rotation_limit_min_degrees "
         "rotation_limit_max_degrees spring_translation spring_rotation maya_node",
     }),
+    ("core.bone_authoring", {
+        "BoneResetPlan": "added_bindings removed_bindings rest_updated_indices blockers warnings is_valid",
+    }),
+    ("core.morph_topology", {
+        "MorphTopologyInspection": "valid repairable diagnostics", "MorphTopologyDiagnostic": "code detail",
+    }),
     ("core.name_translation", {
         "translate_names": "", "NameChange": "entry translated_name english_name maya_name",
         "NameEntry": "kind node source_name english_name index",
@@ -107,8 +118,8 @@ PUBLIC = [
         "PoseTransform": "translation rotation",
     }),
     ("core.leg_ik", {"inspect_leg_ik": "", "set_leg_ik_enabled": ""}),
-    ("converters.light_converter", {"get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
-    ("converters.vmd_camera_animation", {"get_or_create_mmd_camera": ""}),
+    ("converters.light_converter", {"find_mmd_light": "", "get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
+    ("converters.vmd_camera_animation", {"find_mmd_camera": "", "get_or_create_mmd_camera": ""}),
     ("core.physics", {
         "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
@@ -121,21 +132,24 @@ PUBLIC = [
     }),
     ("core.mmd_control_rig_builder", {
         "inspect_mmd_control_rig": "",
-        "MmdControlRigBuildResult": "model_root control_group selection_set controls state",
+        "MmdControlRigBuildResult": "model_root control_group selection_set controls state owner",
+        "read_control_joints": "",
     }),
     ("core.mmd_control_rig_range", {"bake_rig_range": "", "bake_limbs": ""}),
     ("core.mmd_control_rig_arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
     ("core.physics_controls", {
         "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
-        "inspect_physics_controls": "",
+        "inspect_physics_controls": "", "set_group_visibility": "", "rename_group": "",
     }),
     ("core.mmd_time_editor", {
+        "is_time_editor_driven": "", "clip_import_blocker": "",
         "import_vmd_clip": "", "convert_scene_animation_to_clip": "",
         "TimeEditorClip": "clip_id name source track target_count",
     }),
     ("core.humanik_session", {
-        "HumanIkSession": "setup_and_characterize list_source_candidates set_source set_external_source "
-        "create_control_rig start_preview active_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
+        "HumanIkSession": "inspect_model inspect_target_ownership setup_and_characterize list_source_candidates set_source set_external_source "
+        "create_control_rig start_preview active_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig "
+        "disconnect_retarget restore_mmd_rig",
         "HumanIkBinding": "model_root character profile control_rig_created",
     }),
     ("core.humanik_preview", {"HumanIkTargetPreview": "source_character target_character active"}),

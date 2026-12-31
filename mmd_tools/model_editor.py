@@ -43,6 +43,7 @@ from mmd_tools.core.material_authoring import (
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
+    MmdModelInfo,
     MmdModelSpec,
     MmdMorphSpec,
 )
@@ -283,6 +284,16 @@ class ModelEditor:
             self._log_morph_snapshot_rehydration(observed_result, result)
         return result
 
+    def update_model_info(self, model_root: str, info: MmdModelInfo) -> MmdModelInfo:
+        """Replace the names and comments of a model and return them as stored."""
+        if not isinstance(info, MmdModelInfo):
+            raise ModelEditorError("update_model_info requires an MmdModelInfo")
+        current = self._read_current(model_root, "update_model_info")
+        if info == current.model:
+            return info
+        target = replace(current, model=info)
+        return self._execute(model_root, "update_model_info", target, lambda: target).model
+
     def begin_info_metadata_edit(self, model_root: str, attr: str) -> Any:
         """Begin one focus-spanning Info edit with a fixed root and target."""
         try:
@@ -353,7 +364,7 @@ class ModelEditor:
             raise error from exc
 
     def inspect_morph_topology(self, model_root: str) -> MorphTopologyInspection:
-        """Return read-only diagnostics for the derived controller cache."""
+        """Check whether the data that drives group and flip morphs matches their offsets."""
         inspect = getattr(self._backend, "inspect_morph_topology", None)
         if not callable(inspect):
             raise ModelEditorError(
@@ -367,7 +378,11 @@ class ModelEditor:
         return result
 
     def repair_morph_topology(self, model_root: str) -> MorphTopologyInspection:
-        """Explicitly repair only the derived controller cache."""
+        """Rebuild the data that drives group and flip morphs from their offsets.
+
+        Raises:
+            ModelEditorError: There is nothing to repair, or an offset itself is wrong.
+        """
         inspection = self.inspect_morph_topology(model_root)
         if not inspection.repairable:
             raise ModelEditorError("morph topology is not repairable")
@@ -1415,7 +1430,12 @@ class ModelEditor:
         model_root: str,
         requested_order: Sequence[str] | None = None,
     ) -> BoneResetPlan:
-        """Build an immutable scene-as-authority reset plan without writes."""
+        """Compare the bones of a model with the joints in the scene, without changing anything.
+
+        Args:
+            model_root: Full path of the model root.
+            requested_order: Joints in the new bone order, or None to add new bones at the end.
+        """
         current = self._read_current(model_root, "plan_bone_reset")
         planner = getattr(self._bones, "plan_bone_reset", None)
         if callable(planner):
@@ -1439,7 +1459,19 @@ class ModelEditor:
         plan: BoneResetPlan | None = None,
         requested_order: Sequence[str] | None = None,
     ) -> MmdModelSpec:
-        """Apply one complete add/remove/rest/reindex transaction atomically."""
+        """Make the bones of a model match the joints in the scene.
+
+        New joints become bones, bones without a joint are removed and rest positions are read again.
+        This is the bone sync of the MMD Editor.
+
+        Args:
+            model_root: Full path of the model root.
+            plan: Result of :meth:`plan_bone_reset`, or None to make one now.
+            requested_order: Joints in the new bone order. Ignored when ``plan`` is given.
+
+        Raises:
+            ModelEditorError: The plan has blockers, or the model changed after it was made.
+        """
         if plan is None:
             plan = self.plan_bone_reset(model_root, requested_order=requested_order)
         if not isinstance(plan, BoneResetPlan) or not plan.is_valid or plan.target_spec is None:

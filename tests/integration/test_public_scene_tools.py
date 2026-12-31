@@ -4,6 +4,7 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.converters.light_converter import find_mmd_light, set_mmd_light_direction
+from mmd_tools.converters.vmd_camera_animation import find_mmd_camera, get_or_create_mmd_camera
 from mmd_tools.core.humanik_session import HumanIkSession
 from mmd_tools.core.model_template import list_model_templates
 from mmd_tools.core.name_translation import translate_names
@@ -60,6 +61,11 @@ class TestPublicSceneTools(MayaTestBase):
         self.assertEqual(cmds.getAttr(f"{light}.mmd_light_color")[0], (0.5, 0.25, 1.0))
         self.assertEqual(set_mmd_light_direction((0.0, -1.0, 0.0)), light)
 
+    def test_camera_is_found_after_it_is_created(self):
+        self.assertIsNone(find_mmd_camera())
+        camera = get_or_create_mmd_camera()
+        self.assertEqual(find_mmd_camera(), camera)
+
     def test_physics_state_follows_the_switch(self):
         root = import_model(str(ROOT / "tests/data/physics/test_hair_physics.pmx"), import_physics=True).model_root
         for enabled in (False, True):
@@ -71,9 +77,15 @@ class TestPublicSceneTools(MayaTestBase):
         root = ModelEditor().create_model("pmx20-semistandard-v1", "モデル")
         session = HumanIkSession()
         self.assertEqual(session.list_source_candidates(), [])
+        report = session.inspect_target_ownership(root)
+        self.assertIn("左腕", [row["mmdBone"] for row in report["assignments"]])
+        self.assertEqual((session.inspect_model(root)["assignments"], report["blockers"]), (report["assignments"], []))
         self.assertIsNone(session.active_preview)
         binding = session.setup_and_characterize(root)
         self.assertEqual(
             session.list_source_candidates(),
             [{"character": binding.character, "isMmd": True, "modelRoot": root, "locked": True}],
         )
+        session.set_source(root)
+        self.assertTrue(session.disconnect_retarget())
+        self.assertFalse(session.disconnect_retarget())
