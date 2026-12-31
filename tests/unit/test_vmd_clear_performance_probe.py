@@ -146,7 +146,7 @@ def test_import_diagnostics_excludes_nested_or_large_profile_payloads():
     result = SimpleNamespace(
         model_root="|model",
         warnings=[{"code": "partial", "details": [huge_marker]}],
-        profile=profile,
+        diagnostics=profile,
     )
 
     diagnostics = _import_diagnostics(result)

@@ -975,7 +975,7 @@ def test_export_request_matches_export_tab_shape(tmp_path):
     assert request.require_model is True
     assert request.model_root == "|mmd_root"
     assert request.authoring_semantics == "auto"
-    assert (request.start_frame, request.end_frame) == (0, 10)
+    assert request.frame_range == (0, 10)
 
 
 def test_manifest_requires_schema_hashes_oracle_frames_and_adjustment(tmp_path):
