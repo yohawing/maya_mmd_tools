@@ -430,6 +430,8 @@ def import_vmd_clip(
     The other options are those of ``import_vmd``.
 
     Raises:
+        FileNotFoundError: The file does not exist.
+        MMDParseException: The file is not a valid VMD.
         ValueError: The file has no motion for the target, or the model is on an animation layer.
         MMDImportException: The motion could not be imported.
     """

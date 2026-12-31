@@ -124,7 +124,8 @@ def parse_mmd_file(
 
     Raises:
         FileNotFoundError: The file does not exist.
-        MMDParseException: The file cannot be read, or is not one of these formats.
+        OSError: The file cannot be opened.
+        MMDParseException: The file is damaged, or is not one of these formats.
     """
     logger.info(f"Starting MMD file parsing: {path}")
 

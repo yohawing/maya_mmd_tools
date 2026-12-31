@@ -218,7 +218,7 @@ bake_physics_controls(root, frame_range=(1, 30))
 
 ## VMDをTime Editorのクリップにする
 
-シーンの最初のモデルに、VMDをクリップとして2回続けて追加します。`start`を省くと、前のクリップの後ろに並びます。
+シーンの最初のモデルに、ボーンの動きを含むVMDをクリップとして2回続けて追加します。`start`を省くと、前のクリップの後ろに並びます。
 
 ```python
 from mmd_tools.core.mmd_time_editor import import_vmd_clip

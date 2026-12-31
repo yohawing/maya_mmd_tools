@@ -46,6 +46,9 @@ class TestPublicSceneTools(MayaTestBase):
         self.assertEqual(english(), "")
 
     def test_light_is_created_and_points_along_the_direction(self):
+        for direction, color in (((1.0, 0.0), None), ((1.0, 0.0, 0.0), (0.5, 0.5)), ((1.0, 0.0, 0.0), (0.5, "x", 1.0))):
+            with self.assertRaises(ValueError):
+                set_mmd_light_direction(direction, color)
         self.assertIsNone(find_mmd_light())
         light = set_mmd_light_direction((1.0, 0.0, 0.0), color=(0.5, 0.25, 1.0))
         axis = cmds.xform(light, query=True, worldSpace=True, matrix=True)[8:11]

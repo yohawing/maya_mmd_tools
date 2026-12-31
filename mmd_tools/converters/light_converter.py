@@ -181,14 +181,19 @@ def set_mmd_light_direction(direction: Sequence[float], color: Optional[Sequence
 
     ``direction`` is the way the light travels, as a vector in Maya world space. ``color`` is RGB from 0 to 1.
     """
+    # Read every value first, so that a bad one leaves the scene as it was.
+    x, y, z = (float(value) for value in direction)
+    rgb = None if color is None else tuple(float(value) for value in color)
+    if rgb is not None and len(rgb) != 3:
+        raise ValueError("color needs three numbers")
+    rx, ry, rz = _direction_to_euler(x, y, z)
     # Connected shaders cannot be set directly; they follow the rotation of this transform.
     ctrl = get_or_create_mmd_light()
-    rx, ry, rz = _direction_to_euler(direction[0], direction[1], direction[2])
     cmds.setAttr(f"{ctrl}.rotateX", rx)
     cmds.setAttr(f"{ctrl}.rotateY", ry)
     cmds.setAttr(f"{ctrl}.rotateZ", rz)
-    if color is not None:
-        cmds.setAttr(f"{ctrl}.mmd_light_color", float(color[0]), float(color[1]), float(color[2]), type="float3")
+    if rgb is not None:
+        cmds.setAttr(f"{ctrl}.mmd_light_color", *rgb, type="float3")
     return ctrl
 
 
