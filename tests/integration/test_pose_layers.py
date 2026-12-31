@@ -6,10 +6,7 @@ from unittest import mock
 
 from maya import cmds
 
-from mmd_tools.actions.pose_actions import (
-    CopyPoseAction, CopyPoseRequest, PastePoseAction, PastePoseRequest,
-)
-from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.core.pose import copy_pose, paste_pose
 from tests.common.maya_test_base import MayaTestBase
 
 
@@ -111,16 +108,10 @@ def pose_delta(left, right):
 
 class TestPoseLayers(MayaTestBase):
     def _copy(self, case):
-        result = CopyPoseAction(MayaCmdsAdapter(cmds)).execute(
-            CopyPoseRequest(joints=[case["target"]], model_root=case["root"]),
-        )
-        self.assertTrue(result.succeeded, result.error)
-        return result.pose
+        return copy_pose(case["root"], [case["target"]])
 
     def _paste(self, case, pose):
-        return PastePoseAction(MayaCmdsAdapter(cmds)).execute(
-            PastePoseRequest(pose=pose, model_root=case["root"]),
-        )
+        return paste_pose(case["root"], pose)
 
     def test_paste_after_adding_ik_joint_to_new_layer(self):
         self.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
@@ -141,8 +132,7 @@ class TestPoseLayers(MayaTestBase):
                 self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
                 self.assertTrue(cmds.getAttr(solver + ".enabled"))
 
-                result = self._paste(case, pose)
-                self.assertTrue(result.succeeded, result.error)
+                self.assertEqual(self._paste(case, pose), 1)
                 cmds.currentTime(11)
                 cmds.currentTime(10)
                 self.assertLess(pose_delta(source, pose_snapshot(case)), 1e-5)
@@ -153,8 +143,7 @@ class TestPoseLayers(MayaTestBase):
                 added = set(after) - set(original)
                 self.assertTrue(added)
                 self.assertTrue(added.issubset(cmds.animLayer(layer, query=True, animCurves=True)))
-                result = self._paste(case, pose)
-                self.assertTrue(result.succeeded, result.error)
+                self.assertEqual(self._paste(case, pose), 1)
                 cmds.setAttr(layer + ".mute", True)
                 self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
 
@@ -169,9 +158,8 @@ class TestPoseLayers(MayaTestBase):
         select_layer(layer)
         cmds.setKeyframe(case["joint"] + ".rotateZ", time=10, value=25, animLayer=layer)
         original = curve_snapshot()
-        result = self._paste(case, pose)
-        self.assertFalse(result.succeeded)
-        self.assertIn("animated IK output", str(result.error))
+        with self.assertRaisesRegex(RuntimeError, "animated IK output"):
+            self._paste(case, pose)
         self.assertEqual(curve_snapshot(), original)
 
     def test_direct_base_additive_override_preserve_pose_and_layer_controls(self):
@@ -181,9 +169,7 @@ class TestPoseLayers(MayaTestBase):
                 source, pose = pose_snapshot(case), self._copy(case)
                 cmds.currentTime(10)
                 before = pose_snapshot(case)
-                result = self._paste(case, pose)
-                self.assertTrue(result.succeeded, result.error)
-                self.assertEqual(result.applied_count, 1)
+                self.assertEqual(self._paste(case, pose), 1)
                 self.assertLess(pose_delta(source, pose_snapshot(case)), 1e-5)
                 cmds.undo()
                 self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
@@ -217,14 +203,13 @@ class TestPoseLayers(MayaTestBase):
                         cmds.animLayer(destination, edit=True, attribute=plug)
                 select_layer(destination)
                 before, curves = pose_snapshot(case), curve_snapshot()
-                result = self._paste(case, pose)
                 if source_mode == "override":
-                    self.assertFalse(result.succeeded)
-                    self.assertEqual(result.applied_count, 0)
+                    with self.assertRaises(RuntimeError):
+                        self._paste(case, pose)
                     self.assertEqual(curve_snapshot(), curves)
                     self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
                 else:
-                    self.assertTrue(result.succeeded, result.error)
+                    self.assertEqual(self._paste(case, pose), 1)
                     self.assertLess(pose_delta(source, pose_snapshot(case)), 1e-5)
 
     def test_locked_channel_preserves_original_keys(self):
@@ -233,9 +218,8 @@ class TestPoseLayers(MayaTestBase):
         cmds.currentTime(10)
         cmds.setAttr(case["plugs"][-1], lock=True)
         curves, before = curve_snapshot(), pose_snapshot(case)
-        result = self._paste(case, pose)
-        self.assertFalse(result.succeeded)
-        self.assertEqual(result.applied_count, 0)
+        with self.assertRaisesRegex(RuntimeError, "locked"):
+            self._paste(case, pose)
         self.assertEqual(curve_snapshot(), curves)
         self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
 
@@ -249,8 +233,7 @@ class TestPoseLayers(MayaTestBase):
                     self.assertTrue(all(cmds.getAttr(case["target"] + ".translate" + axis, lock=True) for axis in "XYZ"))
                 cmds.currentTime(10)
                 before = pose_snapshot(case)
-                result = self._paste(case, pose)
-                self.assertTrue(result.succeeded, result.error)
+                self.assertEqual(self._paste(case, pose), 1)
                 self.assertLess(pose_delta(source, pose_snapshot(case)), 1e-5)
                 cmds.undo()
                 self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)
@@ -272,9 +255,8 @@ class TestPoseLayers(MayaTestBase):
             return original(*args, **kwargs)
 
         with mock.patch.object(cmds, "setKeyframe", side_effect=fail_second):
-            result = self._paste(case, pose)
+            with self.assertRaisesRegex(RuntimeError, "injected second"):
+                self._paste(case, pose)
         self.assertEqual(len(calls), 2)
-        self.assertFalse(result.succeeded)
-        self.assertEqual(result.applied_count, 0)
         self.assertEqual(curve_snapshot(), curves)
         self.assertLess(pose_delta(before, pose_snapshot(case)), 1e-5)

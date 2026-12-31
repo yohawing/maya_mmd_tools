@@ -6,7 +6,7 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.adapters import MayaCmdsAdapter
-from mmd_tools.ui.rest_pose_transaction import ResetPoseTransaction
+from mmd_tools.core.rest_pose_transaction import ResetPoseTransaction
 
 
 class TestBoneResetPoseMaya(unittest.TestCase):

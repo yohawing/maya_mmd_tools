@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from mmd_tools.ui.mirror_actions import (
+from mmd_tools.core.mirror_actions import (
     MirrorActionError,
     MirrorEntry,
     MirrorMapping,
@@ -122,6 +122,7 @@ class _FakeAdapter:
     def __init__(self, cmds):
         self._cmds = cmds
         self.undo_chunks = []
+        cmds.undoInfo = lambda **_kwargs: self.undo_chunks[-1]
 
     def undo_info(self, **kwargs):
         if kwargs.get("openChunk"):

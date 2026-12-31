@@ -10,6 +10,8 @@ from tests.common.maya_stub import install_headless_ui_stubs
 install_headless_ui_stubs()
 
 from mmd_tools.core.morph_weights import read_morph_infos, resolve_morph_weights  # noqa: E402
+from mmd_tools.core.pose import NoPoseTargetError, PoseTransform  # noqa: E402
+from mmd_tools.core.pose_authoring import resolve_model_pose_plugs  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -2761,57 +2763,41 @@ class TestToolsSection(unittest.TestCase):
             )
         return presenter, view, app_state, adapter
 
-    def test_copy_pose_stores_clipboard(self):
-        from mmd_tools.actions.pose_actions import CopyPoseResult, PoseTransform
+    def _click(self, presenter, tool, **outcome):
+        """Click one tool with its core function replaced."""
+        with patch(f"mmd_tools.ui.presenters.animation_presenter.{tool}_pose", **outcome) as action:
+            presenter._on_tool_clicked(tool)
+        return action.call_args.args
 
+    def test_copy_pose_stores_clipboard(self):
         presenter, view, _, adapter = self._make()
         adapter.selected = ["j1"]
         pose = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
-        with patch("mmd_tools.actions.pose_actions.CopyPoseAction.execute", return_value=CopyPoseResult(succeeded=True, pose=pose)) as execute:
-            presenter._on_tool_clicked("copy")
-        request = execute.call_args.args[0]
-        self.assertEqual(request.joints, ["j1"])
-        self.assertEqual(request.model_root, "test_model")
-        self.assertIsNotNone(presenter._pose_clipboard)
-        self.assertIn("j1", presenter._pose_clipboard)
+        self.assertEqual(self._click(presenter, "copy", return_value=pose), ("test_model", ["j1"]))
+        self.assertIs(presenter._pose_clipboard, pose)
         self.assertIn("Copied", view.status_label.text())
 
-    def test_copy_pose_no_selection(self):
+    def test_tools_report_when_nothing_can_be_posed(self):
+        for tool in ("copy", "reset"):
+            with self.subTest(tool=tool):
+                presenter, view, _, _ = self._make()
+                self._click(presenter, tool, side_effect=NoPoseTargetError())
+                self.assertIn("No joints", view.status_label.text())
         presenter, view, _, _ = self._make()
-        presenter._on_tool_clicked("copy")
+        presenter._on_tool_clicked("mirror")
         self.assertIn("No joints", view.status_label.text())
 
     def test_paste_pose_applies_clipboard(self):
-        from mmd_tools.actions.pose_actions import PastePoseResult, PoseTransform
-
         presenter, view, _, _ = self._make()
         presenter._pose_clipboard = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
-        with patch("mmd_tools.actions.pose_actions.PastePoseAction.execute", return_value=PastePoseResult(succeeded=True, applied_count=1)) as execute:
-            presenter._on_tool_clicked("paste")
-        request = execute.call_args.args[0]
-        self.assertIs(request.pose, presenter._pose_clipboard)
-        self.assertEqual(request.model_root, "test_model")
+        args = self._click(presenter, "paste", return_value=1)
+        self.assertEqual(args, ("test_model", presenter._pose_clipboard))
         self.assertIn("Pasted", view.status_label.text())
 
-    def test_copy_uses_owned_controller_selection(self):
-        from mmd_tools.actions.pose_actions import CopyPoseResult, PoseTransform
-
-        presenter, _, _, adapter = self._make()
-        adapter._cmds = object()
-        adapter.selected = ["control1"]
-        pose = {"control1": PoseTransform((0, 0, 0), (10, 0, 0))}
-        with patch.object(presenter, "_rest_pose_targets", return_value=(["control1"], {})):
-            with patch("mmd_tools.actions.pose_actions.CopyPoseAction.execute", return_value=CopyPoseResult(succeeded=True, pose=pose)) as execute:
-                presenter._on_tool_clicked("copy")
-        self.assertEqual(execute.call_args.args[0].joints, ["control1"])
-
     def test_failed_paste_does_not_display_success(self):
-        from mmd_tools.actions.pose_actions import PastePoseResult, PoseTransform
-
         presenter, view, _, _ = self._make()
         presenter._pose_clipboard = {"j1": PoseTransform((0, 0, 0), (0, 0, 0))}
-        with patch("mmd_tools.actions.pose_actions.PastePoseAction.execute", return_value=PastePoseResult(error=RuntimeError("layer is locked"))):
-            presenter._on_tool_clicked("paste")
+        self._click(presenter, "paste", side_effect=RuntimeError("layer is locked"))
         self.assertNotIn("Pasted", view.status_label.text())
         self.assertIn("layer is locked", view.status_label.text())
 
@@ -2820,92 +2806,23 @@ class TestToolsSection(unittest.TestCase):
         presenter._on_tool_clicked("paste")
         self.assertIn("No pose copied", view.status_label.text())
 
-    def test_reset_pose_applies_bind_translation_and_zeroes_rotation(self):
+    def test_reset_pose_uses_the_selection_or_the_whole_model(self):
         presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        adapter._attrs["j1", "mmd_vmd_bind_translate"] = "[1.0, 2.0, 3.0]"
-
-        presenter._on_tool_clicked("reset")
-
-        self.assertEqual(adapter._transforms["j1"], ([1.0, 2.0, 3.0], [0, 0, 0]))
+        self.assertEqual(self._click(presenter, "reset", return_value=2), ("test_model", None))
         self.assertIn("Reset Pose", view.status_label.text())
+        adapter.selected = ["j1"]
+        self.assertEqual(self._click(presenter, "reset", return_value=1), ("test_model", ["j1"]))
         self.assertTrue(view.picker_tabs.enabled)
         self.assertTrue(all(button.enabled for button in view.tool_buttons.values()))
 
     def test_body_picker_reset_uses_the_same_selection_only_action(self):
         presenter, view, _, adapter = self._make()
         adapter.selected = ["j2"]
-        adapter._attrs["j2", "mmd_vmd_bind_translate"] = "[4.0, 5.0, 6.0]"
-
-        view.body_picker.reset_pose_clicked.emit()
-
-        self.assertEqual(adapter._transforms["j2"], ([4.0, 5.0, 6.0], [0, 0, 0]))
-        self.assertTrue(view.picker_tabs.enabled)
-
-    def test_reset_pose_without_selection_resets_whole_model(self):
-        presenter, view, _, adapter = self._make()
-
-        presenter._on_tool_clicked("reset")
-
-        self.assertIn("Reset Pose", view.status_label.text())
-        self.assertEqual(adapter._transforms["j1"][1], [0, 0, 0])
-        self.assertEqual(adapter._transforms["j2"][1], [0, 0, 0])
-        self.assertEqual(adapter._undo_chunks, ["Reset Pose"])
-
-    def test_control_owned_reset_uses_control_zero_not_joint_bind_translation(self):
-        presenter, _, _, adapter = self._make()
-
-        class FakeCmds:
-            _paths = {
-                "test_model": "|test_model",
-                "control-uuid": "|controls|center_CTRL",
-                "center_joint": "|test_model|Skeleton|center_joint",
-            }
-
-            def ls(self, node=None, long=False, uuid=False, **_kwargs):
-                if uuid:
-                    return ["model-uuid"] if node == "test_model" else []
-                if long and node in self._paths:
-                    return [self._paths[node]]
-                if long and node in self._paths.values():
-                    return [node]
-                return [node] if node else []
-
-            @staticmethod
-            def listRelatives(*_args, **_kwargs):
-                return ["center_joint"]
-
-        adapter._cmds = FakeCmds()
-        adapter._attrs[
-            ("|test_model|Skeleton|center_joint", "mmd_vmd_bind_translate")
-        ] = "[8.0, 9.0, 10.0]"
-        metadata = {
-            "owner": "CONTROL_OWNED",
-            "controls": {"center": "control-uuid"},
-            "bindings": {"center": {"jointUuid": "joint-uuid"}},
-        }
-        with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
-            return_value=metadata,
-        ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint",
-            return_value="center_joint",
-        ), patch.object(
-            presenter,
-            "_selected_bind_translations",
-            side_effect=AssertionError("joint bind translation must not be read"),
-        ):
-            targets, rest_translations = presenter._rest_pose_targets()
-
-        self.assertEqual(targets, ["|controls|center_CTRL"])
-        self.assertEqual(
-            rest_translations,
-            {"|controls|center_CTRL": (0.0, 0.0, 0.0)},
-        )
+        with patch("mmd_tools.ui.presenters.animation_presenter.reset_pose", return_value=1) as reset:
+            view.body_picker.reset_pose_clicked.emit()
+        self.assertEqual(reset.call_args.args, ("test_model", ["j2"]))
 
     def test_mmd_owned_reset_resolves_bone_and_ik_role_authoring_routes(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             @staticmethod
             def ls(node=None, long=False, **_kwargs):
@@ -2956,7 +2873,7 @@ class TestToolsSection(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
-            routes = presenter._rest_pose_authored_plugs(
+            routes = resolve_model_pose_plugs(
                 "|model",
                 ["|model|center", "|model|knee"],
                 FakeCmds(),
@@ -2974,8 +2891,6 @@ class TestToolsSection(unittest.TestCase):
         )
 
     def test_solver_output_joint_routes_to_chain_bone_slot_input(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             @staticmethod
             def ls(node=None, long=False, **_kwargs):
@@ -3021,7 +2936,7 @@ class TestToolsSection(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
-            routes = presenter._rest_pose_authored_plugs(
+            routes = resolve_model_pose_plugs(
                 "|model",
                 targets,
                 FakeCmds(),
@@ -3042,8 +2957,6 @@ class TestToolsSection(unittest.TestCase):
         )
 
     def test_solver_output_prefers_bone_morph_role_over_inferred_input(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             @staticmethod
             def ls(node=None, long=False, **_kwargs):
@@ -3085,7 +2998,7 @@ class TestToolsSection(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
-            routes = presenter._rest_pose_authored_plugs(
+            routes = resolve_model_pose_plugs(
                 "|model",
                 ["|model|right_knee"],
                 FakeCmds(),
@@ -3097,8 +3010,6 @@ class TestToolsSection(unittest.TestCase):
         )
 
     def test_solver_output_route_ambiguity_and_missing_input_fail_closed(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             input_exists = True
             chain_json = '{"links":[{"bone_slot":8}]}'
@@ -3140,7 +3051,7 @@ class TestToolsSection(unittest.TestCase):
             return_value=spec,
         ):
             with self.assertRaisesRegex(RuntimeError, "route is ambiguous"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3149,7 +3060,7 @@ class TestToolsSection(unittest.TestCase):
             binding.incoming = (row,)
             cmds.input_exists = False
             with self.assertRaisesRegex(RuntimeError, "input is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3158,7 +3069,7 @@ class TestToolsSection(unittest.TestCase):
             cmds.input_exists = True
             cmds.chain_json = "{}"
             with self.assertRaisesRegex(RuntimeError, "chain metadata is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3166,7 +3077,7 @@ class TestToolsSection(unittest.TestCase):
 
             cmds.chain_json = '{"links":[{"bone_slot":"8"}]}'
             with self.assertRaisesRegex(RuntimeError, "chain metadata is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3174,27 +3085,11 @@ class TestToolsSection(unittest.TestCase):
 
             cmds.chain_json = '{"links":[{"bone_slot":8},{"bone_slot":8}]}'
             with self.assertRaisesRegex(RuntimeError, "chain metadata is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
                 )
-
-    def test_reset_pose_has_no_shared_mode_state(self):
-        presenter, view, _, adapter = self._make()
-        self.assertFalse(hasattr(presenter, "rest_pose_manager"))
-        self.assertFalse(hasattr(presenter, "_rest_pose_transaction"))
-        self.assertTrue(view.picker_tabs.enabled)
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("reset")
-        self.assertTrue(view.picker_tabs.enabled)
-
-    def test_mirror_stub_shows_error(self):
-        presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("mirror")
-        self.assertIn("Mirror", view.status_label.text())
-        self.assertIn("not yet implemented", view.status_label.text().lower())
 
     def test_clean_stub_shows_error(self):
         presenter, view, _, adapter = self._make()

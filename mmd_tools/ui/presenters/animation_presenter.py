@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
-import json
-import math
 from typing import TYPE_CHECKING
 
 from ..translations.translator import rig_error_message
-from ...converters.vmd_import_state import resolve_bind_translate
 from ...core.constants import (
-    ATTR_MMD_PMX_REST_POSITION,
     ATTR_MMD_BONE_INDEX,
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
@@ -27,6 +22,7 @@ from ...core.morph_metadata_reader import (
     categorize_morphs,
 )
 from ...core.morph_weights import read_morph_infos, resolve_morph_weights
+from ...core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
 from ...core.visibility_state import (
     VisibilityState,
     get_visibility_state,
@@ -1275,286 +1271,6 @@ class AnimationPresenter:
     def on_goto_body(self):
         self.view.picker_tabs.setCurrentIndex(self.view.TAB_BODY)
 
-    def _mirror_bind_translation(self, joint: str):
-        """Read an imported or authored joint's absolute local bind translation."""
-
-        attribute = "mmd_vmd_bind_translate"
-        try:
-            if not self.maya_adapter.attribute_exists(attribute, joint):
-                if self.maya_adapter.attribute_exists(ATTR_MMD_PMX_REST_POSITION, joint):
-                    return resolve_bind_translate(joint)
-                raise RuntimeError(f"MMD mirror bind translation is unavailable: {joint}")
-            raw = self.maya_adapter.get_attr(f"{joint}.{attribute}")
-            values = json.loads(raw) if isinstance(raw, str) else raw
-            values = tuple(float(value) for value in values)
-        except (TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"MMD mirror bind translation is invalid: {joint}") from exc
-        except Exception as exc:
-            raise RuntimeError(f"MMD mirror bind translation is unavailable: {joint}") from exc
-        if len(values) != 3 or not all(math.isfinite(value) for value in values):
-            raise RuntimeError(f"MMD mirror bind translation is invalid: {joint}")
-        return values
-
-    def _mirror_joint_contexts(self, joints):
-        """Build JO and bind-world records without changing Maya time."""
-
-        import maya.api.OpenMaya as om
-
-        from ..mirror_actions import bind_world_contexts
-
-        cmds = self.maya_adapter._cmds
-        canonical = {}
-        pending = list(joints)
-        visited = set()
-        while pending:
-            item = pending.pop()
-            paths = cmds.ls(item, long=True) or []
-            if len(paths) != 1:
-                continue
-            joint = str(paths[0])
-            if joint in visited:
-                continue
-            visited.add(joint)
-            if not cmds.attributeQuery("mmd_bone_index", node=joint, exists=True):
-                continue
-            index = int(cmds.getAttr(f"{joint}.mmd_bone_index"))
-            previous = canonical.get(index)
-            if previous is not None and previous != joint:
-                raise RuntimeError(f"MMD mirror bone index is ambiguous: {index}")
-            canonical[index] = joint
-            parents = cmds.listRelatives(joint, parent=True, fullPath=True) or []
-            if len(parents) == 1:
-                parent = str(parents[0])
-                if str(cmds.nodeType(parent) or "") == "joint":
-                    pending.append(parent)
-        index_by_joint = {joint: index for index, joint in canonical.items()}
-        parent_by_index = {}
-        local_records = {}
-        for index, joint in canonical.items():
-            parents = cmds.listRelatives(joint, parent=True, fullPath=True) or []
-            parent = str(parents[0]) if parents else None
-            parent_index = index_by_joint.get(parent)
-            if parent and str(cmds.nodeType(parent) or "") == "joint" and parent_index is None:
-                raise RuntimeError(f"MMD mirror parent context is unavailable: {joint}")
-            parent_by_index[index] = parent_index
-            try:
-                orient_values = tuple(
-                    float(value) for value in cmds.getAttr(f"{joint}.jointOrient")[0]
-                )
-            except Exception as exc:
-                raise RuntimeError(f"MMD mirror jointOrient is unavailable: {joint}") from exc
-            if len(orient_values) != 3 or not all(
-                math.isfinite(value) for value in orient_values
-            ):
-                raise RuntimeError(f"MMD mirror jointOrient is invalid: {joint}")
-            orient = om.MEulerRotation(
-                *(math.radians(value) for value in orient_values)
-            ).asQuaternion()
-            translation = self._mirror_bind_translation(joint)
-            transform = om.MTransformationMatrix()
-            transform.setTranslation(om.MVector(*translation), om.MSpace.kTransform)
-            transform.setRotation(orient)
-            local_records[index] = (transform.asMatrix(), orient, translation)
-
-        return bind_world_contexts(canonical, parent_by_index, local_records)
-
-    @staticmethod
-    def _mirror_control_bases(cmds, metadata) -> dict:
-        """Map each Control Rig control's long path to its validated authoring basis."""
-        from ...core.mmd_control_rig_basis import validate_basis_record
-
-        control_bases = {}
-        basis_records = metadata.get("authoringBases") or {}
-        for role, control_uuid in (metadata.get("controls") or {}).items():
-            control_paths = cmds.ls(control_uuid, long=True) or []
-            record = basis_records.get(role)
-            if len(control_paths) != 1 or record is None:
-                raise RuntimeError(f"Control Rig mirror basis is unavailable: {role}")
-            path = str(control_paths[0])
-            basis = validate_basis_record(record).quaternion
-            previous = control_bases.get(path)
-            if previous is not None and previous != basis:
-                raise RuntimeError(f"ambiguous Control Rig mirror basis: {path}")
-            control_bases[path] = basis
-        return control_bases
-
-    def _mirror_entry_names(self, candidate) -> list[str]:
-        """Return a joint's Japanese/English bone names, falling back to the name map."""
-        names = []
-        for attr in (ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN):
-            try:
-                value = self.maya_adapter.get_attr(f"{candidate}.{attr}")
-            except Exception:
-                value = None
-            if value:
-                names.append(str(value))
-        if not names:
-            for bone_name, mapped in self._bone_name_to_joint.items():
-                if mapped == candidate:
-                    names.append(str(bone_name))
-        return names
-
-    def _mirror_entries(self):
-        """Build UUID-authoritative joint/control entries for this model."""
-
-        root = self.app_state.current_model_root
-        cmds = getattr(self.maya_adapter, "_cmds", None)
-        if not root:
-            raise RuntimeError("No MMD model selected")
-        owner = "MMD_OWNED"
-        model_uuid = None
-        metadata = {}
-        if cmds is not None:
-            from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-
-            metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
-            owner = str(metadata.get("owner") or "MMD_OWNED")
-            if owner not in {"MMD_OWNED", "CONTROL_OWNED"}:
-                raise RuntimeError(f"unsupported MMD Control Rig owner: {owner}")
-            root_uuids = cmds.ls(root, uuid=True) or []
-            if len(root_uuids) != 1:
-                raise RuntimeError("MMD model UUID is unavailable")
-            model_uuid = str(root_uuids[0])
-
-        candidates = list(dict.fromkeys((*self._all_model_joints, *self._bone_name_to_joint.values())))
-        joint_contexts = {}
-        if owner == "MMD_OWNED" and cmds is not None:
-            joint_contexts = self._mirror_joint_contexts(candidates)
-
-        control_bases = {}
-        if owner == "CONTROL_OWNED" and cmds is not None:
-            control_bases = self._mirror_control_bases(cmds, metadata)
-
-        entries = []
-        seen = set()
-        seen_nodes = {}
-        for candidate in candidates:
-            if not candidate:
-                continue
-            node = str(candidate)
-            if cmds is not None:
-                paths = cmds.ls(node, long=True) or []
-                uuids = cmds.ls(node, uuid=True) or []
-                if len(paths) != 1 or len(uuids) != 1:
-                    continue
-                joint = str(paths[0])
-                identity = str(uuids[0])
-                node = joint
-            else:
-                joint = node
-                identity = node
-            if identity in seen:
-                # The same UUID can appear once through the indexed map and
-                # once through the name map; it is still one authoritative
-                # node, not an ambiguous pair.
-                continue
-            names = self._mirror_entry_names(candidate)
-            if not names:
-                continue
-            joint_orient = (0.0, 0.0, 0.0, 1.0)
-            bind_world_matrix = None
-            bind_parent_matrix = None
-            if owner == "MMD_OWNED" and cmds is not None:
-                joint_context = joint_contexts.get(joint)
-                if joint_context is None:
-                    raise RuntimeError(f"MMD mirror joint context is unavailable: {joint}")
-                joint_orient = joint_context["joint_orient"]
-                bind_world_matrix = joint_context["bind_world_matrix"]
-                bind_parent_matrix = joint_context["bind_parent_matrix"]
-            if owner == "CONTROL_OWNED":
-                node = self._preferred_rig_control(joint)
-                if not node:
-                    continue
-                if cmds is not None:
-                    control_paths = cmds.ls(node, long=True) or []
-                    if len(control_paths) != 1:
-                        continue
-                    node = str(control_paths[0])
-                authoring_basis = control_bases.get(node)
-                if authoring_basis is None:
-                    raise RuntimeError(f"Control Rig mirror basis is unavailable: {node}")
-            else:
-                authoring_basis = (0.0, 0.0, 0.0, 1.0)
-            previous_identity = seen_nodes.get(node)
-            if previous_identity is not None and previous_identity != identity:
-                raise RuntimeError("ambiguous Control Rig mirror node ownership")
-            entries.append(
-                {
-                    "identity": identity,
-                    "node": node,
-                    "joint": joint,
-                    "names": tuple(dict.fromkeys(names)),
-                    "authoring_basis": authoring_basis,
-                    "joint_orient": joint_orient,
-                    "bind_world_matrix": bind_world_matrix,
-                    "bind_parent_matrix": bind_parent_matrix,
-                }
-            )
-            seen.add(identity)
-            seen_nodes[node] = identity
-        from ..mirror_actions import MirrorEntry
-
-        return [MirrorEntry(**entry) for entry in entries], owner, model_uuid
-
-    def _mirror_mappings_for_selection(self):
-        """Resolve selected nodes to paired UUID-owned entries."""
-
-        from ..mirror_actions import MirrorMapping, build_mirror_pairs
-
-        entries, owner, model_uuid = self._mirror_entries()
-        selected = self.maya_adapter.ls(selection=True) or []
-        if not selected:
-            raise RuntimeError("No joints selected")
-        paths = []
-        for node in selected:
-            path = self._resolve_selection_path(node) if getattr(self.maya_adapter, "_cmds", None) else str(node)
-            if path:
-                paths.append(path)
-        entry_by_node = {entry.node: entry for entry in entries}
-        pair_by_identity = build_mirror_pairs(entries)
-        mappings = []
-        for node in paths:
-            entry = entry_by_node.get(node)
-            if entry is None:
-                raise RuntimeError(f"selection is not a validated MMD node: {node}")
-            target = pair_by_identity.get(entry.identity)
-            if target is None:
-                raise RuntimeError(f"no unique mirror pair for {node}")
-            mappings.append(MirrorMapping(entry, target))
-        if owner == "CONTROL_OWNED" and getattr(self.maya_adapter, "_cmds", None):
-            identity_basis = (0.0, 0.0, 0.0, 1.0)
-            oriented = [
-                mapping
-                for mapping in mappings
-                if mapping.source.authoring_basis != identity_basis
-                and mapping.target.authoring_basis != identity_basis
-            ]
-            if oriented:
-                contexts = self._mirror_joint_contexts(
-                    [entry.joint for mapping in oriented for entry in (mapping.source, mapping.target)]
-                )
-
-                def with_context(entry):
-                    context = contexts.get(entry.joint)
-                    if context is None:
-                        raise RuntimeError(
-                            f"MMD mirror joint context is unavailable: {entry.joint}"
-                        )
-                    return replace(
-                        entry,
-                        joint_orient=context["joint_orient"],
-                        bind_world_matrix=context["bind_world_matrix"],
-                        bind_parent_matrix=context["bind_parent_matrix"],
-                    )
-
-                mappings = [
-                    MirrorMapping(with_context(mapping.source), with_context(mapping.target))
-                    if mapping in oriented
-                    else mapping
-                    for mapping in mappings
-                ]
-        return mappings, owner, model_uuid
-
     # -- Visibility -------------------------------------------------------
 
     def _on_visibility_changed(self, category: str, visible: bool):
@@ -2712,317 +2428,63 @@ class AnimationPresenter:
             return []
 
     def _on_copy_pose(self):
-        from ...actions.pose_actions import CopyPoseAction, CopyPoseRequest
-
         root = self.app_state.current_model_root
-        if root and getattr(self.maya_adapter, "_cmds", None) is not None:
-            # Reuse Reset Pose's UUID-scoped joint/controller selection, but
-            # Copy never expands an empty selection to the whole model.
-            joints = self._rest_pose_targets()[0] if self.maya_adapter.ls(selection=True) else []
-        else:
-            joints = self._selected_joints()
-        if not joints:
+        nodes = (self.maya_adapter.ls(selection=True) or []) if root else self._selected_joints()
+        try:
+            pose = copy_pose(root, nodes, cmds_module=getattr(self.maya_adapter, "_cmds", None))
+        except NoPoseTargetError:
             self._set_status("no_joints_selected")
-            return
-        result = CopyPoseAction(self.maya_adapter).execute(
-            CopyPoseRequest(joints=joints, model_root=root)
-        )
-        if result.succeeded:
-            self._pose_clipboard = result.pose
-            self._set_status("copied_pose", count=len(result.pose))
+        except Exception as exc:
+            self._set_status("copy_failed", error=exc)
         else:
-            self._set_status("copy_failed", error=result.error)
+            self._pose_clipboard = pose
+            self._set_status("copied_pose", count=len(pose))
 
     def _on_paste_pose(self):
-        from ...actions.pose_actions import PastePoseAction, PastePoseRequest
-
         if not self._pose_clipboard:
             self._set_status("no_pose_copied")
             return
-        result = PastePoseAction(self.maya_adapter).execute(
-            PastePoseRequest(pose=self._pose_clipboard, model_root=self.app_state.current_model_root)
-        )
-        if result.succeeded:
-            self._set_status("pasted_pose", count=result.applied_count)
-        else:
-            self._set_status("paste_failed", error=result.error)
+        try:
+            count = paste_pose(
+                self.app_state.current_model_root,
+                self._pose_clipboard,
+                cmds_module=getattr(self.maya_adapter, "_cmds", None),
+            )
+            self._set_status("pasted_pose", count=count)
+        except Exception as exc:
+            self._set_status("paste_failed", error=exc)
 
     def _on_reset_pose(self):
         """Apply a one-shot Reset Pose to the selection or whole model."""
 
-        targets, bind_translations = self._rest_pose_targets()
-        if not targets:
-            self._set_status("no_joints_selected")
-            return
-
-        cmds = getattr(self.maya_adapter, "_cmds", None)
-        if cmds is None:
-            from ...actions.pose_actions import ResetPoseAction, ResetPoseRequest
-
-            result = ResetPoseAction(self.maya_adapter).execute(
-                ResetPoseRequest(
-                    joints=targets,
-                    bind_translations=bind_translations,
-                )
-            )
-            if result.succeeded:
-                self._set_status("reset_pose_applied", count=result.reset_count)
-            else:
-                self._set_status("reset_pose_failed", error=result.error)
-            return
-
         try:
-            from ..rest_pose_transaction import ResetPoseTransaction
-
-            root = self.app_state.current_model_root
-            roots = cmds.ls(root, uuid=True) if root else []
-            if not root or len(roots) != 1:
-                raise RuntimeError("MMD model UUID is unavailable")
-            authored_plugs_by_target = self._rest_pose_authored_plugs(
-                root,
-                targets,
-                cmds,
+            count = reset_pose(
+                self.app_state.current_model_root,
+                self.maya_adapter.ls(selection=True) or None,
+                cmds_module=getattr(self.maya_adapter, "_cmds", None),
             )
-            if authored_plugs_by_target is not None:
-                routed_targets = []
-                for target in targets:
-                    paths = cmds.ls(target, long=True) or []
-                    if len(paths) == 1 and str(paths[0]) in authored_plugs_by_target:
-                        routed_targets.append(str(paths[0]))
-                if not routed_targets:
-                    raise RuntimeError("Reset Pose has no authored semantic targets")
-                targets = routed_targets
-            elif not (self.maya_adapter.ls(selection=True) or []):
-                # A whole-model reset also covers joints without a controller.
-                from ...core.pose_authoring import (
-                    TRANSFORM_CHANNELS,
-                    resolve_uncontrolled_pose_plugs,
-                )
-
-                uncontrolled = resolve_uncontrolled_pose_plugs(root, cmds)
-                authored_plugs_by_target = {
-                    target: tuple(f"{target}.{channel}" for channel in TRANSFORM_CHANNELS)
-                    for target in targets
-                }
-                authored_plugs_by_target.update(uncontrolled)
-                targets = [*targets, *uncontrolled]
-                bind_translations = {
-                    **bind_translations,
-                    **self._selected_bind_translations(list(uncontrolled)),
-                }
-            transaction = ResetPoseTransaction(
-                self.maya_adapter,
-                model_root=root,
-                model_uuid=str(roots[0]),
-                targets=targets,
-                bind_translations=bind_translations,
-                authored_plugs_by_target=authored_plugs_by_target,
-                scope_roots=self._rest_pose_scope_roots(root, cmds),
-            )
-            count = transaction.apply()
             self._set_status("reset_pose_applied", count=count)
+        except NoPoseTargetError:
+            self._set_status("no_joints_selected")
         except Exception as exc:
             self._set_status("reset_pose_failed", error=exc)
 
-    def _rest_pose_targets(self) -> tuple[list[str], dict[str, tuple[float, float, float]]]:
-        """Resolve selected or all joint/controllers in the current model UUID.
-
-        A valid model-owned selection resets only that selection. With no
-        selection the whole current model is reset. A non-model selection
-        resolves to no targets so the action cannot unexpectedly reset all.
-        """
-
-        root = self.app_state.current_model_root
-        cmds = getattr(self.maya_adapter, "_cmds", None)
-        if not root or cmds is None:
-            joints = self._selected_joints()
-            if root and not joints:
-                joints = list(self._all_model_joints)
-            return joints, self._selected_bind_translations(joints)
-        try:
-            from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-
-            metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
-            owner = str(metadata.get("owner") or "MMD_OWNED")
-            if owner not in {"MMD_OWNED", "CONTROL_OWNED"}:
-                return [], {}
-            if len(cmds.ls(root, long=True) or []) != 1:
-                return [], {}
-            joints = self._rest_pose_model_joints(root, cmds)
-            if owner == "MMD_OWNED":
-                targets = self._selected_or_all_reset_targets(joints, cmds)
-                return targets, self._selected_bind_translations(targets)
-
-            # In CONTROL_OWNED mode each UUID-backed controller is the only
-            # accepted writer.  Binding metadata provides the complete model
-            # set, including a master control intentionally outside the model
-            # DAG; exact UUID resolution prevents cross-model fallthrough.
-            from ...core.mmd_control_rig_builder import (
-                resolve_mmd_control_rig_binding_joint,
-            )
-
-            targets = []
-            for role, control_uuid in (metadata.get("controls") or {}).items():
-                control_paths = cmds.ls(control_uuid, long=True) or []
-                binding = (metadata.get("bindings") or {}).get(role)
-                if len(control_paths) != 1 or not binding:
-                    continue
-                target = str(control_paths[0])
-                bound = resolve_mmd_control_rig_binding_joint(cmds, binding)
-                if not bound:
-                    continue
-                bound_paths = cmds.ls(bound, long=True) or []
-                if len(bound_paths) != 1:
-                    continue
-                bound = str(bound_paths[0])
-                if target not in targets:
-                    targets.append(target)
-            targets = self._selected_or_all_reset_targets(targets, cmds)
-            # Controllers are authored relative to their ZERO groups. A bound
-            # joint's bind translation is in a different local basis and must
-            # never be applied to its controller.
-            return targets, {target: (0.0, 0.0, 0.0) for target in targets}
-        except Exception:
-            logger.debug("Rest Pose target resolution failed", exc_info=True)
-            return [], {}
-
-    @staticmethod
-    def _rest_pose_authored_plugs(root, targets, cmds):
-        from ...core.pose_authoring import resolve_model_pose_plugs
-
-        return resolve_model_pose_plugs(root, targets, cmds)
-
-    @staticmethod
-    def _rest_pose_solver_input_route(binding, target, cmds):
-        from ...core.pose_authoring import resolve_solver_pose_plugs
-
-        return resolve_solver_pose_plugs(binding, target, cmds)
-
-    def _selected_or_all_reset_targets(self, targets: list[str], cmds) -> list[str]:
-        """Use a valid model-owned selection, otherwise the complete model."""
-
-        raw_selection = self.maya_adapter.ls(selection=True) or []
-        if not raw_selection:
-            return list(targets)
-        valid = set(targets)
-        selected = []
-        for node in raw_selection:
-            paths = cmds.ls(node, long=True) or []
-            if len(paths) == 1 and str(paths[0]) in valid:
-                selected.append(str(paths[0]))
-        return list(dict.fromkeys(selected))
-
-    def _rest_pose_model_joints(self, root: str, cmds) -> list[str]:
-        """Resolve all model joints to unique full DAG paths."""
-
-        candidates = []
-        list_relatives = getattr(cmds, "listRelatives", None)
-        if callable(list_relatives):
-            candidates.extend(
-                list_relatives(
-                    root,
-                    allDescendents=True,
-                    type="joint",
-                    fullPath=True,
-                )
-                or []
-            )
-        if not candidates:
-            candidates.extend(self._all_model_joints)
-            candidates.extend(self._bone_name_to_joint.values())
-        result = []
-        for candidate in candidates:
-            paths = cmds.ls(candidate, long=True) or []
-            if len(paths) != 1:
-                continue
-            path = str(paths[0])
-            if path not in result:
-                result.append(path)
-        return result
-
-    @staticmethod
-    def _rest_pose_scope_roots(root: str, cmds) -> tuple[str, ...]:
-        """Include the detached Control Rig group when it is outside the DAG."""
-
-        scopes = [str(root)]
-        try:
-            from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-
-            metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
-            group_uuid = metadata.get("controlGroupUuid")
-            if group_uuid:
-                paths = cmds.ls(group_uuid, long=True) or []
-                if len(paths) == 1:
-                    scopes.append(str(paths[0]))
-        except Exception:
-            logger.debug("Could not resolve Control Rig Rest Pose scope", exc_info=True)
-        return tuple(dict.fromkeys(scopes))
-
-    def _selected_bind_translations(
-        self,
-        joints: list[str],
-    ) -> dict[str, tuple[float, float, float]]:
-        """Read imported or authored local rest translations for selected joints."""
-        bind_translations: dict[str, tuple[float, float, float]] = {}
-        for joint in joints:
-            try:
-                if not self.maya_adapter.attribute_exists(
-                    "mmd_vmd_bind_translate", joint
-                ):
-                    if self.maya_adapter.attribute_exists(ATTR_MMD_PMX_REST_POSITION, joint):
-                        bind_translations[joint] = resolve_bind_translate(joint)
-                    continue
-                raw_value = self.maya_adapter.get_attr(
-                    f"{joint}.mmd_vmd_bind_translate"
-                )
-                values = json.loads(raw_value)
-                if not isinstance(values, (list, tuple)) or len(values) != 3:
-                    continue
-                bind_translations[joint] = tuple(float(value) for value in values)
-            except (TypeError, ValueError, json.JSONDecodeError):
-                logger.debug("Invalid bind translate metadata on %s", joint)
-            except Exception:
-                logger.debug("Failed to read bind translate metadata on %s", joint, exc_info=True)
-        return bind_translations
-
     def _on_mirror_pose(self):
+        nodes = self.maya_adapter.ls(selection=True) or []
+        if not nodes:
+            self._set_status("no_joints_selected")
+            return
         try:
-            if not (self.maya_adapter.ls(selection=True) or []):
-                self._set_status("no_joints_selected")
-                return
-            mappings, _owner, model_uuid = self._mirror_mappings_for_selection()
-            root = self.app_state.current_model_root
-            cmds = getattr(self.maya_adapter, "_cmds", None)
-            if cmds is None:
-                from ..mirror_actions import MirrorPoseTransaction
-
-                count = MirrorPoseTransaction(
-                    self.maya_adapter,
-                    model_root=root or "",
-                    model_uuid=model_uuid or "",
-                    mappings=mappings,
-                ).apply()
-            else:
-                roots = cmds.ls(root, uuid=True) if root else []
-                if len(roots) != 1 or model_uuid != str(roots[0]):
-                    raise RuntimeError("MMD model UUID is unavailable")
-                from ..mirror_actions import MirrorPoseTransaction
-
-                count = MirrorPoseTransaction(
-                    self.maya_adapter,
-                    model_root=root,
-                    model_uuid=str(roots[0]),
-                    mappings=mappings,
-                    scope_roots=self._rest_pose_scope_roots(root, cmds),
-                ).apply()
+            # Selected morph plugs and other non-DAG items are not mirrored.
+            nodes = [path for node in nodes if (path := self._resolve_selection_path(node))]
+            count = mirror_pose(
+                self.app_state.current_model_root,
+                nodes,
+                cmds_module=getattr(self.maya_adapter, "_cmds", None),
+            )
             self._set_status("mirrored_pose", count=count)
         except Exception as exc:
-            # Keep the old headless status contract for the pre-Maya action
-            # test double while production always reports the real blocker.
-            error = exc
-            if getattr(self.maya_adapter, "_cmds", None) is None:
-                error = NotImplementedError("Mirror Pose not yet implemented")
-            self._set_status("mirror_failed", error=error)
+            self._set_status("mirror_failed", error=exc)
 
     def _on_clean_curves(self):
         from ...actions.pose_actions import CleanCurvesAction, CleanCurvesRequest

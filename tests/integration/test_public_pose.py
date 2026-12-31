@@ -4,9 +4,10 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.core.morph_weights import get_morph_weight_plugs
+from mmd_tools.core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
 from mmd_tools.io import import_model
 from tests.common.maya_test_base import MayaTestBase
 
@@ -24,9 +25,9 @@ class TestPublicPose(MayaTestBase):
         cmds.undoInfo(state=True)
         self._load("yw_test_model_control_rig_bone_morph.pmx")
 
-    def _load(self, name):
+    def _load(self, name, **options):
         cmds.file(new=True, force=True)
-        self.root = import_model(str(ROOT / "tests/data" / name)).model_root
+        self.root = import_model(str(ROOT / "tests/data" / name), **options).model_root
         self.joints = {
             cmds.getAttr(f"{joint}.mmd_bone_name"): joint
             for joint in cmds.listRelatives(self.root, allDescendents=True, type="joint", fullPath=True)
@@ -35,6 +36,19 @@ class TestPublicPose(MayaTestBase):
     def _build_control_rig(self):
         build_mmd_control_rig(self.root)
         activate_mmd_control_rig(self.root)
+        controls = read_mmd_control_rig_metadata(self.root)["controls"]
+        return {role: cmds.ls(uuid, long=True)[0] for role, uuid in controls.items()}
+
+    def _arms(self, control_rig):
+        """Return the left and right arm that hold the pose."""
+        if control_rig:
+            controls = self._build_control_rig()
+            return controls["left_arm"], controls["right_arm"]
+        return self.joints["左腕"], self.joints["右腕"]
+
+    def _assert_rotation(self, node, expected):
+        for actual, value in zip(cmds.getAttr(f"{node}.rotate")[0], expected):
+            self.assertAlmostEqual(actual, value, places=4)
 
     def test_morph_weight_plugs_drive_the_model(self):
         self._load("test_morph_model.pmx")
@@ -52,3 +66,58 @@ class TestPublicPose(MayaTestBase):
         self.assertIn(f"{blend_shape}.weight[{weight}]", plugs)
         with self.assertRaises(ValueError):
             get_morph_weight_plugs(self.root, "missing")
+
+    def test_copy_and_paste_pose(self):
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                self._load("yw_test_model_control_rig_bone_morph.pmx")
+                left, _right = self._arms(control_rig)
+                cmds.setAttr(f"{left}.rotate", 10, 20, 30)
+                pose = copy_pose(self.root, [left, self.root])
+                self.assertEqual(list(pose), [left])
+                cmds.setAttr(f"{left}.rotate", 0, 0, 0)
+
+                self.assertEqual(paste_pose(self.root, pose), 1)
+                self._assert_rotation(left, (10, 20, 30))
+                self.assertTrue(cmds.keyframe(f"{left}.rotateX", query=True))
+                cmds.undo()
+                self._assert_rotation(left, (0, 0, 0))
+                self.assertFalse(cmds.keyframe(f"{left}.rotateX", query=True))
+        with self.assertRaises(NoPoseTargetError):
+            copy_pose(self.root, [self.root])
+
+    def test_reset_pose(self):
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                self._load("yw_test_model_control_rig_bone_morph.pmx", import_physics=False)
+                left, right = self._arms(control_rig)
+                for node in (left, right):
+                    cmds.setAttr(f"{node}.rotate", 10, 20, 30)
+
+                self.assertEqual(reset_pose(self.root, [left]), 1)
+                self._assert_rotation(left, (0, 0, 0))
+                self._assert_rotation(right, (10, 20, 30))
+                cmds.undo()
+                self._assert_rotation(left, (10, 20, 30))
+                self.assertEqual(reset_pose(self.root), 2)
+                self._assert_rotation(right, (0, 0, 0))
+                cmds.undo()
+                self._assert_rotation(left, (10, 20, 30))
+                self._assert_rotation(right, (10, 20, 30))
+                with self.assertRaises(NoPoseTargetError):
+                    reset_pose(self.root, [])
+
+    def test_mirror_pose(self):
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                self._load("yw_test_model_control_rig_bone_morph.pmx")
+                left, right = self._arms(control_rig)
+                cmds.setAttr(f"{left}.rotate", 10, 20, 30)
+
+                self.assertEqual(mirror_pose(self.root, [left]), 1)
+                self._assert_rotation(right, (10, -20, -30))
+                cmds.undo()
+                self._assert_rotation(right, (0, 0, 0))
+                self._assert_rotation(left, (10, 20, 30))
+                with self.assertRaises(ValueError):
+                    mirror_pose(self.root, [self.root])
