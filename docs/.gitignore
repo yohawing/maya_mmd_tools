@@ -7,5 +7,5 @@ node_modules/
 /RELEASE.md
 /plugin-api.md
 /plans/
-/api/reference.md
+/api/reference/**/*.md
 /Maya MMDツール UIプロトタイプ/

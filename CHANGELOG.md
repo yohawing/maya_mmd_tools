@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Materials, bones and morphs can be edited from Python with `update_material()`, `update_bone()` and `update_morph()`. The MMD Editor calls the same functions.
 - Rigid bodies and joints can be read, edited, created, duplicated and deleted from Python with the functions in `mmd_tools.core.physics_authoring`, and physics can be turned on and off with `set_physics_enabled()`. The Physics tab calls the same functions.
 - Export settings are now named, typed fields of `ExportWorkflowRequest` instead of an `options` dictionary. A misspelled name raises `TypeError`.
-- Added a one-page [Python API](docs/api/index.md) reference generated from the function signatures.
+- Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ## [0.9.4] - 2026-12-30
 
