@@ -11,7 +11,7 @@ from mmd_tools.ui.presenters.material_presenter import (  # noqa: E402
     MaterialPresenter,
 )
 from mmd_tools.ui.qt_compat import Qt  # noqa: E402
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
     MmdModelSpec,
@@ -236,7 +236,7 @@ class TestMaterialPresenter(unittest.TestCase):
             toon_texture_path="toon.png",
             resolved_toon_texture_path=r"C:\old\toon.png",
             memo="保持するメモ",
-            binding_identity="shader|材質",
+            maya_node="shader|材質",
         )
         class Coordinator:
             def __init__(self):
@@ -303,7 +303,7 @@ class TestMaterialPresenter(unittest.TestCase):
         self.assertIsNone(outline_enabled)
         self.assertEqual(root, "|model_root")
         self.assertEqual(replacement.index, prior.index)
-        self.assertEqual(replacement.binding_identity, prior.binding_identity)
+        self.assertEqual(replacement.maya_node, prior.maya_node)
         self.assertEqual(replacement.name, "新しい材質_日本語")
         self.assertEqual(replacement.diffuse, (0.8, 0.7, 0.6, 0.75))
         self.assertEqual(replacement.specular, (0.5, 0.4, 0.3))
@@ -324,7 +324,7 @@ class TestMaterialPresenter(unittest.TestCase):
 
     def test_authoring_apply_invalid_controls_do_not_write_or_call_replace(self):
         """Malformed UI input fails before the coordinator transaction boundary."""
-        prior = MmdMaterialSpec(name="Material", index=0, binding_identity="shader")
+        prior = MmdMaterialSpec(name="Material", index=0, maya_node="shader")
         coordinator = Mock()
         coordinator.read_material_value.return_value = prior
         self.presenter.authoring_coordinator = coordinator
@@ -342,10 +342,10 @@ class TestMaterialPresenter(unittest.TestCase):
         presenter, coordinator = self._make_authoring_presenter()
         presenter.current_material_index = 4
         coordinator.create_material.return_value = MmdMaterialSpec(
-            "Created", name_english="Created", index=5, binding_identity="shader5"
+            "Created", name_english="Created", index=5, maya_node="shader5"
         )
         coordinator.duplicate_material.return_value = MmdMaterialSpec(
-            "Copy", name_english="Copy", index=6, binding_identity="shader6"
+            "Copy", name_english="Copy", index=6, maya_node="shader6"
         )
         self.mock_maya_adapter.ls.return_value = ["|model_root|mesh.f[2]"]
         with patch.object(presenter, "load_materials") as reload_materials, patch.object(
@@ -383,9 +383,9 @@ class TestMaterialPresenter(unittest.TestCase):
         coordinator.read_spec.return_value = MmdModelAuthoringSpec(
             model=MmdModelSpec("Model"),
             materials=(
-                MmdMaterialSpec("A", index=0, binding_identity="shader0"),
-                MmdMaterialSpec("B", index=1, binding_identity="shader1"),
-                MmdMaterialSpec("C", index=2, binding_identity="shader2"),
+                MmdMaterialSpec("A", index=0, maya_node="shader0"),
+                MmdMaterialSpec("B", index=1, maya_node="shader1"),
+                MmdMaterialSpec("C", index=2, maya_node="shader2"),
             ),
         )
         class Item:
@@ -864,7 +864,7 @@ class TestMaterialPresenter(unittest.TestCase):
             transparency_view=0.0, edge_size_view=0.0, specular_coefficient_view=0.0
         )
         current = [MmdMaterialSpec(
-            "Material", index=0, binding_identity="test_material",
+            "Material", index=0, maya_node="test_material",
             diffuse=(1.0, 0.5, 0.0, 1.0), edge_size=0.0, specular_coefficient=0.0,
         )]
 
@@ -903,7 +903,7 @@ class TestMaterialPresenter(unittest.TestCase):
             "Material",
             name_english="Material EN",
             index=0,
-            binding_identity="shader",
+            maya_node="shader",
             texture_path="textures/body.png",
             resolved_texture_path="C:/model/body.png",
             sphere_texture_path="textures/sphere.spa",
@@ -995,7 +995,7 @@ class TestMaterialPresenter(unittest.TestCase):
         prior = MmdMaterialSpec(
             "Material",
             index=0,
-            binding_identity="shader",
+            maya_node="shader",
             texture_path="textures/body.png",
             resolved_texture_path="C:/model/body.png",
         )
@@ -1020,7 +1020,7 @@ class TestMaterialPresenter(unittest.TestCase):
         widget.setStyleSheet.assert_called_with("background-color: rgb(255, 127, 0); border: 1px solid black;")
 
     def test_unchanged_dx11_outline_has_no_transaction_intent(self):
-        material = MmdMaterialSpec("Material", index=0, edge_size=1.0, binding_identity="shader")
+        material = MmdMaterialSpec("Material", index=0, edge_size=1.0, maya_node="shader")
         self.presenter.current_material = "shader"
         self.presenter.material_data = {
             "shader_outline_enabled": False,
@@ -1035,7 +1035,7 @@ class TestMaterialPresenter(unittest.TestCase):
 
     def test_changed_outline_uses_projected_shader_type_without_maya_read(self):
         prior = MmdMaterialSpec(
-            "Material", index=0, edge_size=1.0, binding_identity="shader"
+            "Material", index=0, edge_size=1.0, maya_node="shader"
         )
         self.presenter.current_material = "shader"
         self.presenter.material_data = {

@@ -235,7 +235,7 @@ def _probe_steps(output, plugin, split=False, textured=False):
         # Legacy stage materials may omit the optional edge_flag mirror.
         from dataclasses import replace
         from mmd_tools.adapters.maya_material_authoring import MayaMaterialAuthoring
-        from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+        from mmd_tools.core.model_spec import MmdMaterialSpec
 
         had_edge_flag = cmds.attributeQuery("edge_flag", node=shader, exists=True)
         if had_edge_flag:

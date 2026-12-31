@@ -11,7 +11,7 @@ from mmd_tools.adapters.maya_full_metadata_transaction import (
     MayaFullMetadataTransaction,
     MayaFullMetadataTransactionContext,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
@@ -27,21 +27,21 @@ def _spec(*, suffix: str = "") -> MmdModelAuthoringSpec:
             MmdBoneSpec(
                 name=f"bone{suffix}",
                 index=0,
-                binding_identity=f"|root|bone{suffix}",
+                maya_node=f"|root|bone{suffix}",
             ),
         ),
         materials=(
             MmdMaterialSpec(
                 name=f"material{suffix}",
                 index=0,
-                binding_identity=f"|root|material{suffix}",
+                maya_node=f"|root|material{suffix}",
             ),
         ),
         morphs=(
             MmdMorphSpec(
                 name=f"morph{suffix}",
                 index=0,
-                binding_identity=f"|root|morph{suffix}",
+                maya_node=f"|root|morph{suffix}",
             ),
         ),
     )

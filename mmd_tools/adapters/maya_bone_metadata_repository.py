@@ -35,7 +35,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_X_AXIS_DIRECTION,
     ATTR_MMD_Z_AXIS_DIRECTION,
 )
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
@@ -142,7 +142,7 @@ class MayaBoneMetadataRepository:
         references = self._build_references(tagged)
         indices = {metadata["index"] for metadata in tagged}
         for metadata in tagged:
-            joint = metadata["binding_identity"]
+            joint = metadata["maya_node"]
             self._read_connect(joint, metadata["flags"], metadata, references, indices)
             self._read_grant(joint, metadata["flags"], metadata, references)
             self._read_axes(joint, metadata["flags"], metadata)
@@ -159,7 +159,7 @@ class MayaBoneMetadataRepository:
             "parent_index": self._read.required_int(
                 joint, ATTR_MMD_BONE_PARENT_INDEX, minimum=-1
             ),
-            "rest_position": self._read.required_vector(joint, ATTR_MMD_PMX_REST_POSITION),
+            "pmx_rest_position": self._read.required_vector(joint, ATTR_MMD_PMX_REST_POSITION),
             "transform_layer": self._read.required_int(joint, ATTR_MMD_DEFORM_LAYER, minimum=0),
             "flags": flags,
             "connect_bone_index": None,
@@ -175,7 +175,7 @@ class MayaBoneMetadataRepository:
             "ik_loop_count": 0,
             "ik_limit_radian": None,
             "ik_links": [],
-            "binding_identity": joint,
+            "maya_node": joint,
         }
 
     def _read_connect(
@@ -307,7 +307,7 @@ class MayaBoneMetadataRepository:
         references: dict[str, set[int]] = {}
         for item in metadata:
             index = item["index"]
-            binding = item["binding_identity"]
+            binding = item["maya_node"]
             for alias in (binding, binding.rsplit("|", 1)[-1], item["name"], item["name_english"]):
                 if alias:
                     references.setdefault(alias, set()).add(index)

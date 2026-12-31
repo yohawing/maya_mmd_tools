@@ -296,7 +296,7 @@ def test_secondary_creation_requires_control_rig_base():
 def test_physics_checkbox_dispatches_to_selected_model_and_refreshes():
     manager = _manager()
     manager._refresh_secondary_status = MagicMock()
-    with patch("mmd_tools.core.physics_authoring.set_physics_enabled") as set_enabled:
+    with patch("mmd_tools.core.physics.set_physics_enabled") as set_enabled:
         manager._toggle_secondary_physics(True)
     set_enabled.assert_called_once_with("|character|MMDModel", True)
     manager._refresh_secondary_status.assert_called_once_with()

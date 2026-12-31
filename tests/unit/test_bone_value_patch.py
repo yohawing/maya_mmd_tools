@@ -6,14 +6,14 @@ import pytest
 
 from mmd_tools.adapters.maya_bone_authoring import apply_bone_value_patch
 from mmd_tools.core.bone_authoring import classify_bone_change
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from tests.unit.test_maya_model_authoring_coordinator import _coordinator
 from tests.unit.test_maya_scene_metadata_backend import _backend, _bone
 
 
 def test_classifier_is_explicit_about_value_structural_and_mixed_edits() -> None:
-    old = MmdBoneSpec("bone", index=0, binding_identity="|root|bone")
+    old = MmdBoneSpec("bone", index=0, maya_node="|root|bone")
     assert classify_bone_change(old, old) == "noop"
     assert classify_bone_change(old, replace(old, name="edited")) == "value"
     assert classify_bone_change(old, replace(old, flags=int(PmxBoneFlag.DISPLAY))) == "value"
@@ -35,7 +35,7 @@ def test_selected_adapter_writes_only_changed_name_axis_and_rest_attributes() ->
         old,
         name="edited",
         fixed_axis=(0.0, 1.0, 0.0),
-        rest_position=(1.0, 2.0, 3.0),
+        pmx_rest_position=(1.0, 2.0, 3.0),
     )
     cmds.write_history.clear()
     apply_bone_value_patch("|root", old, new, cmds)
@@ -122,6 +122,6 @@ def test_capture_rest_uses_selected_reader_writer_without_full_read() -> None:
         AssertionError("capture_rest must not full-read")
     )
     result = coordinator.capture_rest("|root", 1, "|root|spare")
-    assert result.rest_position == (2.0, 3.0, 4.0)
+    assert result.pmx_rest_position == (2.0, 3.0, 4.0)
     assert bones.events == ["capture", "patch"]
     assert backend.events == ["begin:bone_value", "commit:bone_value"]

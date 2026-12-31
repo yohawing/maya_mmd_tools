@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from mmd_tools.adapters.maya_bone_metadata_repository import MayaBoneMetadataRepository
 from mmd_tools.adapters.maya_metadata_read_support import MayaMetadataReadSupport
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from tests.unit.test_maya_scene_metadata_backend import FakeCmds, _bone
 
@@ -25,7 +25,7 @@ def test_reads_selected_bone_through_canonical_binding_without_collection_scan()
 
     bone = _repository(cmds).read_bone_value("root", "joint", 0)
 
-    assert bone.binding_identity == "|root|joint"
+    assert bone.maya_node == "|root|joint"
     assert bone.index == 0
     assert bone.tail_offset == (0.0, 1.0, 0.0)
 
@@ -45,7 +45,7 @@ def test_iterates_full_bone_payload_and_resolves_canonical_aliases() -> None:
 
     bone = list(_repository(cmds).iter_bone_metadata("|root"))[0]
 
-    assert bone["binding_identity"] == "|root|joint"
+    assert bone["maya_node"] == "|root|joint"
     assert bone["connect_bone_index"] == 0
     assert bone["grant_parent_index"] == 0
     assert bone["grant_local"] is True

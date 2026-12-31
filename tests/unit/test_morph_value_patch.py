@@ -11,7 +11,7 @@ install_maya_stub()
 
 from mmd_tools.adapters.maya_morph_authoring import apply_morph_value_patch  # noqa: E402
 from mmd_tools.core.morph_authoring import classify_morph_change  # noqa: E402
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec  # noqa: E402
+from mmd_tools.core.model_spec import MmdMorphSpec  # noqa: E402
 from tests.unit.test_maya_morph_authoring import FakeAdapter, FakeRegistry  # noqa: E402
 
 
@@ -30,7 +30,7 @@ def _morph(
         panel=4,
         morph_type=morph_type,
         offsets=offsets,
-        binding_identity=binding,
+        maya_node=binding,
     )
 
 

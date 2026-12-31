@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 import math
 from typing import Any
 
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdModelAuthoringSpec,
     MmdMorphSpec,
@@ -36,7 +36,7 @@ BONE_VALUE_FIELDS = frozenset(
         "name",
         "name_english",
         "transform_layer",
-        "rest_position",
+        "pmx_rest_position",
         "fixed_axis",
         "local_axis_x",
         "local_axis_z",
@@ -116,8 +116,8 @@ class BoneResetPlan:
                 old.index != new.index
                 for old in self.current_spec.bones
                 for new in ((self.target_spec or self.current_spec).bones)
-                if old.binding_identity is not None
-                and old.binding_identity == new.binding_identity
+                if old.maya_node is not None
+                and old.maya_node == new.maya_node
             ),
         }
 
@@ -252,7 +252,7 @@ def _validate_spec(spec: MmdModelAuthoringSpec) -> None:
     indices = {bone.index for bone in spec.bones}
     if len(indices) != len(spec.bones):
         _fail("spec contains duplicate bone indices")
-    bindings = [bone.binding_identity for bone in spec.bones if bone.binding_identity is not None]
+    bindings = [bone.maya_node for bone in spec.bones if bone.maya_node is not None]
     if len(bindings) != len(set(bindings)):
         _fail("spec contains duplicate bone binding identities")
     for bone in spec.bones:
@@ -361,13 +361,13 @@ def register_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAut
         spec = _require_spec(spec)
         bone = _require_bone(bone)
         _validate_spec(spec)
-        identity = _require_nonempty_identity(bone.binding_identity, context="bone.binding_identity")
-        identities = {item.binding_identity for item in spec.bones if item.binding_identity is not None}
+        identity = _require_nonempty_identity(bone.maya_node, context="bone.maya_node")
+        identities = {item.maya_node for item in spec.bones if item.maya_node is not None}
         if identity in identities:
             _fail(f"duplicate bone binding identity {identity!r}")
         indices = {item.index for item in spec.bones}
         next_index = max(indices, default=-1) + 1
-        registered = replace(bone, index=next_index, binding_identity=identity)
+        registered = replace(bone, index=next_index, maya_node=identity)
         _validate_bone_refs(registered, indices=indices, context="bone")
         return MmdModelAuthoringSpec(
             model=spec.model,
@@ -391,7 +391,7 @@ def replace_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuth
         existing = next((item for item in spec.bones if item.index == bone.index), None)
         if existing is None:
             _fail(f"unknown bone index {bone.index}")
-        if bone.binding_identity != existing.binding_identity:
+        if bone.maya_node != existing.maya_node:
             _fail("replacement bone binding identity does not match existing bone")
         indices = {item.index for item in spec.bones}
         _validate_bone_refs(bone, indices=indices, context=f"bone[{bone.index}]")
@@ -414,7 +414,7 @@ def keep_bone_rest_and_tail(existing: MmdBoneSpec, bone: MmdBoneSpec) -> MmdBone
     connect = int(PmxBoneFlag.CONNECT_BONE)
     return replace(
         bone,
-        rest_position=existing.rest_position,
+        pmx_rest_position=existing.pmx_rest_position,
         flags=(int(bone.flags) & ~connect) | (int(existing.flags) & connect),
         connect_bone_index=existing.connect_bone_index,
         tail_offset=existing.tail_offset,
@@ -445,18 +445,18 @@ def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> Mmd
 def capture_rest(
     spec: MmdModelAuthoringSpec,
     index: int,
-    rest_position: Sequence[float],
+    pmx_rest_position: Sequence[float],
 ) -> MmdModelAuthoringSpec:
     """Capture an explicit finite rest-position vector for one bone."""
     try:
         spec = _require_spec(spec)
         _validate_spec(spec)
         target_index = _require_index(index, context="index")
-        position = _require_vector3(rest_position, context="rest_position")
+        position = _require_vector3(pmx_rest_position, context="pmx_rest_position")
         if not any(item.index == target_index for item in spec.bones):
             _fail(f"unknown bone index {target_index}")
         bones = tuple(
-            replace(item, rest_position=position) if item.index == target_index else item for item in spec.bones
+            replace(item, pmx_rest_position=position) if item.index == target_index else item for item in spec.bones
         )
         return MmdModelAuthoringSpec(
             model=spec.model,
@@ -550,13 +550,13 @@ def make_bone_reset_plan(
         if isinstance(discovered_bones, (str, bytes, bytearray)) or not isinstance(discovered_bones, Sequence):
             _fail("discovered_bones must be a sequence")
         discovered = tuple(_require_bone(item) for item in discovered_bones)
-        bindings = tuple(_require_nonempty_identity(item.binding_identity, context="bone.binding_identity") for item in discovered)
+        bindings = tuple(_require_nonempty_identity(item.maya_node, context="bone.maya_node") for item in discovered)
         if len(set(bindings)) != len(bindings):
             _fail("discovered bone bindings must be unique")
         existing_by_binding = {
-            item.binding_identity: item
+            item.maya_node: item
             for item in spec.bones
-            if item.binding_identity is not None
+            if item.maya_node is not None
         }
         discovered_by_binding = dict(zip(bindings, discovered))
         order = tuple(requested_order or ())
@@ -602,12 +602,12 @@ def make_bone_reset_plan(
             previous = existing_by_binding.get(binding)
             if previous is None:
                 # The adapter supplies conservative defaults for a new joint.
-                target_items.append(replace(descriptor, index=next_index, binding_identity=binding))
+                target_items.append(replace(descriptor, index=next_index, maya_node=binding))
                 next_index += 1
                 added.append(binding)
                 continue
-            updated = replace(previous, rest_position=descriptor.rest_position, binding_identity=binding)
-            if previous.rest_position != updated.rest_position:
+            updated = replace(previous, pmx_rest_position=descriptor.pmx_rest_position, maya_node=binding)
+            if previous.pmx_rest_position != updated.pmx_rest_position:
                 updated_indices.append(previous.index)
             target_items.append(updated)
         intermediate = MmdModelAuthoringSpec(

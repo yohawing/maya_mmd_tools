@@ -11,7 +11,7 @@ install_headless_ui_stubs()
 
 from mmd_tools.ui.presenters import morph_presenter as morph_presenter_module  # noqa: E402
 from mmd_tools.ui.translations import UITranslator  # noqa: E402
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdModelAuthoringSpec,
     MmdModelSpec,
     MmdMorphSpec,
@@ -407,7 +407,7 @@ def _snapshot(root=TEST_MODEL, morphs=(), controller="controller", topology=None
         name = row["name"]
         index = row["index"]
         morph_type = row.get("morph_type", "vertex")
-        identity = row.get("binding_identity", "morphNode{}".format(index))
+        identity = row.get("maya_node", "morphNode{}".format(index))
         specs.append(
             MmdMorphSpec(
                 name=name,
@@ -416,7 +416,7 @@ def _snapshot(root=TEST_MODEL, morphs=(), controller="controller", topology=None
                 panel=row.get("panel", 4),
                 morph_type=morph_type,
                 offsets=tuple(row.get("offsets", ())),
-                binding_identity=identity,
+                maya_node=identity,
             )
         )
         bindings = []
@@ -446,7 +446,7 @@ def _snapshot(root=TEST_MODEL, morphs=(), controller="controller", topology=None
             MorphBindingProjection(
                 raw_pmx_name=name,
                 global_morph_index=index,
-                binding_identity=identity,
+                maya_node=identity,
                 bindings=tuple(bindings),
                 warnings=(),
                 runtime_preview_plugs=tuple(runtime_targets),
@@ -497,7 +497,7 @@ def _runtime_only_snapshot(root=TEST_MODEL, name="smile", targets=(("|face", 0),
                 MorphBindingProjection(
                     raw_pmx_name=name,
                     global_morph_index=0,
-                    binding_identity=bindings[0].weight_plug,
+                    maya_node=bindings[0].weight_plug,
                     bindings=bindings,
                     warnings=(),
                     runtime_preview_plugs=tuple(binding.weight_plug for binding in bindings),
@@ -714,8 +714,8 @@ class TestMorphPresenterHeadless(unittest.TestCase):
     def test_legacy_network_morph_accepts_short_and_long_root_aliases(self):
         presenter, _, adapter = self._load_snapshot_rows((
             {"name": "LegacyBone", "index": 2, "morph_type": "bone",
-             "binding_identity": "|legacyMorph"},))
-        self.assertEqual(presenter.morph_data["LegacyBone"]["binding_identity"], "|legacyMorph")
+             "maya_node": "|legacyMorph"},))
+        self.assertEqual(presenter.morph_data["LegacyBone"]["maya_node"], "|legacyMorph")
         self.assertFalse(any(call[0] in {"ls", "list_connections"} for call in adapter.calls))
 
     def test_load_morphs_no_model_clears_state_and_returns_before_adapter(self):
@@ -993,7 +993,7 @@ class TestMorphPresenterHeadless(unittest.TestCase):
                         "name": "bone",
                         "index": 2,
                         "morph_type": "bone",
-                        "binding_identity": "|boneMorph",
+                        "maya_node": "|boneMorph",
                     },
                 ),
             ),
@@ -1077,9 +1077,9 @@ class TestMorphPresenterHeadless(unittest.TestCase):
     def test_group_network_morph_is_discovered_alongside_bone_and_material(self):
         presenter, view, _ = self._load_snapshot_rows((
             {"name": "group", "index": 5, "morph_type": "group", "panel": 2,
-             "binding_identity": "|groupPoseNode"},))
+             "maya_node": "|groupPoseNode"},))
         self.assertEqual([item.text() for item in view.morph_list.items], ["5:G|group"])
-        self.assertEqual(presenter.morph_data["group"]["binding_identity"], "|groupPoseNode")
+        self.assertEqual(presenter.morph_data["group"]["maya_node"], "|groupPoseNode")
 
     def test_reset_all_morphs_resets_network_and_blendshape_weights(self):
         adapter = _FakeMayaAdapter()

@@ -13,7 +13,7 @@ import copy
 import math
 from typing import Any
 
-from mmd_tools.core.model_authoring_spec import MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdModelAuthoringSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.validation.export_validator import ExportValidationIssue, ExportValidationReport
 
@@ -143,7 +143,7 @@ def _overlay_bone(oracle: Mapping[str, Any], bone: Any) -> dict[str, Any]:
             "name": bone.name,
             "name_english": bone.name_english,
             "parent_index": bone.parent_index,
-            "position": _copy_vector(bone.rest_position),
+            "position": _copy_vector(bone.pmx_rest_position),
             "transform_layer": bone.transform_layer,
             "bone_flag": bone.flags,
             "connect_bone_index": bone.connect_bone_index if bone.connect_bone_index is not None else -1,
@@ -400,11 +400,11 @@ def project_authoring_spec(
     for index, (bone, oracle_bone_raw) in enumerate(zip(spec.bones, oracle_bones)):
         oracle_bone = _require_mapping(oracle_bone_raw, field=f"oracle.bones[{index}]")
         source_joint = oracle_bone.get("source_joint", _MISSING)
-        if bone.binding_identity is None:
+        if bone.maya_node is None:
             if source_joint not in (_MISSING, None):
-                _fail(f"bones[{index}] binding_identity does not match oracle source_joint")
-        elif source_joint is _MISSING or source_joint != bone.binding_identity:
-            _fail(f"bones[{index}] binding_identity does not match oracle source_joint")
+                _fail(f"bones[{index}] maya_node does not match oracle source_joint")
+        elif source_joint is _MISSING or source_joint != bone.maya_node:
+            _fail(f"bones[{index}] maya_node does not match oracle source_joint")
 
     result["model_name"] = spec.model.name
     result["model_name_english"] = spec.model.name_english

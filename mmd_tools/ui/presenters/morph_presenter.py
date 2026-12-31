@@ -26,7 +26,7 @@ from ...core.morph_read_projection import (
     project_runtime_capabilities,
 )
 from ...core.morph_topology import MorphTopologyInspection
-from ...core.model_authoring_spec import MmdMorphSpec
+from ...core.model_spec import MmdMorphSpec
 from ..qt_compat import QApplication, Qt, QTimer, QListWidgetItem
 from .list_presenter_helpers import (
     apply_list_filter,
@@ -441,7 +441,7 @@ class MorphPresenter:
                 and data.get("mmd_morph_type") in {"bone", "material"}
             ):
                 expected_targets = (
-                    "{}.weight".format(projected.binding_identity),
+                    "{}.weight".format(projected.maya_node),
                 )
             else:
                 expected_targets = ()
@@ -584,9 +584,9 @@ class MorphPresenter:
                     "_pmx_type_raw": True,
                 }
             )
-            if morph.binding_identity:
-                data["binding_identity"] = morph.binding_identity
-                data.setdefault("morph_node", morph.binding_identity)
+            if morph.maya_node:
+                data["maya_node"] = morph.maya_node
+                data.setdefault("morph_node", morph.maya_node)
 
     def _morph_controls_supported(self, data):
         """Return the immutable capability projected for this refresh."""
@@ -961,7 +961,7 @@ class MorphPresenter:
             return
         try:
             current = self.authoring_coordinator.read_morph_value(
-                current_model_root, morph.index, morph.binding_identity
+                current_model_root, morph.index, morph.maya_node
             )
             updated = replace(
                 current,
@@ -1027,7 +1027,7 @@ class MorphPresenter:
             "index": morph.index,
             "offsets": list(morph.to_mapping()["offsets"]),
             "mmd_morph_type": morph.morph_type,
-            "morph_node": morph.binding_identity,
+            "morph_node": morph.maya_node,
             "_pmx_type_raw": True,
         }
         morph_controller = getattr(self, "_morph_controller", None)
@@ -1036,12 +1036,12 @@ class MorphPresenter:
                 f"{morph_controller}.inputWeight[{morph.index}]",
             )
         self.morph_data[key] = data
-        capability = bool(morph.binding_identity) and project_runtime_capabilities(
+        capability = bool(morph.maya_node) and project_runtime_capabilities(
             (
                 MorphProjectionRequest(
                     morph.name,
                     morph.index,
-                    morph.binding_identity,
+                    morph.maya_node,
                     morph.morph_type,
                 ),
             ),
@@ -1171,16 +1171,16 @@ class MorphPresenter:
         self._update_morph_row_order(first_key, second_key)
 
         by_binding = {
-            morph.binding_identity: morph
+            morph.maya_node: morph
             for morph in self._authoring_morphs_by_index.values()
-            if morph.binding_identity
+            if morph.maya_node
         }
         old_binding = next(
-            (morph.binding_identity for morph in by_binding.values() if morph.index == old_index),
+            (morph.maya_node for morph in by_binding.values() if morph.index == old_index),
             None,
         )
         new_binding = next(
-            (morph.binding_identity for morph in by_binding.values() if morph.index == new_index),
+            (morph.maya_node for morph in by_binding.values() if morph.index == new_index),
             None,
         )
         expected_bindings = {

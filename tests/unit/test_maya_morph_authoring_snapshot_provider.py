@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 from mmd_tools.adapters.maya_morph_authoring_snapshot_provider import (
     MayaMorphAuthoringSnapshotProvider,
 )
-from mmd_tools.core.model_authoring_spec import MmdModelAuthoringSpec, MmdModelSpec
+from mmd_tools.core.model_spec import MmdModelAuthoringSpec, MmdModelSpec
 from mmd_tools.core.morph_read_projection import (
     MorphAuthoringReadSnapshot,
     MorphBlendShapeReadProjection,

@@ -1,4 +1,4 @@
-"""Coordinate pure model mutations with Maya binding transactions.
+"""Edit the materials, bones and morphs of a model in the Maya scene.
 
 This module is the structural transaction boundary for product authoring.  It
 computes complete immutable targets for generic structural edits, while the
@@ -14,7 +14,12 @@ import math
 from typing import Any, Callable
 
 from mmd_tools.adapters import maya_bone_authoring
-from mmd_tools.adapters.maya_material_authoring import MaterialReindexResult
+from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.adapters.maya_material_authoring import MaterialReindexResult, MayaMaterialAuthoring
+from mmd_tools.adapters.maya_morph_authoring import apply_morph_spec_change, maya_runtime_rebuilders
+from mmd_tools.adapters.maya_scene_metadata_backend import MayaSceneMetadataBackend
+from mmd_tools.adapters.scene_metadata_adapter import SceneMetadataAdapter
+from mmd_tools.core import model_registry
 from mmd_tools.core.bone_authoring import (
     BoneResetPlan,
     classify_bone_change,
@@ -30,7 +35,7 @@ from mmd_tools.core.material_authoring import (
     move_material as move_material_spec,
     reindex_materials,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
@@ -70,23 +75,62 @@ _REHYDRATED_SPEC_TYPE_IDS: set[int] = set()
 _REHYDRATED_PROJECTION_TYPE_IDS: set[tuple[str, int]] = set()
 
 
-class MayaModelAuthoringCoordinatorError(RuntimeError):
+class ModelEditorError(RuntimeError):
     """Raised when a structural Maya authoring transaction fails closed."""
 
 
-class MayaModelAuthoringCoordinator:
-    """Read and edit the MMD data of a model. Each edit is one undo step."""
+def build_editor_parts(cmds_module: Any | None = None, *, registry_api: Any = model_registry) -> dict[str, Any]:
+    """Create the arguments of ``ModelEditor`` that share one adapter and metadata backend."""
+    cmds_adapter = MayaCmdsAdapter(cmds_module)
+    metadata_backend = MayaSceneMetadataBackend(cmds_adapter)
+    rebuilders = maya_runtime_rebuilders()
+
+    def apply_morph_change(root: str, old_spec: Any, new_spec: Any) -> Any:
+        return apply_morph_spec_change(
+            root,
+            old_spec,
+            new_spec,
+            cmds_adapter,
+            registry_api=registry_api,
+            runtime_rebuilders=rebuilders,
+        )
+
+    return {
+        "metadata_adapter": SceneMetadataAdapter(metadata_backend),
+        "metadata_backend": metadata_backend,
+        "material_authoring": MayaMaterialAuthoring(
+            cmds_adapter,
+            registry_api=registry_api,
+            mutation_boundary=metadata_backend.mark_mutation,
+        ),
+        "cmds_adapter": cmds_adapter,
+        "morph_authoring": apply_morph_change,
+    }
+
+
+class ModelEditor:
+    """Read and edit the MMD data of models. Create one with ``ModelEditor()`` and reuse it for every edit.
+
+    Each edit is one undo step.
+    """
 
     def __init__(
         self,
-        metadata_adapter: Any,
-        metadata_backend: Any,
-        material_authoring: Any,
-        cmds_adapter: Any,
+        metadata_adapter: Any | None = None,
+        metadata_backend: Any | None = None,
+        material_authoring: Any | None = None,
+        cmds_adapter: Any | None = None,
         *,
         bone_api: Any = maya_bone_authoring,
         morph_authoring: Any | None = None,
     ) -> None:
+        if metadata_adapter is None:
+            parts = build_editor_parts()
+            metadata_adapter = parts["metadata_adapter"]
+            metadata_backend = parts["metadata_backend"]
+            material_authoring = parts["material_authoring"]
+            cmds_adapter = parts["cmds_adapter"]
+            morph_authoring = parts["morph_authoring"]
         self._require_methods(metadata_adapter, ("read_spec",), "metadata_adapter")
         self._require_methods(
             metadata_backend,
@@ -138,25 +182,25 @@ class MayaModelAuthoringCoordinator:
 
         reader = getattr(self._backend, "read_material_list_projection", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "material list projection reader is unavailable"
             )
         try:
             result = reader(model_root)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"read_material_list_projection failed for root {model_root!r}: {exc}"
             ) from exc
         observed_result = result
         try:
             result, rehydrated = normalize_material_list_projection(result)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "material list projection reader returned an invalid result: "
                 f"{exc}"
             ) from exc
         if result.root_identity != model_root:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "material list projection returned the wrong root"
             )
         if rehydrated:
@@ -174,29 +218,29 @@ class MayaModelAuthoringCoordinator:
 
         reader = getattr(self._backend, "read_material_detail_projection", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "material detail projection reader is unavailable"
             )
         try:
             result = reader(model_root, index, binding, assignment)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"read_material_detail_projection failed for root {model_root!r}: {exc}"
             ) from exc
         observed_result = result
         try:
             result, rehydrated = normalize_material_detail_projection(result)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "material detail projection reader returned an invalid result: "
                 f"{exc}"
             ) from exc
         if (
             result.root_identity != model_root
             or result.material.index != index
-            or result.material.binding_identity != binding
+            or result.material.maya_node != binding
         ):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "material detail projection returned the wrong binding"
             )
         if rehydrated:
@@ -207,25 +251,25 @@ class MayaModelAuthoringCoordinator:
         """Read one combined semantic/runtime Morph refresh generation."""
         reader = getattr(self._backend, "read_morph_authoring_snapshot", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "morph authoring snapshot reader is unavailable"
             )
         try:
             result = reader(model_root)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"read_morph_authoring_snapshot failed for root {model_root!r}: {exc}"
             ) from exc
         observed_result = result
         try:
             result, rehydrated = normalize_morph_authoring_snapshot(result)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "morph authoring snapshot reader returned an invalid result: "
                 f"{exc}"
             ) from exc
         if result.projection.root_identity != model_root:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "morph authoring snapshot returned the wrong root"
             )
         if rehydrated:
@@ -237,7 +281,7 @@ class MayaModelAuthoringCoordinator:
         try:
             return self._backend.begin_info_metadata_edit(model_root, attr)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"begin_info_metadata_edit failed for root {model_root!r}: {exc}"
             ) from exc
 
@@ -251,7 +295,7 @@ class MayaModelAuthoringCoordinator:
             try:
                 self._backend.rollback_info_metadata_edit(session.root, session)
             except Exception as rollback_exc:
-                error = MayaModelAuthoringCoordinatorError(
+                error = ModelEditorError(
                     f"update_info_metadata_edit failed: {exc}; rollback failed: {rollback_exc}"
                 )
                 error.rollback_pending = getattr(
@@ -259,7 +303,7 @@ class MayaModelAuthoringCoordinator:
                 )
                 error.rollback_verified = False
                 raise error from rollback_exc
-            error = MayaModelAuthoringCoordinatorError(
+            error = ModelEditorError(
                 f"update_info_metadata_edit failed: {exc}"
             )
             error.rollback_pending = False
@@ -274,7 +318,7 @@ class MayaModelAuthoringCoordinator:
             try:
                 self._backend.rollback_info_metadata_edit(session.root, session)
             except Exception as rollback_exc:
-                error = MayaModelAuthoringCoordinatorError(
+                error = ModelEditorError(
                     f"commit_info_metadata_edit failed: {exc}; rollback failed: {rollback_exc}"
                 )
                 error.rollback_pending = getattr(
@@ -282,7 +326,7 @@ class MayaModelAuthoringCoordinator:
                 )
                 error.rollback_verified = False
                 raise error from rollback_exc
-            error = MayaModelAuthoringCoordinatorError(
+            error = ModelEditorError(
                 f"commit_info_metadata_edit failed: {exc}"
             )
             error.rollback_pending = False
@@ -294,7 +338,7 @@ class MayaModelAuthoringCoordinator:
         try:
             self._backend.rollback_info_metadata_edit(session.root, session)
         except Exception as exc:
-            error = MayaModelAuthoringCoordinatorError(
+            error = ModelEditorError(
                 f"rollback_info_metadata_edit failed: {exc}"
             )
             error.rollback_pending = getattr(exc, "rollback_pending", True)
@@ -305,12 +349,12 @@ class MayaModelAuthoringCoordinator:
         """Return read-only diagnostics for the derived controller cache."""
         inspect = getattr(self._backend, "inspect_morph_topology", None)
         if not callable(inspect):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "morph topology inspection is unavailable"
             )
         result = inspect(model_root)
         if not isinstance(result, MorphTopologyInspection):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "morph topology inspection returned an invalid result"
             )
         return result
@@ -319,7 +363,7 @@ class MayaModelAuthoringCoordinator:
         """Explicitly repair only the derived controller cache."""
         inspection = self.inspect_morph_topology(model_root)
         if not inspection.repairable:
-            raise MayaModelAuthoringCoordinatorError("morph topology is not repairable")
+            raise ModelEditorError("morph topology is not repairable")
         source = serialize_group_topology(inspection.expected)
 
         def mutate(_targets: tuple[Any, ...]) -> str:
@@ -353,7 +397,7 @@ class MayaModelAuthoringCoordinator:
         try:
             return self._backend.begin_morph_preview(model_root, target_plugs)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"begin_morph_preview failed for root {model_root!r}: {exc}"
             ) from exc
 
@@ -366,10 +410,10 @@ class MayaModelAuthoringCoordinator:
             try:
                 self._backend.rollback_morph_preview(session.root, session)
             except Exception as rollback_exc:
-                raise MayaModelAuthoringCoordinatorError(
+                raise ModelEditorError(
                     f"update_morph_preview failed: {exc}; rollback failed: {rollback_exc}"
                 ) from rollback_exc
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"update_morph_preview failed: {exc}"
             ) from exc
 
@@ -381,10 +425,10 @@ class MayaModelAuthoringCoordinator:
             try:
                 self._backend.rollback_morph_preview(session.root, session)
             except Exception as rollback_exc:
-                raise MayaModelAuthoringCoordinatorError(
+                raise ModelEditorError(
                     f"commit_morph_preview failed: {exc}; rollback failed: {rollback_exc}"
                 ) from rollback_exc
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"commit_morph_preview failed: {exc}"
             ) from exc
 
@@ -393,7 +437,7 @@ class MayaModelAuthoringCoordinator:
         try:
             self._backend.rollback_morph_preview(session.root, session)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"rollback_morph_preview failed: {exc}"
             ) from exc
 
@@ -451,12 +495,12 @@ class MayaModelAuthoringCoordinator:
     def write_display_frames(self, model_root: str, payload: str) -> str:
         """Persist one display-frame JSON payload without reading the full spec."""
         if not isinstance(payload, str):
-            raise MayaModelAuthoringCoordinatorError("display frame payload must be a string")
+            raise ModelEditorError("display frame payload must be a string")
         begin = getattr(self._backend, "begin_display_frames_write", None)
         apply = getattr(self._backend, "apply_display_frames_write", None)
         commit = getattr(self._backend, "commit_display_frames_write", None)
         if not callable(begin) or not callable(apply) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "display frame write requires narrow metadata transaction APIs"
             )
 
@@ -481,24 +525,24 @@ class MayaModelAuthoringCoordinator:
     ) -> MmdMaterialSpec:
         """Read one selected material without reading unrelated metadata."""
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
-            raise MayaModelAuthoringCoordinatorError("material index must be a non-negative integer")
+            raise ModelEditorError("material index must be a non-negative integer")
         if not isinstance(binding, str) or not binding.strip():
-            raise MayaModelAuthoringCoordinatorError("material binding must be a non-empty string")
+            raise ModelEditorError("material binding must be a non-empty string")
         reader = getattr(self._metadata, "read_material_value", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "read_material_value requires a selected-material metadata reader"
             )
         try:
             material = reader(model_root, binding, index)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"read_material_value failed for root {model_root!r}: {exc}"
             ) from exc
         if not isinstance(material, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError("selected-material reader returned an invalid material")
-        if material.index != index or material.binding_identity != binding:
-            raise MayaModelAuthoringCoordinatorError("selected-material reader returned the wrong binding")
+            raise ModelEditorError("selected-material reader returned an invalid material")
+        if material.index != index or material.maya_node != binding:
+            raise ModelEditorError("selected-material reader returned the wrong binding")
         return material
 
     def read_bone_value(
@@ -509,24 +553,24 @@ class MayaModelAuthoringCoordinator:
     ) -> MmdBoneSpec:
         """Read one selected bone without reading unrelated model metadata."""
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
-            raise MayaModelAuthoringCoordinatorError("bone index must be a non-negative integer")
+            raise ModelEditorError("bone index must be a non-negative integer")
         if not isinstance(binding, str) or not binding.strip():
-            raise MayaModelAuthoringCoordinatorError("bone binding must be a non-empty string")
+            raise ModelEditorError("bone binding must be a non-empty string")
         reader = getattr(self._metadata, "read_bone_value", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "read_bone_value requires a selected-bone metadata reader"
             )
         try:
             bone = reader(model_root, binding, index)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"read_bone_value failed for root {model_root!r}: {exc}"
             ) from exc
         if not isinstance(bone, MmdBoneSpec):
-            raise MayaModelAuthoringCoordinatorError("selected-bone reader returned an invalid bone")
-        if bone.index != index or bone.binding_identity != binding:
-            raise MayaModelAuthoringCoordinatorError("selected-bone reader returned the wrong binding")
+            raise ModelEditorError("selected-bone reader returned an invalid bone")
+        if bone.index != index or bone.maya_node != binding:
+            raise ModelEditorError("selected-bone reader returned the wrong binding")
         return bone
 
     def read_morph_value(
@@ -537,24 +581,24 @@ class MayaModelAuthoringCoordinator:
     ) -> MmdMorphSpec:
         """Read one selected morph without enumerating the model spec."""
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
-            raise MayaModelAuthoringCoordinatorError("morph index must be a non-negative integer")
+            raise ModelEditorError("morph index must be a non-negative integer")
         if not isinstance(binding, str) or not binding.strip():
-            raise MayaModelAuthoringCoordinatorError("morph binding must be a non-empty string")
+            raise ModelEditorError("morph binding must be a non-empty string")
         reader = getattr(self._metadata, "read_morph_value", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "read_morph_value requires a selected-morph metadata reader"
             )
         try:
             morph = reader(model_root, binding, index)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"read_morph_value failed for root {model_root!r}: {exc}"
             ) from exc
         if not isinstance(morph, MmdMorphSpec):
-            raise MayaModelAuthoringCoordinatorError("selected-morph reader returned an invalid morph")
-        if morph.index != index or morph.binding_identity != binding:
-            raise MayaModelAuthoringCoordinatorError("selected-morph reader returned the wrong binding")
+            raise ModelEditorError("selected-morph reader returned an invalid morph")
+        if morph.index != index or morph.maya_node != binding:
+            raise ModelEditorError("selected-morph reader returned the wrong binding")
         return morph
 
     # Material operations -------------------------------------------------
@@ -581,27 +625,27 @@ class MayaModelAuthoringCoordinator:
             source = self._metadata.read_material_value_by_index(model_root, source_index)
             next_index = self._metadata.next_material_index(model_root)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"duplicate_material narrow read failed for root {model_root!r}: {exc}"
             ) from exc
         if not isinstance(source, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError("selected material reader returned an invalid material")
+            raise ModelEditorError("selected material reader returned an invalid material")
         duplicated = replace(
             source,
             index=next_index,
             name=f"{source.name} Copy",
             name_english=f"{source.name_english} Copy",
-            binding_identity=None,
+            maya_node=None,
         )
-        if not isinstance(source.binding_identity, str) or not source.binding_identity.strip():
-            raise MayaModelAuthoringCoordinatorError(
+        if not isinstance(source.maya_node, str) or not source.maya_node.strip():
+            raise ModelEditorError(
                 "duplicate_material source has no canonical shader binding"
             )
         return self._execute_material_create(
             model_root,
             "duplicate_material",
             duplicated,
-            source_shader=source.binding_identity,
+            source_shader=source.maya_node,
         )
 
     def update_material(
@@ -616,10 +660,10 @@ class MayaModelAuthoringCoordinator:
         ``outline_enabled`` switches the DX11 viewport outline; ``None`` leaves it alone.
         """
         if not isinstance(material, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError("update_material requires an MmdMaterialSpec")
+            raise ModelEditorError("update_material requires an MmdMaterialSpec")
         if outline_enabled is not None and type(outline_enabled) is not bool:
-            raise MayaModelAuthoringCoordinatorError("material outline intent must be bool or None")
-        binding = material.binding_identity
+            raise ModelEditorError("material outline intent must be bool or None")
+        binding = material.maya_node
         previous = self.read_material_value(model_root, material.index, binding)
         route = classify_material_change(previous, material)
         if route == "noop" and outline_enabled is None:
@@ -699,16 +743,16 @@ class MayaModelAuthoringCoordinator:
         target = self._pure("delete_material", lambda: delete_material(current, index))
         structural_change = getattr(self._materials, "apply_material_spec_change", None)
         if not callable(structural_change):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "delete_material requires apply_material_spec_change; no Maya writes were performed"
             )
         if not target.materials:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "delete_material cannot remove the final material because no replacement binding exists"
             )
-        replacement_shader = target.materials[0].binding_identity
+        replacement_shader = target.materials[0].maya_node
         if not isinstance(replacement_shader, str) or not replacement_shader:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "delete_material replacement has no Maya binding identity"
             )
 
@@ -738,7 +782,7 @@ class MayaModelAuthoringCoordinator:
         )
         structural_change = getattr(self._materials, "apply_material_spec_change", None)
         if not callable(structural_change):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "reindex_materials requires apply_material_spec_change; no Maya writes were performed"
             )
 
@@ -764,7 +808,7 @@ class MayaModelAuthoringCoordinator:
         )
         structural_change = getattr(self._materials, "apply_material_reindex", None)
         if not callable(structural_change):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "move_material requires apply_material_reindex; no Maya writes were performed"
             )
 
@@ -787,7 +831,7 @@ class MayaModelAuthoringCoordinator:
         structural_change = getattr(self._materials, "apply_material_reindex_fast", None)
         commit = getattr(self._metadata, "commit_material_reindex", None)
         if not all(callable(item) for item in (begin, structural_change, commit)):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "move_material_fast requires the narrow material reindex APIs; no Maya writes were performed"
             )
         return self._execute_material_reindex_fast(
@@ -809,18 +853,18 @@ class MayaModelAuthoringCoordinator:
         commit = getattr(self._metadata, "commit_bone_register", None)
         writer = getattr(self._bones, "register_selected_joint", None)
         if not all(callable(item) for item in (prepare, begin, commit, writer)):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "register_selected_joint requires narrow bone registration APIs; "
                 "no Maya writes were performed"
             )
         try:
             bone = prepare(model_root, canonical, self._cmds)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"register_selected_joint preflight failed for root {model_root!r}: {exc}"
             ) from exc
-        if not isinstance(bone, MmdBoneSpec) or bone.binding_identity != canonical:
-            raise MayaModelAuthoringCoordinatorError(
+        if not isinstance(bone, MmdBoneSpec) or bone.maya_node != canonical:
+            raise ModelEditorError(
                 "selected-joint registration preflight returned an invalid bone"
             )
 
@@ -834,12 +878,12 @@ class MayaModelAuthoringCoordinator:
 
     def register_bone(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
         """Register an existing descendant joint through a narrow transaction."""
-        if not isinstance(bone, MmdBoneSpec) or bone.binding_identity is None:
-            raise MayaModelAuthoringCoordinatorError(
-                "register_bone requires an MmdBoneSpec with binding_identity"
+        if not isinstance(bone, MmdBoneSpec) or bone.maya_node is None:
+            raise ModelEditorError(
+                "register_bone requires an MmdBoneSpec with maya_node"
             )
-        canonical = self._canonical_existing_node(bone.binding_identity)
-        bound_bone = replace(bone, binding_identity=canonical)
+        canonical = self._canonical_existing_node(bone.maya_node)
+        bound_bone = replace(bone, maya_node=canonical)
         if bound_bone.flags & PmxBoneFlag.CONNECT_BONE:
             bound_bone = replace(bound_bone, tail_offset=None)
         elif bound_bone.tail_offset is None:
@@ -848,7 +892,7 @@ class MayaModelAuthoringCoordinator:
         commit = getattr(self._metadata, "commit_bone_register", None)
         writer = getattr(self._bones, "register_existing_joint", None)
         if not callable(begin) or not callable(commit) or not callable(writer):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "register_bone requires narrow bone registration APIs; no Maya writes were performed"
             )
 
@@ -869,30 +913,30 @@ class MayaModelAuthoringCoordinator:
         """Capture one selected joint through the narrow value transaction."""
         canonical = self._canonical_existing_node(joint)
         bone = self.read_bone_value(model_root, index, canonical)
-        if bone.binding_identity is None:
-            raise MayaModelAuthoringCoordinatorError(f"bone {index} has no Maya binding identity")
-        if canonical != bone.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
+        if bone.maya_node is None:
+            raise ModelEditorError(f"bone {index} has no Maya binding identity")
+        if canonical != bone.maya_node:
+            raise ModelEditorError(
                 f"joint {canonical!r} is not the binding for bone {index}"
             )
         try:
             position = self._bones.capture_rest_position(
                 model_root,
-                bone.binding_identity,
+                bone.maya_node,
                 self._cmds,
             )
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"capture_rest preflight failed for root {model_root!r}: {exc}"
             ) from exc
-        target = replace(bone, rest_position=position)
+        target = replace(bone, pmx_rest_position=position)
         if classify_bone_change(bone, target) == "noop":
             return bone
         structural_patch = getattr(self._bones, "apply_bone_value_patch", None)
         begin = getattr(self._backend, "begin_bone_value_patch", None)
         commit = getattr(self._metadata, "commit_bone_value_patch", None)
         if not callable(structural_patch) or not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "capture_rest requires narrow bone binding/metadata APIs; "
                 "no Maya writes were performed"
             )
@@ -908,7 +952,7 @@ class MayaModelAuthoringCoordinator:
             "capture_rest",
             bone,
             target,
-            bone.binding_identity,
+            bone.maya_node,
             begin,
             bind,
             commit,
@@ -923,12 +967,12 @@ class MayaModelAuthoringCoordinator:
         """Replace one bone and its Maya position in one undo transaction."""
         current = self._read_current(model_root, "replace_bone")
         if not isinstance(bone, MmdBoneSpec):
-            raise MayaModelAuthoringCoordinatorError("replace_bone requires an MmdBoneSpec")
+            raise ModelEditorError("replace_bone requires an MmdBoneSpec")
         previous = self._bone(current, bone.index)
-        if bone.binding_identity is None:
-            bone = replace(bone, binding_identity=previous.binding_identity)
-        if bone.binding_identity != previous.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
+        if bone.maya_node is None:
+            bone = replace(bone, maya_node=previous.maya_node)
+        if bone.maya_node != previous.maya_node:
+            raise ModelEditorError(
                 f"bone {bone.index} binding identity cannot change"
             )
         if (
@@ -936,7 +980,7 @@ class MayaModelAuthoringCoordinator:
             or not isinstance(world_position, Sequence)
             or len(world_position) != 3
         ):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "world_position must contain exactly three finite numbers"
             )
         values: list[float] = []
@@ -946,19 +990,19 @@ class MayaModelAuthoringCoordinator:
                 or not isinstance(value, (int, float))
                 or not math.isfinite(float(value))
             ):
-                raise MayaModelAuthoringCoordinatorError(
+                raise ModelEditorError(
                     "world_position must contain exactly three finite numbers"
                 )
             values.append(float(value))
         bone = replace(
             bone,
-            rest_position=(values[0], values[1], -values[2]),
+            pmx_rest_position=(values[0], values[1], -values[2]),
         )
         target = self._pure("replace_bone", lambda: replace_bone_spec(current, bone))
 
         def bind() -> MmdModelAuthoringSpec:
             self._cmds.xform(
-                bone.binding_identity,
+                bone.maya_node,
                 translation=values,
                 worldSpace=True,
             )
@@ -972,8 +1016,8 @@ class MayaModelAuthoringCoordinator:
         The rest position and tail always keep their current values.
         """
         if not isinstance(bone, MmdBoneSpec):
-            raise MayaModelAuthoringCoordinatorError("update_bone requires an MmdBoneSpec")
-        binding = bone.binding_identity
+            raise ModelEditorError("update_bone requires an MmdBoneSpec")
+        binding = bone.maya_node
         previous = self.read_bone_value(model_root, bone.index, binding)
         bone = keep_bone_rest_and_tail(previous, bone)
         route = classify_bone_change(previous, bone)
@@ -999,15 +1043,15 @@ class MayaModelAuthoringCoordinator:
     def create_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:
         """Add a morph that has no offsets yet."""
         if not isinstance(morph, MmdMorphSpec):
-            raise MayaModelAuthoringCoordinatorError("create_morph requires an MmdMorphSpec")
-        if morph.binding_identity is not None or morph.offsets:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError("create_morph requires an MmdMorphSpec")
+        if morph.maya_node is not None or morph.offsets:
+            raise ModelEditorError(
                 "create_morph accepts only an unbound empty-offset morph"
             )
         begin = getattr(self._backend, "begin_morph_create", None)
         commit = getattr(self._metadata, "commit_morph_create", None)
         if not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "create_morph requires narrow morph transaction APIs; no Maya writes were performed"
             )
         structural_change = getattr(self._morphs, "apply_morph_create", None)
@@ -1042,7 +1086,7 @@ class MayaModelAuthoringCoordinator:
             if (
                 not isinstance(result, MmdMorphSpec)
                 or result.index != new_index
-                or result.binding_identity is None
+                or result.maya_node is None
                 or result.offsets
             ):
                 raise TypeError("morph creation binding operation returned an invalid morph")
@@ -1060,8 +1104,8 @@ class MayaModelAuthoringCoordinator:
     def update_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:
         """Update one morph and return it as stored."""
         if not isinstance(morph, MmdMorphSpec):
-            raise MayaModelAuthoringCoordinatorError("update_morph requires an MmdMorphSpec")
-        binding = morph.binding_identity
+            raise ModelEditorError("update_morph requires an MmdMorphSpec")
+        binding = morph.maya_node
         previous = self.read_morph_value(model_root, morph.index, binding)
         route = classify_morph_change(previous, morph)
         if route == "noop":
@@ -1132,13 +1176,13 @@ class MayaModelAuthoringCoordinator:
             or new_position < 0
             or abs(index - new_position) != 1
         ):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "move_morph requires two adjacent non-negative indices; no Maya writes were performed"
             )
         begin = getattr(self._backend, "begin_morph_reindex", None)
         commit = getattr(self._metadata, "commit_morph_reindex", None)
         if not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "move_morph requires narrow morph reindex transaction APIs; no Maya writes were performed"
             )
         structural_change = getattr(self._morphs, "apply_morph_reindex", None)
@@ -1184,7 +1228,7 @@ class MayaModelAuthoringCoordinator:
         target: MmdModelAuthoringSpec,
     ) -> MmdModelAuthoringSpec:
         if not callable(self._morphs):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} requires a Maya morph structural writer; no Maya writes were performed"
             )
         return self._execute(
@@ -1222,7 +1266,7 @@ class MayaModelAuthoringCoordinator:
         begin = getattr(self._backend, "begin_morph_value_patch", None)
         commit = getattr(self._metadata, "commit_morph_value_patch", None)
         if (
-            not isinstance(previous.binding_identity, str)
+            not isinstance(previous.maya_node, str)
             or not callable(begin)
             or not callable(commit)
         ):
@@ -1251,7 +1295,7 @@ class MayaModelAuthoringCoordinator:
             operation,
             previous,
             replacement,
-            previous.binding_identity,
+            previous.maya_node,
             begin,
             bind,
             commit,
@@ -1285,8 +1329,8 @@ class MayaModelAuthoringCoordinator:
         """Remove an unreferenced joint binding and compact survivor indices."""
         current = self._read_current(model_root, "unregister_bone")
         removed = self._bone(current, index)
-        if removed.binding_identity is None:
-            raise MayaModelAuthoringCoordinatorError(f"bone {index} has no Maya binding identity")
+        if removed.maya_node is None:
+            raise ModelEditorError(f"bone {index} has no Maya binding identity")
         target = self._pure("unregister_bone", lambda: unregister_bone(current, index))
         intermediate = replace(
             current,
@@ -1294,7 +1338,7 @@ class MayaModelAuthoringCoordinator:
         )
 
         def bind() -> MmdModelAuthoringSpec:
-            self._bones.unregister_existing_joint(model_root, removed.binding_identity, self._cmds)
+            self._bones.unregister_existing_joint(model_root, removed.maya_node, self._cmds)
             if intermediate.bones:
                 self._bones.apply_bone_reindex(model_root, intermediate, target, self._cmds)
             return target
@@ -1317,11 +1361,11 @@ class MayaModelAuthoringCoordinator:
                 requested_order=requested_order,
             )
         else:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "bone reset requires a Maya preflight planner; no Maya writes were performed"
             )
         if not isinstance(plan, BoneResetPlan):
-            raise MayaModelAuthoringCoordinatorError("bone preflight returned an invalid plan")
+            raise ModelEditorError("bone preflight returned an invalid plan")
         return plan
 
     def reset_bones(
@@ -1335,17 +1379,17 @@ class MayaModelAuthoringCoordinator:
             plan = self.plan_bone_reset(model_root, requested_order=requested_order)
         if not isinstance(plan, BoneResetPlan) or not plan.is_valid or plan.target_spec is None:
             blockers = () if not isinstance(plan, BoneResetPlan) else plan.blockers
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"bone reset preflight blocked: {'; '.join(blockers) or 'invalid plan'}"
             )
         current = self._read_current(model_root, "reset_bones")
         if current.fingerprint() != plan.expected_fingerprint:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "bone reset plan is stale; scene/spec changed after preflight"
             )
         apply_structure = getattr(self._bones, "apply_bone_reset_structure", None)
         if not callable(apply_structure):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "bone reset requires an atomic Maya structural writer; no Maya writes were performed"
             )
 
@@ -1383,27 +1427,27 @@ class MayaModelAuthoringCoordinator:
         ).run()
 
     @staticmethod
-    def _transaction_error(model_root: str, failure: TransactionFailure) -> MayaModelAuthoringCoordinatorError:
+    def _transaction_error(model_root: str, failure: TransactionFailure) -> ModelEditorError:
         message = f"{failure.operation} failed for root {model_root!r}: {failure.original_error}"
         if failure.rollback_error is not None:
             message += f"; rollback failed: {failure.rollback_error}"
-        return MayaModelAuthoringCoordinatorError(message)
+        return ModelEditorError(message)
 
     def _narrow_next_material_index(self, model_root: str, operation: str) -> int:
         """Read only registry material indices for a trailing allocation."""
         reader = getattr(self._metadata, "next_material_index", None)
         if not callable(reader):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} requires a narrow material index reader; no Maya writes were performed"
             )
         try:
             index = reader(model_root)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} material index read failed for root {model_root!r}: {exc}"
             ) from exc
         if isinstance(index, bool) or not isinstance(index, int) or index < 0:
-            raise MayaModelAuthoringCoordinatorError("narrow material index reader returned an invalid index")
+            raise ModelEditorError("narrow material index reader returned an invalid index")
         return index
 
     def _execute_material_create(
@@ -1416,16 +1460,16 @@ class MayaModelAuthoringCoordinator:
     ) -> MmdMaterialSpec:
         """Run create/duplicate without full spec reads or metadata hooks."""
         if not isinstance(material, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError("material create requires an MmdMaterialSpec")
+            raise ModelEditorError("material create requires an MmdMaterialSpec")
         begin = getattr(self._backend, "begin_material_create", None)
         commit = getattr(self._metadata, "commit_material_create", None)
         if not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} requires narrow material transaction APIs; no Maya writes were performed"
             )
         structural = getattr(self._materials, "create_material", None)
         if not callable(structural):
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} requires a material binding creation API; no Maya writes were performed"
             )
         def begin_transaction(_targets: tuple[Any, ...]) -> None:
@@ -1475,7 +1519,7 @@ class MayaModelAuthoringCoordinator:
         return self._run_transaction(
             model_root,
             operation,
-            (model_root, bone.binding_identity),
+            (model_root, bone.maya_node),
             begin_transaction,
             mutate,
             lambda result, _targets: commit(model_root, result),
@@ -1742,11 +1786,11 @@ class MayaModelAuthoringCoordinator:
 
     def _read_current(self, model_root: str, operation: str) -> MmdModelAuthoringSpec:
         if not isinstance(model_root, str) or not model_root.strip():
-            raise MayaModelAuthoringCoordinatorError("model_root must be a non-empty string")
+            raise ModelEditorError("model_root must be a non-empty string")
         try:
             current = self._metadata.read_spec(model_root)
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} read failed for root {model_root!r}: {exc}"
             ) from exc
         if type(current) is MmdModelAuthoringSpec:
@@ -1761,14 +1805,14 @@ class MayaModelAuthoringCoordinator:
             and observed_fields == expected_fields
         )
         if not is_reload_generation:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 "metadata adapter returned an invalid spec "
                 f"({observed_type.__module__}.{observed_type.__qualname__})"
             )
         try:
             canonical = MmdModelAuthoringSpec.from_mapping(current.to_mapping())
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"{operation} reload-spec normalization failed for root {model_root!r}: {exc}"
             ) from exc
         observed_type_id = id(observed_type)
@@ -1791,26 +1835,26 @@ class MayaModelAuthoringCoordinator:
         try:
             target = mutation()
         except Exception as exc:
-            raise MayaModelAuthoringCoordinatorError(f"{operation} preflight failed: {exc}") from exc
+            raise ModelEditorError(f"{operation} preflight failed: {exc}") from exc
         if not isinstance(target, MmdModelAuthoringSpec):
-            raise MayaModelAuthoringCoordinatorError(f"{operation} returned an invalid target spec")
+            raise ModelEditorError(f"{operation} returned an invalid target spec")
         return target
 
     @staticmethod
     def _bone(spec: MmdModelAuthoringSpec, index: int) -> MmdBoneSpec:
         if isinstance(index, bool) or not isinstance(index, int):
-            raise MayaModelAuthoringCoordinatorError("bone index must be an integer")
+            raise ModelEditorError("bone index must be an integer")
         bone = next((item for item in spec.bones if item.index == index), None)
         if bone is None:
-            raise MayaModelAuthoringCoordinatorError(f"unknown bone index {index}")
+            raise ModelEditorError(f"unknown bone index {index}")
         return bone
 
     def _canonical_existing_node(self, node: str) -> str:
         if not self._cmds.object_exists(node):
-            raise MayaModelAuthoringCoordinatorError(f"binding node does not exist: {node!r}")
+            raise ModelEditorError(f"binding node does not exist: {node!r}")
         paths = self._cmds.ls(node, long=True) or []
         if len(paths) != 1 or not isinstance(paths[0], str) or not paths[0]:
-            raise MayaModelAuthoringCoordinatorError(
+            raise ModelEditorError(
                 f"binding node is not one unique canonical identity: {node!r}"
             )
         return paths[0]
@@ -1822,4 +1866,4 @@ class MayaModelAuthoringCoordinator:
             raise TypeError(f"{label} is missing required methods: {missing!r}")
 
 
-__all__ = ["MayaModelAuthoringCoordinatorError", "MayaModelAuthoringCoordinator"]
+__all__ = ["ModelEditorError", "ModelEditor"]

@@ -220,7 +220,7 @@ class MmdModelSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 @dataclass(frozen=True)
 class MmdMaterialSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """PMX material values. ``binding_identity`` is the Maya material; copy with ``dataclasses.replace``."""
+    """PMX material values. ``maya_node`` is the Maya material; copy with ``dataclasses.replace``."""
 
     name: str
     name_english: str = ""
@@ -242,7 +242,7 @@ class MmdMaterialSpec(metaclass=_ReloadCompatibleSpecMeta):
     toon_texture_path: Optional[str] = None
     resolved_toon_texture_path: Optional[str] = None
     memo: str = ""
-    binding_identity: Optional[str] = None
+    maya_node: Optional[str] = None
 
     @property
     def pmx_index(self) -> int:
@@ -279,9 +279,9 @@ class MmdMaterialSpec(metaclass=_ReloadCompatibleSpecMeta):
         ):
             _string(getattr(self, field), path=f"material.{field}", optional=True)
         _string(self.memo, path="material.memo")
-        _string(self.binding_identity, path="material.binding_identity", optional=True)
-        if self.binding_identity == "":
-            raise ValueError("material.binding_identity must be null or a non-empty string")
+        _string(self.maya_node, path="material.maya_node", optional=True)
+        if self.maya_node == "":
+            raise ValueError("material.maya_node must be null or a non-empty string")
 
     def to_mapping(self) -> dict[str, Any]:
         return {
@@ -305,32 +305,32 @@ class MmdMaterialSpec(metaclass=_ReloadCompatibleSpecMeta):
             "toon_texture_path": self.toon_texture_path,
             "resolved_toon_texture_path": self.resolved_toon_texture_path,
             "memo": self.memo,
-            "binding_identity": self.binding_identity,
+            "maya_node": self.maya_node,
         }
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any]) -> "MmdMaterialSpec":
         mapping = _require_mapping(value, context="material")
         expected = set(cls.__dataclass_fields__)
-        legacy_expected = expected - {"binding_identity"}
-        if "binding_identity" in mapping:
+        legacy_expected = expected - {"maya_node"}
+        if "maya_node" in mapping:
             _require_keys(mapping, expected, context="material")
             return cls(**mapping)
         _require_keys(mapping, legacy_expected, context="material")
         normalized = dict(mapping)
-        normalized["binding_identity"] = None
+        normalized["maya_node"] = None
         return cls(**normalized)
 
 
 @dataclass(frozen=True)
 class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """PMX bone values. ``binding_identity`` is the joint; copy with ``dataclasses.replace``."""
+    """PMX bone values. ``maya_node`` is the joint; copy with ``dataclasses.replace``."""
 
     name: str
     name_english: str = ""
     index: int = 0
     parent_index: int = -1
-    rest_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    pmx_rest_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
     transform_layer: int = 0
     flags: int = 0
     connect_bone_index: Optional[int] = None
@@ -346,7 +346,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
     ik_loop_count: int = 0
     ik_limit_radian: Optional[float] = None
     ik_links: tuple[Mapping[str, Any], ...] = ()
-    binding_identity: Optional[str] = None
+    maya_node: Optional[str] = None
 
     @property
     def pmx_index(self) -> int:
@@ -358,7 +358,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
         _string(self.name_english, path="bone.name_english")
         _integer(self.index, path="bone.index", minimum=0)
         _integer(self.parent_index, path="bone.parent_index", minimum=-1)
-        object.__setattr__(self, "rest_position", _vector(self.rest_position, 3, path="bone.rest_position"))
+        object.__setattr__(self, "pmx_rest_position", _vector(self.pmx_rest_position, 3, path="bone.pmx_rest_position"))
         _integer(self.transform_layer, path="bone.transform_layer", minimum=0)
         _integer(self.flags, path="bone.flags", minimum=0)
         _optional_index(self.connect_bone_index, path="bone.connect_bone_index", allow_parent_root=True)
@@ -380,7 +380,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
         if any(not isinstance(link, _FrozenDict) for link in frozen_links):
             raise TypeError("bone.ik_links entries must be mappings")
         object.__setattr__(self, "ik_links", frozen_links)
-        _string(self.binding_identity, path="bone.binding_identity", optional=True)
+        _string(self.maya_node, path="bone.maya_node", optional=True)
 
     def to_mapping(self) -> dict[str, Any]:
         return {
@@ -388,7 +388,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
             "name_english": self.name_english,
             "index": self.index,
             "parent_index": self.parent_index,
-            "rest_position": list(self.rest_position),
+            "pmx_rest_position": list(self.pmx_rest_position),
             "transform_layer": self.transform_layer,
             "flags": self.flags,
             "connect_bone_index": self.connect_bone_index,
@@ -404,7 +404,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
             "ik_loop_count": self.ik_loop_count,
             "ik_limit_radian": self.ik_limit_radian,
             "ik_links": [_json_value(link) for link in self.ik_links],
-            "binding_identity": self.binding_identity,
+            "maya_node": self.maya_node,
         }
 
     @classmethod
@@ -419,8 +419,8 @@ class MmdRigidBodySpec(metaclass=_ReloadCompatibleSpecMeta):
     """PMX rigid body values; copy with ``dataclasses.replace``.
 
     Position and rotation use the PMX (left-handed) axes, in scene units and degrees.
-    ``binding_identity`` is the rigid body transform and ``related_bone`` the bone
-    joint, both full paths; an empty ``related_bone`` means no bone.
+    ``maya_node`` is the rigid body transform and ``related_bone_node`` the bone
+    joint, both full paths; an empty ``related_bone_node`` means no bone.
     ``shape``: 0 sphere, 1 box, 2 capsule. ``physics_mode``: 0 follows the bone,
     1 simulated, 2 simulated with the position kept on the bone.
     """
@@ -429,7 +429,7 @@ class MmdRigidBodySpec(metaclass=_ReloadCompatibleSpecMeta):
     name_english: str = ""
     shape: int = 0
     physics_mode: int = 0
-    related_bone: str = ""
+    related_bone_node: str = ""
     shape_size: tuple[float, float, float] = (0.5, 0.5, 0.5)
     pmx_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
     pmx_rotation_degrees: tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -441,15 +441,15 @@ class MmdRigidBodySpec(metaclass=_ReloadCompatibleSpecMeta):
     restitution: float = 0.0
     friction: float = 0.5
     index: int = -1
-    binding_identity: str = ""
+    maya_node: str = ""
 
 
 @dataclass(frozen=True)
-class MmdJointSpec(metaclass=_ReloadCompatibleSpecMeta):
+class MmdPhysicsJointSpec(metaclass=_ReloadCompatibleSpecMeta):
     """PMX physics joint values; copy with ``dataclasses.replace``.
 
     Position and rotation use the PMX (left-handed) axes, in scene units and degrees.
-    ``binding_identity`` is the joint transform; ``rigid_body_a`` and ``rigid_body_b``
+    ``maya_node`` is the joint transform; ``rigid_body_a_node`` and ``rigid_body_b_node``
     are rigid body transforms, all full paths; an empty body means none.
     ``joint_type``: 0 is the 6DOF spring, the only type that can be edited.
     """
@@ -457,8 +457,8 @@ class MmdJointSpec(metaclass=_ReloadCompatibleSpecMeta):
     name: str
     name_english: str = ""
     joint_type: int = 0
-    rigid_body_a: str = ""
-    rigid_body_b: str = ""
+    rigid_body_a_node: str = ""
+    rigid_body_b_node: str = ""
     pmx_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
     pmx_rotation_degrees: tuple[float, float, float] = (0.0, 0.0, 0.0)
     translation_limit_min: tuple[float, float, float] = (0.0, 0.0, 0.0)
@@ -468,12 +468,12 @@ class MmdJointSpec(metaclass=_ReloadCompatibleSpecMeta):
     spring_translation: tuple[float, float, float] = (0.0, 0.0, 0.0)
     spring_rotation: tuple[float, float, float] = (0.0, 0.0, 0.0)
     index: int = -1
-    binding_identity: str = ""
+    maya_node: str = ""
 
 
 @dataclass(frozen=True)
 class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """PMX morph values. ``binding_identity`` is the Maya node; copy with ``dataclasses.replace``."""
+    """PMX morph values. ``maya_node`` is the Maya node; copy with ``dataclasses.replace``."""
 
     # Vertex offsets are transient scene-read/export values sourced from the
     # owned blendShape target; they are not persisted as a second JSON copy.
@@ -484,7 +484,7 @@ class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
     panel: int = 0
     morph_type: str = "vertex"
     offsets: tuple[Mapping[str, Any], ...] = ()
-    binding_identity: Optional[str] = None
+    maya_node: Optional[str] = None
     runtime_capability: str = "supported"
     loss_policy: str = "none"
 
@@ -514,7 +514,7 @@ class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
         if any(not isinstance(offset, _FrozenDict) for offset in frozen_offsets):
             raise TypeError("morph.offsets entries must be mappings")
         object.__setattr__(self, "offsets", frozen_offsets)
-        _string(self.binding_identity, path="morph.binding_identity", optional=True)
+        _string(self.maya_node, path="morph.maya_node", optional=True)
         _string(self.runtime_capability, path="morph.runtime_capability")
         if self.runtime_capability not in _RUNTIME_CAPABILITIES:
             raise ValueError(f"morph.runtime_capability must be one of {sorted(_RUNTIME_CAPABILITIES)!r}")
@@ -530,7 +530,7 @@ class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
             "panel": self.panel,
             "morph_type": self.morph_type,
             "offsets": [_json_value(offset) for offset in self.offsets],
-            "binding_identity": self.binding_identity,
+            "maya_node": self.maya_node,
             "runtime_capability": self.runtime_capability,
             "loss_policy": self.loss_policy,
         }

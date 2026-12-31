@@ -34,7 +34,7 @@ def _roundtrip_semistandard(result: Any) -> dict[str, Any]:
     current = composition.coordinator.read_spec(result.root)
     upper_body_2 = next(bone for bone in current.bones if bone.name == "上半身2")
     world = cmds.xform(
-        upper_body_2.binding_identity,
+        upper_body_2.maya_node,
         query=True,
         worldSpace=True,
         translation=True,
@@ -125,8 +125,8 @@ def _run_template(template_id: str) -> dict[str, Any]:
         raise RuntimeError(f"{template_id}: expected {len(result.spec.bones)} joints, got {len(joints)}")
     for bone_index in (0, min(53, len(result.spec.bones) - 1), len(result.spec.bones) - 1):
         bone = next(item for item in result.spec.bones if item.index == bone_index)
-        world = cmds.xform(bone.binding_identity, query=True, worldSpace=True, translation=True)
-        expected = (bone.rest_position[0], bone.rest_position[1], -bone.rest_position[2])
+        world = cmds.xform(bone.maya_node, query=True, worldSpace=True, translation=True)
+        expected = (bone.pmx_rest_position[0], bone.pmx_rest_position[1], -bone.pmx_rest_position[2])
         if any(abs(float(actual) - float(target)) > 1e-5 for actual, target in zip(world, expected)):
             raise RuntimeError(f"{template_id}: world rest mismatch for bone {bone_index}: {world!r} != {expected!r}")
     if len(meshes) != 1:
@@ -137,7 +137,7 @@ def _run_template(template_id: str) -> dict[str, Any]:
     if len(skin_clusters) != 1:
         raise RuntimeError(f"{template_id}: expected one skinCluster, got {skin_clusters!r}")
     influences = cmds.skinCluster(skin_clusters[0], query=True, influence=True) or []
-    root_joint = next(bone.binding_identity for bone in result.spec.bones if bone.index == 0)
+    root_joint = next(bone.maya_node for bone in result.spec.bones if bone.index == 0)
     if root_joint not in influences and root_joint.rsplit("|", 1)[-1] not in influences:
         raise RuntimeError(f"{template_id}: cube is not skinned to root: {influences!r}")
     template = load_model_template(template_id)

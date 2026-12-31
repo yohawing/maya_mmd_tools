@@ -48,7 +48,7 @@ def test_reads_selected_material_without_full_collection_read() -> None:
     material = _repository(cmds).read_material_value("|root", "mat", 0)
 
     assert material.index == 0
-    assert material.binding_identity == "mat"
+    assert material.maya_node == "mat"
     assert material.diffuse == (0.1, 0.2, 0.3, 0.75)
 
 
@@ -61,7 +61,7 @@ def test_reads_material_by_registry_index() -> None:
     material = _repository(cmds).read_material_value_by_index("|root", 1)
 
     assert material.index == 1
-    assert material.binding_identity == "mat1"
+    assert material.maya_node == "mat1"
 
 
 def test_iterates_legacy_material_members_with_bounded_mesh_discovery() -> None:
@@ -76,7 +76,7 @@ def test_iterates_legacy_material_members_with_bounded_mesh_discovery() -> None:
 
     materials = list(_repository(cmds).iter_material_metadata("|root"))
 
-    assert materials[0]["binding_identity"] == "mat"
+    assert materials[0]["maya_node"] == "mat"
     assert materials[0]["index"] == 0
 
 

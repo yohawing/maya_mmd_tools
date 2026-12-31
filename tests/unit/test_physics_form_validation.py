@@ -5,7 +5,7 @@ import json
 import unittest
 from pathlib import Path
 
-from mmd_tools.core.model_authoring_spec import MmdJointSpec, MmdRigidBodySpec
+from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
 from mmd_tools.core.physics_form_validation import (
     PhysicsFormValidationError,
     parse_joint_form,
@@ -19,7 +19,7 @@ def _rigid_values():
         "name_english": "Skirt",
         "shape": 1,
         "physics_mode": 2,
-        "related_bone": "|model|bone",
+        "related_bone_node": "|model|bone",
         "shape_size": "0.5, 1.25, 2.0",
         "pmx_position": "1, 2, 3",
         "pmx_rotation_degrees": "10, 20, 30",
@@ -38,8 +38,8 @@ def _joint_values():
         "name": "joint",
         "name_english": "Joint",
         "joint_type": 4,
-        "rigid_body_a": "|model|a",
-        "rigid_body_b": "|model|b",
+        "rigid_body_a_node": "|model|a",
+        "rigid_body_b_node": "|model|b",
         "pmx_position": "4, 5, 6",
         "pmx_rotation_degrees": "40, 50, 60",
         "translation_limit_min": "-1, -2, -3",
@@ -58,7 +58,7 @@ class TestRigidBodyFormValidation(unittest.TestCase):
         self.assertIsInstance(parsed, MmdRigidBodySpec)
         self.assertEqual(parsed.shape, 1)
         self.assertEqual(parsed.physics_mode, 2)
-        self.assertEqual(parsed.related_bone, "|model|bone")
+        self.assertEqual(parsed.related_bone_node, "|model|bone")
         self.assertEqual(parsed.collision_mask, 0xFF7F)
         self.assertEqual(parsed.shape_size, (0.5, 1.25, 2.0))
         self.assertEqual(parsed.pmx_position, (1.0, 2.0, 3.0))
@@ -70,7 +70,7 @@ class TestRigidBodyFormValidation(unittest.TestCase):
         cases = (
             ("shape", 3, "physics_validation_range"),
             ("physics_mode", -1, "physics_validation_range"),
-            ("related_bone", 9, "physics_validation_text"),
+            ("related_bone_node", 9, "physics_validation_text"),
             ("collision_group", 16, "physics_validation_range"),
             ("collision_mask", 0x10000, "physics_validation_range"),
             ("mass", -0.1, "physics_validation_minimum"),
@@ -106,8 +106,8 @@ class TestJointFormValidation(unittest.TestCase):
     def test_parses_valid_vectors_to_typed_cache(self):
         parsed = parse_joint_form(_joint_values())
 
-        self.assertIsInstance(parsed, MmdJointSpec)
-        self.assertEqual((parsed.rigid_body_a, parsed.rigid_body_b), ("|model|a", "|model|b"))
+        self.assertIsInstance(parsed, MmdPhysicsJointSpec)
+        self.assertEqual((parsed.rigid_body_a_node, parsed.rigid_body_b_node), ("|model|a", "|model|b"))
         self.assertEqual(parsed.translation_limit_min, (-1.0, -2.0, -3.0))
         self.assertEqual(parsed.pmx_position, (4.0, 5.0, 6.0))
         self.assertEqual(parsed.pmx_rotation_degrees, (40.0, 50.0, 60.0))
@@ -115,7 +115,7 @@ class TestJointFormValidation(unittest.TestCase):
     def test_rejects_invalid_joint_values(self):
         cases = (
             ("joint_type", 7, "physics_validation_range"),
-            ("rigid_body_a", 2, "physics_validation_text"),
+            ("rigid_body_a_node", 2, "physics_validation_text"),
             ("translation_limit_min", "0, nan, 1", "physics_validation_finite"),
             ("pmx_position", "0, 1", "physics_validation_vector_length"),
             ("pmx_rotation_degrees", "0, inf, 1", "physics_validation_finite"),

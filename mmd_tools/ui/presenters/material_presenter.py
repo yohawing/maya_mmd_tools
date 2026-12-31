@@ -11,7 +11,7 @@ from maya.api import OpenMaya as om
 
 from ...adapters.maya_cmds_adapter import MayaCmdsAdapter
 from ...core.logger import get_logger
-from ...core.model_authoring_spec import MmdMaterialSpec
+from ...core.model_spec import MmdMaterialSpec
 from ...core.material_read_projection import (
     MaterialDetailProjection,
     MaterialListProjection,
@@ -297,12 +297,12 @@ class MaterialPresenter:
                 display_text = format_indexed_node_label(
                     semantic.index + 1,
                     semantic.name,
-                    semantic.binding_identity,
+                    semantic.maya_node,
                     semantic.name_english,
                 )
 
                 item = QListWidgetItem(display_text)
-                item.setData(Qt.UserRole, semantic.binding_identity)
+                item.setData(Qt.UserRole, semantic.maya_node)
                 item.setData(MATERIAL_INDEX_ROLE, semantic.index)
                 item.setData(MATERIAL_ASSIGNMENT_ROLE, projected.assignment.label)
                 projected_items.append(item)
@@ -384,7 +384,7 @@ class MaterialPresenter:
             projected = projection.item_for_index(material_index)
         except (KeyError, TypeError, ValueError):
             projected = None
-        if projected is None or projected.binding_identity != material_name:
+        if projected is None or projected.maya_node != material_name:
             logger.error("Material list row does not match the current projection")
             self._clear_material_selection()
             return
@@ -513,7 +513,7 @@ class MaterialPresenter:
             result = getattr(self.authoring_coordinator, operation)(root, *args)
             if not isinstance(result, MmdMaterialSpec):
                 raise TypeError("material creation returned an invalid material")
-            binding = result.binding_identity
+            binding = result.maya_node
             if not isinstance(binding, str) or not binding:
                 raise TypeError("created material has no Maya binding identity")
             self.load_materials()
@@ -656,7 +656,7 @@ class MaterialPresenter:
             ):
                 raise RuntimeError("selected material detail routing is unavailable")
             projected = projection.item_for_index(index)
-            if projected.binding_identity != material_name:
+            if projected.maya_node != material_name:
                 raise RuntimeError("selected material detail binding is stale")
             coordinator = self.authoring_coordinator
             if coordinator is None:
@@ -946,21 +946,21 @@ class MaterialPresenter:
 
     def _update_selected_material_row(self, material: MmdMaterialSpec) -> None:
         """Update only the selected material row after a successful Apply."""
-        binding_identity = material.binding_identity
+        maya_node = material.maya_node
         material_list = self.view.material_list
         count = material_list.count()
         if type(count) is not int:
             return
         for row in range(count):
             item = material_list.item(row)
-            if item is None or item.data(Qt.UserRole) != binding_identity:
+            if item is None or item.data(Qt.UserRole) != maya_node:
                 continue
             item.setData(MATERIAL_INDEX_ROLE, material.index)
             item.setText(
                 format_indexed_node_label(
                     material.index + 1,
                     material.name,
-                    binding_identity,
+                    maya_node,
                     material.name_english,
                 )
             )

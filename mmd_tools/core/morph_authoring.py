@@ -1,4 +1,4 @@
-"""Pure PMX morph authoring operations over :mod:`model_authoring_spec`.
+"""Pure PMX morph authoring operations over :mod:`model_spec`.
 
 The functions in this module deliberately operate on immutable semantic
 specifications.  They validate PMX morph offset payloads before returning a
@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 import math
 from typing import Any
 
-from mmd_tools.core.model_authoring_spec import MmdModelAuthoringSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdModelAuthoringSpec, MmdMorphSpec
 
 
 class MorphAuthoringError(ValueError):
@@ -84,7 +84,7 @@ def classify_morph_change(old: MmdMorphSpec, new: MmdMorphSpec) -> str:
     }
     if not changed:
         return "noop"
-    if {"index", "binding_identity", "morph_type", "runtime_capability", "loss_policy"} & changed:
+    if {"index", "maya_node", "morph_type", "runtime_capability", "loss_policy"} & changed:
         return "structural"
     if "offsets" in changed:
         if old.morph_type != new.morph_type or not _offset_values_patch_safe(old, new):

@@ -27,7 +27,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_REGISTRY_ROOT,
     ATTR_MMD_REGISTRY_SCHEMA,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelAuthoringSpec
 from mmd_tools.core.model_template import MmdModelTemplate, instantiate_model_template
 
 
@@ -92,7 +92,7 @@ class MayaModelTemplateInitializer:
 
             bound_materials, shader, shading_group = self._create_materials(root, template)
             root_joint = next(
-                (bone.binding_identity for bone in bound_bones if bone.index == 0),
+                (bone.maya_node for bone in bound_bones if bone.index == 0),
                 None,
             )
             if root_joint is None:
@@ -190,8 +190,8 @@ class MayaModelTemplateInitializer:
             # PMX uses a right-handed Z-forward coordinate system while the
             # Maya importer stores the mirrored Z value.  Preserve world rest
             # positions by applying the same conversion used by capture_rest.
-            self._set_joint_world_position(joint, bone.rest_position)
-        return tuple(replace(bone, binding_identity=bindings[bone.index]) for bone in template.spec.bones)
+            self._set_joint_world_position(joint, bone.pmx_rest_position)
+        return tuple(replace(bone, maya_node=bindings[bone.index]) for bone in template.spec.bones)
 
     def _set_joint_world_position(self, joint: str, pmx_position: Sequence[float]) -> None:
         maya_position = (float(pmx_position[0]), float(pmx_position[1]), -float(pmx_position[2]))
@@ -254,7 +254,7 @@ class MayaModelTemplateInitializer:
                 bound, shader, shading_group = authoring.create_material(root, material)
             except Exception as exc:
                 raise MayaModelTemplateInitializerError(f"failed to create template material: {exc}") from exc
-            if not isinstance(bound, MmdMaterialSpec) or bound.binding_identity != shader:
+            if not isinstance(bound, MmdMaterialSpec) or bound.maya_node != shader:
                 raise MayaModelTemplateInitializerError("material authoring returned an invalid bound spec")
             if not isinstance(shader, str) or not shader or shader.startswith("|"):
                 raise MayaModelTemplateInitializerError(f"material shader identity must be a DG name: {shader!r}")

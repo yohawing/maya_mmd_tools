@@ -51,11 +51,11 @@ for bone in scene.get_model_skeleton(root)["bones"]:
 ```python
 from dataclasses import replace
 
-from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
+from mmd_tools.model_editor import ModelEditor
 from mmd_tools.services.scene_model_service import SceneModelService
 
 root = SceneModelService().list_mmd_models()[0]
-editor = build_maya_authoring_composition().coordinator
+editor = ModelEditor()
 model = editor.read_spec(root)
 
 material = editor.update_material(root, replace(model.materials[0], diffuse=(1.0, 0.8, 0.8, 1.0)))
@@ -74,7 +74,7 @@ print(material.diffuse, bone.name_english, morph.name_english)
 ```python
 from dataclasses import replace
 
-from mmd_tools.core.physics_authoring import read_rigid_bodies, set_physics_enabled, update_rigid_body
+from mmd_tools.core.physics import read_rigid_bodies, set_physics_enabled, update_rigid_body
 from mmd_tools.services.scene_model_service import SceneModelService
 
 root = SceneModelService().list_mmd_models()[0]
@@ -85,7 +85,7 @@ for body in read_rigid_bodies(root):
 set_physics_enabled(root, True)
 ```
 
-位置と回転はPMXの座標系（Z軸の向きがMayaと逆）で、回転は度です。`related_bone`には骨のジョイントを、`rigid_body_a`と`rigid_body_b`には剛体の`binding_identity`を渡します。
+位置と回転はPMXの座標系（Z軸の向きがMayaと逆）で、回転は度です。`related_bone_node`には骨のジョイントを、`rigid_body_a_node`と`rigid_body_b_node`には剛体の`maya_node`を渡します。
 
 ## MMD Control Rigで編集してベイクする
 

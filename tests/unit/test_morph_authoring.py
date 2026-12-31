@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import pytest
 
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,

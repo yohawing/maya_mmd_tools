@@ -15,7 +15,7 @@ from mmd_tools.converters.vmd_morph_mapping import build_morph_mappings
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core.constants import ATTR_MMD_SOURCE_VERTEX_INDICES
 from mmd_tools.core.mmd_parser import parse_pmx_file
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMorphSpec
 from tests.common.maya_plugin_setup import load_mmd_tools_plugin
 from tests.common.maya_test_base import MayaTestBase
 
@@ -36,7 +36,7 @@ class TestVertexMorphOffsetEdit(MayaTestBase):
         )
         self.root = created.root
         shading_group = cmds.listConnections(
-            created.spec.materials[0].binding_identity, type="shadingEngine"
+            created.spec.materials[0].maya_node, type="shadingEngine"
         )[0]
         self.meshes = []
         for mesh_index in range(2):

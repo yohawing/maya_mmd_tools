@@ -21,7 +21,7 @@ from tests.common.maya_coordinate_oracle import (
     reflected_mmd_euler_matrix,
     saved_bind_pose_world_matrix,
 )
-from mmd_tools.core import physics_authoring
+from mmd_tools.core import physics
 from mmd_tools.core.mmd_parser import parse_pmx_file
 from mmd_tools.core.pmx_data.morph import PmxMorphType
 from mmd_tools.core.physics_dag_descriptor import find_group, find_shapes
@@ -154,7 +154,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
 
     @staticmethod
     def _rigid_apply_view(values, parsed, targets):
-        binding = tuple(values["related_bone"])
+        binding = tuple(values["related_bone_node"])
         return SimpleNamespace(
             rigid_name_edit=_TextControl(targets["name"]),
             rigid_name_english_edit=_TextControl(targets["name_english"]),
@@ -178,8 +178,8 @@ class TestPhysicsRoundTrip(MayaTestBase):
     @staticmethod
     def _joint_apply_view(values, parsed, targets):
         bindings = {
-            "joint_body_a": tuple(values["rigid_body_a"]),
-            "joint_body_b": tuple(values["rigid_body_b"]),
+            "joint_body_a": tuple(values["rigid_body_a_node"]),
+            "joint_body_b": tuple(values["rigid_body_b_node"]),
         }
         return SimpleNamespace(
             joint_name_edit=_TextControl(targets["name"]),
@@ -227,9 +227,9 @@ class TestPhysicsRoundTrip(MayaTestBase):
         )
         joint_shape = joint_pairs[0][1]
 
-        world = physics_authoring.find_physics_world_shape(root)
+        world = physics.find_physics_world_shape(root)
         self.assertIsNotNone(world)
-        solvers = physics_authoring.world_solvers(root, world)
+        solvers = physics.world_solvers(root, world)
         self.assertTrue(solvers)
         solver = solvers[0]
         presenter.view = SimpleNamespace()
@@ -245,10 +245,10 @@ class TestPhysicsRoundTrip(MayaTestBase):
         cmds.currentTime(0)
 
         rigid_transform = cmds.listRelatives(rigid_shape, parent=True, fullPath=True)[0]
-        rigid_values = presenter._rigid_body_form(physics_authoring.read_rigid_body(root, rigid_transform))
+        rigid_values = presenter._rigid_body_form(physics.read_rigid_body(root, rigid_transform))
         rigid_parsed = parse_rigid_body_form({
             **rigid_values,
-            "related_bone": rigid_values["related_bone"][0],
+            "related_bone_node": rigid_values["related_bone_node"][0],
             "collision_mask": int(rigid_values["collision_mask"], 0),
         })
         rigid_targets = {
@@ -284,11 +284,11 @@ class TestPhysicsRoundTrip(MayaTestBase):
         self.assertAlmostEqual(cmds.getAttr(f"{rigid_shape}.mass"), rigid_targets["mass"])
 
         joint_transform = cmds.listRelatives(joint_shape, parent=True, fullPath=True)[0]
-        joint_values = presenter._joint_form(physics_authoring.read_joint(root, joint_transform))
+        joint_values = presenter._joint_form(physics.read_joint(root, joint_transform))
         joint_parsed = parse_joint_form({
             **joint_values,
-            "rigid_body_a": joint_values["rigid_body_a"][0],
-            "rigid_body_b": joint_values["rigid_body_b"][0],
+            "rigid_body_a_node": joint_values["rigid_body_a_node"][0],
+            "rigid_body_b_node": joint_values["rigid_body_b_node"][0],
         })
         self.assertEqual(joint_parsed.joint_type, 0)
         joint_targets = {
@@ -432,11 +432,11 @@ class TestPhysicsRoundTrip(MayaTestBase):
             self.assertTrue(cmds.objExists(joint_shape), "rigid-body deletion must not cascade-delete joints")
             self.assertEqual(cmds.getAttr(f"{joint_shape}.{fallback_attr}"), -1)
             self.assertFalse(cmds.listConnections(f"{joint_shape}.{message_attr}", source=True, destination=False))
-        physics_authoring.create_rigid_body(root)
+        physics.create_rigid_body(root)
         rigid_pairs = find_shapes(rb_group, "mmdRigidBodyShape")
         created_rigid_shape = self._shape_by_index(rigid_pairs, original_rigid_max + 1)
         duplicate_source, duplicate_source_shape = rigid_pairs[0]
-        physics_authoring.duplicate_rigid_body(root, physics_authoring.read_rigid_body(root, duplicate_source))
+        physics.duplicate_rigid_body(root, physics.read_rigid_body(root, duplicate_source))
         rigid_pairs = find_shapes(rb_group, "mmdRigidBodyShape")
         duplicated_rigid_shape = self._shape_by_index(rigid_pairs, original_rigid_max + 2)
         self.assertEqual(len({cmds.getAttr(f"{shape}.pmxIndex") for _transform, shape in rigid_pairs}), len(rigid_pairs))
@@ -470,10 +470,10 @@ class TestPhysicsRoundTrip(MayaTestBase):
         presenter._current_kind = "joint"
         presenter._current_shape = deleted_joint_shape
         presenter.delete_item()
-        physics_authoring.create_joint(root)
+        physics.create_physics_joint(root)
         joint_pairs = find_shapes(jt_group, "mmdPhysicsJointShape")
         created_joint_shape = self._shape_by_index(joint_pairs, original_joint_max + 1)
-        physics_authoring.duplicate_joint(root, physics_authoring.read_joint(root, joint_pairs[0][0]))
+        physics.duplicate_physics_joint(root, physics.read_joint(root, joint_pairs[0][0]))
         joint_pairs = find_shapes(jt_group, "mmdPhysicsJointShape")
         duplicated_joint_shape = self._shape_by_index(joint_pairs, original_joint_max + 2)
         self.assertEqual(len({cmds.getAttr(f"{shape}.pmxIndex") for _transform, shape in joint_pairs}), len(joint_pairs))

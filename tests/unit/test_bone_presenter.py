@@ -8,7 +8,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
 )
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from tests.common.mock_ui import attach_mocks
 from tests.common.maya_test_base import MayaTestBase
@@ -422,7 +422,7 @@ class TestBonePresenter(MayaTestBase):
             "テストボーン1",
             name_english="test_bone1",
             index=0,
-            binding_identity=self.test_bone1,
+            maya_node=self.test_bone1,
         )
         coordinator = Mock()
         coordinator.read_bone_value.return_value = existing

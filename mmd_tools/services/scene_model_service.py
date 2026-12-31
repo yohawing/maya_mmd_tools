@@ -109,7 +109,7 @@ class SceneModelService:
 
         bones = []
         for bone in metadata:
-            joint = bone["binding_identity"]
+            joint = bone["maya_node"]
             matrix = resolve_imported_bind_world_matrix(joint)
             bones.append({
                 "index": bone["index"],
@@ -117,7 +117,7 @@ class SceneModelService:
                 "name_english": bone["name_english"],
                 "parent_index": bone["parent_index"],
                 "joint": joint,
-                "pmx_rest_position": list(bone["rest_position"]),
+                "pmx_rest_position": list(bone["pmx_rest_position"]),
                 "bind_world_matrix": [float(value) for value in matrix],
             })
         return {"model_root": root, "bones": bones}

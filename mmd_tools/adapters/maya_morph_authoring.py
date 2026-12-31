@@ -37,7 +37,7 @@ from mmd_tools.core.constants import (
 from mmd_tools.core import maya_mesh_utils, maya_name_utils
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.display_frame_metadata import is_facial_frame
-from mmd_tools.core.model_authoring_spec import MmdModelAuthoringSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdModelAuthoringSpec, MmdMorphSpec
 from mmd_tools.core.morph_binding_resolver import (
     MorphBinding,
     MorphBindingRequest,
@@ -105,8 +105,8 @@ def apply_morph_value_patch(
     """
     if not isinstance(old_morph, MmdMorphSpec) or not isinstance(new_morph, MmdMorphSpec):
         _fail("old_morph and new_morph must be MmdMorphSpec values")
-    binding = old_morph.binding_identity
-    if not isinstance(binding, str) or not binding or new_morph.binding_identity != binding:
+    binding = old_morph.maya_node
+    if not isinstance(binding, str) or not binding or new_morph.maya_node != binding:
         _fail("morph binding identity cannot change in a value patch")
     if old_morph.index != new_morph.index:
         _fail("morph index cannot change in a value patch")
@@ -340,7 +340,7 @@ def apply_morph_create(
     root = _require_root(adapter, root)
     if not isinstance(morph, MmdMorphSpec):
         _fail("morph must be an MmdMorphSpec")
-    if morph.binding_identity is not None:
+    if morph.maya_node is not None:
         _fail("new morph must not supply a binding identity")
     if morph.offsets:
         _fail("morph creation requires empty offsets; apply offsets separately")
@@ -389,7 +389,7 @@ def apply_morph_create(
         str(_call(adapter, "create_node", "network", name=f"mmdMorph_{new_index}")),
     )
     _ensure_attr(adapter, node, "weight", "double", default=0.0, keyable=True)
-    bound = replace(candidate, binding_identity=node)
+    bound = replace(candidate, maya_node=node)
     _write_morph(adapter, node, bound)
     registry_api.register_model_members(registry, REGISTRY_CATEGORY_MORPH, [node])
     if controller is None:
@@ -717,7 +717,7 @@ def _capture_vertex_reindex_state(
                 name=str(record["name"]),
                 index=index,
                 morph_type="vertex",
-                binding_identity=str(record["binding"]),
+                maya_node=str(record["binding"]),
             ),
             controller_slot=index,
             destination_values=controller_state[index]["destinations"],
@@ -909,7 +909,7 @@ def apply_morph_spec_change(
 ) -> MmdModelAuthoringSpec:
     """Apply one precomputed semantic morph change to Maya bindings.
 
-    Existing morphs are matched by ``binding_identity`` rather than their PMX
+    Existing morphs are matched by ``maya_node`` rather than their PMX
     index.  New morphs must have no binding; returned specs contain the newly
     created canonical network-node identities.  The function validates the
     complete scene/controller plan before performing any writes.
@@ -927,19 +927,19 @@ def apply_morph_spec_change(
     old_by_binding = _validate_old_bindings(adapter, old_spec, owned)
     old_bindings = set(old_by_binding)
     new_existing = [
-        replace(morph, binding_identity=_canonical_node(adapter, str(morph.binding_identity)))
+        replace(morph, maya_node=_canonical_node(adapter, str(morph.maya_node)))
         for morph in new_spec.morphs
-        if morph.binding_identity is not None
+        if morph.maya_node is not None
     ]
-    if len({morph.binding_identity for morph in new_existing}) != len(new_existing):
+    if len({morph.maya_node for morph in new_existing}) != len(new_existing):
         _fail("new_spec contains duplicate morph binding identities")
-    unknown = {morph.binding_identity for morph in new_existing} - old_bindings
+    unknown = {morph.maya_node for morph in new_existing} - old_bindings
     if unknown:
         _fail(f"new_spec contains unknown morph bindings: {sorted(unknown)!r}")
 
-    new_by_old_binding = {morph.binding_identity: morph for morph in new_existing}
+    new_by_old_binding = {morph.maya_node: morph for morph in new_existing}
     deleted = [old_by_binding[binding] for binding in old_bindings - set(new_by_old_binding)]
-    created = [morph for morph in new_spec.morphs if morph.binding_identity is None]
+    created = [morph for morph in new_spec.morphs if morph.maya_node is None]
     _validate_vertex_oracle(old_by_binding, new_by_old_binding, deleted, created)
     rebuild_types = _runtime_rebuild_types(old_by_binding, new_by_old_binding, deleted, created)
     rebuilders = _validate_runtime_rebuilders(rebuild_types, runtime_rebuilders)
@@ -975,13 +975,13 @@ def apply_morph_spec_change(
         morph.index: morph for morph in new_existing
     }
     bound_morphs = tuple(
-        replace(morph, binding_identity=created_nodes[morph.index])
-        if morph.binding_identity is None
+        replace(morph, maya_node=created_nodes[morph.index])
+        if morph.maya_node is None
         else canonical_existing[morph.index]
         for morph in new_spec.morphs
     )
     bound_spec = replace(new_spec, morphs=bound_morphs)
-    bound_by_identity = {morph.binding_identity: morph for morph in bound_morphs}
+    bound_by_identity = {morph.maya_node: morph for morph in bound_morphs}
 
     for binding, morph in bound_by_identity.items():
         if binding is None or binding in created_nodes.values():
@@ -991,7 +991,7 @@ def apply_morph_spec_change(
     _apply_controller_plan(adapter, controller, controller_plan, bound_spec, created_nodes)
     _apply_vertex_target_plan(adapter, controller, vertex_target_plan)
 
-    deleted_nodes = [morph.binding_identity for morph in deleted if morph.binding_identity is not None]
+    deleted_nodes = [morph.maya_node for morph in deleted if morph.maya_node is not None]
     if deleted_nodes:
         registry_api.unregister_model_members(registry, REGISTRY_CATEGORY_MORPH, deleted_nodes)
         for node in deleted_nodes:
@@ -1025,11 +1025,11 @@ def _validate_non_morph_sections(old: MmdModelAuthoringSpec, new: MmdModelAuthor
 
 
 def _reject_policy_edits(old: MmdModelAuthoringSpec, new: MmdModelAuthoringSpec) -> None:
-    old_by_binding = {morph.binding_identity: morph for morph in old.morphs if morph.binding_identity}
+    old_by_binding = {morph.maya_node: morph for morph in old.morphs if morph.maya_node}
     for morph in new.morphs:
         if morph.morph_type not in _UNSUPPORTED_TYPES:
             continue
-        prior = old_by_binding.get(morph.binding_identity)
+        prior = old_by_binding.get(morph.maya_node)
         if prior is None or prior.to_mapping() != morph.to_mapping():
             _fail(f"{morph.morph_type} morph authoring is policy-rejected")
 
@@ -1041,9 +1041,9 @@ def _validate_old_bindings(
 ) -> dict[str, MmdMorphSpec]:
     result: dict[str, MmdMorphSpec] = {}
     for morph in spec.morphs:
-        if not morph.binding_identity:
+        if not morph.maya_node:
             _fail(f"old morph {morph.index} has no binding identity")
-        binding = _canonical_node(adapter, morph.binding_identity)
+        binding = _canonical_node(adapter, morph.maya_node)
         if binding not in owned:
             _fail(f"morph binding {binding!r} is not registry-owned")
         if binding in result:
@@ -1575,7 +1575,7 @@ def _controller_plan(
     old_by_binding: Mapping[str, MmdMorphSpec],
 ) -> dict[str, Any]:
     new_index_by_binding = {
-        morph.binding_identity: morph.index for morph in new_spec.morphs if morph.binding_identity is not None
+        morph.maya_node: morph.index for morph in new_spec.morphs if morph.maya_node is not None
     }
     inputs: dict[str, tuple[str | None, float]] = {}
     outputs: dict[str, tuple[str, ...]] = {}
@@ -1642,12 +1642,12 @@ def _apply_controller_plan(
 
     for morph in spec.morphs:
         input_plug = f"{controller}.inputWeight[{morph.index}]"
-        if morph.binding_identity in created_nodes.values():
+        if morph.maya_node in created_nodes.values():
             _call(adapter, "set_attr", input_plug, 0.0)
         _call(adapter, "set_attr", input_plug, keyable=True)
         _assign_controller_alias(adapter, controller, morph.index, morph.name)
         if morph.morph_type != "vertex":
-            _call(adapter, "connect_attr", f"{controller}.outputWeight[{morph.index}]", f"{morph.binding_identity}.weight", force=True)
+            _call(adapter, "connect_attr", f"{controller}.outputWeight[{morph.index}]", f"{morph.maya_node}.weight", force=True)
 
     _write_controller_topology(adapter, controller, spec.morphs)
 

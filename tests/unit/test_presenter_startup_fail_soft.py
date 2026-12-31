@@ -6,13 +6,13 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.physics_authoring import connected_node  # noqa: E402
+from mmd_tools.core.physics import connected_node  # noqa: E402
 
 
 def test_missing_physics_message_attribute_is_unbound_without_querying_connections():
     with (
-        patch("mmd_tools.core.physics_authoring.cmds.objExists", return_value=False),
-        patch("mmd_tools.core.physics_authoring.cmds.listConnections") as connections,
+        patch("mmd_tools.core.physics.cmds.objExists", return_value=False),
+        patch("mmd_tools.core.physics.cmds.listConnections") as connections,
     ):
         assert connected_node("legacyRigidShape", "relatedBone") == ""
 
@@ -21,9 +21,9 @@ def test_missing_physics_message_attribute_is_unbound_without_querying_connectio
 
 def test_invalid_physics_message_plug_is_unbound_during_startup_scan():
     with (
-        patch("mmd_tools.core.physics_authoring.cmds.objExists", return_value=True),
+        patch("mmd_tools.core.physics.cmds.objExists", return_value=True),
         patch(
-            "mmd_tools.core.physics_authoring.cmds.listConnections",
+            "mmd_tools.core.physics.cmds.listConnections",
             side_effect=RuntimeError("No object matches name"),
         ),
     ):

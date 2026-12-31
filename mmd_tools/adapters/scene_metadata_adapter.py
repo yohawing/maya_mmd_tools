@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
 import copy
 from typing import Any, Protocol
 
-from mmd_tools.core import model_authoring_spec as _authoring_spec
+from mmd_tools.core import model_spec as _authoring_spec
 from mmd_tools.adapters.transaction_runner import TransactionFailure, TransactionRunner
 
 

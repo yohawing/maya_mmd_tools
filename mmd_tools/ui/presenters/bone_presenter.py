@@ -6,7 +6,7 @@ from typing import Protocol
 
 from mmd_tools.adapters import MayaCmdsAdapter
 from mmd_tools.core.bone_authoring import BONE_VALUE_FLAG_MASK, BoneResetPlan
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from ...core.logger import get_logger
 from ...core.maya_attribute_utils import get_attribute
 from ...core.maya_scene_utils import object_exists
@@ -539,7 +539,7 @@ class BonePresenter:
                 )
             )
             return False
-        if not isinstance(result, MmdBoneSpec) or not result.binding_identity:
+        if not isinstance(result, MmdBoneSpec) or not result.maya_node:
             self.app_state.emit_status(
                 tr_message_format(
                     "bone_authoring_failed",
@@ -548,7 +548,7 @@ class BonePresenter:
                 )
             )
             return False
-        binding = result.binding_identity
+        binding = result.maya_node
         item = QListWidgetItem(
             format_indexed_node_label(result.index, result.name, binding, result.name_english)
         )
@@ -1170,7 +1170,7 @@ class BonePresenter:
                 (bone for bone in spec.bones if bone.index == self.current_bone_index),
                 None,
             )
-            if existing is None or existing.binding_identity != self.current_bone:
+            if existing is None or existing.maya_node != self.current_bone:
                 raise ValueError("selected bone is not the current registered binding")
 
             # Position, connect target, and tail offset are derived/restored by
@@ -1358,20 +1358,20 @@ class BonePresenter:
         self._registered_indices[self.current_bone] = self.current_bone_index
         self._store_bone_data()
 
-    def _resolve_bone_reference(self, spec, display_name, field, binding_identity=None):
+    def _resolve_bone_reference(self, spec, display_name, field, maya_node=None):
         """Resolve one UI label to a unique registered semantic bone index."""
-        if binding_identity:
+        if maya_node:
             exact = [
                 bone.index
                 for bone in spec.bones
-                if bone.binding_identity == binding_identity
+                if bone.maya_node == maya_node
             ]
             if len(exact) == 1:
                 return exact[0]
             raise ValueError(f"{field} no longer identifies a registered bone")
         matches = []
         for bone in spec.bones:
-            binding = bone.binding_identity
+            binding = bone.maya_node
             labels = {bone.name, bone.name_english}
             if binding:
                 labels.update((binding, self._get_bone_display_name(binding)))

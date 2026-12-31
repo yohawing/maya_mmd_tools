@@ -17,7 +17,7 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core import mmd_control_rig_range
 from mmd_tools.core import secondary_bone_controls as controls
-from mmd_tools.core.physics_authoring import set_physics_enabled
+from mmd_tools.core.physics import set_physics_enabled
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase

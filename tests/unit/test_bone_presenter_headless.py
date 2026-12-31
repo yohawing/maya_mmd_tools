@@ -22,7 +22,7 @@ from mmd_tools.core.constants import (  # noqa: E402
     ATTR_MMD_IK_TARGET_INDEX,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag  # noqa: E402
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdBoneSpec,
     MmdModelAuthoringSpec,
     MmdModelSpec,
@@ -431,7 +431,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             "new_joint",
             name_english="new_joint",
             index=2,
-            binding_identity="|model|new_joint",
+            maya_node="|model|new_joint",
         )
         adapter = _FakeMayaAdapter(selection=["|model|new_joint"])
         presenter, view, app_state, _ = _make_presenter(adapter, coordinator)
@@ -536,7 +536,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         coordinator = Mock()
         spec = MmdModelAuthoringSpec(
             model=MmdModelSpec("Model"),
-            bones=(MmdBoneSpec("center", index=0, binding_identity=TEST_BONE),),
+            bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
             current_spec=spec,
@@ -560,7 +560,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         coordinator = Mock()
         current = MmdModelAuthoringSpec(
             model=MmdModelSpec("Model"),
-            bones=(MmdBoneSpec("center", index=0, binding_identity=TEST_BONE),),
+            bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
         target = MmdModelAuthoringSpec(
             model=current.model,
@@ -568,8 +568,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
                 MmdBoneSpec(
                     "center",
                     index=0,
-                    rest_position=(1.0, 2.0, 3.0),
-                    binding_identity=TEST_BONE,
+                    pmx_rest_position=(1.0, 2.0, 3.0),
+                    maya_node=TEST_BONE,
                 ),
             ),
         )
@@ -598,7 +598,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         coordinator = Mock()
         current = MmdModelAuthoringSpec(
             model=MmdModelSpec("Model"),
-            bones=(MmdBoneSpec("center", index=0, binding_identity=TEST_BONE),),
+            bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
         target = MmdModelAuthoringSpec(
             model=current.model,
@@ -606,8 +606,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
                 MmdBoneSpec(
                     "center",
                     index=0,
-                    rest_position=(1.0, 2.0, 3.0),
-                    binding_identity=TEST_BONE,
+                    pmx_rest_position=(1.0, 2.0, 3.0),
+                    maya_node=TEST_BONE,
                 ),
             ),
         )
@@ -921,12 +921,12 @@ class TestBonePresenterHeadless(unittest.TestCase):
         first = MmdBoneSpec(
             "同名",
             index=1,
-            binding_identity="|model_a|Skeleton|same_name",
+            maya_node="|model_a|Skeleton|same_name",
         )
         second = MmdBoneSpec(
             "同名",
             index=2,
-            binding_identity="|model_b|Skeleton|same_name",
+            maya_node="|model_b|Skeleton|same_name",
         )
         spec = MmdModelAuthoringSpec(model=MmdModelSpec("Model"), bones=(first, second))
 
@@ -934,7 +934,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             spec,
             "same_name:同名",
             "IK target",
-            second.binding_identity,
+            second.maya_node,
         )
 
         self.assertEqual(resolved, 2)
@@ -950,9 +950,9 @@ class TestBonePresenterHeadless(unittest.TestCase):
                 flags=int(PmxBoneFlag.CONNECT_BONE),
                 connect_bone_index=4,
                 tail_offset=(0.0, 2.0, 0.0),
-                rest_position=(9.0, 8.0, 7.0),
-                binding_identity=TEST_BONE,
-            ), MmdBoneSpec("tail", index=4, binding_identity="tail_jnt")),
+                pmx_rest_position=(9.0, 8.0, 7.0),
+                maya_node=TEST_BONE,
+            ), MmdBoneSpec("tail", index=4, maya_node="tail_jnt")),
         )
         presenter, view, app_state, adapter = _make_presenter(adapter=adapter, coordinator=coordinator)
         app_state.current_model_root = TEST_MODEL
@@ -972,7 +972,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         self.assertEqual(replacement.tail_offset, (0.0, 2.0, 0.0))
         self.assertEqual(replacement.connect_bone_index, 4)
         self.assertTrue(replacement.flags & PmxBoneFlag.CONNECT_BONE)
-        self.assertEqual(replacement.rest_position, (9.0, 8.0, 7.0))
+        self.assertEqual(replacement.pmx_rest_position, (9.0, 8.0, 7.0))
         self.assertIsNone(replacement.grant_parent_index)
         self.assertIsNone(replacement.ik_target_index)
         self.assertEqual(
@@ -983,7 +983,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_apply_changes_value_patch_updates_selected_row_without_full_reload(self):
         coordinator = Mock()
-        existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
+        existing = MmdBoneSpec("center", index=3, maya_node=TEST_BONE)
         coordinator.read_bone_value.return_value = existing
         coordinator.update_bone.side_effect = lambda _root, bone: bone
         presenter, view, app_state, _adapter = _make_presenter(
@@ -1033,12 +1033,12 @@ class TestBonePresenterHeadless(unittest.TestCase):
             grant_ratio=0.3333,
             ik_target_index=1,
             ik_limit_radian=1.0,
-            binding_identity=TEST_BONE,
+            maya_node=TEST_BONE,
         )
         coordinator.read_bone_value.return_value = existing
         coordinator.read_spec.return_value = MmdModelAuthoringSpec(
             model=MmdModelSpec("Model"),
-            bones=(existing, MmdBoneSpec("parent", index=1, binding_identity="parent_jnt")),
+            bones=(existing, MmdBoneSpec("parent", index=1, maya_node="parent_jnt")),
         )
         presenter, view, app_state, _adapter = _make_presenter(
             adapter=_FakeMayaAdapter(), coordinator=coordinator
@@ -1072,7 +1072,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_apply_changes_structural_edit_keeps_full_route(self):
         coordinator = Mock()
-        existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
+        existing = MmdBoneSpec("center", index=3, maya_node=TEST_BONE)
         coordinator.read_bone_value.return_value = existing
         coordinator.read_spec.return_value = MmdModelAuthoringSpec(
             model=MmdModelSpec("Model"),
@@ -1112,7 +1112,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             flags=structural_flags,
             connect_bone_index=4,
             external_parent_key=7,
-            binding_identity=TEST_BONE,
+            maya_node=TEST_BONE,
         )
         coordinator.update_bone.side_effect = lambda _root, bone: bone
 

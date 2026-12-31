@@ -15,7 +15,7 @@ import json
 import math
 from typing import Any
 
-from .model_authoring_spec import MmdModelAuthoringSpec
+from .model_spec import MmdModelAuthoringSpec
 
 
 # Version 2 intentionally makes provenance and license metadata mandatory.

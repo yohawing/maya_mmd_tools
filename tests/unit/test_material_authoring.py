@@ -13,7 +13,7 @@ from mmd_tools.core.material_authoring import (
     reindex_materials,
     replace_material,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
     MmdModelSpec,
@@ -147,7 +147,7 @@ def test_move_material_swaps_adjacent_identity_and_material_morph_reference_only
 
     assert [(item.index, item.name) for item in result.materials] == [(0, "B"), (1, "A"), (2, "C")]
     assert [offset["material_index"] for offset in result.morphs[0].offsets] == [0]
-    assert [item.binding_identity for item in result.materials] == [None, None, None]
+    assert [item.maya_node for item in result.materials] == [None, None, None]
     assert [(item.index, item.name) for item in spec.materials] == [(0, "A"), (1, "B"), (2, "C")]
 
 

@@ -477,7 +477,7 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
         QApplication.processEvents()
         coordinator = self.window.authoring_composition.coordinator
         apply_spy = ActionInvocationSpy.wrap(
-            "MayaModelAuthoringCoordinator.write_display_frames",
+            "ModelEditor.write_display_frames",
             coordinator.write_display_frames,
             view.apply_btn,
         )
@@ -561,7 +561,7 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
         QApplication.processEvents()
         coordinator = self.window.authoring_composition.coordinator
         apply_spy = ActionInvocationSpy.wrap(
-            "MayaModelAuthoringCoordinator.write_display_frames.two_model",
+            "ModelEditor.write_display_frames.two_model",
             coordinator.write_display_frames,
             view.apply_btn,
         )

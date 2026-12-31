@@ -126,7 +126,7 @@ class _Gateway:
 
 def _native_adapter(unavailable=False):
     material = _material()
-    shader = str(material.binding_identity)
+    shader = str(material.maya_node)
     cmds = FakeCmdsAdapter()
     cmds.types[shader] = "dx11Shader"
     cmds.types["materialSG"] = "shadingEngine"
@@ -151,7 +151,7 @@ def test_python_owns_outline_policy_and_semantic_write_expansion(monkeypatch):
         "|Model_root", old, new, True, outline_target_sink=sink
     ) == new
     root, shader, index, updates, preimage, target = gateway.calls[0]
-    assert (root, shader, index) == ("|Model_root", old.binding_identity, old.index)
+    assert (root, shader, index) == ("|Model_root", old.maya_node, old.index)
     assert updates == [
         {"field": "name_english", "value": "New"},
         {"field": "edge_size", "value": 1.25},

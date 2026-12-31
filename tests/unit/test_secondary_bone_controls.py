@@ -5,7 +5,7 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from mmd_tools.core import physics_authoring, secondary_bone_controls as controls
+from mmd_tools.core import physics, secondary_bone_controls as controls
 
 
 class SecondaryBoneControlsTests(unittest.TestCase):
@@ -51,11 +51,11 @@ class SecondaryBoneControlsTests(unittest.TestCase):
     def test_physics_toggle_updates_existing_world(self):
         cmds = Mock()
         with patch.multiple(
-            physics_authoring, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
+            physics, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
             world_solvers=Mock(return_value=["solver"]),
             solvers_requiring_world_settings_version_repair=Mock(return_value=[]),
         ):
-            physics_authoring.set_physics_enabled("root", False)
+            physics.set_physics_enabled("root", False)
         cmds.setAttr.assert_called_once_with("world.enable", False)
         cmds.undoInfo.assert_any_call(closeChunk=True)
 
@@ -67,12 +67,12 @@ class SecondaryBoneControlsTests(unittest.TestCase):
                     "world.enable": previous, "solver.enable": True, "solver.outSolved": False, "solver.outStatus": 3,
                 }.get
                 with patch.multiple(
-                    physics_authoring, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
+                    physics, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
                     world_solvers=Mock(return_value=["solver"]),
                     solvers_requiring_world_settings_version_repair=Mock(return_value=[]),
                 ):
                     with self.assertRaisesRegex(RuntimeError, "solver=solver status=3"):
-                        physics_authoring.set_physics_enabled("root", True)
+                        physics.set_physics_enabled("root", True)
                 self.assertEqual(cmds.setAttr.call_args_list, [unittest.mock.call("world.enable", True),
                                                              unittest.mock.call("world.enable", previous)])
                 cmds.undoInfo.assert_any_call(closeChunk=True)

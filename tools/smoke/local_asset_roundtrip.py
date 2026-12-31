@@ -1399,7 +1399,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
 
     from maya import cmds
 
-    from mmd_tools.core.physics_authoring import read_rigid_bodies
+    from mmd_tools.core.physics import read_rigid_bodies
     from mmd_tools.ui.presenters.physics_presenter import PhysicsPresenter
 
     recipe = _adjustment_recipe(case)
@@ -1423,7 +1423,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
     if not rigid_bodies:
         raise ValueError("physics GUI adjustment has no rigid body")
     body = rigid_bodies[0]
-    shape = cmds.listRelatives(body.binding_identity, shapes=True, fullPath=True, type="mmdRigidBodyShape")[0]
+    shape = cmds.listRelatives(body.maya_node, shapes=True, fullPath=True, type="mmdRigidBodyShape")[0]
     presenter._current_shape = shape
     values = presenter._rigid_body_form(body)
 
@@ -1443,7 +1443,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
     def value_control(value: Any) -> Any:
         return SimpleNamespace(value=lambda: int(value))
 
-    binding = tuple(values["related_bone"])
+    binding = tuple(values["related_bone_node"])
     presenter.view = SimpleNamespace(
         rigid_name_edit=text_control(values["name"]),
         rigid_name_english_edit=text_control(values["name_english"]),
@@ -1526,8 +1526,8 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
 
     editable_bones = [
         bone for bone in before.bones
-        if isinstance(getattr(bone, "binding_identity", None), str)
-        and bone.binding_identity
+        if isinstance(getattr(bone, "maya_node", None), str)
+        and bone.maya_node
     ]
     if not editable_bones:
         raise ValueError("model adjustment has no editable bone")
@@ -1537,8 +1537,8 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
 
     materials = [
         material for material in before.materials
-        if isinstance(getattr(material, "binding_identity", None), str)
-        and material.binding_identity
+        if isinstance(getattr(material, "maya_node", None), str)
+        and material.maya_node
     ]
     if not materials:
         raise ValueError("model adjustment has no editable material")
@@ -1568,13 +1568,13 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
     return {
         "before": {
             "comment": before.model.comment,
-            "bone": {"index": bone.index, "binding_identity": bone.binding_identity, "name_english": bone.name_english},
-            "material": {"index": material.index, "binding_identity": material.binding_identity, "shininess": material.specular_coefficient},
+            "bone": {"index": bone.index, "maya_node": bone.maya_node, "name_english": bone.name_english},
+            "material": {"index": material.index, "maya_node": material.maya_node, "shininess": material.specular_coefficient},
         },
         "after": {
             "comment": changed["comment"],
-            "bone": {"index": bone.index, "binding_identity": bone.binding_identity, "name_english": changed["bone"]},
-            "material": {"index": material.index, "binding_identity": material.binding_identity, "shininess": changed["material_shininess"]},
+            "bone": {"index": bone.index, "maya_node": bone.maya_node, "name_english": changed["bone"]},
+            "material": {"index": material.index, "maya_node": material.maya_node, "shininess": changed["material_shininess"]},
         },
         "physics": physics,
     }
@@ -1749,7 +1749,7 @@ def _resolve_morph_controller_input_plug(
 ) -> str:
     """Resolve one model-owned morph controller input by PMX morph index.
 
-    ``binding_identity`` describes the semantic morph network, but it is not
+    ``maya_node`` describes the semantic morph network, but it is not
     the authoring/export authority.  The production collector keys morph
     tracks on the model-owned ``mmdMorphController.inputWeight[index]`` plug;
     use that same ownership boundary for both source and fresh witnesses.
@@ -1855,7 +1855,7 @@ def _apply_motion_adjustment(
     spec = composition.coordinator.read_spec(root)
     animated_bone_names = [frame_value.bone_name for frame_value in source_data.bone_frames]
     bone = _select_unique_motion_bone(spec, animated_bone_names)
-    binding = str(bone.binding_identity)
+    binding = str(bone.maya_node)
     cmds.currentTime(frame, edit=True)
     before_bone = float(cmds.getAttr(f"{binding}.rotateZ"))
     after_bone = before_bone + bone_delta
@@ -1866,7 +1866,7 @@ def _apply_motion_adjustment(
     morph = _select_unique_motion_morph(spec, morph_names)
     morph_witness = None
     if morph is not None:
-        if not isinstance(morph.binding_identity, str) or not morph.binding_identity:
+        if not isinstance(morph.maya_node, str) or not morph.maya_node:
             raise ValueError(f"motion adjustment morph {morph.index} has no binding identity")
         plug = _resolve_morph_controller_input_plug(root, int(morph.index))
         before_morph = float(cmds.getAttr(plug))
@@ -1876,7 +1876,7 @@ def _apply_motion_adjustment(
         cmds.setKeyframe(plug, time=frame)
         morph_witness = {
             "index": morph.index,
-            "binding_identity": morph.binding_identity,
+            "maya_node": morph.maya_node,
             "controller_input_plug": plug,
             "track_name": morph.name,
             "track_names": [morph.name, morph.name_english],
@@ -1891,7 +1891,7 @@ def _apply_motion_adjustment(
         "frame": frame,
         "bone": {
             "index": bone.index,
-            "binding_identity": binding,
+            "maya_node": binding,
             "track_name": bone.name,
             "track_names": [bone.name, bone.name_english],
             "before": before_bone,
@@ -1961,14 +1961,14 @@ def _capture_motion_witness(root: str, adjustment: Mapping[str, Any], frames: It
             "world_matrix": [round(value, 7) for value in world_matrix],
             "skin_matrix": [round(value, 7) for value in skin_matrix],
         }
-    witness = {"bone_index": bone_index, "binding_identity": binding, "pose": pose}
+    witness = {"bone_index": bone_index, "maya_node": binding, "pose": pose}
     morph_info = adjustment.get("morph")
     if isinstance(morph_info, Mapping):
         morph_index = int(morph_info["index"])
         plug = _resolve_morph_controller_input_plug(root, morph_index)
         witness["morph"] = {
             "index": morph_index,
-            "binding_identity": morph_info.get("binding_identity"),
+            "maya_node": morph_info.get("maya_node"),
             "controller_input_plug": plug,
             "values": {
                 str(int(frame)): float(cmds.getAttr(plug, time=int(frame)))
@@ -2725,10 +2725,10 @@ def _run_vmd_case(
             fresh_spec = build_maya_authoring_composition().coordinator.read_spec(fresh_root)
             morph_index = int(adjustment["morph"]["index"])
             fresh_morph = next((item for item in fresh_spec.morphs if item.index == morph_index), None)
-            if fresh_morph is None or not fresh_morph.binding_identity:
+            if fresh_morph is None or not fresh_morph.maya_node:
                 raise ValueError(f"fresh motion witness morph binding missing for index {morph_index}")
             fresh_adjustment["morph"] = dict(adjustment["morph"])
-            fresh_adjustment["morph"]["binding_identity"] = fresh_morph.binding_identity
+            fresh_adjustment["morph"]["maya_node"] = fresh_morph.maya_node
         fresh_adjustment["witness"] = _capture_motion_witness(
             fresh_root, fresh_adjustment, evaluation_frames
         )

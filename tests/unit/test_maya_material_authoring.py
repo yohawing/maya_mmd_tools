@@ -26,7 +26,7 @@ from mmd_tools.adapters.maya_material_authoring import (  # noqa: E402
     MayaMaterialAuthoring,
     MayaMaterialAuthoringError,
 )
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
     MmdModelSpec,
@@ -176,7 +176,7 @@ def _material() -> MmdMaterialSpec:
         index=4,
         texture_path="textures/顔.png",
         resolved_texture_path=r"C:\\textures\\顔.png",
-        binding_identity="|Model_root|materialBinding",
+        maya_node="|Model_root|materialBinding",
     )
 
 
@@ -240,7 +240,7 @@ def test_create_writes_unicode_attrs_paths_and_registry() -> None:
     assert cmds.types[shading_group] == "shadingEngine"
     assert cmds.attrs[(shader, ATTR_MMD_MATERIAL_NAME)] == "材質_日本語"
     assert cmds.attrs[(shader, ATTR_MMD_MATERIAL_INDEX)] == 4
-    assert bound.binding_identity == shader
+    assert bound.maya_node == shader
     assert (shader, "mmd_material_binding_identity") not in cmds.attrs
     assert cmds.attrs[(shader, ATTR_MMD_ORIGINAL_TEXTURE_PATH)] == "textures/顔.png"
     assert cmds.attrs[(shader, ATTR_MMD_TEXTURE_INDEX)] == -1
@@ -270,12 +270,12 @@ def test_duplicate_preserves_standard_surface_family_and_is_independent() -> Non
         _material(),
         index=0,
         name="Original",
-        binding_identity=source_shader,
+        maya_node=source_shader,
         texture_path=None,
         resolved_texture_path=None,
     )
     cmds.attrs[(source_shader, ATTR_MMD_MATERIAL_NAME)] = source.name
-    duplicate = replace(source, index=1, name="Original Copy", binding_identity=None)
+    duplicate = replace(source, index=1, name="Original Copy", maya_node=None)
 
     bound, shader, shading_group = _authoring(cmds, registry).create_material(
         "|Model_root",
@@ -287,7 +287,7 @@ def test_duplicate_preserves_standard_surface_family_and_is_independent() -> Non
     assert shader != source_shader
     assert cmds.types[shader] == "standardSurface"
     assert cmds.types[shading_group] == "shadingEngine"
-    assert bound.binding_identity == shader
+    assert bound.maya_node == shader
     assert cmds.attrs[(shader, ATTR_MMD_MATERIAL_NAME)] == "Original Copy"
     cmds.set_attr(f"{shader}.{ATTR_MMD_MATERIAL_NAME}", "Edited Copy", type="string")
     assert cmds.attrs[(source_shader, ATTR_MMD_MATERIAL_NAME)] == source.name
@@ -322,11 +322,11 @@ def test_duplicate_preserves_hardware_family_effect_and_independent_texture_grap
     source = replace(
         _material(),
         index=0,
-        binding_identity=source_shader,
+        maya_node=source_shader,
         texture_path="textures/source.png",
         resolved_texture_path="C:/textures/source.png",
     )
-    duplicate = replace(source, index=1, binding_identity=None)
+    duplicate = replace(source, index=1, maya_node=None)
 
     bound, shader, shading_group = _authoring(cmds, registry).create_material(
         "|Model_root",
@@ -335,7 +335,7 @@ def test_duplicate_preserves_hardware_family_effect_and_independent_texture_grap
         source_shader=source_shader,
     )
 
-    assert bound.binding_identity == shader
+    assert bound.maya_node == shader
     assert cmds.types[shader] == shader_type
     assert cmds.types[shading_group] == "shadingEngine"
     assert cmds.attrs[(shader, "shader")] == effect_path
@@ -365,7 +365,7 @@ def test_new_material_uses_current_model_shader_family_policy(
     cmds = FakeCmdsAdapter()
     registry = FakeRegistry()
     _register_shader(cmds, registry, "policySource", existing_type, "policySourceSG")
-    requested = replace(_material(), index=9, binding_identity=None, texture_path=None, resolved_texture_path=None)
+    requested = replace(_material(), index=9, maya_node=None, texture_path=None, resolved_texture_path=None)
 
     _bound, shader, _shading_group = _authoring(cmds, registry).create_material(
         "|Model_root", requested, narrow=True
@@ -383,7 +383,7 @@ def test_new_material_mixed_shader_policy_uses_fixed_hardware_first_tie_break() 
     registry = FakeRegistry()
     _register_shader(cmds, registry, "policyDx", "dx11Shader", "policyDxSG")
     _register_shader(cmds, registry, "policyStock", "standardSurface", "policyStockSG")
-    requested = replace(_material(), index=9, binding_identity=None, texture_path=None, resolved_texture_path=None)
+    requested = replace(_material(), index=9, maya_node=None, texture_path=None, resolved_texture_path=None)
 
     _bound, shader, _shading_group = _authoring(cmds, registry).create_material(
         "|Model_root", requested, narrow=True
@@ -402,7 +402,7 @@ def test_hardware_create_failure_rolls_back_without_standard_surface_fallback() 
     cmds = FailingCmds()
     registry = FakeRegistry()
     _register_shader(cmds, registry, "policySource", "dx11Shader", "policySourceSG")
-    requested = replace(_material(), index=9, binding_identity=None, texture_path=None, resolved_texture_path=None)
+    requested = replace(_material(), index=9, maya_node=None, texture_path=None, resolved_texture_path=None)
 
     with pytest.raises(MayaMaterialAuthoringError, match="failed to create material"):
         _authoring(cmds, registry).create_material("|Model_root", requested, narrow=True)
@@ -503,11 +503,11 @@ def test_existing_binding_is_reused_by_identity_and_index() -> None:
     cmds.connections[existing_shader] = [existing_sg]
     registry.members = [existing_shader]
     requested = _material()
-    requested = replace(requested, binding_identity=existing_shader)
+    requested = replace(requested, maya_node=existing_shader)
 
     bound, shader, sg = _authoring(cmds, registry).create_material("|Model_root", requested)
 
-    assert bound.binding_identity == existing_shader
+    assert bound.maya_node == existing_shader
     assert (shader, sg) == (existing_shader, existing_sg)
     assert not any(
         call[0] == "shading_node" and call[1][0] == "standardSurface"
@@ -527,7 +527,7 @@ def test_existing_binding_reuses_one_main_texture_file_node() -> None:
     rebound, rebound_shader, _ = authoring.create_material("|Model_root", bound)
 
     after = [node for node, node_type in cmds.types.items() if node_type == "file"]
-    assert rebound.binding_identity == shader == rebound_shader
+    assert rebound.maya_node == shader == rebound_shader
     assert after == before
     assert sum(call[0] == "shading_node" for call in cmds.calls) == call_count
 
@@ -581,14 +581,14 @@ def test_apply_material_spec_change_reindexes_survivors_and_material_morph_offse
         },
     )
     registry = FakeRegistry(members=["shaderA", "shaderB"], morph_members=["morphNode"])
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
     morph = MmdMorphSpec(
         name="material morph",
         index=0,
         morph_type="material",
         offsets=(_material_offset(0),),
-        binding_identity="morphNode",
+        maya_node="morphNode",
     )
     old_spec = _authoring_spec((material_a, material_b), (morph,))
     new_morph = replace(morph, offsets=(_material_offset(1),))
@@ -640,15 +640,15 @@ def test_apply_material_reindex_fast_path_writes_only_swapped_indices_and_morph_
     registry = FakeRegistry(
         members=["shaderA", "shaderB", "shaderC"], morph_members=["morphNode"]
     )
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
-    material_c = replace(_material(), index=2, binding_identity="shaderC", name="C")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
+    material_c = replace(_material(), index=2, maya_node="shaderC", name="C")
     morph = MmdMorphSpec(
         name="material morph",
         index=0,
         morph_type="material",
         offsets=(_material_offset(0),),
-        binding_identity="morphNode",
+        maya_node="morphNode",
     )
     old_spec = _authoring_spec((material_a, material_b, material_c), (morph,))
     new_spec = _authoring_spec(
@@ -796,14 +796,14 @@ def test_apply_material_spec_change_rejects_deleted_material_reference_before_wr
         },
     )
     registry = FakeRegistry(members=["shaderA", "shaderB"], morph_members=["morphNode"])
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
     morph = MmdMorphSpec(
         name="material morph",
         index=0,
         morph_type="material",
         offsets=(_material_offset(0),),
-        binding_identity="morphNode",
+        maya_node="morphNode",
     )
     old_spec = _authoring_spec((material_a, material_b), (morph,))
     new_spec = _authoring_spec(
@@ -843,8 +843,8 @@ def test_apply_material_spec_change_delete_preserves_mesh_assignment_and_registr
         members={old_sg: [mesh]},
     )
     registry = FakeRegistry(members=["shaderA", "shaderB"])
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
     old_spec = _authoring_spec((material_a, material_b))
     new_spec = _authoring_spec((replace(material_b, index=0),))
 
@@ -879,8 +879,8 @@ def test_apply_material_spec_change_notifies_after_first_maya_mutation() -> None
         members={old_sg: [mesh]},
     )
     registry = FakeRegistry(members=["shaderA", "shaderB"])
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
     old_spec = _authoring_spec((material_a, material_b))
     new_spec = _authoring_spec((replace(material_b, index=0),))
     cmds.calls.append(("before-boundary", (), {}))
@@ -921,8 +921,8 @@ def test_apply_material_spec_change_does_not_notify_after_preflight_rejection() 
         },
     )
     registry = FakeRegistry(members=["shaderA", "shaderB"])
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
     old_spec = _authoring_spec((material_a, material_b))
     new_spec = _authoring_spec((replace(material_b, index=0),))
     notifications: list[str] = []
@@ -958,8 +958,8 @@ def test_apply_material_reindex_does_not_notify_before_failed_maya_command() -> 
         },
     )
     registry = FakeRegistry(members=["shaderA", "shaderB"])
-    material_a = replace(_material(), index=0, binding_identity="shaderA", name="A")
-    material_b = replace(_material(), index=1, binding_identity="shaderB", name="B")
+    material_a = replace(_material(), index=0, maya_node="shaderA", name="A")
+    material_b = replace(_material(), index=1, maya_node="shaderB", name="B")
     old_spec = _authoring_spec((material_a, material_b))
     new_spec = _authoring_spec(
         (replace(material_a, index=1), replace(material_b, index=0))

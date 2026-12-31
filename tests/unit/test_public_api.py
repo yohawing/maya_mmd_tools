@@ -37,7 +37,7 @@ def test_generate_reference(tmp_path):
     assert "cmds_module" not in text
     index = (tmp_path / "index.md").read_text(encoding="utf-8")
     assert "- [`import_model`](/api/reference/io#import_model): " in index
-    assert "](/api/reference/core/physics_authoring)" in index and (tmp_path / "core/physics_authoring.md").is_file()
+    assert "](/api/reference/core/physics)" in index and (tmp_path / "core/physics.md").is_file()
 
 
 def test_public_docstrings_are_required_in_english():

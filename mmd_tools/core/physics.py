@@ -27,7 +27,7 @@ from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_angle import maya_angle_to_radians, radians_to_maya_angle
 from mmd_tools.core.maya_identity import unique_long_name
-from mmd_tools.core.model_authoring_spec import MmdJointSpec, MmdRigidBodySpec
+from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
 from mmd_tools.core.model_registry import REGISTRY_CATEGORY_PHYSICS, list_model_registry_members
 from mmd_tools.core.physics_dag_descriptor import find_group, find_shapes, get_attr, get_vector
 from mmd_tools.core.physics_form_validation import (
@@ -62,9 +62,9 @@ def update_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBodySp
     ``index`` is not written. Raises ``PhysicsFormValidationError`` (a
     ``ValueError``) when a value is invalid or a node belongs to another model.
     """
-    transform, shape = _require_item(model_root, body.binding_identity, _RIGID_BODY, "related_bone")
+    transform, shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
     body = parse_rigid_body_form(asdict(body))
-    bone, bone_index = _require_bone(model_root, body.related_bone)
+    bone, bone_index = _require_bone(model_root, body.related_bone_node)
     with _undo_chunk("MMD Physics Edit"):
         cmds.setAttr(f"{shape}.nameJp", body.name, type="string")
         cmds.setAttr(f"{shape}.nameEn", body.name_english, type="string")
@@ -106,7 +106,7 @@ def create_rigid_body(model_root: str) -> MmdRigidBodySpec:
 
 def duplicate_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBodySpec:
     """Copy the scene values of ``body`` to a new rigid body and return it."""
-    _source, source_shape = _require_item(model_root, body.binding_identity, _RIGID_BODY, "related_bone")
+    _source, source_shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
     with _undo_chunk("MMD Physics Duplicate"):
         transform, shape, _index = _create_item(model_root, _RIGID_BODY, "rb")
         _copy_attributes(source_shape, shape, (
@@ -130,7 +130,7 @@ def duplicate_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBod
 
 def delete_rigid_body(model_root: str, body: MmdRigidBodySpec) -> None:
     """Delete a rigid body and detach the joints that used it."""
-    transform, _shape = _require_item(model_root, body.binding_identity, _RIGID_BODY, "related_bone")
+    transform, _shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
     with _undo_chunk("MMD Physics Delete"):
         # Prevent disconnected joints from falling back to a stale PMX index.
         for _joint, joint_shape in _find_items(model_root, _JOINT):
@@ -145,30 +145,30 @@ def delete_rigid_body(model_root: str, body: MmdRigidBodySpec) -> None:
 # -- Joints --
 
 
-def read_joints(model_root: str) -> tuple[MmdJointSpec, ...]:
+def read_physics_joints(model_root: str) -> tuple[MmdPhysicsJointSpec, ...]:
     """Return the model's physics joints in PMX order."""
     bodies = lru_cache(maxsize=None)(lambda: _rigid_bodies_by_index(model_root))
     return tuple(_read_joint(*pair, bodies) for pair in _find_items(model_root, _JOINT))
 
 
-def read_joint(model_root: str, node: str) -> MmdJointSpec:
+def read_joint(model_root: str, node: str) -> MmdPhysicsJointSpec:
     """Return one physics joint from its transform."""
     return _read_joint(node, _shape_of(node, _JOINT), lambda: _rigid_bodies_by_index(model_root))
 
 
-def update_joint(model_root: str, joint: MmdJointSpec) -> MmdJointSpec:
+def update_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> MmdPhysicsJointSpec:
     """Write the values of ``joint`` to its node and return the saved joint.
 
     ``index`` is not written. Raises ``PhysicsFormValidationError`` (a
     ``ValueError``) when a value is invalid, ``joint_type`` is not 0 or a node
     belongs to another model.
     """
-    transform, shape = _require_item(model_root, joint.binding_identity, _JOINT, "rigid_body_a")
+    transform, shape = _require_item(model_root, joint.maya_node, _JOINT, "rigid_body_a_node")
     joint = parse_joint_form(asdict(joint))
     if joint.joint_type != 0:
         raise PhysicsFormValidationError("joint_type", "physics_validation_joint_type_live_unsupported")
-    body_a, index_a = _require_rigid_body(model_root, joint.rigid_body_a, "rigid_body_a")
-    body_b, index_b = _require_rigid_body(model_root, joint.rigid_body_b, "rigid_body_b")
+    body_a, index_a = _require_rigid_body(model_root, joint.rigid_body_a_node, "rigid_body_a_node")
+    body_b, index_b = _require_rigid_body(model_root, joint.rigid_body_b_node, "rigid_body_b_node")
     with _undo_chunk("MMD Physics Edit"):
         cmds.setAttr(f"{shape}.nameJp", joint.name, type="string")
         cmds.setAttr(f"{shape}.nameEn", joint.name_english, type="string")
@@ -188,7 +188,7 @@ def update_joint(model_root: str, joint: MmdJointSpec) -> MmdJointSpec:
     return read_joint(model_root, transform)
 
 
-def create_joint(model_root: str) -> MmdJointSpec:
+def create_physics_joint(model_root: str) -> MmdPhysicsJointSpec:
     """Create an unattached physics joint at the origin and return it."""
     with _undo_chunk("MMD Physics Create"):
         transform, shape, index = _create_item(model_root, _JOINT, "joint")
@@ -199,9 +199,9 @@ def create_joint(model_root: str) -> MmdJointSpec:
     return read_joint(model_root, transform)
 
 
-def duplicate_joint(model_root: str, joint: MmdJointSpec) -> MmdJointSpec:
+def duplicate_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> MmdPhysicsJointSpec:
     """Copy the scene values of ``joint`` to a new physics joint and return it."""
-    _source, source_shape = _require_item(model_root, joint.binding_identity, _JOINT, "rigid_body_a")
+    _source, source_shape = _require_item(model_root, joint.maya_node, _JOINT, "rigid_body_a_node")
     with _undo_chunk("MMD Physics Duplicate"):
         transform, shape, _index = _create_item(model_root, _JOINT, "joint")
         vectors = (
@@ -224,9 +224,9 @@ def duplicate_joint(model_root: str, joint: MmdJointSpec) -> MmdJointSpec:
     return read_joint(model_root, transform)
 
 
-def delete_joint(model_root: str, joint: MmdJointSpec) -> None:
+def delete_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> None:
     """Delete a physics joint."""
-    transform, _shape = _require_item(model_root, joint.binding_identity, _JOINT, "rigid_body_a")
+    transform, _shape = _require_item(model_root, joint.maya_node, _JOINT, "rigid_body_a_node")
     with _undo_chunk("MMD Physics Delete"):
         cmds.delete(transform)
         invalidate_physics_cache(model_root)
@@ -436,7 +436,7 @@ def _require_bone(model_root, node):
         or cmds.nodeType(bone) != "joint"
         or not cmds.attributeQuery(ATTR_MMD_BONE_INDEX, node=bone, exists=True)
     ):
-        raise PhysicsFormValidationError("related_bone", "physics_validation_binding")
+        raise PhysicsFormValidationError("related_bone_node", "physics_validation_binding")
     return bone, int(get_attr(bone, ATTR_MMD_BONE_INDEX, -1))
 
 
@@ -470,7 +470,7 @@ def _read_rigid_body(transform, shape, bones_by_index):
         name_english=get_attr(shape, "nameEn", "") or "",
         shape=int(get_attr(shape, "shapeType", 0)),
         physics_mode=int(get_attr(shape, "physicsMode", 0)),
-        related_bone=_read_binding(shape, "relatedBone", bones_by_index),
+        related_bone_node=_read_binding(shape, "relatedBone", bones_by_index),
         shape_size=get_vector(shape, "shapeSize"),
         pmx_position=get_vector(shape, "position"),
         pmx_rotation_degrees=_get_degrees(shape, "rotation"),
@@ -482,17 +482,17 @@ def _read_rigid_body(transform, shape, bones_by_index):
         restitution=get_attr(shape, "restitution", 0.0),
         friction=get_attr(shape, "friction", 0.0),
         index=int(get_attr(shape, "pmxIndex", -1)),
-        binding_identity=unique_long_name(cmds, transform) or transform,
+        maya_node=unique_long_name(cmds, transform) or transform,
     )
 
 
 def _read_joint(transform, shape, bodies_by_index):
-    return MmdJointSpec(
+    return MmdPhysicsJointSpec(
         name=get_attr(shape, "nameJp", "") or "",
         name_english=get_attr(shape, "nameEn", "") or "",
         joint_type=int(get_attr(shape, "jointType", 0)),
-        rigid_body_a=_read_binding(shape, "rigidBodyA", bodies_by_index),
-        rigid_body_b=_read_binding(shape, "rigidBodyB", bodies_by_index),
+        rigid_body_a_node=_read_binding(shape, "rigidBodyA", bodies_by_index),
+        rigid_body_b_node=_read_binding(shape, "rigidBodyB", bodies_by_index),
         pmx_position=get_vector(shape, "position"),
         pmx_rotation_degrees=_get_degrees(shape, "rotation"),
         translation_limit_min=get_vector(shape, "translationLimitMin"),
@@ -502,7 +502,7 @@ def _read_joint(transform, shape, bodies_by_index):
         spring_translation=get_vector(shape, "springTranslation"),
         spring_rotation=get_vector(shape, "springRotation"),
         index=int(get_attr(shape, "pmxIndex", -1)),
-        binding_identity=unique_long_name(cmds, transform) or transform,
+        maya_node=unique_long_name(cmds, transform) or transform,
     )
 
 

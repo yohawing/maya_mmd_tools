@@ -27,7 +27,7 @@
         "name_english": "Root",
         "index": 0,
         "parent_index": -1,
-        "rest_position": [0.0, 0.0, 0.0],
+        "pmx_rest_position": [0.0, 0.0, 0.0],
         "transform_layer": 0,
         "flags": 30,
         "connect_bone_index": null,
@@ -43,7 +43,7 @@
         "ik_loop_count": 0,
         "ik_limit_radian": null,
         "ik_links": [],
-        "binding_identity": null
+        "maya_node": null
       }
     ],
     "materials": [

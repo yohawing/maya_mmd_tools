@@ -14,7 +14,7 @@ from maya import cmds
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
 from mmd_tools.converters.export_scene_collector import ExportSceneCollector
-from mmd_tools.core import physics_authoring
+from mmd_tools.core import physics
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.model_registry import (
     REGISTRY_CATEGORY_PHYSICS,
@@ -124,8 +124,8 @@ def _presenter(view, kind, shape):
 def _read_item(root, shape):
     node = cmds.listRelatives(shape, parent=True, fullPath=True)[0]
     if cmds.nodeType(shape) == "mmdRigidBodyShape":
-        return physics_authoring.read_rigid_body(root, node)
-    return physics_authoring.read_joint(root, node)
+        return physics.read_rigid_body(root, node)
+    return physics.read_joint(root, node)
 
 
 def _vector(node, attr):
@@ -307,84 +307,84 @@ class TestPhysicsUIFields(MayaTestBase):
     def test_public_functions_update_with_one_undo_and_refuse_other_models(self):
         root = _import_fixture(FIXTURE, "PublicA")
         other = _import_fixture(FIXTURE, "PublicB")
-        body = physics_authoring.read_rigid_bodies(root)[0]
-        joint = physics_authoring.read_joints(root)[0]
+        body = physics.read_rigid_bodies(root)[0]
+        joint = physics.read_physics_joints(root)[0]
 
-        saved = physics_authoring.update_rigid_body(root, replace(body, mass=body.mass + 1.0, related_bone=""))
-        self.assertEqual((saved.mass, saved.related_bone), (body.mass + 1.0, ""))
+        saved = physics.update_rigid_body(root, replace(body, mass=body.mass + 1.0, related_bone_node=""))
+        self.assertEqual((saved.mass, saved.related_bone_node), (body.mass + 1.0, ""))
         cmds.undo()
-        self.assertEqual(physics_authoring.read_rigid_bodies(root)[0], body)
-        saved = physics_authoring.update_joint(root, replace(joint, rigid_body_a="", spring_rotation=(1.0, 2.0, 3.0)))
-        self.assertEqual((saved.rigid_body_a, saved.spring_rotation), ("", (1.0, 2.0, 3.0)))
+        self.assertEqual(physics.read_rigid_bodies(root)[0], body)
+        saved = physics.update_physics_joint(root, replace(joint, rigid_body_a_node="", spring_rotation=(1.0, 2.0, 3.0)))
+        self.assertEqual((saved.rigid_body_a_node, saved.spring_rotation), ("", (1.0, 2.0, 3.0)))
         cmds.undo()
-        self.assertEqual(physics_authoring.read_joints(root)[0], joint)
+        self.assertEqual(physics.read_physics_joints(root)[0], joint)
 
         # Scenes without the message connection only keep the PMX index.
-        shape = cmds.listRelatives(body.binding_identity, shapes=True, fullPath=True)[0]
-        cmds.disconnectAttr(f"{body.related_bone}.message", f"{shape}.relatedBone")
-        self.assertEqual(physics_authoring.read_rigid_bodies(root)[0].related_bone, body.related_bone)
+        shape = cmds.listRelatives(body.maya_node, shapes=True, fullPath=True)[0]
+        cmds.disconnectAttr(f"{body.related_bone_node}.message", f"{shape}.relatedBone")
+        self.assertEqual(physics.read_rigid_bodies(root)[0].related_bone_node, body.related_bone_node)
 
-        other_body = physics_authoring.read_rigid_bodies(other)[0]
+        other_body = physics.read_rigid_bodies(other)[0]
         for update, spec in (
-            (physics_authoring.update_rigid_body, replace(body, related_bone=other_body.related_bone)),
-            (physics_authoring.update_rigid_body, other_body),
-            (physics_authoring.update_joint, replace(joint, rigid_body_b=other_body.binding_identity)),
+            (physics.update_rigid_body, replace(body, related_bone_node=other_body.related_bone_node)),
+            (physics.update_rigid_body, other_body),
+            (physics.update_physics_joint, replace(joint, rigid_body_b_node=other_body.maya_node)),
         ):
             with self.assertRaises(ValueError):
                 update(root, spec)
-        self.assertEqual(physics_authoring.read_joints(root)[0], joint)
+        self.assertEqual(physics.read_physics_joints(root)[0], joint)
 
     @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
     def test_public_functions_create_duplicate_and_delete_in_radians(self):
         root = _import_fixture(FIXTURE, "PublicEdit")
-        joints = physics_authoring.read_joints(root)
+        joints = physics.read_physics_joints(root)
         source, used_by = next(
-            (body, joint) for body in physics_authoring.read_rigid_bodies(root) for joint in joints
-            if body.related_bone and body.binding_identity == joint.rigid_body_a
+            (body, joint) for body in physics.read_rigid_bodies(root) for joint in joints
+            if body.related_bone_node and body.maya_node == joint.rigid_body_a_node
         )
-        count = len(physics_authoring.read_rigid_bodies(root))
+        count = len(physics.read_rigid_bodies(root))
         unit = cmds.currentUnit(query=True, angle=True)
         cmds.currentUnit(angle="rad")
         try:
-            source = physics_authoring.update_rigid_body(
+            source = physics.update_rigid_body(
                 root, replace(source, pmx_rotation_degrees=(10.0, 20.0, 30.0))
             )
-            created = physics_authoring.create_rigid_body(root)
-            copied = physics_authoring.duplicate_rigid_body(root, source)
+            created = physics.create_rigid_body(root)
+            copied = physics.duplicate_rigid_body(root, source)
             rotations = [
-                cmds.getAttr(f"{body.binding_identity}.rotate")[0] for body in (source, copied)
+                cmds.getAttr(f"{body.maya_node}.rotate")[0] for body in (source, copied)
             ]
         finally:
             cmds.currentUnit(angle=unit)
-        self.assertEqual((created.related_bone, created.shape_size), ("", (0.5, 0.5, 0.5)))
+        self.assertEqual((created.related_bone_node, created.shape_size), ("", (0.5, 0.5, 0.5)))
         for actual, expected in zip(copied.pmx_rotation_degrees, (10.0, 20.0, 30.0)):
             self.assertAlmostEqual(actual, expected, places=5)
         for actual, expected in zip(rotations[1], rotations[0]):
             self.assertAlmostEqual(actual, expected, places=9)
         self.assertGreater(max(map(abs, rotations[1])), math.radians(5.0))
         self.assertEqual(
-            replace(copied, index=source.index, binding_identity=source.binding_identity,
+            replace(copied, index=source.index, maya_node=source.maya_node,
                     pmx_rotation_degrees=source.pmx_rotation_degrees),
             source,
         )
         self.assertEqual(copied.index, created.index + 1)
 
-        physics_authoring.delete_rigid_body(root, created)
-        physics_authoring.delete_rigid_body(root, copied)
-        physics_authoring.delete_rigid_body(root, source)
-        self.assertEqual(len(physics_authoring.read_rigid_bodies(root)), count - 1)
-        detached = physics_authoring.read_joint(root, used_by.binding_identity)
-        self.assertEqual(detached, replace(used_by, rigid_body_a=""))
+        physics.delete_rigid_body(root, created)
+        physics.delete_rigid_body(root, copied)
+        physics.delete_rigid_body(root, source)
+        self.assertEqual(len(physics.read_rigid_bodies(root)), count - 1)
+        detached = physics.read_joint(root, used_by.maya_node)
+        self.assertEqual(detached, replace(used_by, rigid_body_a_node=""))
 
-        copied_joint = physics_authoring.duplicate_joint(root, detached)
-        self.assertEqual(copied_joint.rigid_body_b, used_by.rigid_body_b)
-        physics_authoring.delete_joint(root, copied_joint)
-        self.assertEqual(len(physics_authoring.read_joints(root)), len(joints))
+        copied_joint = physics.duplicate_physics_joint(root, detached)
+        self.assertEqual(copied_joint.rigid_body_b_node, used_by.rigid_body_b_node)
+        physics.delete_physics_joint(root, copied_joint)
+        self.assertEqual(len(physics.read_physics_joints(root)), len(joints))
 
     @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
     def test_create_and_duplicate_physics_items_preserve_effective_values(self):
         root = _import_fixture(FIXTURE, "AuthoringScale", scale=1.5)
-        physics_authoring.create_rigid_body(root)
+        physics.create_rigid_body(root)
         rigid_shapes = cmds.listRelatives(
             root, allDescendents=True, type="mmdRigidBodyShape", fullPath=True
         ) or []
@@ -396,7 +396,7 @@ class TestPhysicsUIFields(MayaTestBase):
         self.assertEqual(tuple(cmds.getAttr(f"{created_transform}.scale")[0]), (1.0,) * 3)
 
         source_rigid = min(rigid_shapes, key=lambda node: cmds.getAttr(f"{node}.pmxIndex"))
-        physics_authoring.duplicate_rigid_body(root, _read_item(root, source_rigid))
+        physics.duplicate_rigid_body(root, _read_item(root, source_rigid))
         rigid_shapes = cmds.listRelatives(
             root, allDescendents=True, type="mmdRigidBodyShape", fullPath=True
         ) or []
@@ -420,7 +420,7 @@ class TestPhysicsUIFields(MayaTestBase):
             root, allDescendents=True, type="mmdPhysicsJointShape", fullPath=True
         ) or []
         source_joint = min(joint_shapes, key=lambda node: cmds.getAttr(f"{node}.pmxIndex"))
-        physics_authoring.duplicate_joint(root, _read_item(root, source_joint))
+        physics.duplicate_physics_joint(root, _read_item(root, source_joint))
         joint_shapes = cmds.listRelatives(
             root, allDescendents=True, type="mmdPhysicsJointShape", fullPath=True
         ) or []

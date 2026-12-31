@@ -10,16 +10,16 @@ from tests.common.maya_stub import install_headless_ui_stubs, install_maya_stub
 install_maya_stub()
 install_headless_ui_stubs()
 
-from mmd_tools.adapters.maya_model_authoring_coordinator import (  # noqa: E402
-    MayaModelAuthoringCoordinator,
-    MayaModelAuthoringCoordinatorError,
+from mmd_tools.model_editor import (  # noqa: E402
+    ModelEditor,
+    ModelEditorError,
 )
 from mmd_tools.adapters.maya_morph_authoring import apply_morph_reindex  # noqa: E402
 from mmd_tools.adapters.maya_scene_metadata_backend import (  # noqa: E402
     MayaSceneMetadataBackend,
     MayaSceneMetadataError,
 )
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
@@ -41,7 +41,7 @@ def _morph(index: int, *, morph_type: str = "vertex", binding: str | None = None
         panel=4,
         morph_type=morph_type,
         offsets=offsets,
-        binding_identity=binding or f"|Root|m{index}",
+        maya_node=binding or f"|Root|m{index}",
     )
 
 
@@ -388,7 +388,7 @@ class _Cmds:
 def test_coordinator_move_uses_narrow_transaction_and_rolls_back_commit_failure():
     backend = _NarrowBackend()
     metadata = _NarrowMetadata()
-    coordinator = MayaModelAuthoringCoordinator(
+    coordinator = ModelEditor(
         metadata,
         backend,
         _NoopMaterial(),
@@ -402,7 +402,7 @@ def test_coordinator_move_uses_narrow_transaction_and_rolls_back_commit_failure(
     assert metadata.commits == 1
 
     metadata.fail = True
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="commit mismatch"):
+    with pytest.raises(ModelEditorError, match="commit mismatch"):
         coordinator.move_morph("|Root", 0, 1)
     assert backend.rollbacks == 1
 
@@ -456,4 +456,4 @@ def test_presenter_swaps_two_rows_without_reload_and_remaps_cached_refs():
     presenter._swap_morph_rows(result, 0, 1)
     assert [item.key for item in presenter.view.morph_list.items] == ["b", "a"]
     assert presenter.morph_data["b"]["offsets"][0]["morph_index"] == 1
-    assert presenter._authoring_morphs_by_index[1].binding_identity == "a"
+    assert presenter._authoring_morphs_by_index[1].maya_node == "a"

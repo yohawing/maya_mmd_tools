@@ -14,8 +14,10 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.physics_form_validation import PhysicsFormValidationError  # noqa: E402
 from mmd_tools.ui.presenters.physics_presenter import (  # noqa: E402
     _candidate_display,
+    _format_validation_error,
     _related_bone_display,
 )
 from mmd_tools.ui.translations import UITranslator  # noqa: E402
@@ -154,6 +156,15 @@ class TestPhysicsBindingCandidateDisplay(unittest.TestCase):
         )
 
 
+class TestValidationErrorLabels(unittest.TestCase):
+    def test_node_fields_use_the_form_label(self):
+        for field_key in ("related_bone", "rigid_body_a", "rigid_body_b"):
+            error = PhysicsFormValidationError(f"{field_key}_node", "physics_validation_binding")
+            label = UITranslator.instance().translate(field_key, "fields").rstrip(" :：")
+            self.assertNotEqual(label, field_key)
+            self.assertIn(label, _format_validation_error(error))
+
+
 class TestRigidBodyFieldKeys(unittest.TestCase):
     """Verify presenter returns field keys matching the tab's _physics_editors."""
 
@@ -163,7 +174,7 @@ class TestRigidBodyFieldKeys(unittest.TestCase):
     def test_rigid_body_value_keys_present(self):
         expected_keys = [
             '"name"', '"name_english"', '"shape"', '"physics_mode"',
-            '"related_bone"', '"collision_group"', '"collision_mask"',
+            '"related_bone_node"', '"collision_group"', '"collision_mask"',
             '"mass"', '"linear_damping"', '"angular_damping"',
             '"restitution"', '"friction"',
             '"shape_size"', '"pmx_position"', '"pmx_rotation_degrees"',
@@ -181,7 +192,7 @@ class TestJointFieldKeys(unittest.TestCase):
     def test_joint_value_keys_present(self):
         expected_keys = [
             '"name"', '"name_english"', '"joint_type"',
-            '"rigid_body_a"', '"rigid_body_b"',
+            '"rigid_body_a_node"', '"rigid_body_b_node"',
             '"translation_limit_min"', '"translation_limit_max"',
             '"rotation_limit_min_degrees"', '"rotation_limit_max_degrees"',
             '"spring_translation"', '"spring_rotation"',

@@ -102,7 +102,7 @@ root = str(cmds.ls(str(root), long=True)[0])
 composition = build_maya_authoring_composition(cmds)
 coordinator = composition.coordinator
 material = coordinator.read_spec(root).materials[0]
-shader = str(material.binding_identity)
+shader = str(material.maya_node)
 # New imports use standardSurface. Build a registry-owned legacy DX11
 # material explicitly for the native hardware-outline command;
 # this tests the command without claiming an interactive DX11 render gate.
@@ -122,7 +122,7 @@ if cmds.nodeType(shader) != "dx11Shader":
         )
     )
     cmds.connectAttr("{}.outColor".format(shader), "{}.surfaceShader".format(shading_group), force=True)
-    material = replace(material, binding_identity=shader)
+    material = replace(material, maya_node=shader)
     for texture_slot in ("MainTexture", "SphereTexture"):
         if not cmds.attributeQuery(texture_slot, node=shader, exists=True):
             cmds.addAttr(shader, longName=texture_slot, attributeType="message")
@@ -142,7 +142,7 @@ if cmds.nodeType(shader) != "dx11Shader":
     composition = build_maya_authoring_composition(cmds)
     coordinator = composition.coordinator
     material = coordinator.read_spec(root).materials[0]
-    shader = str(material.binding_identity)
+    shader = str(material.maya_node)
 assert cmds.nodeType(shader) == "dx11Shader"
 
 # Python and native modes must produce the same semantic and preview target,

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any, Mapping, Optional
 
-from mmd_tools.core.model_authoring_spec import MmdJointSpec, MmdRigidBodySpec
+from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
 
 
 class PhysicsFormValidationError(ValueError):
@@ -25,7 +25,7 @@ def parse_rigid_body_form(values: Mapping[str, Any]) -> MmdRigidBodySpec:
         name_english=_text(values, "name_english"),
         shape=_integer(values, "shape", minimum=0, maximum=2),
         physics_mode=_integer(values, "physics_mode", minimum=0, maximum=2),
-        related_bone=_text(values, "related_bone"),
+        related_bone_node=_text(values, "related_bone_node"),
         shape_size=_number_vector(values, "shape_size", minimum=0.0),
         pmx_position=_number_vector(values, "pmx_position"),
         pmx_rotation_degrees=_number_vector(values, "pmx_rotation_degrees"),
@@ -38,11 +38,11 @@ def parse_rigid_body_form(values: Mapping[str, Any]) -> MmdRigidBodySpec:
         restitution=_number(values, "restitution"),
         friction=_number(values, "friction"),
         index=values.get("index", -1),
-        binding_identity=values.get("binding_identity", ""),
+        maya_node=values.get("maya_node", ""),
     )
 
 
-def parse_joint_form(values: Mapping[str, Any]) -> MmdJointSpec:
+def parse_joint_form(values: Mapping[str, Any]) -> MmdPhysicsJointSpec:
     """Return typed joint values or raise a structured validation error."""
     translation_limit_min = _number_vector(values, "translation_limit_min")
     translation_limit_max = _number_vector(values, "translation_limit_max")
@@ -58,12 +58,12 @@ def parse_joint_form(values: Mapping[str, Any]) -> MmdJointSpec:
         rotation_limit_max_degrees,
         "rotation_limit_min_degrees",
     )
-    return MmdJointSpec(
+    return MmdPhysicsJointSpec(
         name=_text(values, "name"),
         name_english=_text(values, "name_english"),
         joint_type=_integer(values, "joint_type", minimum=0, maximum=6),
-        rigid_body_a=_text(values, "rigid_body_a"),
-        rigid_body_b=_text(values, "rigid_body_b"),
+        rigid_body_a_node=_text(values, "rigid_body_a_node"),
+        rigid_body_b_node=_text(values, "rigid_body_b_node"),
         pmx_position=_number_vector(values, "pmx_position"),
         pmx_rotation_degrees=_number_vector(values, "pmx_rotation_degrees"),
         translation_limit_min=translation_limit_min,
@@ -73,7 +73,7 @@ def parse_joint_form(values: Mapping[str, Any]) -> MmdJointSpec:
         spring_translation=_number_vector(values, "spring_translation"),
         spring_rotation=_number_vector(values, "spring_rotation"),
         index=values.get("index", -1),
-        binding_identity=values.get("binding_identity", ""),
+        maya_node=values.get("maya_node", ""),
     )
 
 

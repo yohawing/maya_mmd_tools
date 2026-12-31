@@ -29,7 +29,7 @@ from mmd_tools.core.constants import (  # noqa: E402
     ATTR_MMD_TEXTURE_INDEX,
 )
 from mmd_tools.core.material_authoring import classify_material_change  # noqa: E402
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdMaterialSpec,
 )
 from mmd_tools.converters.mesh_converter import expected_shader_outline_preview  # noqa: E402
@@ -114,7 +114,7 @@ def test_failed_material_redo_cannot_revive_writes_or_consume_prior_undo(
 
 
 def test_classifier_routes_noop_value_binding_and_mixed_changes() -> None:
-    prior = MmdMaterialSpec("A", index=0, binding_identity="shader")
+    prior = MmdMaterialSpec("A", index=0, maya_node="shader")
     assert classify_material_change(prior, prior) == "noop"
     assert classify_material_change(prior, replace(prior, name="B")) == "value"
     assert classify_material_change(prior, replace(prior, resolved_texture_path="C:/a.png")) == "binding"
@@ -433,7 +433,7 @@ def test_adapter_binding_patch_updates_only_selected_texture_graph() -> None:
         for call in cmds.calls
     )
     assert rebuilds == ["|Model_root", "|Model_root"]
-    assert shader == updated.binding_identity
+    assert shader == updated.maya_node
 
 
 def test_binding_patch_reuses_file_behind_owned_standard_preview_multiplier() -> None:
@@ -899,9 +899,9 @@ def test_adapter_narrow_create_skips_runtime_rebuild_but_clones_local_texture() 
         registry,
         runtime_rebuilders={"material": lambda _root: (_ for _ in ()).throw(AssertionError("runtime rebuild"))},
     )
-    source = replace(_material(), index=0, binding_identity=None)
+    source = replace(_material(), index=0, maya_node=None)
     bound, shader, _ = adapter.create_material("|Model_root", source, narrow=True)
-    assert bound.binding_identity == shader
+    assert bound.maya_node == shader
     assert any(call[0] == "shading_node" and call[1][0] == "file" for call in cmds.calls)
     # The narrow create is not allowed to rebuild the model-wide Material Morph graph.
     assert not any("material_morph" in str(call) for call in cmds.calls)
@@ -1129,7 +1129,7 @@ def test_coordinator_outline_only_edit_opens_one_narrow_transaction() -> None:
 
     def outline(binding, enabled, edge_size):
         assert (binding, enabled, edge_size) == (
-            prior.binding_identity,
+            prior.maya_node,
             True,
             prior.edge_size,
         )
@@ -1185,7 +1185,7 @@ def test_selected_reader_requires_registry_ownership_and_matching_index() -> Non
         return [shader]
 
     backend._registry_material_members = members  # type: ignore[method-assign]
-    material = MmdMaterialSpec("A", index=3, binding_identity=shader)
+    material = MmdMaterialSpec("A", index=3, maya_node=shader)
     from mmd_tools.core.constants import ATTR_MMD_MATERIAL_INDEX
 
     cmds.attrs[(shader, ATTR_MMD_MATERIAL_INDEX)] = 3
@@ -1419,7 +1419,7 @@ def test_presenter_value_apply_uses_selected_row_without_full_reload() -> None:
     fixture = TestMaterialPresenter()
     fixture.setUp()
     presenter = fixture.presenter
-    prior = MmdMaterialSpec("A", name_english="A", index=0, binding_identity="shader")
+    prior = MmdMaterialSpec("A", name_english="A", index=0, maya_node="shader")
     coordinator = Mock()
     def selected_read(_root: str, _index: int, _binding: str) -> MmdMaterialSpec:
         return prior
@@ -1490,7 +1490,7 @@ def test_presenter_texture_edit_uses_selected_binding_route() -> None:
         name_english="A",
         index=0,
         sphere_texture_path="sphere.png",
-        binding_identity="shader",
+        maya_node="shader",
     )
     coordinator = Mock()
     coordinator.read_material_value.side_effect = lambda _root, _index, _binding: prior  # noqa: E731

@@ -63,7 +63,7 @@ class MayaMorphReadProjectionAdapter:
         semantic_bindings = set()
         for item in normalized_requests:
             semantic_binding = self._canonical_identity(
-                item.binding_identity,
+                item.maya_node,
                 "morph semantic binding",
             )
             if semantic_binding in semantic_bindings:
@@ -140,7 +140,7 @@ class MayaMorphReadProjectionAdapter:
                 MorphBindingProjection(
                     raw_pmx_name=item.raw_pmx_name,
                     global_morph_index=item.global_morph_index,
-                    binding_identity=semantic_binding,
+                    maya_node=semantic_binding,
                     bindings=bindings,
                     warnings=warnings,
                     runtime_preview_plugs=(
@@ -235,7 +235,7 @@ class MayaMorphReadProjectionAdapter:
                 MorphBindingProjection(
                     raw_pmx_name=name,
                     global_morph_index=runtime_index,
-                    binding_identity=normalized_bindings[0].weight_plug,
+                    maya_node=normalized_bindings[0].weight_plug,
                     bindings=normalized_bindings,
                     warnings=(),
                     runtime_preview_plugs=tuple(
@@ -345,7 +345,7 @@ class MayaMorphReadProjectionAdapter:
                 MorphBindingProjection(
                     raw_pmx_name=name,
                     global_morph_index=index,
-                    binding_identity=target,
+                    maya_node=target,
                     bindings=(),
                     warnings=(),
                     runtime_preview_plugs=(target,),
@@ -523,10 +523,10 @@ class MayaMorphReadProjectionAdapter:
                     ),
                 )
             elif request.morph_type in {"bone", "material"} and cached.attribute_exists(
-                "weight", request.binding_identity
+                "weight", request.maya_node
             ):
                 runtime_preview_plugs = (
-                    "{}.weight".format(request.binding_identity),
+                    "{}.weight".format(request.maya_node),
                 )
             else:
                 runtime_preview_plugs = ()
@@ -535,7 +535,7 @@ class MayaMorphReadProjectionAdapter:
                 MorphBindingProjection(
                     raw_pmx_name=request.raw_pmx_name,
                     global_morph_index=request.global_morph_index,
-                    binding_identity=request.binding_identity,
+                    maya_node=request.maya_node,
                     bindings=resolution.bindings if resolution is not None else (),
                     warnings=resolution.warnings if resolution is not None else (),
                     runtime_preview_plugs=runtime_preview_plugs,
@@ -791,7 +791,7 @@ class MayaMorphReadProjectionAdapter:
                 or value.global_morph_index < 0
             ):
                 raise MayaMorphReadProjectionError("global morph index must be non-negative")
-            if not isinstance(value.binding_identity, str) or not value.binding_identity:
+            if not isinstance(value.maya_node, str) or not value.maya_node:
                 raise MayaMorphReadProjectionError("morph binding identity must be non-empty")
             if not isinstance(value.morph_type, str) or not value.morph_type:
                 raise MayaMorphReadProjectionError("morph type must be non-empty")
@@ -799,12 +799,12 @@ class MayaMorphReadProjectionAdapter:
                 raise MayaMorphReadProjectionError(
                     "duplicate global morph index {}".format(value.global_morph_index)
                 )
-            if value.binding_identity in seen_bindings:
+            if value.maya_node in seen_bindings:
                 raise MayaMorphReadProjectionError(
-                    "duplicate morph binding identity {!r}".format(value.binding_identity)
+                    "duplicate morph binding identity {!r}".format(value.maya_node)
                 )
             seen_indices.add(value.global_morph_index)
-            seen_bindings.add(value.binding_identity)
+            seen_bindings.add(value.maya_node)
         return tuple(sorted(values, key=lambda item: item.global_morph_index))
 
     @staticmethod

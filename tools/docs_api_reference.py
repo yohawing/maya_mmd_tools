@@ -14,33 +14,30 @@ PUBLIC = [
     ("services.scene_model_service", {
         "SceneModelService": "list_mmd_models resolve_model_from_selection get_model_skeleton",
     }),
-    ("adapters.maya_authoring_factory", {
-        "build_maya_authoring_composition": "", "MayaAuthoringComposition": "coordinator",
-    }),
-    ("adapters.maya_model_authoring_coordinator", {
-        "MayaModelAuthoringCoordinator": "read_spec update_material update_bone update_morph "
+    ("model_editor", {
+        "ModelEditor": "read_spec update_material update_bone update_morph "
         "create_material duplicate_material delete_material create_morph replace_morph_offsets delete_morph",
     }),
-    ("core.model_authoring_spec", {
+    ("core.model_spec", {
         "MmdModelAuthoringSpec": "materials bones morphs",
         "MmdMaterialSpec": "index name name_english diffuse specular specular_coefficient ambient draw_flags "
         "edge_color edge_size texture_path sphere_texture_path sphere_mode shared_toon toon_texture_index "
-        "toon_texture_path memo binding_identity",
+        "toon_texture_path memo maya_node",
         "MmdBoneSpec": "index name name_english parent_index transform_layer flags grant_parent_index grant_ratio "
         "grant_local fixed_axis local_axis_x local_axis_z external_parent_key ik_target_index ik_loop_count "
-        "ik_limit_radian ik_links rest_position binding_identity",
-        "MmdMorphSpec": "index name name_english panel morph_type offsets binding_identity",
-        "MmdRigidBodySpec": "index name name_english shape shape_size physics_mode related_bone pmx_position "
+        "ik_limit_radian ik_links pmx_rest_position maya_node",
+        "MmdMorphSpec": "index name name_english panel morph_type offsets maya_node",
+        "MmdRigidBodySpec": "index name name_english shape shape_size physics_mode related_bone_node pmx_position "
         "pmx_rotation_degrees collision_group collision_mask mass linear_damping angular_damping restitution "
-        "friction binding_identity",
-        "MmdJointSpec": "index name name_english joint_type rigid_body_a rigid_body_b pmx_position "
+        "friction maya_node",
+        "MmdPhysicsJointSpec": "index name name_english joint_type rigid_body_a_node rigid_body_b_node pmx_position "
         "pmx_rotation_degrees translation_limit_min translation_limit_max rotation_limit_min_degrees "
-        "rotation_limit_max_degrees spring_translation spring_rotation binding_identity",
+        "rotation_limit_max_degrees spring_translation spring_rotation maya_node",
     }),
-    ("core.physics_authoring", {
-        "read_rigid_bodies": "", "read_joints": "", "update_rigid_body": "", "update_joint": "",
-        "create_rigid_body": "", "create_joint": "", "duplicate_rigid_body": "", "duplicate_joint": "",
-        "delete_rigid_body": "", "delete_joint": "", "set_physics_enabled": "",
+    ("core.physics", {
+        "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
+        "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
+        "delete_rigid_body": "", "delete_physics_joint": "", "set_physics_enabled": "",
     }),
     ("core.mmd_control_rig_builder", {"build_mmd_control_rig": ""}),
     ("core.mmd_control_rig_motion", {
@@ -149,6 +146,8 @@ def index_entry(node, link, indent=""):
 
 def generate(output=OUTPUT):
     """Write one page per module in PUBLIC, and an index that links every function."""
+    for old in output.rglob("*.md"):
+        old.unlink()
     index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
     pages = {}
     for module, names in PUBLIC:

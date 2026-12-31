@@ -49,7 +49,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_TOON_PATH,
     ATTR_MMD_TOON_TEXTURE_INDEX,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelAuthoringSpec
 from mmd_tools.adapters.native_authoring_command import (
     COMMAND_SET_MATERIAL_OUTLINE,
     COMMAND_SET_MATERIAL_VALUES,
@@ -227,7 +227,7 @@ class MayaMaterialAuthoring:
             shader, shading_group = existing
             self._bind_texture_graphs(shader, material)
             self._rebuild_material_morph_graph(root)
-            return replace(material, binding_identity=shader), shader, shading_group
+            return replace(material, maya_node=shader), shader, shading_group
 
         shader: str | None = None
         shading_group: str | None = None
@@ -254,7 +254,7 @@ class MayaMaterialAuthoring:
                 )
             )
             self._call("connect_attr", f"{shader}.outColor", f"{shading_group}.surfaceShader", force=True)
-            bound_material = replace(material, binding_identity=shader)
+            bound_material = replace(material, maya_node=shader)
             # A duplicate may carry a resolved main texture; binding that one
             # local file node is part of cloning the selected shader.  The
             # narrow route still skips the model-wide Material Morph rebuild.
@@ -312,7 +312,7 @@ class MayaMaterialAuthoring:
         root = self._require_root(model_root)
         self._require_material(old_material)
         self._require_material(new_material)
-        if old_material.binding_identity != new_material.binding_identity:
+        if old_material.maya_node != new_material.maya_node:
             raise MayaMaterialAuthoringError("material value patch cannot change binding identity")
         route = classify_material_change(old_material, new_material)
         if route == "noop":
@@ -321,7 +321,7 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError(
                 "material value patch contains binding-sensitive fields"
             )
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("material value patch requires a binding identity")
         resolved = self._resolve_material_value_binding(root, old_material)
@@ -357,10 +357,10 @@ class MayaMaterialAuthoring:
         self._require_material(new_material)
         if classify_material_change(old_material, new_material) != "value":
             raise MayaMaterialAuthoringError("native material value command requires a value patch")
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("native material value patch requires a binding identity")
-        if new_material.binding_identity != binding or new_material.index != old_material.index:
+        if new_material.maya_node != binding or new_material.index != old_material.index:
             raise MayaMaterialAuthoringError("native material value patch cannot change identity")
         resolved = self._resolve_material_value_binding(root, old_material)
         if resolved is None or resolved[0] != binding:
@@ -427,10 +427,10 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError(
                 "native material outline command requires a value or noop patch"
             )
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("native material outline patch requires a binding identity")
-        if new_material.binding_identity != binding or new_material.index != old_material.index:
+        if new_material.maya_node != binding or new_material.index != old_material.index:
             raise MayaMaterialAuthoringError("native material outline patch cannot change identity")
         resolved = self._resolve_material_value_binding(root, old_material)
         if resolved is None or resolved[0] != binding:
@@ -579,13 +579,13 @@ class MayaMaterialAuthoring:
         root = self._require_root(model_root)
         self._require_material(old_material)
         self._require_material(new_material)
-        if old_material.binding_identity != new_material.binding_identity:
+        if old_material.maya_node != new_material.maya_node:
             raise MayaMaterialAuthoringError("material binding patch cannot change binding identity")
         if old_material.index != new_material.index:
             raise MayaMaterialAuthoringError("material binding patch cannot change material index")
         if classify_material_change(old_material, new_material) != "binding":
             raise MayaMaterialAuthoringError("material binding patch requires binding-sensitive fields")
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("material binding patch requires a binding identity")
         resolved = self._resolve_material_value_binding(root, old_material)
@@ -629,7 +629,7 @@ class MayaMaterialAuthoring:
     ) -> tuple[str, str] | None:
         """Resolve only the selected shader without creating registry metadata."""
         members = self._registry.list_model_registry_members(root, REGISTRY_CATEGORY_MATERIAL) or []
-        shader = self._canonical_node(str(material.binding_identity))
+        shader = self._canonical_node(str(material.maya_node))
         matches: list[str] = []
         if shader in {str(member) for member in members}:
             index = self._get_attr(shader, ATTR_MMD_MATERIAL_INDEX)
@@ -1283,8 +1283,8 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError("material structural change cannot change model metadata")
         if old_spec.bones != new_spec.bones:
             raise MayaMaterialAuthoringError("material structural change cannot change bone metadata")
-        old_materials = {material.binding_identity: material for material in old_spec.materials}
-        new_materials = {material.binding_identity: material for material in new_spec.materials}
+        old_materials = {material.maya_node: material for material in old_spec.materials}
+        new_materials = {material.maya_node: material for material in new_spec.materials}
         if None in old_materials or None in new_materials:
             raise MayaMaterialAuthoringError(
                 "material structural change requires binding identities on every material"
@@ -1292,15 +1292,15 @@ class MayaMaterialAuthoring:
         for binding in set(old_materials) & set(new_materials):
             old_mapping = old_materials[binding].to_mapping()
             new_mapping = new_materials[binding].to_mapping()
-            for field in ("index", "binding_identity"):
+            for field in ("index", "maya_node"):
                 old_mapping.pop(field, None)
                 new_mapping.pop(field, None)
             if old_mapping != new_mapping:
                 raise MayaMaterialAuthoringError(
                     f"material binding {binding!r} changed fields beyond index"
                 )
-        old_morphs = {morph.binding_identity: morph for morph in old_spec.morphs}
-        new_morphs = {morph.binding_identity: morph for morph in new_spec.morphs}
+        old_morphs = {morph.maya_node: morph for morph in old_spec.morphs}
+        new_morphs = {morph.maya_node: morph for morph in new_spec.morphs}
         if None in old_morphs or None in new_morphs:
             raise MayaMaterialAuthoringError(
                 "material structural change requires binding identities on every morph"
@@ -1327,11 +1327,11 @@ class MayaMaterialAuthoring:
     ) -> dict[str, MmdMaterialSpec]:
         result: dict[str, MmdMaterialSpec] = {}
         for material in spec.materials:
-            if not material.binding_identity:
+            if not material.maya_node:
                 raise MayaMaterialAuthoringError(
                     f"material {material.index} has no binding identity"
                 )
-            binding = self._canonical_node(material.binding_identity)
+            binding = self._canonical_node(material.maya_node)
             if binding in result:
                 raise MayaMaterialAuthoringError(
                     f"duplicate material binding identity: {binding!r}"
@@ -1346,12 +1346,12 @@ class MayaMaterialAuthoring:
         new_spec: MmdModelAuthoringSpec,
     ) -> list[tuple[str, str]]:
         old_by_binding = {
-            morph.binding_identity: morph
+            morph.maya_node: morph
             for morph in old_spec.morphs
             if morph.morph_type == "material"
         }
         new_by_binding = {
-            morph.binding_identity: morph
+            morph.maya_node: morph
             for morph in new_spec.morphs
             if morph.morph_type == "material"
         }
@@ -1375,10 +1375,10 @@ class MayaMaterialAuthoring:
         # The deleted-index set is derived directly from old/new bindings so a
         # pure delete cannot be bypassed by manually rewriting an offset.
         old_material_bindings = {
-            material.binding_identity: material for material in old_spec.materials
+            material.maya_node: material for material in old_spec.materials
         }
         new_material_bindings = {
-            material.binding_identity: material for material in new_spec.materials
+            material.maya_node: material for material in new_spec.materials
         }
         deleted_indices = {
             old_material_bindings[binding].index
@@ -1634,7 +1634,7 @@ class MayaMaterialAuthoring:
         matches: list[str] = []
         for member in members:
             shader = self._canonical_node(str(member))
-            if material.binding_identity is None or shader != material.binding_identity:
+            if material.maya_node is None or shader != material.maya_node:
                 continue
             index = self._get_attr(shader, ATTR_MMD_MATERIAL_INDEX)
             if type(index) is int and index == material.index:

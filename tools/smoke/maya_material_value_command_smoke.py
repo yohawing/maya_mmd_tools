@@ -24,7 +24,7 @@ from maya import cmds  # noqa: E402
 from maya.api import OpenMaya as om  # noqa: E402
 
 from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition  # noqa: E402
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec  # noqa: E402
+from mmd_tools.core.model_spec import MmdMaterialSpec  # noqa: E402
 from tests.common.maya_plugin_setup import load_mmd_tools_plugin  # noqa: E402
 from tools.smoke.authoring_command_support import MayaCommandRecorder  # noqa: E402
 

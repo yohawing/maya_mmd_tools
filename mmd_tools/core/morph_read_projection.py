@@ -6,7 +6,7 @@ from dataclasses import dataclass, fields, is_dataclass
 import math
 from typing import Any, Callable, ClassVar, Mapping, Optional, Tuple
 
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
@@ -29,7 +29,7 @@ class MorphProjectionRequest:
 
     raw_pmx_name: str
     global_morph_index: int
-    binding_identity: str
+    maya_node: str
     morph_type: str = "vertex"
 
 
@@ -41,7 +41,7 @@ class MorphBindingProjection:
 
     raw_pmx_name: str
     global_morph_index: int
-    binding_identity: str
+    maya_node: str
     bindings: Tuple[MorphBinding, ...]
     warnings: Tuple[MorphBindingWarning, ...]
     runtime_preview_plugs: Tuple[str, ...] = ()
@@ -334,7 +334,7 @@ def _normalize_blend_shape_projection(
     indices = tuple(item.global_morph_index for item in normalized.morphs)
     if indices != tuple(sorted(indices)) or len(indices) != len(set(indices)):
         raise ValueError("morph projection indices must be unique and ascending")
-    bindings = tuple(item.binding_identity for item in normalized.morphs)
+    bindings = tuple(item.maya_node for item in normalized.morphs)
     if any(not isinstance(item, str) or not item for item in bindings):
         raise ValueError("morph projection binding identities must be non-empty")
     if len(bindings) != len(set(bindings)):
@@ -405,8 +405,8 @@ def _validate_binding_projection(value: MorphBindingProjection) -> None:
         or isinstance(value.global_morph_index, bool)
         or not isinstance(value.global_morph_index, int)
         or value.global_morph_index < 0
-        or not isinstance(value.binding_identity, str)
-        or not value.binding_identity
+        or not isinstance(value.maya_node, str)
+        or not value.maya_node
         or type(value.runtime_supported) is not bool
         or not isinstance(value.unsupported_reason, str)
         or type(value.semantic_registered) is not bool
@@ -442,10 +442,10 @@ def _validate_snapshot(value: MorphAuthoringReadSnapshot) -> None:
     if any(not item.semantic_registered for item in projection.morphs):
         raise ValueError("semantic morph snapshot contains runtime-only entries")
     expected = tuple(
-        (item.index, item.binding_identity, item.name) for item in value.spec.morphs
+        (item.index, item.maya_node, item.name) for item in value.spec.morphs
     )
     actual = tuple(
-        (item.global_morph_index, item.binding_identity, item.raw_pmx_name)
+        (item.global_morph_index, item.maya_node, item.raw_pmx_name)
         for item in projection.morphs
     )
     if expected != actual:

@@ -30,7 +30,7 @@ def test_projection_is_frozen_and_exposes_only_canonical_preview_plugs():
     morph = MorphBindingProjection(
         raw_pmx_name="Smile",
         global_morph_index=3,
-        binding_identity="morphNode",
+        maya_node="morphNode",
         bindings=(_binding(),),
         warnings=(MorphBindingWarning("legacy", "legacy scene"),),
     )
@@ -45,7 +45,7 @@ def test_projection_is_frozen_and_exposes_only_canonical_preview_plugs():
     assert morph.preview_plugs == ("faceBS.weight[3]",)
     assert projection.binding_for_index(3) is morph
     with pytest.raises(FrozenInstanceError):
-        morph.binding_identity = "changed"
+        morph.maya_node = "changed"
 
 
 def test_binding_lookup_fails_when_index_is_missing_or_ambiguous():

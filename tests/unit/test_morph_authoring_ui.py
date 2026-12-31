@@ -6,7 +6,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdModelAuthoringSpec,
     MmdModelSpec,
     MmdMorphSpec,
@@ -40,7 +40,7 @@ class _Coordinator:
         return next(
             morph
             for morph in self.spec.morphs
-            if (morph.index, morph.binding_identity) == (index, binding)
+            if (morph.index, morph.maya_node) == (index, binding)
         )
 
     def update_morph(self, *args):
@@ -71,7 +71,7 @@ def _spec(kind="bone", offsets=()):
                 panel=4,
                 morph_type=kind,
                 offsets=offsets,
-                binding_identity="morphNode",
+                maya_node="morphNode",
                 runtime_capability="unsupported" if kind in {"flip", "impulse"} else "supported",
                 loss_policy="reject" if kind in {"flip", "impulse"} else "none",
             ),

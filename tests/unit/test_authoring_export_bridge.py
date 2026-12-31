@@ -11,7 +11,7 @@ from mmd_tools.converters.authoring_export_bridge import (
     AuthoringExportIntegrationError,
     project_authoring_spec,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
@@ -23,7 +23,7 @@ from mmd_tools.io.pmx_exporter import PmxExporter
 from mmd_tools.validation.export_validator import validate_model_data
 
 
-def _spec(*, morphs=(), binding_identity="|root", material=None):
+def _spec(*, morphs=(), maya_node="|root", material=None):
     return MmdModelAuthoringSpec(
         model=MmdModelSpec("新しいモデル", "New Model", "コメント", "Comment"),
         bones=(
@@ -33,7 +33,7 @@ def _spec(*, morphs=(), binding_identity="|root", material=None):
                 index=0,
                 flags=30,
                 tail_offset=(0.0, 1.0, 0.0),
-                binding_identity=binding_identity,
+                maya_node=maya_node,
             ),
         ),
         materials=(material or MmdMaterialSpec(name="Mat JP", name_english="Mat EN", index=0),),
@@ -251,7 +251,7 @@ def test_collection_provenance_mismatch_fails_closed(mutator) -> None:
 
 def test_binding_identity_and_count_are_strict() -> None:
     with pytest.raises(AuthoringExportIntegrationError, match="source_joint"):
-        project_authoring_spec(_spec(binding_identity="|other"), _oracle())
+        project_authoring_spec(_spec(maya_node="|other"), _oracle())
     oracle = _oracle()
     oracle["materials"].append({"source_material_index": 1, "face_count": 0})
     with pytest.raises(AuthoringExportIntegrationError, match="material count|out of range"):

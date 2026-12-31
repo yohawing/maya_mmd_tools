@@ -10,7 +10,7 @@ from mmd_tools.adapters.maya_material_authoring import MaterialReindexResult
 from tools.gates import maya_authoring_e2e
 from mmd_tools.core.bone_authoring import capture_rest, register_bone, reindex_bones, unregister_bone
 from mmd_tools.core.material_authoring import create_material, delete_material, move_material
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
     MmdModelAuthoringSpec,
@@ -34,7 +34,7 @@ def _spec() -> MmdModelAuthoringSpec:
                 name="root",
                 name_english="root",
                 index=0,
-                binding_identity="|root|root",
+                maya_node="|root|root",
                 tail_offset=(0.0, 1.0, 0.0),
             ),
         ),
@@ -43,7 +43,7 @@ def _spec() -> MmdModelAuthoringSpec:
                 name="mat",
                 name_english="mat",
                 index=0,
-                binding_identity="shader0",
+                maya_node="shader0",
             ),
         ),
     )
@@ -67,14 +67,14 @@ def test_normalize_spec_payload_removes_bindings_before_fingerprint() -> None:
     first = _spec()
     second = replace(
         first,
-        bones=(replace(first.bones[0], binding_identity="|fresh|root"),),
-        materials=(replace(first.materials[0], binding_identity="freshShader"),),
+        bones=(replace(first.bones[0], maya_node="|fresh|root"),),
+        materials=(replace(first.materials[0], maya_node="freshShader"),),
     )
     normalized_first = maya_authoring_e2e.normalize_spec_payload(first)
     normalized_second = maya_authoring_e2e.normalize_spec_payload(second)
     assert normalized_first == normalized_second
     assert normalized_first["fingerprint"].startswith("sha256:")
-    assert normalized_first["bones"][0]["binding_identity"] == "bones:0"
+    assert normalized_first["bones"][0]["maya_node"] == "bones:0"
 
 
 def test_normalize_spec_payload_rejects_unknown_top_level_fields() -> None:
@@ -142,8 +142,8 @@ class _FakeCmds:
 
 class _FakeMaterialAuthoring:
     def resolve_material(self, _root, material):
-        assert material.binding_identity
-        return material.binding_identity, f"{material.binding_identity}SG"
+        assert material.maya_node
+        return material.maya_node, f"{material.maya_node}SG"
 
     def apply_material_spec_change(self, _root, _old, new, _replacement=None):
         return new
@@ -175,7 +175,7 @@ class _FakeCoordinator:
         value = replace(
             value,
             materials=tuple(
-                replace(item, binding_identity=f"shader{self.material_serial}")
+                replace(item, maya_node=f"shader{self.material_serial}")
                 if item.index == material.index
                 else item
                 for item in value.materials
@@ -198,7 +198,7 @@ class _FakeCoordinator:
         return next(
             item
             for item in self.spec.materials
-            if item.index == index and item.binding_identity == binding
+            if item.index == index and item.maya_node == binding
         )
 
     def undo(self):
@@ -225,7 +225,7 @@ class _FakeCoordinator:
             name_english="e2eBone",
             index=1,
             parent_index=-1,
-            binding_identity=joint,
+            maya_node=joint,
         )
         self.undo_spec = self.spec
         self.spec = register_bone(self.spec, bone)
@@ -235,7 +235,7 @@ class _FakeCoordinator:
         return next(
             item
             for item in self.spec.bones
-            if item.index == index and item.binding_identity == binding
+            if item.index == index and item.maya_node == binding
         )
 
     def capture_rest(self, _root, index, _joint):
@@ -253,7 +253,7 @@ class _FakeCoordinator:
         self.undo_spec = self.spec
         value = create_morph(self.spec, morph)
         created = max(value.morphs, key=lambda item: item.index)
-        bound = replace(created, binding_identity=f"morph{created.index}")
+        bound = replace(created, maya_node=f"morph{created.index}")
         self._set(
             replace(
                 value,
@@ -266,7 +266,7 @@ class _FakeCoordinator:
         return next(
             item
             for item in self.spec.morphs
-            if item.index == index and item.binding_identity == binding
+            if item.index == index and item.maya_node == binding
         )
 
     def update_morph(self, _root, morph):
@@ -290,7 +290,7 @@ class _FakeCoordinator:
         self.undo_spec = self.spec
         self._set(swap_adjacent_morphs(self.spec, index, new_position))
         bindings = tuple(
-            (item.index, item.binding_identity)
+            (item.index, item.maya_node)
             for item in self.spec.morphs
             if item.index in {index, new_position}
         )
@@ -340,9 +340,9 @@ def test_run_authoring_e2e_executes_all_operations_with_injected_dependencies(mo
         assert options == {"import_physics": False}
         metadata.fresh = replace(
             coordinator.spec,
-            bones=tuple(replace(item, binding_identity="|fresh|root") for item in coordinator.spec.bones),
-            materials=tuple(replace(item, binding_identity="freshShader") for item in coordinator.spec.materials),
-            morphs=tuple(replace(item, binding_identity="freshMorph") for item in coordinator.spec.morphs),
+            bones=tuple(replace(item, maya_node="|fresh|root") for item in coordinator.spec.bones),
+            materials=tuple(replace(item, maya_node="freshShader") for item in coordinator.spec.materials),
+            morphs=tuple(replace(item, maya_node="freshMorph") for item in coordinator.spec.morphs),
         )
         return "|freshRoot"
 

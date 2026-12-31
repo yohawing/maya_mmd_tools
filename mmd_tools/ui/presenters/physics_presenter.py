@@ -5,7 +5,7 @@ from __future__ import annotations
 from maya import cmds
 
 from ...adapters.maya_cmds_adapter import MayaCmdsAdapter
-from ...core import physics_authoring
+from ...core import physics
 from ...core.collider_authoring import migrate_legacy_collider_authoring_pose
 from ...core.constants import CONSTRAINTS_GROUP, PHYSICS_GROUP, RIGID_BODIES_GROUP
 from ...core.logger import get_logger
@@ -36,7 +36,8 @@ def _format_vector(values, digits=4):
 
 def _format_validation_error(error):
     translator = UITranslator.instance()
-    field = translator.translate(error.field_key, "fields").rstrip(" :：")
+    # Same label as PhysicsTab._add_editor_row.
+    field = translator.translate(error.field_key.replace("_node", ""), "fields").rstrip(" :：")
     reason = translator.translate(error.message_key, "messages").format(**error.params)
     return translator.translate("physics_validation_error", "messages").format(field=field, reason=reason)
 
@@ -225,12 +226,12 @@ class PhysicsPresenter:
 
     def _on_refresh_requested(self, *_args):
         root = getattr(self.app_state, "current_model_root", None)
-        world = physics_authoring.find_physics_world_shape(root)
-        repairs = physics_authoring.solvers_requiring_world_settings_version_repair(root, world)
+        world = physics.find_physics_world_shape(root)
+        repairs = physics.solvers_requiring_world_settings_version_repair(root, world)
         if repairs:
             cmds.undoInfo(openChunk=True, chunkName="Repair MMD Physics Settings")
             try:
-                physics_authoring.repair_world_settings_version_connections(world, repairs)
+                physics.repair_world_settings_version_connections(world, repairs)
             finally:
                 cmds.undoInfo(closeChunk=True)
         self.refresh_physics(force=True)
@@ -240,11 +241,11 @@ class PhysicsPresenter:
         if checkbox is None:
             return
         root = getattr(self.app_state, "current_model_root", None)
-        world = physics_authoring.find_physics_world_shape(root)
+        world = physics.find_physics_world_shape(root)
         has_physics_data = False
         if world:
             try:
-                has_physics_data = bool(physics_authoring.world_solvers(root, world))
+                has_physics_data = bool(physics.world_solvers(root, world))
                 enabled = bool(cmds.getAttr(f"{world}.enable")) if has_physics_data else False
             except Exception:
                 has_physics_data = False
@@ -258,7 +259,7 @@ class PhysicsPresenter:
 
     def _on_physics_enable_changed(self, enabled):
         try:
-            physics_authoring.set_physics_enabled(getattr(self.app_state, "current_model_root", None), enabled)
+            physics.set_physics_enabled(getattr(self.app_state, "current_model_root", None), enabled)
         except Exception as exc:
             logger.warning(
                 "event=mmd_physics_toggle_failed enabled=%s detail=%s",
@@ -357,7 +358,7 @@ class PhysicsPresenter:
             name_jp = get_attr(shape, "nameJp", "") or ""
             name_en = get_attr(shape, "nameEn", "") or ""
             group = max(0, min(15, int(get_attr(shape, "collisionGroup", 0)))) + 1
-            bone = physics_authoring.connected_node(shape, "relatedBone")
+            bone = physics.connected_node(shape, "relatedBone")
             bone_name = ""
             if bone:
                 bone_name = _related_bone_display(
@@ -450,8 +451,8 @@ class PhysicsPresenter:
         root = self.app_state.current_model_root
         node = cmds.listRelatives(self._current_shape, parent=True, fullPath=True)[0]
         if self._current_kind == "rigid":
-            return physics_authoring.read_rigid_body(root, node)
-        return physics_authoring.read_joint(root, node)
+            return physics.read_rigid_body(root, node)
+        return physics.read_joint(root, node)
 
     def _load_form(self):
         to_form = self._rigid_body_form if self._current_kind == "rigid" else self._joint_form
@@ -465,7 +466,7 @@ class PhysicsPresenter:
             "name_english": body.name_english,
             "shape": body.shape,
             "physics_mode": body.physics_mode,
-            "related_bone": (body.related_bone, -1),
+            "related_bone_node": (body.related_bone_node, -1),
             "shape_size": _format_vector(body.shape_size),
             "pmx_position": _format_vector(body.pmx_position),
             "pmx_rotation_degrees": _format_vector(body.pmx_rotation_degrees, 2),
@@ -484,8 +485,8 @@ class PhysicsPresenter:
             "name": joint.name,
             "name_english": joint.name_english,
             "joint_type": joint.joint_type,
-            "rigid_body_a": (joint.rigid_body_a, -1),
-            "rigid_body_b": (joint.rigid_body_b, -1),
+            "rigid_body_a_node": (joint.rigid_body_a_node, -1),
+            "rigid_body_b_node": (joint.rigid_body_b_node, -1),
             "pmx_position": _format_vector(joint.pmx_position),
             "pmx_rotation_degrees": _format_vector(joint.pmx_rotation_degrees, 2),
             "translation_limit_min": _format_vector(joint.translation_limit_min),
@@ -505,14 +506,14 @@ class PhysicsPresenter:
             current = self._read_current()
             if self._current_kind == "rigid":
                 body = parse_rigid_body_form(self._collect_rigid_body_form_values(current))
-                physics_authoring.update_rigid_body(root, body)
+                physics.update_rigid_body(root, body)
                 try:
                     cmds.refresh(force=True)
                 except RuntimeError:
                     logger.debug("Collider viewport refresh is unavailable", exc_info=True)
             else:
                 joint = parse_joint_form(self._collect_joint_form_values(current))
-                physics_authoring.update_joint(root, joint)
+                physics.update_physics_joint(root, joint)
             self._form_dirty = False
             self.app_state.emit_status(f"Applied physics changes: {shape}")
             logger.info("Applied physics changes to '%s'", shape)
@@ -547,7 +548,7 @@ class PhysicsPresenter:
             "name_english": v.rigid_name_english_edit.text(),
             "shape": v.rigid_shape_combo.currentIndex(),
             "physics_mode": v.rigid_physics_mode_combo.currentIndex(),
-            "related_bone": self._selected_binding("rigid_related_bone", body.related_bone),
+            "related_bone_node": self._selected_binding("rigid_related_bone", body.related_bone_node),
             "shape_size": v.rigid_shape_size_edit.text(),
             "pmx_position": v.rigid_position_edit.text(),
             "pmx_rotation_degrees": v.rigid_rotation_edit.text(),
@@ -558,7 +559,7 @@ class PhysicsPresenter:
             "angular_damping": v.rigid_angular_damping_edit.text(),
             "restitution": v.rigid_restitution_edit.text(),
             "friction": v.rigid_friction_edit.text(),
-            "binding_identity": body.binding_identity,
+            "maya_node": body.maya_node,
         }
 
     def _collect_joint_form_values(self, joint):
@@ -568,8 +569,8 @@ class PhysicsPresenter:
             "name": v.joint_name_edit.text(),
             "name_english": v.joint_name_english_edit.text(),
             "joint_type": v.joint_type_combo.currentIndex(),
-            "rigid_body_a": self._selected_binding("joint_body_a", joint.rigid_body_a),
-            "rigid_body_b": self._selected_binding("joint_body_b", joint.rigid_body_b),
+            "rigid_body_a_node": self._selected_binding("joint_body_a", joint.rigid_body_a_node),
+            "rigid_body_b_node": self._selected_binding("joint_body_b", joint.rigid_body_b_node),
             "pmx_position": v.joint_position_edit.text(),
             "pmx_rotation_degrees": v.joint_rotation_edit.text(),
             "translation_limit_min": v.joint_translation_min_edit.text(),
@@ -578,7 +579,7 @@ class PhysicsPresenter:
             "rotation_limit_max_degrees": v.joint_rotation_max_edit.text(),
             "spring_translation": v.joint_spring_translation_edit.text(),
             "spring_rotation": v.joint_spring_rotation_edit.text(),
-            "binding_identity": joint.binding_identity,
+            "maya_node": joint.maya_node,
         }
 
     def _selected_binding(self, editor_key, current):
@@ -623,9 +624,9 @@ class PhysicsPresenter:
         tab_index = list_tabs.currentIndex() if list_tabs else 0
         try:
             if tab_index == 0:
-                physics_authoring.create_rigid_body(root)
+                physics.create_rigid_body(root)
             else:
-                physics_authoring.create_joint(root)
+                physics.create_physics_joint(root)
         except Exception:
             logger.error("Failed to create physics item", exc_info=True)
         self.refresh_physics(force=True)
@@ -639,9 +640,9 @@ class PhysicsPresenter:
             return
         try:
             if self._current_kind == "rigid":
-                physics_authoring.duplicate_rigid_body(root, self._read_current())
+                physics.duplicate_rigid_body(root, self._read_current())
             elif self._current_kind == "joint":
-                physics_authoring.duplicate_joint(root, self._read_current())
+                physics.duplicate_physics_joint(root, self._read_current())
         except Exception:
             logger.error("Failed to duplicate physics item", exc_info=True)
         self.refresh_physics(force=True)
@@ -653,9 +654,9 @@ class PhysicsPresenter:
         root = self.app_state.current_model_root
         try:
             if self._current_kind == "rigid":
-                physics_authoring.delete_rigid_body(root, self._read_current())
+                physics.delete_rigid_body(root, self._read_current())
             elif self._current_kind == "joint":
-                physics_authoring.delete_joint(root, self._read_current())
+                physics.delete_physics_joint(root, self._read_current())
         except Exception:
             logger.error("Failed to delete physics item", exc_info=True)
         self._current_shape = None
