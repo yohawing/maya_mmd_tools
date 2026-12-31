@@ -4,16 +4,7 @@ from typing import List
 
 
 class BonePose:
-    """VPDファイルのボーンポーズ情報を格納するクラス
-
-    単一ボーンのポーズ情報（位置と回転）を管理します。
-
-    Attributes:
-        bone_index (int): ボーン番号 (Bone0, Bone1...)
-        bone_name (str): ボーン名（日本語）
-        position (list): 位置 [x, y, z]
-        quaternion (list): 回転（四元数）[x, y, z, w]
-    """
+    """The pose of one bone in a VPD file. ``quaternion`` is x, y, z, w."""
 
     def __init__(self) -> None:
         """BonePoseの初期化"""

@@ -1,6 +1,6 @@
 import enum
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, Tuple
 
 from mmd_tools.core import utils
 from mmd_tools.core.pmx_data.header import PmxEncoding
@@ -52,8 +52,10 @@ class PmxSharedToonFlag(enum.IntEnum):
 
 
 class PmxMaterial:
-    """
-    PMXファイルの材質データを保持するクラス。
+    """One material of a PMX model.
+
+    The faces are stored in material order: each material uses the next ``face_count`` vertex indices,
+    three for each triangle. An index of -1 means no texture.
     """
 
     def __init__(
@@ -65,22 +67,22 @@ class PmxMaterial:
         # デフォルト値を設定
         self.texture_index_size = texture_index_size
         self.encoding = encoding
-        self.name = ""
-        self.name_english = ""
-        self.diffuse = (1.0, 1.0, 1.0, 1.0)  # 白色をデフォルトに
-        self.specular = (0.5, 0.5, 0.5)
-        self.specular_coefficient = 5.0
-        self.ambient = (0.3, 0.3, 0.3)
-        self.draw_flag = PmxDrawFlag.DOUBLE_SIDED | PmxDrawFlag.GROUND_SHADOW | PmxDrawFlag.EDGE_DRAWING
-        self.edge_color = (0.0, 0.0, 0.0, 1.0)
-        self.edge_size = 1.0
-        self.texture_index = -1
-        self.sphere_texture_index = -1
-        self.sphere_mode = PmxSphereMode.DISABLED
-        self.shared_toon_flag = PmxSharedToonFlag.NOT_SHARED
-        self.toon_texture_index = -1
-        self.memo = ""
-        self.face_count = 0
+        self.name: str = ""
+        self.name_english: str = ""
+        self.diffuse: Tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)  # 白色をデフォルトに
+        self.specular: Tuple[float, float, float] = (0.5, 0.5, 0.5)
+        self.specular_coefficient: float = 5.0
+        self.ambient: Tuple[float, float, float] = (0.3, 0.3, 0.3)
+        self.draw_flag: int = PmxDrawFlag.DOUBLE_SIDED | PmxDrawFlag.GROUND_SHADOW | PmxDrawFlag.EDGE_DRAWING
+        self.edge_color: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 1.0)
+        self.edge_size: float = 1.0
+        self.texture_index: int = -1
+        self.sphere_texture_index: int = -1
+        self.sphere_mode: int = PmxSphereMode.DISABLED
+        self.shared_toon_flag: int = PmxSharedToonFlag.NOT_SHARED
+        self.toon_texture_index: int = -1
+        self.memo: str = ""
+        self.face_count: int = 0
         self.material_index = material_index
 
     def parse(self, f: BinaryIO) -> None:

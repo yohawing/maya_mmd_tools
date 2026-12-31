@@ -114,36 +114,29 @@ def parse_pmd_file_as_pmx(
 
 
 def parse_mmd_file(
-    file_path: str,
+    path: str,
     use_native_pmx_parse: Optional[bool] = None,
     require_native_pmx_parse: bool = True,
 ) -> Union[PmxData, VmdData, VpdData]:
-    """
-    MMDファイル（PMD, PMX, VMD, VPD）を解析し、解析されたデータオブジェクトを返す。
+    """Read a PMX, PMD, VMD or VPD file without a Maya scene.
 
-    Args:
-        file_path (str): 解析するMMDファイルのパス。
-        use_native_pmx_parse: PMX で native parser を試行するかどうか。
-        require_native_pmx_parse: PMX で Python parser fallback を禁止するかどうか。既定は True。
-
-    Returns:
-        PmxData or VmdData or VpdData: 解析されたMMDデータを含むパーサーオブジェクト。
+    A PMD model is returned as ``PmxData``.
 
     Raises:
-        FileNotFoundError: ファイルが見つからない場合。
-        MMDParseException: ファイルの解析に失敗した場合、またはサポートされていないファイル形式の場合。
+        FileNotFoundError: The file does not exist.
+        MMDParseException: The file cannot be read, or is not one of these formats.
     """
-    logger.info(f"Starting MMD file parsing: {file_path}")
+    logger.info(f"Starting MMD file parsing: {path}")
 
-    if not os.path.exists(file_path):
-        logger.error(f"MMD file not found: {file_path}")
-        raise FileNotFoundError(f"MMD file not found: {file_path}")
+    if not os.path.exists(path):
+        logger.error(f"MMD file not found: {path}")
+        raise FileNotFoundError(f"MMD file not found: {path}")
 
     # VPDファイルの拡張子チェック
-    if file_path.lower().endswith(".vpd"):
+    if path.lower().endswith(".vpd"):
         logger.debug("Starting parse as VPD file")
         parser = VpdData()
-        parser.parse_file(file_path)
+        parser.parse_file(path)
         logger.info("VPD file parsing completed")
         return parser
 
@@ -151,7 +144,7 @@ def parse_mmd_file(
     # PMD: b'Pmd'
     # PMX: b'PMX '
     # VMD: b'Vocaloid Motion Data file'
-    with open(file_path, "rb") as f:
+    with open(path, "rb") as f:
         magic_bytes = f.read(4)  # Read enough bytes to cover PMD/PMX magic
         f.seek(0)  # Reset file pointer
 
@@ -160,14 +153,14 @@ def parse_mmd_file(
         if magic_bytes.startswith(b"Pmd"):
             logger.debug("Starting parse as PMD file")
             return parse_pmd_file_as_pmx(
-                file_path,
+                path,
                 use_native_pmx_parse=use_native_pmx_parse,
                 require_native_pmx_parse=require_native_pmx_parse,
             )
         elif magic_bytes.startswith(b"PMX"):
             logger.debug("Starting parse as PMX file")
             return parse_pmx_file(
-                file_path,
+                path,
                 use_native_pmx_parse,
                 require_native_pmx_parse=require_native_pmx_parse,
             )
@@ -175,9 +168,9 @@ def parse_mmd_file(
             f.seek(0)  # Reset file pointer again
             logger.debug("Starting parse as VMD file")
             parser = VmdData()
-            parser.parse_file(file_path)
+            parser.parse_file(path)
             logger.info("VMD file parsing completed")
             return parser
         else:
-            logger.error(f"Unsupported MMD file format: {file_path}")
-            raise MMDParseException(f"Unsupported MMD file format: {file_path}")
+            logger.error(f"Unsupported MMD file format: {path}")
+            raise MMDParseException(f"Unsupported MMD file format: {path}")

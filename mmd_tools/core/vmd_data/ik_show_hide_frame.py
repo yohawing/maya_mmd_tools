@@ -1,16 +1,20 @@
 import struct
+from typing import List, Tuple
 
 from mmd_tools.core import utils
 
 
 class VmdIKShowHideFrame:
-    """VMDファイルのIK表示/非表示フレームデータを保持するクラス。"""
+    """One key of a VMD motion that shows or hides the model and turns its IK on or off.
+
+    ``ik_states`` holds the name of each IK bone and 1 for on or 0 for off.
+    """
 
     def __init__(self):
-        self.frame_number = 0
-        self.visible = 0  # モデル表示 0: Off, 1: On
+        self.frame_number: int = 0
+        self.visible: int = 0  # モデル表示 0: Off, 1: On
         self.ik_count = 0  # 記録するIKの数
-        self.ik_states = []  # List of (ik_name, show_flag)
+        self.ik_states: List[Tuple[str, int]] = []  # List of (ik_name, show_flag)
 
     @classmethod
     def size(cls):

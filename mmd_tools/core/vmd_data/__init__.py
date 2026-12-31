@@ -1,6 +1,7 @@
 import os
 import struct
 from functools import lru_cache
+from typing import List, Optional
 
 from mmd_tools.core import utils
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
@@ -32,19 +33,20 @@ def _read_optional_section_count(f, frame_size):
 
 
 class VmdData:
-    """
-    VMDファイルを解析し、そのデータをPythonオブジェクトとして保持するクラス。
+    """The contents of a VMD file.
+
+    Positions and rotations are the values in the file: MMD units and axes, not Maya's.
     """
 
     def __init__(self):
-        self.header = VmdHeader()
-        self.bone_frames = []
-        self.morph_frames = []
-        self.camera_frames = []
-        self.light_frames = []
-        self.shadow_frames = []
-        self.ik_show_hide_frames = []
-        self.source_file = None
+        self.header: VmdHeader = VmdHeader()
+        self.bone_frames: List[VmdBoneFrame] = []
+        self.morph_frames: List[VmdMorphFrame] = []
+        self.camera_frames: List[VmdCameraFrame] = []
+        self.light_frames: List[VmdLightFrame] = []
+        self.shadow_frames: List[VmdShadowFrame] = []
+        self.ik_show_hide_frames: List[VmdIKShowHideFrame] = []
+        self.source_file: Optional[str] = None
         # Optional import/runtime diagnostics; Export uses the current scene.
 
     def parse_file(self, file_path) -> "VmdData":

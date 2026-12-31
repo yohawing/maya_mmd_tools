@@ -19,6 +19,55 @@ PUBLIC = [
         "Exporter": "validate export",
         "ExportResult": "state succeeded report issues metadata error",
     }),
+    ("core.mmd_parser", {"parse_mmd_file": ""}),
+    ("core.pmx_data", {
+        "PmxData": "header vertices faces materials bones morphs display_frames rigid_bodies joints textures",
+    }),
+    ("core.pmx_data.header", {
+        "PmxHeader": "version additional_uv model_name model_name_english comment comment_english",
+    }),
+    ("core.pmx_data.vertex", {
+        "PmxVertex": "position normal uv additional_uvs weight_transform_type bone_indices bone_weights "
+        "sdef_c sdef_r0 sdef_r1 edge_magnification",
+    }),
+    ("core.pmx_data.face", {"PmxFace": "indices"}),
+    ("core.pmx_data.material", {
+        "PmxMaterial": "name name_english diffuse specular specular_coefficient ambient draw_flag edge_color "
+        "edge_size texture_index sphere_texture_index sphere_mode shared_toon_flag toon_texture_index memo face_count",
+    }),
+    ("core.pmx_data.bone", {
+        "PmxBone": "name name_english position parent_bone_index transform_layer bone_flag connect_bone_index "
+        "connect_position_offset grant_parent_bone_index grant_rate axis_direction x_axis_direction "
+        "z_axis_direction key_value ik_target_bone_index ik_loop_count ik_limit_angle ik_links",
+    }),
+    ("core.pmx_data.ik_link", {"PmxIKLink": "ik_bone_index angle_limit limit_min limit_max"}),
+    ("core.pmx_data.morph", {"PmxMorph": "name name_english panel morph_type offsets"}),
+    ("core.pmx_data.display_frame", {"PmxDisplayFrame": "name name_english special_flag elements"}),
+    ("core.pmx_data.rigid_body", {
+        "PmxRigidBody": "name name_english related_bone_index group collision_mask shape_type size position rotation "
+        "mass velocity_attenuation rotation_attenuation elasticity friction physics_mode",
+    }),
+    ("core.pmx_data.joint", {
+        "PmxJoint": "name name_english joint_type rigid_body_a_index rigid_body_b_index position rotation "
+        "translation_limit_min translation_limit_max rotation_limit_min rotation_limit_max spring_translation "
+        "spring_rotation",
+    }),
+    ("core.vmd_data", {
+        "VmdData": "header bone_frames morph_frames camera_frames light_frames shadow_frames ik_show_hide_frames "
+        "source_file",
+    }),
+    ("core.vmd_data.header", {"VmdHeader": "model_name"}),
+    ("core.vmd_data.bone_frame", {"VmdBoneFrame": "bone_name frame_number position rotation interpolation"}),
+    ("core.vmd_data.morph_frame", {"VmdMorphFrame": "morph_name frame_number value"}),
+    ("core.vmd_data.camera_frame", {
+        "VmdCameraFrame": "frame_number distance position rotation interpolation viewing_angle perspective",
+    }),
+    ("core.vmd_data.light_frame", {"VmdLightFrame": "frame_number color position"}),
+    ("core.vmd_data.shadow_frame", {"VmdShadowFrame": "frame_number mode distance"}),
+    ("core.vmd_data.ik_show_hide_frame", {"VmdIKShowHideFrame": "frame_number visible ik_states"}),
+    ("core.vpd_data", {"VpdData": "header bone_poses"}),
+    ("core.vpd_data.header", {"VpdHeader": "signature parent_file bone_count"}),
+    ("core.vpd_data.bone_pose", {"BonePose": "bone_index bone_name position quaternion"}),
     ("scene", {
         "SceneModels": "list_model_roots get_selected_model_root get_model_skeleton",
     }),
@@ -77,9 +126,14 @@ EXPERIMENTAL = {
     "core.humanik_bake", "core.humanik_control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
-HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data"}
+HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data", "use_native_pmx_parse", "require_native_pmx_parse"}
 # Shorter package path to import from, where the package re-exports the names.
 PACKAGE = {"io.mmd_importer": "io", "io.exporter": "io"}
+PACKAGE.update(
+    (module, module.rpartition(".")[0])
+    for module, _ in PUBLIC
+    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data."))
+)
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/api/reference"
 
@@ -126,10 +180,21 @@ def code(*lines):
     return ["", "```python", *lines, "```", ""]
 
 
+def import_line(package, names):
+    line = f"from mmd_tools.{package} import {', '.join(names)}"
+    if len(line) <= 80:
+        return line
+    return f"from mmd_tools.{package} import (\n    " + ",\n    ".join(names) + ",\n)"
+
+
 def class_lines(cls, members, where):
     fields = {n.target.id: n for n in cls.body if isinstance(n, ast.AnnAssign)}
     funcs = {n.name: n for n in cls.body if isinstance(n, ast.FunctionDef)}
-    missing = [name for name in members if name not in fields and name not in funcs]
+    constructed = {}
+    if "__init__" in funcs:
+        constructed = {n.target.attr: n for n in funcs["__init__"].body
+                       if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Attribute)}
+    missing = [name for name in members if name not in fields and name not in funcs and name not in constructed]
     if missing:
         raise ValueError(f"{where}: {missing} not found")
     attributes = []
@@ -138,6 +203,8 @@ def class_lines(cls, members, where):
             default = fields[name].value
             suffix = f" = {ast.unparse(default)}" if isinstance(default, ast.Constant) else ""
             attributes.append(f"{name}: {ast.unparse(fields[name].annotation)}{suffix}")
+        elif name in constructed:
+            attributes.append(f"{name}: {ast.unparse(constructed[name].annotation)}")
         elif funcs[name].decorator_list:
             attributes.append(f"{name}: {ast.unparse(funcs[name].returns)}")
     lines = summary(cls, where)
@@ -161,8 +228,12 @@ def generate(output=OUTPUT):
         old.unlink()
     index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
     pages = {}
+    exports = {}
     for module, names in PUBLIC:
-        path = f"mmd_tools/{module.replace('.', '/')}.py"
+        exports.setdefault(PACKAGE.get(module, module), []).extend(names)
+    for module, names in PUBLIC:
+        path = f"mmd_tools/{module.replace('.', '/')}"
+        path += "/__init__.py" if (ROOT / path).is_dir() else ".py"
         tree = ast.parse((ROOT / path).read_bytes(), filename=path)
         nodes = {n.name: n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef))}
         public_name = PACKAGE.get(module, module)
@@ -172,10 +243,10 @@ def generate(output=OUTPUT):
         if page not in pages:
             index += ["", f"## [mmd_tools.{public_name}]({link})"]
             pages[page] = ["---", f"title: {page.split('/')[-1]}", "---"]
+            pages[page] += code(import_line(public_name, exports[public_name]))
         index += ["", *note]
         lines = pages[page]
         lines += ["", *note]
-        lines += code(f"from mmd_tools.{public_name} import {', '.join(names)}")
         for name, members in names.items():
             where = f"{path}: {name}"
             if name not in nodes:
