@@ -17,6 +17,7 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core import mmd_control_rig_range
 from mmd_tools.core import secondary_bone_controls as controls
+from mmd_tools.core.physics_authoring import set_physics_enabled
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
@@ -240,7 +241,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         cmds.currentTime(1)
         build_mmd_control_rig(root)
         state = controls.build(root)
-        controls.set_physics_enabled(root, True)
+        set_physics_enabled(root, True)
         return root, state["controls"], ik
 
     def _animation(self, row):
@@ -332,13 +333,13 @@ class SecondaryControlsVmdTests(MayaTestBase):
                     if eased:
                         frame.interpolation = bytes([100] * 4 + [10] * 4 + [120] * 4 + [60] * 4) * 4
                     frames.append(frame)
-                controls.set_physics_enabled(root, False)
+                set_physics_enabled(root, False)
                 set_bone_keyframes(converter._bone_animation_context(), control, frames, "bone", {
                     "attr_targets": {channel: (control, channel) for channel in controls._CHANNELS},
                     "secondary_control_channels": controls._CHANNELS,
                     "quaternion_interpolation_safe": True,
                 })
-                controls.set_physics_enabled(root, True)
+                set_physics_enabled(root, True)
                 expected = {}
                 real = mmd_control_rig_range.key_samples
 

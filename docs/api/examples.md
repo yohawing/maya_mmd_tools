@@ -1,6 +1,6 @@
 ---
 title: Python APIの使用例
-description: モデルとVMDの読み込み、骨の取得、材質・骨・モーフの編集、Control Rig、書き出し、HumanIKのベイクをPythonで実行します。
+description: モデルとVMDの読み込み、骨の取得、材質・骨・モーフ・物理の編集、Control Rig、書き出し、HumanIKのベイクをPythonで実行します。
 ---
 
 [使う前に](/api)の準備を済ませ、ファイルのパスを変えて実行してください。各例は個別に実行できます。
@@ -66,6 +66,26 @@ print(material.diffuse, bone.name_english, morph.name_english)
 ```
 
 `read_spec`はモデル全体を読むので、大きなモデルでは1秒以上かかります。続けて変えるときは、返ってきた値を使い回します。同じ名前の骨やモーフがあるモデルでは、`index`で選びます。
+
+## 剛体の値を変えて物理を動かす
+
+シーンの最初のモデルで、揺れる剛体だけを軽くして減衰を強めます。骨に追従するだけの剛体（`physics_mode`が0）は変えません。
+
+```python
+from dataclasses import replace
+
+from mmd_tools.core.physics_authoring import read_rigid_bodies, set_physics_enabled, update_rigid_body
+from mmd_tools.services.scene_model_service import SceneModelService
+
+root = SceneModelService().list_mmd_models()[0]
+for body in read_rigid_bodies(root):
+    if body.physics_mode != 0:
+        body = update_rigid_body(root, replace(body, mass=body.mass * 0.5, linear_damping=0.9))
+        print(body.index, body.name, body.mass)
+set_physics_enabled(root, True)
+```
+
+位置と回転はPMXの座標系（Z軸の向きがMayaと逆）で、回転は度です。`related_bone`には骨のジョイントを、`rigid_body_a`と`rigid_body_b`には剛体の`binding_identity`を渡します。
 
 ## MMD Control Rigで編集してベイクする
 

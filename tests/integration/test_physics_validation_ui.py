@@ -131,8 +131,6 @@ class TestPhysicsPresenterNamespace(MayaTestBase):
         presenter.maya_adapter = SimpleNamespace(object_exists=cmds.objExists)
         presenter._current_kind = None
         presenter._current_shape = None
-        presenter._bone_candidates = []
-        presenter._rigid_body_candidates = []
         presenter._pending_refresh_generation = None
         presenter._last_refresh_generation = None
         presenter._form_dirty = False
@@ -150,7 +148,7 @@ class TestPhysicsPresenterNamespace(MayaTestBase):
             return original_get_attr(attribute, *args, **kwargs)
 
         with patch(
-            "mmd_tools.ui.presenters.physics_presenter.cmds.getAttr",
+            "mmd_tools.core.physics_authoring.cmds.getAttr",
             side_effect=get_attr,
         ):
             presenter._on_physics_enable_changed(True)

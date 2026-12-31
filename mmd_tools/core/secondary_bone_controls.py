@@ -136,29 +136,6 @@ def _physics_world(cmds, root):
     return next(iter(worlds), None)
 
 
-def set_physics_enabled(root, enabled, cmds_module=None):
-    """Toggle the existing shared world; roll back if simulation cannot solve."""
-    cmds = _cmds(cmds_module)
-    state = inspect(root, cmds)
-    world = state.get("world")
-    if not world:
-        raise ValueError("No physics world for the selected model")
-    from mmd_tools.core.physics_preroll import _world_solvers
-    previous = bool(cmds.getAttr(f"{world}.enable"))
-    cmds.undoInfo(openChunk=True, chunkName="MMD Physics Enable")
-    try:
-        cmds.setAttr(f"{world}.enable", bool(enabled))
-        if enabled:
-            for solver in _world_solvers(world, cmds):
-                if cmds.getAttr(f"{solver}.enable") and not cmds.getAttr(f"{solver}.outSolved"):
-                    raise ValueError(f"Physics did not solve: {solver}")
-    except Exception:
-        cmds.setAttr(f"{world}.enable", previous)
-        raise
-    finally:
-        cmds.undoInfo(closeChunk=True)
-
-
 def inspect(root, cmds_module=None):
     """Return saved controls and current display/physics state for the UI."""
     cmds = _cmds(cmds_module)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 from maya import cmds
 import maya.api.OpenMaya as om
@@ -70,13 +71,14 @@ class TestColliderSceneLifecycle(MayaTestBase):
         )
 
         presenter = PhysicsPresenter.__new__(PhysicsPresenter)
-        presenter.view = None
-        presenter._refresh_binding_candidates(root_a, bodies_a, publish=False)
-        self.assertEqual([item[1] for item in presenter._bone_candidates], [bone_a])
-        self.assertEqual([item[1] for item in presenter._rigid_body_candidates], [collider_a])
-        presenter._refresh_binding_candidates(root_b, bodies_b, publish=False)
-        self.assertEqual([item[1] for item in presenter._bone_candidates], [bone_b])
-        self.assertEqual([item[1] for item in presenter._rigid_body_candidates], [collider_b])
+        options = {}
+        presenter.view = SimpleNamespace(set_binding_options=options.__setitem__)
+        presenter._refresh_binding_candidates(root_a, bodies_a)
+        self.assertEqual([item[1] for item in options["rigid_related_bone"]], [bone_a])
+        self.assertEqual([item[1] for item in options["joint_body_a"]], [collider_a])
+        presenter._refresh_binding_candidates(root_b, bodies_b)
+        self.assertEqual([item[1] for item in options["rigid_related_bone"]], [bone_b])
+        self.assertEqual([item[1] for item in options["joint_body_a"]], [collider_b])
         self.assertEqual(self._source(shape_a), [bone_a])
         self.assertEqual(self._source(shape_b), [bone_b])
 

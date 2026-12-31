@@ -415,6 +415,63 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 
 @dataclass(frozen=True)
+class MmdRigidBodySpec(metaclass=_ReloadCompatibleSpecMeta):
+    """PMX rigid body values; copy with ``dataclasses.replace``.
+
+    Position and rotation use the PMX (left-handed) axes, in scene units and degrees.
+    ``binding_identity`` is the rigid body transform and ``related_bone`` the bone
+    joint, both full paths; an empty ``related_bone`` means no bone.
+    ``shape``: 0 sphere, 1 box, 2 capsule. ``physics_mode``: 0 follows the bone,
+    1 simulated, 2 simulated with the position kept on the bone.
+    """
+
+    name: str
+    name_english: str = ""
+    shape: int = 0
+    physics_mode: int = 0
+    related_bone: str = ""
+    shape_size: tuple[float, float, float] = (0.5, 0.5, 0.5)
+    pmx_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    pmx_rotation_degrees: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    collision_group: int = 0
+    collision_mask: int = 0xFFFF
+    mass: float = 1.0
+    linear_damping: float = 0.0
+    angular_damping: float = 0.0
+    restitution: float = 0.0
+    friction: float = 0.5
+    index: int = -1
+    binding_identity: str = ""
+
+
+@dataclass(frozen=True)
+class MmdJointSpec(metaclass=_ReloadCompatibleSpecMeta):
+    """PMX physics joint values; copy with ``dataclasses.replace``.
+
+    Position and rotation use the PMX (left-handed) axes, in scene units and degrees.
+    ``binding_identity`` is the joint transform; ``rigid_body_a`` and ``rigid_body_b``
+    are rigid body transforms, all full paths; an empty body means none.
+    ``joint_type``: 0 is the 6DOF spring, the only type that can be edited.
+    """
+
+    name: str
+    name_english: str = ""
+    joint_type: int = 0
+    rigid_body_a: str = ""
+    rigid_body_b: str = ""
+    pmx_position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    pmx_rotation_degrees: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    translation_limit_min: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    translation_limit_max: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rotation_limit_min_degrees: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    rotation_limit_max_degrees: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    spring_translation: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    spring_rotation: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    index: int = -1
+    binding_identity: str = ""
+
+
+@dataclass(frozen=True)
 class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
     """PMX morph values. ``binding_identity`` is the Maya node; copy with ``dataclasses.replace``."""
 

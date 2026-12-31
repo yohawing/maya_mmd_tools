@@ -5,10 +5,9 @@ import json
 import unittest
 from pathlib import Path
 
+from mmd_tools.core.model_authoring_spec import MmdJointSpec, MmdRigidBodySpec
 from mmd_tools.core.physics_form_validation import (
-    JointFormValues,
     PhysicsFormValidationError,
-    RigidBodyFormValues,
     parse_joint_form,
     parse_rigid_body_form,
 )
@@ -20,7 +19,7 @@ def _rigid_values():
         "name_english": "Skirt",
         "shape": 1,
         "physics_mode": 2,
-        "related_bone": 9,
+        "related_bone": "|model|bone",
         "shape_size": "0.5, 1.25, 2.0",
         "pmx_position": "1, 2, 3",
         "pmx_rotation_degrees": "10, 20, 30",
@@ -39,20 +38,16 @@ def _joint_values():
         "name": "joint",
         "name_english": "Joint",
         "joint_type": 4,
-        "rigid_body_a": 2,
-        "rigid_body_b": 5,
+        "rigid_body_a": "|model|a",
+        "rigid_body_b": "|model|b",
         "pmx_position": "4, 5, 6",
         "pmx_rotation_degrees": "40, 50, 60",
-        "linear_constraint_states": "0, 1, 2",
-        "angular_constraint_states": "2, 1, 0",
         "translation_limit_min": "-1, -2, -3",
         "translation_limit_max": "1, 2, 3",
         "rotation_limit_min_degrees": "-10, -20, -30",
         "rotation_limit_max_degrees": "10, 20, 30",
         "spring_translation": "0.1, 0.2, 0.3",
         "spring_rotation": "0.4, 0.5, 0.6",
-        "spring_translation_enabled": "1, 0, 1",
-        "spring_rotation_enabled": "0, 1, 0",
     }
 
 
@@ -60,9 +55,10 @@ class TestRigidBodyFormValidation(unittest.TestCase):
     def test_parses_valid_values_to_typed_cache(self):
         parsed = parse_rigid_body_form(_rigid_values())
 
-        self.assertIsInstance(parsed, RigidBodyFormValues)
-        self.assertEqual(parsed.shape_type, 1)
+        self.assertIsInstance(parsed, MmdRigidBodySpec)
+        self.assertEqual(parsed.shape, 1)
         self.assertEqual(parsed.physics_mode, 2)
+        self.assertEqual(parsed.related_bone, "|model|bone")
         self.assertEqual(parsed.collision_mask, 0xFF7F)
         self.assertEqual(parsed.shape_size, (0.5, 1.25, 2.0))
         self.assertEqual(parsed.pmx_position, (1.0, 2.0, 3.0))
@@ -74,7 +70,7 @@ class TestRigidBodyFormValidation(unittest.TestCase):
         cases = (
             ("shape", 3, "physics_validation_range"),
             ("physics_mode", -1, "physics_validation_range"),
-            ("related_bone", -2, "physics_validation_minimum"),
+            ("related_bone", 9, "physics_validation_text"),
             ("collision_group", 16, "physics_validation_range"),
             ("collision_mask", 0x10000, "physics_validation_range"),
             ("mass", -0.1, "physics_validation_minimum"),
@@ -110,25 +106,20 @@ class TestJointFormValidation(unittest.TestCase):
     def test_parses_valid_vectors_to_typed_cache(self):
         parsed = parse_joint_form(_joint_values())
 
-        self.assertIsInstance(parsed, JointFormValues)
-        self.assertEqual(parsed.linear_constraint_states, (0, 1, 2))
+        self.assertIsInstance(parsed, MmdJointSpec)
+        self.assertEqual((parsed.rigid_body_a, parsed.rigid_body_b), ("|model|a", "|model|b"))
         self.assertEqual(parsed.translation_limit_min, (-1.0, -2.0, -3.0))
         self.assertEqual(parsed.pmx_position, (4.0, 5.0, 6.0))
         self.assertEqual(parsed.pmx_rotation_degrees, (40.0, 50.0, 60.0))
-        self.assertEqual(parsed.spring_translation_enabled, (True, False, True))
 
     def test_rejects_invalid_joint_values(self):
         cases = (
             ("joint_type", 7, "physics_validation_range"),
-            ("rigid_body_a", -2, "physics_validation_minimum"),
-            ("linear_constraint_states", "0, 1", "physics_validation_vector_length"),
-            ("angular_constraint_states", "0, 3, 1", "physics_validation_range"),
+            ("rigid_body_a", 2, "physics_validation_text"),
             ("translation_limit_min", "0, nan, 1", "physics_validation_finite"),
             ("pmx_position", "0, 1", "physics_validation_vector_length"),
             ("pmx_rotation_degrees", "0, inf, 1", "physics_validation_finite"),
             ("spring_rotation", "0, nope, 1", "physics_validation_number"),
-            ("spring_translation_enabled", "1, true, 0", "physics_validation_bool"),
-            ("spring_rotation_enabled", "1, 2, 0", "physics_validation_bool"),
         )
         for field, value, message_key in cases:
             with self.subTest(field=field, value=value):

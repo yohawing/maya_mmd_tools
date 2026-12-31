@@ -51,20 +51,10 @@ class TestPresenterModuleStructure(unittest.TestCase):
         self.assertIn("_on_rigid_body_selected", func_names)
         self.assertIn("_on_joint_selected", func_names)
 
-    def test_has_read_value_methods(self):
-        func_names = [n.name for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)]
-        self.assertIn("_read_rigid_body_values", func_names)
-        self.assertIn("_read_joint_values", func_names)
-
     def test_has_apply_reset_methods(self):
         func_names = [n.name for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)]
         self.assertIn("apply_changes", func_names)
         self.assertIn("reset_changes", func_names)
-
-    def test_has_write_back_helpers(self):
-        func_names = [n.name for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)]
-        self.assertIn("_apply_validated_rigid_body", func_names)
-        self.assertIn("_apply_validated_joint", func_names)
 
     def test_has_collect_form_values(self):
         func_names = [n.name for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)]
@@ -81,10 +71,6 @@ class TestPresenterModuleStructure(unittest.TestCase):
         self.assertIn("create_item", func_names)
         self.assertIn("duplicate_item", func_names)
         self.assertIn("delete_item", func_names)
-        self.assertIn("_create_rigid_body", func_names)
-        self.assertIn("_create_joint", func_names)
-        self.assertIn("_duplicate_rigid_body", func_names)
-        self.assertIn("_duplicate_joint", func_names)
 
     def test_has_visibility_methods(self):
         func_names = [n.name for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)]
@@ -95,16 +81,6 @@ class TestPresenterModuleStructure(unittest.TestCase):
         func_names = [n.name for n in ast.walk(self.tree) if isinstance(n, ast.FunctionDef)]
         self.assertIn("_on_physics_enable_changed", func_names)
         self.assertIn("_sync_physics_enable_checkbox", func_names)
-        self.assertIn("_find_physics_world_shape", func_names)
-        self.assertIn('chunkName="MMD Physics Enable"', self.source)
-
-    def test_model_solver_lookup_uses_registry_with_legacy_fallback(self):
-        self.assertIn("_model_physics_solvers", self.source)
-        self.assertIn("REGISTRY_CATEGORY_PHYSICS", self.source)
-        self.assertIn("list_model_registry_members", self.source)
-
-    def test_has_parse_vector_str(self):
-        self.assertIn("_parse_vector_str", self.source)
 
     def test_uses_undo_info(self):
         self.assertIn("undoInfo", self.source)
@@ -189,7 +165,7 @@ class TestRigidBodyFieldKeys(unittest.TestCase):
             '"name"', '"name_english"', '"shape"', '"physics_mode"',
             '"related_bone"', '"collision_group"', '"collision_mask"',
             '"mass"', '"linear_damping"', '"angular_damping"',
-            '"restitution"', '"friction"', '"node"',
+            '"restitution"', '"friction"',
             '"shape_size"', '"pmx_position"', '"pmx_rotation_degrees"',
         ]
         for key in expected_keys:
@@ -210,7 +186,6 @@ class TestJointFieldKeys(unittest.TestCase):
             '"rotation_limit_min_degrees"', '"rotation_limit_max_degrees"',
             '"spring_translation"', '"spring_rotation"',
             '"pmx_position"', '"pmx_rotation_degrees"',
-            '"node"',
         ]
         for key in expected_keys:
             self.assertIn(key, self.presenter_src, f"Missing joint field key: {key}")

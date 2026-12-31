@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,11 +14,13 @@ from maya import cmds
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
 from mmd_tools.converters.export_scene_collector import ExportSceneCollector
+from mmd_tools.core import physics_authoring
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.model_registry import (
     REGISTRY_CATEGORY_PHYSICS,
     list_model_registry_members,
 )
+from mmd_tools.core.physics_dag_descriptor import find_group
 from mmd_tools.core.visibility_state import sync_visibility_connections
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.pmx_exporter import PmxExporter
@@ -115,6 +119,13 @@ def _presenter(view, kind, shape):
     result._current_kind = kind
     result._current_shape = shape
     return result
+
+
+def _read_item(root, shape):
+    node = cmds.listRelatives(shape, parent=True, fullPath=True)[0]
+    if cmds.nodeType(shape) == "mmdRigidBodyShape":
+        return physics_authoring.read_rigid_body(root, node)
+    return physics_authoring.read_joint(root, node)
 
 
 def _vector(node, attr):
@@ -293,12 +304,87 @@ class TestPhysicsUIFields(MayaTestBase):
             cmds.undo()
 
     @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
+    def test_public_functions_update_with_one_undo_and_refuse_other_models(self):
+        root = _import_fixture(FIXTURE, "PublicA")
+        other = _import_fixture(FIXTURE, "PublicB")
+        body = physics_authoring.read_rigid_bodies(root)[0]
+        joint = physics_authoring.read_joints(root)[0]
+
+        saved = physics_authoring.update_rigid_body(root, replace(body, mass=body.mass + 1.0, related_bone=""))
+        self.assertEqual((saved.mass, saved.related_bone), (body.mass + 1.0, ""))
+        cmds.undo()
+        self.assertEqual(physics_authoring.read_rigid_bodies(root)[0], body)
+        saved = physics_authoring.update_joint(root, replace(joint, rigid_body_a="", spring_rotation=(1.0, 2.0, 3.0)))
+        self.assertEqual((saved.rigid_body_a, saved.spring_rotation), ("", (1.0, 2.0, 3.0)))
+        cmds.undo()
+        self.assertEqual(physics_authoring.read_joints(root)[0], joint)
+
+        # Scenes without the message connection only keep the PMX index.
+        shape = cmds.listRelatives(body.binding_identity, shapes=True, fullPath=True)[0]
+        cmds.disconnectAttr(f"{body.related_bone}.message", f"{shape}.relatedBone")
+        self.assertEqual(physics_authoring.read_rigid_bodies(root)[0].related_bone, body.related_bone)
+
+        other_body = physics_authoring.read_rigid_bodies(other)[0]
+        for update, spec in (
+            (physics_authoring.update_rigid_body, replace(body, related_bone=other_body.related_bone)),
+            (physics_authoring.update_rigid_body, other_body),
+            (physics_authoring.update_joint, replace(joint, rigid_body_b=other_body.binding_identity)),
+        ):
+            with self.assertRaises(ValueError):
+                update(root, spec)
+        self.assertEqual(physics_authoring.read_joints(root)[0], joint)
+
+    @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
+    def test_public_functions_create_duplicate_and_delete_in_radians(self):
+        root = _import_fixture(FIXTURE, "PublicEdit")
+        joints = physics_authoring.read_joints(root)
+        source, used_by = next(
+            (body, joint) for body in physics_authoring.read_rigid_bodies(root) for joint in joints
+            if body.related_bone and body.binding_identity == joint.rigid_body_a
+        )
+        count = len(physics_authoring.read_rigid_bodies(root))
+        unit = cmds.currentUnit(query=True, angle=True)
+        cmds.currentUnit(angle="rad")
+        try:
+            source = physics_authoring.update_rigid_body(
+                root, replace(source, pmx_rotation_degrees=(10.0, 20.0, 30.0))
+            )
+            created = physics_authoring.create_rigid_body(root)
+            copied = physics_authoring.duplicate_rigid_body(root, source)
+            rotations = [
+                cmds.getAttr(f"{body.binding_identity}.rotate")[0] for body in (source, copied)
+            ]
+        finally:
+            cmds.currentUnit(angle=unit)
+        self.assertEqual((created.related_bone, created.shape_size), ("", (0.5, 0.5, 0.5)))
+        for actual, expected in zip(copied.pmx_rotation_degrees, (10.0, 20.0, 30.0)):
+            self.assertAlmostEqual(actual, expected, places=5)
+        for actual, expected in zip(rotations[1], rotations[0]):
+            self.assertAlmostEqual(actual, expected, places=9)
+        self.assertGreater(max(map(abs, rotations[1])), math.radians(5.0))
+        self.assertEqual(
+            replace(copied, index=source.index, binding_identity=source.binding_identity,
+                    pmx_rotation_degrees=source.pmx_rotation_degrees),
+            source,
+        )
+        self.assertEqual(copied.index, created.index + 1)
+
+        physics_authoring.delete_rigid_body(root, created)
+        physics_authoring.delete_rigid_body(root, copied)
+        physics_authoring.delete_rigid_body(root, source)
+        self.assertEqual(len(physics_authoring.read_rigid_bodies(root)), count - 1)
+        detached = physics_authoring.read_joint(root, used_by.binding_identity)
+        self.assertEqual(detached, replace(used_by, rigid_body_a=""))
+
+        copied_joint = physics_authoring.duplicate_joint(root, detached)
+        self.assertEqual(copied_joint.rigid_body_b, used_by.rigid_body_b)
+        physics_authoring.delete_joint(root, copied_joint)
+        self.assertEqual(len(physics_authoring.read_joints(root)), len(joints))
+
+    @unittest.skipUnless(FIXTURE.exists(), "hair physics fixture not found")
     def test_create_and_duplicate_physics_items_preserve_effective_values(self):
         root = _import_fixture(FIXTURE, "AuthoringScale", scale=1.5)
-        presenter = object.__new__(PhysicsPresenter)
-        presenter.app_state = SimpleNamespace(current_model_root=root)
-
-        presenter._create_rigid_body(root)
+        physics_authoring.create_rigid_body(root)
         rigid_shapes = cmds.listRelatives(
             root, allDescendents=True, type="mmdRigidBodyShape", fullPath=True
         ) or []
@@ -310,7 +396,7 @@ class TestPhysicsUIFields(MayaTestBase):
         self.assertEqual(tuple(cmds.getAttr(f"{created_transform}.scale")[0]), (1.0,) * 3)
 
         source_rigid = min(rigid_shapes, key=lambda node: cmds.getAttr(f"{node}.pmxIndex"))
-        presenter._duplicate_rigid_body(root, source_rigid)
+        physics_authoring.duplicate_rigid_body(root, _read_item(root, source_rigid))
         rigid_shapes = cmds.listRelatives(
             root, allDescendents=True, type="mmdRigidBodyShape", fullPath=True
         ) or []
@@ -334,7 +420,7 @@ class TestPhysicsUIFields(MayaTestBase):
             root, allDescendents=True, type="mmdPhysicsJointShape", fullPath=True
         ) or []
         source_joint = min(joint_shapes, key=lambda node: cmds.getAttr(f"{node}.pmxIndex"))
-        presenter._duplicate_joint(root, source_joint)
+        physics_authoring.duplicate_joint(root, _read_item(root, source_joint))
         joint_shapes = cmds.listRelatives(
             root, allDescendents=True, type="mmdPhysicsJointShape", fullPath=True
         ) or []
@@ -369,10 +455,6 @@ class TestPhysicsUIFields(MayaTestBase):
         rigid_position = (1.5, 2.25, -3.75)
         rigid_rotation = (13.0, -27.0, 41.0)
         rigid = _presenter(_rigid_view(rigid_size, rigid_position, rigid_rotation), "rigid", rigid_shape)
-        read_rigid = rigid._read_rigid_body_values(rigid_shape)
-        self.assertIn("shape_size", read_rigid)
-        self.assertIn("pmx_position", read_rigid)
-        self.assertIn("pmx_rotation_degrees", read_rigid)
         rigid_version = cmds.getAttr(f"{rigid_shape}.outDescriptorVersion")
         rigid.apply_changes()
         self.assertEqual(_vector(rigid_shape, "shapeSize"), rigid_size)
@@ -406,9 +488,6 @@ class TestPhysicsUIFields(MayaTestBase):
         joint_position = (-4.5, 5.25, 6.75)
         joint_rotation = (-17.0, 29.0, -53.0)
         joint = _presenter(_joint_view(joint_position, joint_rotation), "joint", joint_shape)
-        read_joint = joint._read_joint_values(joint_shape)
-        self.assertIn("pmx_position", read_joint)
-        self.assertIn("pmx_rotation_degrees", read_joint)
         joint_version = cmds.getAttr(f"{joint_shape}.outDescriptorVersion")
         joint.apply_changes()
         self.assertEqual(_vector(joint_shape, "position"), joint_position)
@@ -461,8 +540,8 @@ class TestPhysicsUIFields(MayaTestBase):
         candidate_presenter = object.__new__(PhysicsPresenter)
         candidate_presenter.view = options_view
         candidate_presenter.app_state = SimpleNamespace(current_model_root=root_a)
-        physics_group = candidate_presenter._find_child(root_a, "Physics")
-        rigid_group = candidate_presenter._find_child(physics_group, "RigidBodies")
+        physics_group = find_group(root_a, "Physics")
+        rigid_group = find_group(physics_group, "RigidBodies")
         candidate_presenter._refresh_binding_candidates(root_a, rigid_group)
         bones_a = options_view.options["rigid_related_bone"]
         rigids_a = options_view.options["joint_body_a"]
@@ -484,8 +563,6 @@ class TestPhysicsUIFields(MayaTestBase):
         )
         rigid_view.binding_selection = lambda key: (new_bone[1], new_bone[2])
         rigid = _presenter(rigid_view, "rigid", rigid_shape)
-        rigid._bone_candidates = bones_a
-        rigid._rigid_body_candidates = rigids_a
         rigid_version = cmds.getAttr(f"{rigid_shape}.outDescriptorVersion")
         rigid.apply_changes()
         self.assertEqual(_source(rigid_shape, "relatedBone"), new_bone[1])
@@ -549,8 +626,6 @@ class TestPhysicsUIFields(MayaTestBase):
             (new_a[1], new_a[2]) if key == "joint_body_a" else (new_b[1], new_b[2])
         )
         joint = _presenter(joint_view, "joint", joint_shape)
-        joint._bone_candidates = bones_a
-        joint._rigid_body_candidates = rigids_a
         joint_version = cmds.getAttr(f"{joint_shape}.outDescriptorVersion")
         joint.apply_changes()
         self.assertEqual((_source(joint_shape, "rigidBodyA"), cmds.getAttr(f"{joint_shape}.rigidBodyAIndex")), (new_a[1], new_a[2]))
@@ -574,8 +649,8 @@ class TestPhysicsUIFields(MayaTestBase):
         ))
 
         candidate_presenter.app_state.current_model_root = root_b
-        physics_b = candidate_presenter._find_child(root_b, "Physics")
-        rigid_group_b = candidate_presenter._find_child(physics_b, "RigidBodies")
+        physics_b = find_group(root_b, "Physics")
+        rigid_group_b = find_group(physics_b, "RigidBodies")
         candidate_presenter._refresh_binding_candidates(root_b, rigid_group_b)
         self.assertTrue(all("BindingsB" in item[1] for item in options_view.options["rigid_related_bone"]))
         stale_bone = options_view.options["rigid_related_bone"][0]

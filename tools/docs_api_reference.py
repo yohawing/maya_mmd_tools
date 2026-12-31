@@ -31,6 +31,19 @@ PUBLIC = [
         "ik_limit_radian ik_links rest_position binding_identity",
         "MmdMorphSpec": "index name name_english panel morph_type offsets binding_identity",
     }),
+    ("Physics", "core.physics_authoring", {
+        "read_rigid_bodies": "", "read_joints": "", "update_rigid_body": "", "update_joint": "",
+        "create_rigid_body": "", "create_joint": "", "duplicate_rigid_body": "", "duplicate_joint": "",
+        "delete_rigid_body": "", "delete_joint": "", "set_physics_enabled": "",
+    }),
+    ("", "core.model_authoring_spec", {
+        "MmdRigidBodySpec": "index name name_english shape shape_size physics_mode related_bone pmx_position "
+        "pmx_rotation_degrees collision_group collision_mask mass linear_damping angular_damping restitution "
+        "friction binding_identity",
+        "MmdJointSpec": "index name name_english joint_type rigid_body_a rigid_body_b pmx_position "
+        "pmx_rotation_degrees translation_limit_min translation_limit_max rotation_limit_min_degrees "
+        "rotation_limit_max_degrees spring_translation spring_rotation binding_identity",
+    }),
     ("MMD Control Rig", "core.mmd_control_rig_builder", {"build_mmd_control_rig": ""}),
     ("", "core.mmd_control_rig_motion", {
         "enter_mmd_control_rig_edit": "", "bake_mmd_control_rig": "",

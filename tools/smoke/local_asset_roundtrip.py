@@ -1399,7 +1399,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
 
     from maya import cmds
 
-    from mmd_tools.core.constants import PHYSICS_GROUP, RIGID_BODIES_GROUP
+    from mmd_tools.core.physics_authoring import read_rigid_bodies
     from mmd_tools.ui.presenters.physics_presenter import PhysicsPresenter
 
     recipe = _adjustment_recipe(case)
@@ -1418,17 +1418,14 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
     presenter = PhysicsPresenter.__new__(PhysicsPresenter)
     presenter.app_state = app_state
     presenter._current_kind = "rigid"
-    presenter._bone_candidates = []
-    presenter._rigid_body_candidates = []
     presenter._form_dirty = True
-    physics_group = presenter._find_child(root, PHYSICS_GROUP)
-    rigid_body_group = presenter._find_child(physics_group, RIGID_BODIES_GROUP)
-    rigid_bodies = presenter._find_shapes(rigid_body_group, "mmdRigidBodyShape")
+    rigid_bodies = read_rigid_bodies(root)
     if not rigid_bodies:
         raise ValueError("physics GUI adjustment has no rigid body")
-    shape = rigid_bodies[0][1]
+    body = rigid_bodies[0]
+    shape = cmds.listRelatives(body.binding_identity, shapes=True, fullPath=True, type="mmdRigidBodyShape")[0]
     presenter._current_shape = shape
-    values = presenter._read_rigid_body_values(shape)
+    values = presenter._rigid_body_form(body)
 
     before = float(cmds.getAttr(f"{shape}.mass"))
     target = before + delta

@@ -5,7 +5,7 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from mmd_tools.core import secondary_bone_controls as controls
+from mmd_tools.core import physics_authoring, secondary_bone_controls as controls
 
 
 class SecondaryBoneControlsTests(unittest.TestCase):
@@ -50,22 +50,32 @@ class SecondaryBoneControlsTests(unittest.TestCase):
 
     def test_physics_toggle_updates_existing_world(self):
         cmds = Mock()
-        with patch.object(controls, "inspect", return_value={"world": "world"}):
-            controls.set_physics_enabled("root", False, cmds)
+        with patch.multiple(
+            physics_authoring, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
+            world_solvers=Mock(return_value=["solver"]),
+            solvers_requiring_world_settings_version_repair=Mock(return_value=[]),
+        ):
+            physics_authoring.set_physics_enabled("root", False)
         cmds.setAttr.assert_called_once_with("world.enable", False)
         cmds.undoInfo.assert_any_call(closeChunk=True)
 
     def test_physics_toggle_restores_previous_state_when_solver_fails(self):
-        cmds = Mock()
-        cmds.getAttr.side_effect = lambda plug: plug == "solver.enable"
-        with patch.object(controls, "inspect", return_value={"world": "world"}), patch(
-            "mmd_tools.core.physics_preroll._world_solvers", return_value=["solver"]
-        ):
-            with self.assertRaisesRegex(ValueError, "Physics did not solve"):
-                controls.set_physics_enabled("root", True, cmds)
-        self.assertEqual(cmds.setAttr.call_args_list, [unittest.mock.call("world.enable", True),
-                                                     unittest.mock.call("world.enable", False)])
-        cmds.undoInfo.assert_any_call(closeChunk=True)
+        for previous in (False, True):
+            with self.subTest(previous=previous):
+                cmds = Mock()
+                cmds.getAttr.side_effect = {
+                    "world.enable": previous, "solver.enable": True, "solver.outSolved": False, "solver.outStatus": 3,
+                }.get
+                with patch.multiple(
+                    physics_authoring, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
+                    world_solvers=Mock(return_value=["solver"]),
+                    solvers_requiring_world_settings_version_repair=Mock(return_value=[]),
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "solver=solver status=3"):
+                        physics_authoring.set_physics_enabled("root", True)
+                self.assertEqual(cmds.setAttr.call_args_list, [unittest.mock.call("world.enable", True),
+                                                             unittest.mock.call("world.enable", previous)])
+                cmds.undoInfo.assert_any_call(closeChunk=True)
 
     def test_without_undo_restores_state_even_after_failure(self):
         for enabled in (True, False):

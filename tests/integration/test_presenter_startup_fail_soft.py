@@ -5,8 +5,8 @@ import unittest
 from maya import cmds
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.core.physics_authoring import connected_node
 from mmd_tools.ui.presenters.morph_presenter import MorphPresenter
-from mmd_tools.ui.presenters.physics_presenter import _resolve_message_name
 
 
 class TestPresenterStartupFailSoftMaya(unittest.TestCase):
@@ -19,7 +19,7 @@ class TestPresenterStartupFailSoftMaya(unittest.TestCase):
     def test_legacy_physics_node_without_related_bone_is_unbound(self):
         shape = cmds.createNode("network", name="legacyRigidShape")
 
-        self.assertEqual(_resolve_message_name(shape, "relatedBone"), "")
+        self.assertEqual(connected_node(shape, "relatedBone"), "")
 
     def test_uninstantiated_sparse_output_weight_is_unsupported(self):
         controller = cmds.createNode("network", name="partialMorphController")

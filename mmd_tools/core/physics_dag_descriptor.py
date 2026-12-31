@@ -34,7 +34,8 @@ from mmd_tools.core.physics_descriptor import (
 from mmd_tools.core.maya_angle import maya_angle_to_radians
 
 
-def _find_group(parent: str, name: str) -> Optional[str]:
+def find_group(parent: str, name: str) -> Optional[str]:
+    """Return the child transform with this name, ignoring its namespace."""
     children = cmds.listRelatives(parent, children=True, fullPath=True, type="transform") or []
     for child in children:
         leaf_name = child.rsplit("|", 1)[-1]
@@ -43,7 +44,8 @@ def _find_group(parent: str, name: str) -> Optional[str]:
     return None
 
 
-def _find_shapes(group: str, node_type: str) -> list[tuple[str, str]]:
+def find_shapes(group: Optional[str], node_type: str) -> list[tuple[str, str]]:
+    """Return (transform, shape) pairs under a group in PMX order."""
     if not group:
         return []
     result = []
@@ -52,30 +54,32 @@ def _find_shapes(group: str, node_type: str) -> list[tuple[str, str]]:
         shapes = cmds.listRelatives(transform, shapes=True, fullPath=True, type=node_type) or []
         if shapes:
             result.append((transform, shapes[0]))
-    result.sort(key=lambda p: _get_attr(p[1], "pmxIndex", 9999))
+    result.sort(key=lambda p: get_attr(p[1], "pmxIndex", 9999))
     return result
 
 
-def _get_attr(node: str, attr: str, default=None):
+def get_attr(node: str, attr: str, default=None):
+    """Return an attribute value, or the default when it cannot be read."""
     try:
         return cmds.getAttr(f"{node}.{attr}")
     except Exception:
         return default
 
 
-def _get_vector(node: str, attr: str) -> tuple[float, float, float]:
-    x = float(_get_attr(node, f"{attr}X", 0.0))
-    y = float(_get_attr(node, f"{attr}Y", 0.0))
-    z = float(_get_attr(node, f"{attr}Z", 0.0))
+def get_vector(node: str, attr: str) -> tuple[float, float, float]:
+    """Return an XYZ attribute in Maya's current unit."""
+    x = float(get_attr(node, f"{attr}X", 0.0))
+    y = float(get_attr(node, f"{attr}Y", 0.0))
+    z = float(get_attr(node, f"{attr}Z", 0.0))
     return (x, y, z)
 
 
 def _get_angle_vector_radians(node: str, attr: str) -> tuple[float, float, float]:
     """Read kAngle attrs in Maya's current unit and return radians."""
     values = (
-        _get_attr(node, f"{attr}X", 0.0),
-        _get_attr(node, f"{attr}Y", 0.0),
-        _get_attr(node, f"{attr}Z", 0.0),
+        get_attr(node, f"{attr}X", 0.0),
+        get_attr(node, f"{attr}Y", 0.0),
+        get_attr(node, f"{attr}Z", 0.0),
     )
     return maya_angle_to_radians(values)
 
@@ -91,7 +95,7 @@ def _resolve_bone_world_position(
         joint = connections[0]
 
     if not joint:
-        bone_idx = int(_get_attr(shape, "relatedBoneIndex", -1))
+        bone_idx = int(get_attr(shape, "relatedBoneIndex", -1))
         if bone_joints and 0 <= bone_idx < len(bone_joints):
             joint = bone_joints[bone_idx]
 
@@ -127,23 +131,23 @@ def build_descriptors_from_dag(
     Returns:
         PhysicsDescriptorSet with ctypes arrays ready for FFI.
     """
-    physics_group = _find_group(root_group, PHYSICS_GROUP)
+    physics_group = find_group(root_group, PHYSICS_GROUP)
     if not physics_group:
         return PhysicsDescriptorSet(
             rigid_bodies=[], joints=[], identity_hash="", validation_errors=[]
         )
 
-    rb_group = _find_group(physics_group, RIGID_BODIES_GROUP)
-    jt_group = _find_group(physics_group, CONSTRAINTS_GROUP)
+    rb_group = find_group(physics_group, RIGID_BODIES_GROUP)
+    jt_group = find_group(physics_group, CONSTRAINTS_GROUP)
 
     errors: List[DescriptorValidationError] = []
     rb_descs: List[MmdRuntimeFfiPhysicsRigidbodyDesc] = []
     hash_parts: List[bytes] = []
 
-    rb_pairs = _find_shapes(rb_group, "mmdRigidBodyShape") if rb_group else []
+    rb_pairs = find_shapes(rb_group, "mmdRigidBodyShape") if rb_group else []
     rb_index_to_dense: dict[int, int] = {}
     for dense_index, (_transform, shape) in enumerate(rb_pairs):
-        source_index = int(_get_attr(shape, "pmxIndex", -1))
+        source_index = int(get_attr(shape, "pmxIndex", -1))
         if source_index < 0:
             errors.append(DescriptorValidationError(
                 dense_index, "rigid_body", "pmx_index", f"invalid pmxIndex {source_index}",
@@ -156,19 +160,19 @@ def build_descriptors_from_dag(
             rb_index_to_dense[source_index] = dense_index
 
     for i, (_transform, shape) in enumerate(rb_pairs):
-        shape_type = int(_get_attr(shape, "shapeType", 0))
-        shape_size = _get_vector(shape, "shapeSize")
-        position = _get_vector(shape, "position")
+        shape_type = int(get_attr(shape, "shapeType", 0))
+        shape_size = get_vector(shape, "shapeSize")
+        position = get_vector(shape, "position")
         rotation = _get_angle_vector_radians(shape, "rotation")
-        mode = int(_get_attr(shape, "physicsMode", 0))
-        mass = float(_get_attr(shape, "mass", 0.0))
-        linear_damping = float(_get_attr(shape, "linearDamping", 0.0))
-        angular_damping = float(_get_attr(shape, "angularDamping", 0.0))
-        friction = float(_get_attr(shape, "friction", 0.0))
-        restitution = float(_get_attr(shape, "restitution", 0.0))
-        collision_group = int(_get_attr(shape, "collisionGroup", 0))
-        collision_mask = int(_get_attr(shape, "collisionMask", 0))
-        bone_index = int(_get_attr(shape, "relatedBoneIndex", -1))
+        mode = int(get_attr(shape, "physicsMode", 0))
+        mass = float(get_attr(shape, "mass", 0.0))
+        linear_damping = float(get_attr(shape, "linearDamping", 0.0))
+        angular_damping = float(get_attr(shape, "angularDamping", 0.0))
+        friction = float(get_attr(shape, "friction", 0.0))
+        restitution = float(get_attr(shape, "restitution", 0.0))
+        collision_group = int(get_attr(shape, "collisionGroup", 0))
+        collision_mask = int(get_attr(shape, "collisionMask", 0))
+        bone_index = int(get_attr(shape, "relatedBoneIndex", -1))
 
         errs = validate_rigid_body_fields(
             i, shape_type, shape_size, position, rotation,
@@ -190,25 +194,25 @@ def build_descriptors_from_dag(
     jt_descs: List[MmdRuntimeFfiPhysicsJointDesc] = []
     rb_count = len(rb_descs)
 
-    jt_pairs = _find_shapes(jt_group, "mmdPhysicsJointShape") if jt_group else []
+    jt_pairs = find_shapes(jt_group, "mmdPhysicsJointShape") if jt_group else []
     for i, (_transform, shape) in enumerate(jt_pairs):
-        raw_type = int(_get_attr(shape, "jointType", 0))
+        raw_type = int(get_attr(shape, "jointType", 0))
         jt_kind = (
             MMD_RUNTIME_PHYSICS_JOINT_KIND_GENERIC_6DOF_SPRING
             if raw_type == 0
             else MMD_RUNTIME_PHYSICS_JOINT_KIND_UNSUPPORTED
         )
-        position = _get_vector(shape, "position")
+        position = get_vector(shape, "position")
         rotation = _get_angle_vector_radians(shape, "rotation")
-        trans_min = _get_vector(shape, "translationLimitMin")
-        trans_max = _get_vector(shape, "translationLimitMax")
+        trans_min = get_vector(shape, "translationLimitMin")
+        trans_max = get_vector(shape, "translationLimitMax")
         rot_min = _get_angle_vector_radians(shape, "rotationLimitMin")
         rot_max = _get_angle_vector_radians(shape, "rotationLimitMax")
-        spring_trans = _get_vector(shape, "springTranslation")
-        spring_rot = _get_vector(shape, "springRotation")
+        spring_trans = get_vector(shape, "springTranslation")
+        spring_rot = get_vector(shape, "springRotation")
 
-        rb_a_source_index = int(_get_attr(shape, "rigidBodyAIndex", -1))
-        rb_b_source_index = int(_get_attr(shape, "rigidBodyBIndex", -1))
+        rb_a_source_index = int(get_attr(shape, "rigidBodyAIndex", -1))
+        rb_b_source_index = int(get_attr(shape, "rigidBodyBIndex", -1))
         if rb_a_source_index < 0 or rb_b_source_index < 0:
             # PMX uses negative body indices for placeholder joints.  They
             # are omitted by the native builder, not treated as bad worlds.

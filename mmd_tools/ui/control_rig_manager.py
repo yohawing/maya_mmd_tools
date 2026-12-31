@@ -467,8 +467,8 @@ class ControlRigManagerWindow(QWidget):
         if not root:
             return
         try:
-            from ..core import secondary_bone_controls
-            secondary_bone_controls.set_physics_enabled(root, enabled, cmds_module=self._maya_cmds())
+            from ..core import physics_authoring
+            physics_authoring.set_physics_enabled(root, enabled)
         except Exception as exc:
             logger.error("Physics toggle failed", exc_info=True)
             self._set_status("status_error", error=exc)
