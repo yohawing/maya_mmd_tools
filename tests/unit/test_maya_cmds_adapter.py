@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from tests.common import maya_stub
 
 
 class TestMayaCmdsAdapter(unittest.TestCase):
@@ -87,6 +88,7 @@ class TestMayaCmdsAdapter(unittest.TestCase):
         self.cmds.attributeQuery.assert_called_once_with("translateX", node="pCube1", exists=True)
         self.assertIs(result, True)
 
+    @unittest.skipUnless(maya_stub._is_real_maya_present(), "requires real Maya")
     def test_attribute_exists_matches_attribute_query_in_maya(self):
         from maya import cmds
 
