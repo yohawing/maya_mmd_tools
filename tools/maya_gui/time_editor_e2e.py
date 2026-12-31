@@ -142,7 +142,7 @@ def probe(config_path, phase):
             import_vmd = presenter.import_vmd
             presenter.import_vmd = lambda *args, **kwargs: results.append(import_vmd(*args, **kwargs)) or results[-1]
             tab.import_vmd_button.click()
-            check('ordinary_vmd_import', bool(results and results[-1].root), statuses[-1:])
+            check('ordinary_vmd_import', bool(results and results[-1].model_root), statuses[-1:])
             check('ordinary_no_clip', not (cmds.ls(type='timeEditorClip') or []))
             baseline = poses(joints)
             check('actual_vmd_motion', pose_error(baseline[0], baseline[5]) > 1e-3)

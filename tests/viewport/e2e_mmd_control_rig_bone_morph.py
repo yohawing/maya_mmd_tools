@@ -701,7 +701,7 @@ def _run_eye_ctrl_oracle_at_30fps(
                 frame_range=(0.0, 10.0),
             ),
             warning_callback=approve_warnings,
-            progress_callback=progress.append,
+            stage_callback=progress.append,
         )
         curve_snapshot_after = {
             "times": [

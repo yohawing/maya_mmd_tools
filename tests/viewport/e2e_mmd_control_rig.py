@@ -1896,7 +1896,7 @@ def run_e2e_check(
                 warning_callback=lambda warning_report: _approve_one_shot_export_warnings(
                     warning_report, auto_gate
                 ),
-                progress_callback=lambda stage: auto_gate["uiHeartbeat"].append(str(stage)),
+                stage_callback=lambda stage: auto_gate["uiHeartbeat"].append(str(stage)),
             )
             _record_one_shot_terminal_evidence(auto_gate, published, auto_output)
             published_vmd = VmdData().parse_file(str(auto_output))
