@@ -14,10 +14,11 @@ from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> int:
     """Apply a VPD pose to a model at the current frame and return the number of bones posed.
 
-    With ``create_keyframe``, the pose is keyed on the ``VPD_Pose`` animation layer.
+    With ``create_keyframe``, every joint of the model is keyed on the ``VPD_Pose`` animation layer, including joints
+    that the pose leaves out. The import is one undo step.
 
     Raises:
-        MMDImportException: The pose could not be read or applied, or a Control Rig drives the model.
+        MMDImportException: The pose could not be read, no bone of it is in the model, or a Control Rig drives the model.
     """
     if Path(path).suffix.lower() != ".vpd":
         raise MMDImportException(f"Not a VPD pose: {path}")

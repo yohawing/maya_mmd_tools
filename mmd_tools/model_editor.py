@@ -676,7 +676,7 @@ class ModelEditor:
         self,
         model_root: str,
     ) -> MmdMaterialSpec:
-        """Add a material with default values."""
+        """Add a material with default values. The shading engine of its ``maya_node`` assigns it to meshes."""
         next_index = self._narrow_next_material_index(model_root, "create_material")
         material = MmdMaterialSpec(
             name=f"Material {next_index}",
@@ -1117,7 +1117,10 @@ class ModelEditor:
 
     # Morph operations ----------------------------------------------------
     def create_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:
-        """Add a morph that has no offsets yet."""
+        """Add a morph that has no offsets yet and return it with its ``index`` and ``maya_node``.
+
+        ``index`` of ``morph`` is not used. ``offsets`` and ``maya_node`` must be empty.
+        """
         if not isinstance(morph, MmdMorphSpec):
             raise ModelEditorError("create_morph requires an MmdMorphSpec")
         if morph.maya_node is not None or morph.offsets:
@@ -1214,7 +1217,19 @@ class ModelEditor:
         index: int,
         offsets: Sequence[Mapping[str, Any]],
     ) -> MmdModelSpec:
-        """Replace the offsets of a morph."""
+        """Replace the offsets of a morph.
+
+        Every offset is a dictionary. Its keys depend on the type of the morph:
+
+        - vertex: ``vertex_index``, ``position_offset`` (x, y, z)
+        - bone: ``bone_index``, ``translation`` (x, y, z), ``rotation`` (quaternion x, y, z, w)
+        - group: ``morph_index``, ``morph_rate``
+        - flip: ``morph_index``, ``flip_rate``
+        - uv, additional_uv1 to additional_uv4: ``vertex_index``, ``uv_offset`` (four numbers)
+        - material: the keys that ``read_spec`` returns, all of them
+
+        Lengths are in scene units on the axes of PMX, whose Z is the opposite of Maya.
+        """
         current = self._read_current(model_root, "replace_morph_offsets")
         target = self._pure(
             "replace_morph_offsets",

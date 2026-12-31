@@ -1165,7 +1165,11 @@ class HumanIkSession:
     def bake_to_mmd_rig(
         self, start_frame: Optional[int] = None, end_frame: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """Bake the preview onto the MMD rig and end the preview. The range defaults to the playback range."""
+        """Bake the preview onto the MMD rig and end the preview. The range defaults to the playback range.
+
+        Leg and toe IK stays on, and its controller bones get keys. Other IK that the motion conflicts with is turned
+        off and listed in ``disabled_ik_nodes``.
+        """
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")

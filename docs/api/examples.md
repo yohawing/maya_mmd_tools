@@ -61,6 +61,46 @@ root = ModelEditor().create_model("pmx20-semistandard-v1", "新しいモデル",
 print(root)
 ```
 
+## メッシュを追加してPMXに書き出す
+
+モデルのルートの子にしたメッシュが書き出しの対象です。テンプレートに入っている仮の立方体を消し、スキンとマテリアルを付けて、頂点モーフを1つ作ります。
+
+```python
+from dataclasses import replace
+
+from maya import cmds
+from mmd_tools.core.model_spec import MmdMorphSpec
+from mmd_tools.io import Exporter, ExportRequest
+from mmd_tools.model_editor import ModelEditor
+
+pmx_output_path = "C:/work/new_model.pmx"
+
+editor = ModelEditor()
+root = editor.create_model("pmx20-semistandard-v1", "新しいモデル")
+bones = {bone.name: bone.maya_node for bone in editor.read_spec(root).bones}
+cmds.delete(f"{root}|mmdTemplateCube")
+
+mesh = cmds.polyCube(height=2, constructionHistory=False)[0]
+mesh = cmds.ls(cmds.parent(mesh, root)[0], long=True)[0]
+cmds.skinCluster(bones["センター"], mesh, toSelectedBones=True)
+
+material = editor.create_material(root)
+material = editor.update_material(root, replace(material, name="本体"))
+engine = cmds.listConnections(material.maya_node, type="shadingEngine")[0]
+cmds.sets(mesh, edit=True, forceElement=engine)
+editor.delete_material(root, 0)
+
+morph = editor.create_morph(root, MmdMorphSpec("伸びる", morph_type="vertex", panel=4))
+top = editor.read_vertex_indices(mesh)[2:6]
+offsets = [{"vertex_index": index, "position_offset": (0, 1, 0)} for index in top]
+editor.replace_morph_offsets(root, morph.index, offsets)
+
+result = Exporter().export(ExportRequest(pmx_output_path, model_root=root), acknowledge_warnings=True)
+print(result.state, [issue.reason for issue in result.issues])
+```
+
+`panel`は表情パネルの番号で、1が眉、2が目、3が口、4がその他です。
+
 ## 選択したモデルのボーンを取得する
 
 MMDモデルのルートか、その子ノードを選択してから実行します。
@@ -150,6 +190,35 @@ from mmd_tools.converters.light_converter import set_mmd_light_direction
 light = set_mmd_light_direction((0.5, -1.0, -0.5), color=(0.6, 0.6, 0.6))
 print(light)
 ```
+
+## カメラの動きを直して書き出す
+
+カメラのVMDを読み込み、画角を変えてから、カメラだけのVMDに書き出します。
+
+```python
+from maya import cmds
+from mmd_tools.converters.vmd_camera_animation import (
+    find_mmd_camera, find_mmd_camera_target, viewing_angle_to_focal_length,
+)
+from mmd_tools.io import Exporter, ExportRequest, import_vmd
+
+camera_vmd_path = "C:/work/camera.vmd"
+output_path = "C:/work/camera_edited.vmd"
+
+import_vmd(camera_vmd_path)
+camera = find_mmd_camera()
+target = find_mmd_camera_target(camera)
+shape = cmds.listRelatives(camera, shapes=True, fullPath=True)[0]
+cmds.setKeyframe(target, attribute="translateY", time=0, value=12)
+cmds.setKeyframe(shape, attribute="focalLength", time=0, value=viewing_angle_to_focal_length(shape, 20))
+
+result = Exporter().export(ExportRequest(
+    output_path, require_model=False, export_target="camera", export_strategy="preserve_keys",
+))
+print(result.state)
+```
+
+カメラは注視点（`target`）の子です。注視点の移動とX・Y回転、カメラのZ移動とZ回転を変えます。
 
 ## 剛体の値を変えて物理を動かす
 
@@ -321,3 +390,5 @@ session.start_preview(target)
 bake = session.bake_to_mmd_rig()
 print(bake.start_frame, bake.end_frame, bake.key_count, bake.warnings)
 ```
+
+MMDモデルではないHumanIKキャラクターから移すときは、キャラクタライズをロックし、ソース側の2行の代わりに`session.set_external_source("キャラクター名")`を呼びます。足とつま先のIKは、IKのボーンにキーを書き込んで有効のまま残します。

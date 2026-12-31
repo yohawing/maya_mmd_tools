@@ -119,7 +119,8 @@ PUBLIC = [
     }),
     ("core.leg_ik", {"inspect_leg_ik": "", "set_leg_ik_enabled": ""}),
     ("converters.light_converter", {"find_mmd_light": "", "get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
-    ("converters.vmd_camera_animation", {"find_mmd_camera": "", "get_or_create_mmd_camera": ""}),
+    ("converters.vmd_camera_animation", {"find_mmd_camera": "", "find_mmd_camera_target": "",
+        "viewing_angle_to_focal_length": "", "get_or_create_mmd_camera": ""}),
     ("core.physics", {
         "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
@@ -175,15 +176,24 @@ OUTPUT = ROOT / "docs/api/reference"
 
 
 def summary(node, where):
-    """Return the docstring text before its sections, and the Options list if there is one."""
+    """Return the docstring text, with its sections as lists."""
     doc = ast.get_docstring(node) or ""
     if not doc or not doc.isascii():
         raise ValueError(f"{where}: an English docstring is required")
     lines = [re.split(r"^(?:Args|Returns|Raises|Options|Attributes):$", doc, flags=re.M)[0].strip()]
-    options = re.search(r"^Options:\n((?:    .*\n?)+)", doc, flags=re.M)
-    if options:
+    for title in ("Args", "Options", "Returns", "Raises"):
+        section = re.search(rf"^{title}:\n((?:    .*\n?)+)", doc, flags=re.M)
+        if not section:
+            continue
         # Bullets instead of a table: long keys push the last columns off phone screens.
-        lines += ["", *(re.sub(r"^    (\w+)", r"- `\1`", line) for line in options[1].splitlines())]
+        items = [" ".join(item.split()) for item in re.split(r"\n    (?=\S)", section[1])]
+        if title == "Returns":
+            lines += ["", f"Returns: {' '.join(items)}"]
+            continue
+        items = [item for item in items if item.split(":")[0] not in {"model_root", *HIDDEN}]
+        if items:
+            lines += ["", *(["Raises:", ""] if title == "Raises" else [])]
+            lines += [re.sub(r"^(\w+)", r"- `\1`", item) for item in items]
     return lines
 
 
