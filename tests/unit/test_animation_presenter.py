@@ -1385,21 +1385,16 @@ class TestBodyPickerPresenter(unittest.TestCase):
                 "left_foot_ik": {"inputKind": "ik_controller"},
                 "left_toe_ik": {"inputKind": "ik_controller"},
             },
-        }
-        rig = SimpleNamespace(
-            owner="CONTROL_OWNED",
-            controls={
+            "controls": {
                 "left_foot_ik": "left_foot_ctrl",
                 "left_toe_ik": "left_toe_ctrl",
             },
-        )
+        }
+        adapter._cmds.ls.side_effect = lambda uuid, **_kwargs: [uuid]
 
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
             return_value=metadata,
-        ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
-            return_value=rig,
         ):
             adapter._set_attrs.clear()
             presenter._reload_for_model("test_model")
@@ -1451,17 +1446,13 @@ class TestBodyPickerPresenter(unittest.TestCase):
             "bindings": {
                 "left_foot_ik": {"inputKind": "ik_controller"},
             },
+            "controls": {"left_foot_ik": "left_foot_ctrl"},
         }
-        rig = SimpleNamespace(
-            controls={"left_foot_ik": "left_foot_ctrl"},
-        )
+        adapter._cmds.ls.side_effect = lambda uuid, **_kwargs: [uuid]
 
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
             return_value=metadata,
-        ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
-            return_value=rig,
         ):
             presenter._reload_for_model("test_model")
 

@@ -94,16 +94,15 @@ def resolve_leg_ik_switches(model_root: str, *, cmds_module: Any = None) -> LegI
 
     else:
         from .mmd_control_rig_analyzer import INPUT_IK_CONTROLLER
-        from .mmd_control_rig_builder import inspect_mmd_control_rig
+        from .mmd_control_rig_builder import _resolve_uuid_node
 
-        rig = inspect_mmd_control_rig(model_root, cmds_module=cmds)
-        controls = rig.controls if rig else {}
+        controls = metadata.get("controls") or {}
         bindings = metadata.get("bindings") or {}
 
         def find(_bone_name, role):
-            control = controls.get(role)
-            if not control or (bindings.get(role) or {}).get("inputKind") != INPUT_IK_CONTROLLER:
+            if role not in controls or (bindings.get(role) or {}).get("inputKind") != INPUT_IK_CONTROLLER:
                 return None
+            control = _resolve_uuid_node(cmds, controls[role], f"control {role}")
             exists = cmds.attributeQuery("ikEnabled", node=control, exists=True)
             return f"{control}.ikEnabled" if exists else None
 
