@@ -57,7 +57,7 @@ def sampled_curve_type(cmds, control_source: Optional[str], target: str) -> str:
     return "animCurveTL"
 
 
-def copy_animation_curve(cmds, source: str, destination: str) -> None:
+def copy_animation_curve(cmds, source: str, destination: str, *, new_curve=False) -> None:
     """Copy an animCurve payload while preserving both node identities."""
     source_node = source.split(".", 1)[0]
     destination_node = destination.split(".", 1)[0]
@@ -86,11 +86,8 @@ def copy_animation_curve(cmds, source: str, destination: str) -> None:
             # payload.  Maya's pasteKey rejects an empty clipboard; clear the
             # authored destination directly instead of treating that as a
             # failed bake.
-            selection = om.MSelectionList()
-            selection.add(destination_node)
-            destination_fn = oma.MFnAnimCurve(selection.getDependNode(0))
-            for index in reversed(range(destination_fn.numKeys)):
-                destination_fn.remove(index)
+            if not new_curve:
+                _clear_animation_curve_keys(cmds, destination_node)
             _restore_animation_curve_payload(cmds, destination_node, payload)
             return
         if capture_failed:
@@ -101,22 +98,48 @@ def copy_animation_curve(cmds, source: str, destination: str) -> None:
             cmds.copyKey(source_node, option="curve")
             cmds.pasteKey(destination_node, option="replaceCompletely")
             return
-        # Paste through Maya's clipboard only as a last resort.  For native
-        # scalar curves, rebuilding the destination from the captured payload
-        # avoids Maya re-evaluating the source through the current transform
-        # (which can alter values on a failed transaction, especially for
-        # quaternion ``animCurveTA`` inputs).
-        _clear_animation_curve_keys(cmds, destination_node)
-        for key in payload.get("keys", ()):
-            value = key.get("value")
-            if value is None:
-                continue
-            cmds.setKeyframe(
-                destination_node,
-                time=float(key.get("time", 0.0)),
-                value=float(value),
+        # Only paste into a fresh, disconnected node. Pasting onto an authored
+        # quaternion channel can re-evaluate the transform during rollback.
+        pasted = False
+        if new_curve:
+            try:
+                if cmds.copyKey(source_node, animation="objects", option="keys", clipboard="api"):
+                    pasted = cmds.pasteKey(
+                        destination_node, option="replaceCompletely", clipboard="api"
+                    )
+            except RuntimeError:
+                pass
+        if pasted:
+            # Quaternion clipboard conversions can change values. Keep the
+            # captured scalar samples authoritative, including for backups.
+            times = cmds.keyframe(destination_node, query=True, timeChange=True)
+            if times != payload["times"]:
+                raise RuntimeError("native copy changed animation key times")
+            values = cmds.keyframe(destination_node, query=True, valueChange=True)
+            expected = payload["values"]
+            pasted = values == expected or (
+                len(values) == len(expected)
+                and all(abs(a - b) <= 1e-9 for a, b in zip(values, expected))
             )
-        _restore_animation_curve_payload(cmds, destination_node, payload)
+        if pasted:
+            # Native key copies retain asymmetric handles without a round trip
+            # through rounded angle/weight commands. Infinity is node state.
+            infinity = {k: payload[k] for k in ("preInfinite", "postInfinite") if payload.get(k)}
+            if infinity:
+                cmds.setInfinity(destination_node, edit=True, **infinity)
+        else:
+            if not new_curve:
+                _clear_animation_curve_keys(cmds, destination_node)
+            for key in payload.get("keys", ()):
+                value = key.get("value")
+                if value is None:
+                    continue
+                cmds.setKeyframe(
+                    destination_node,
+                    time=float(key.get("time", 0.0)),
+                    value=float(value),
+                )
+            _restore_animation_curve_payload(cmds, destination_node, payload)
         if interpolation and interpolation != "none":
             try:
                 cmds.rotationInterpolation(destination_node, convert=interpolation)

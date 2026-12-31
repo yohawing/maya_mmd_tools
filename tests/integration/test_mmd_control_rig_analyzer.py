@@ -2339,7 +2339,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         destructive_calls = [0]
         destination_sources = {str(row["source"]) for row in rows if row.get("source")}
 
-        def fail_after_first(cmds_module, source_plug, destination_plug):
+        def fail_after_first(cmds_module, source_plug, destination_plug, **kwargs):
             calls[0] += 1
             # The transaction snapshots may copy curves before the
             # destructive bake.  Count only copies whose destination is one
@@ -2348,7 +2348,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 destructive_calls[0] += 1
             if destructive_calls[0] == 2:
                 raise RuntimeError("simulated curve copy failure")
-            return original_copy(cmds_module, source_plug, destination_plug)
+            return original_copy(cmds_module, source_plug, destination_plug, **kwargs)
 
         with mock.patch.object(motion_module, "_copy_animation_curve", side_effect=fail_after_first):
             try:
