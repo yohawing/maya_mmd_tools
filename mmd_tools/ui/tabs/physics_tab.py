@@ -377,7 +377,7 @@ class PhysicsTab(BaseTab):
         )
         self._add_editor_row(layout, "physics_mode", "rigid_physics_mode", self.rigid_physics_mode_combo)
         self.rigid_related_bone_combo = self._binding_editor(
-            "rigid_related_bone", "related_bone", "rigidRelatedBoneCombo"
+            "rigid_related_bone", "related_bone_node", "rigidRelatedBoneCombo"
         )
         self._add_editor_row(
             layout, "related_bone", "rigid_related_bone", self.rigid_related_bone_combo
@@ -448,10 +448,10 @@ class PhysicsTab(BaseTab):
             ],
         )
         self.joint_body_a_combo = self._binding_editor(
-            "joint_body_a", "rigid_body_a", "jointRigidBodyACombo"
+            "joint_body_a", "rigid_body_a_node", "jointRigidBodyACombo"
         )
         self.joint_body_b_combo = self._binding_editor(
-            "joint_body_b", "rigid_body_b", "jointRigidBodyBCombo"
+            "joint_body_b", "rigid_body_b_node", "jointRigidBodyBCombo"
         )
         self.joint_position_edit = self._vec3_editor("joint_position", "pmx_position")
         self.joint_rotation_edit = self._vec3_editor(
@@ -573,6 +573,8 @@ class PhysicsTab(BaseTab):
                 editor.setItemText(0, self.tr("none", "options"))
 
     def _add_editor_row(self, layout, field_key, editor_key, editor):
+        # Node fields are labeled without the suffix ("related_bone_node" -> "related_bone").
+        field_key = field_key.replace("_node", "")
         label = QLabel(self.tr(field_key, "fields"))
         self._form_labels[editor_key] = (field_key, label)
         layout.addRow(label, editor)

@@ -3,7 +3,7 @@ title: 最初のモデルを読み込む
 description: MMD EditorからPMXまたはPMDモデルをMayaに読み込み、ビューポートで表示を確かめます。
 ---
 
-事前に[インストール](/getting-started/installation)を済ませてください。MMDシェーダーで表示する場合は、ビューポートをDirectX 11にしてから読み込みます。
+事前に[インストール](/getting-started/installation)を済ませてください。MMDシェーダーで表示する場合は、[ビューポートをDirectX 11にしてから](/getting-started/installation#ビューポートをdirectx-11にする)読み込みます。
 
 ## モデルをインポートする
 

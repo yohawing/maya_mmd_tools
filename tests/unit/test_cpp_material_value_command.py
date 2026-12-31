@@ -15,7 +15,7 @@ from mmd_tools.adapters.native_authoring_command import (
     NativeCommandTransportError,
     NativeCommandUnavailable,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec
 from tests.unit.test_maya_model_authoring_coordinator import _coordinator
 
 
@@ -44,7 +44,7 @@ def _material():
         edge_color=(0.0, 0.0, 0.0, 1.0),
         edge_size=1.0,
         memo="old",
-        binding_identity="shader",
+        maya_node="shader",
     )
 
 
@@ -191,7 +191,7 @@ class _NativeMaterialAuthoring(MayaMaterialAuthoring):
         return root
 
     def _resolve_material_value_binding(self, _root, material):
-        return material.binding_identity, "shaderSG"
+        return material.maya_node, "shaderSG"
 
 
 def test_only_unavailable_native_command_is_fallback_eligible(monkeypatch):
@@ -246,7 +246,7 @@ def test_coordinator_native_success_uses_shared_python_transaction():
         "commit:native"
     )
 
-    assert coordinator.apply_material_value_patch("|root", target) == target
+    assert coordinator.update_material("|root", target) == target
     assert backend.events == ["begin:native", "native", "commit:native"]
 
 
@@ -276,8 +276,8 @@ def test_coordinator_native_failures_rollback_shared_transaction(failure):
     )
     backend.rollback_write = lambda *_args: backend.events.append("rollback:native")
 
-    with pytest.raises(Exception, match="apply_material_value_patch failed"):
-        coordinator.apply_material_value_patch("|root", target)
+    with pytest.raises(Exception, match="update_material failed"):
+        coordinator.update_material("|root", target)
 
     assert backend.events == ["begin:native", "rollback:native"]
 
@@ -299,7 +299,7 @@ def test_unavailable_native_command_falls_back_before_shared_transaction():
         "commit:python"
     )
 
-    assert coordinator.apply_material_value_patch("|root", target) == target
+    assert coordinator.update_material("|root", target) == target
     assert backend.events == ["begin:python", "python", "commit:python"]
 
 

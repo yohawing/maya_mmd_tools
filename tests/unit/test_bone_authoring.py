@@ -13,20 +13,20 @@ from mmd_tools.core.bone_authoring import (
     replace_bone,
     unregister_bone,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
 
 def test_reset_ignores_deleted_registered_rows_in_pending_order():
     """Bone Sync can remove a deleted joint while keeping the user's row order."""
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=tuple(
-            MmdBoneSpec(name, index=index, binding_identity=name)
+            MmdBoneSpec(name, index=index, maya_node=name)
             for index, name in enumerate(("first", "deleted", "last"))
         ),
     )
@@ -37,18 +37,18 @@ def test_reset_ignores_deleted_registered_rows_in_pending_order():
     assert plan.is_valid, plan.blockers
     assert plan.removed_bindings == ("deleted",)
     assert plan.requested_order == ("last", "first")
-    assert [(bone.binding_identity, bone.index) for bone in plan.target_spec.bones] == [
+    assert [(bone.maya_node, bone.index) for bone in plan.target_spec.bones] == [
         ("last", 0), ("first", 1),
     ]
 
 
 @pytest.mark.parametrize("order", [("unknown", "first"), ("deleted", "deleted", "first")])
 def test_reset_still_blocks_invalid_pending_order(order):
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(
-            MmdBoneSpec("first", index=0, binding_identity="first"),
-            MmdBoneSpec("deleted", index=1, binding_identity="deleted"),
+            MmdBoneSpec("first", index=0, maya_node="first"),
+            MmdBoneSpec("deleted", index=1, maya_node="deleted"),
         ),
     )
     plan = make_bone_reset_plan(spec, (spec.bones[0],), requested_order=order)
@@ -57,11 +57,11 @@ def test_reset_still_blocks_invalid_pending_order(order):
 
 
 def test_reset_deleted_pending_row_still_blocks_live_morph_reference():
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(
-            MmdBoneSpec("first", index=0, binding_identity="first"),
-            MmdBoneSpec("deleted", index=1, binding_identity="deleted"),
+            MmdBoneSpec("first", index=0, maya_node="first"),
+            MmdBoneSpec("deleted", index=1, maya_node="deleted"),
         ),
         morphs=(MmdMorphSpec(
             "boneMorph", index=0, morph_type="bone",
@@ -74,10 +74,10 @@ def test_reset_deleted_pending_row_still_blocks_live_morph_reference():
 
 
 def test_reset_deleted_pending_row_remaps_surviving_morph_without_mutating_source():
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=tuple(
-            MmdBoneSpec(name, index=index, binding_identity=name)
+            MmdBoneSpec(name, index=index, maya_node=name)
             for index, name in enumerate(("first", "deleted", "last"))
         ),
         morphs=(MmdMorphSpec(
@@ -97,11 +97,11 @@ def test_reset_deleted_pending_row_remaps_surviving_morph_without_mutating_sourc
     assert spec.morphs[0].offsets[0]["bone_index"] == 2
 
 
-def _base_spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("モデル", name_english="Model"),
+def _base_spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("モデル", name_english="Model"),
         bones=(
-            MmdBoneSpec(name="root", index=0, binding_identity="|モデル|root"),
+            MmdBoneSpec(name="root", index=0, maya_node="|モデル|root"),
             MmdBoneSpec(
                 name="mid",
                 index=2,
@@ -110,13 +110,13 @@ def _base_spec() -> MmdModelAuthoringSpec:
                 grant_parent_index=0,
                 ik_target_index=0,
                 ik_links=({"bone": 0, "angle": 0.5},),
-                binding_identity="|モデル|mid",
+                maya_node="|モデル|mid",
             ),
             MmdBoneSpec(
                 name="tip",
                 index=5,
                 parent_index=2,
-                binding_identity="|モデル|tip",
+                maya_node="|モデル|tip",
             ),
         ),
         morphs=(
@@ -140,35 +140,35 @@ def test_register_allocates_next_index_and_preserves_unicode_binding() -> None:
     spec = _base_spec()
     result = register_bone(
         spec,
-        MmdBoneSpec(name="追加", index=999, parent_index=5, binding_identity="|モデル|追加"),
+        MmdBoneSpec(name="追加", index=999, parent_index=5, maya_node="|モデル|追加"),
     )
 
     added = result.bones[-1]
     assert added.index == 6
     assert added.parent_index == 5
     assert added.name == "追加"
-    assert added.binding_identity == "|モデル|追加"
+    assert added.maya_node == "|モデル|追加"
     assert spec.bones[-1].index == 5
 
 
 def test_register_requires_unique_nonempty_binding_identity() -> None:
     spec = _base_spec()
     with pytest.raises(BoneAuthoringError):
-        register_bone(spec, MmdBoneSpec("empty", binding_identity="   "))
+        register_bone(spec, MmdBoneSpec("empty", maya_node="   "))
     with pytest.raises(BoneAuthoringError):
-        register_bone(spec, MmdBoneSpec("duplicate", binding_identity="|モデル|mid"))
+        register_bone(spec, MmdBoneSpec("duplicate", maya_node="|モデル|mid"))
     with pytest.raises(BoneAuthoringError):
-        register_bone(spec, MmdBoneSpec("unknown-parent", parent_index=99, binding_identity="|new"))
+        register_bone(spec, MmdBoneSpec("unknown-parent", parent_index=99, maya_node="|new"))
 
-    duplicate_existing = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    duplicate_existing = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=(
-            MmdBoneSpec("a", index=0, binding_identity="|same"),
-            MmdBoneSpec("b", index=1, binding_identity="|same"),
+            MmdBoneSpec("a", index=0, maya_node="|same"),
+            MmdBoneSpec("b", index=1, maya_node="|same"),
         ),
     )
     with pytest.raises(BoneAuthoringError, match="duplicate bone binding"):
-        register_bone(duplicate_existing, MmdBoneSpec("new", binding_identity="|new"))
+        register_bone(duplicate_existing, MmdBoneSpec("new", maya_node="|new"))
 
 
 def test_replace_requires_existing_index_and_same_binding_identity() -> None:
@@ -177,25 +177,25 @@ def test_replace_requires_existing_index_and_same_binding_identity() -> None:
         name="中間（更新）",
         index=2,
         parent_index=0,
-        binding_identity="|モデル|mid",
-        rest_position=(1.0, 2.0, 3.0),
+        maya_node="|モデル|mid",
+        pmx_rest_position=(1.0, 2.0, 3.0),
     )
     result = replace_bone(spec, replacement)
     assert result.bones[1] == replacement
     with pytest.raises(BoneAuthoringError):
-        replace_bone(spec, MmdBoneSpec("bad", index=2, binding_identity="|other"))
+        replace_bone(spec, MmdBoneSpec("bad", index=2, maya_node="|other"))
     with pytest.raises(BoneAuthoringError):
-        replace_bone(spec, MmdBoneSpec("missing", index=99, binding_identity="|missing"))
+        replace_bone(spec, MmdBoneSpec("missing", index=99, maya_node="|missing"))
 
-    unbound = MmdModelAuthoringSpec(model=MmdModelSpec("model"), bones=(MmdBoneSpec("unbound", index=0),))
+    unbound = MmdModelSpec(model=MmdModelInfo("model"), bones=(MmdBoneSpec("unbound", index=0),))
     assert replace_bone(unbound, MmdBoneSpec("unbound-updated", index=0)).bones[0].name == "unbound-updated"
 
 
 def test_capture_rest_requires_finite_non_boolean_vector() -> None:
     spec = _base_spec()
     result = capture_rest(spec, 2, [1, 2.5, -3])
-    assert result.bones[1].rest_position == (1.0, 2.5, -3.0)
-    assert spec.bones[1].rest_position == (0.0, 0.0, 0.0)
+    assert result.bones[1].pmx_rest_position == (1.0, 2.5, -3.0)
+    assert spec.bones[1].pmx_rest_position == (0.0, 0.0, 0.0)
     for invalid in ([True, 0, 0], [float("nan"), 0, 0], [0, 0], [0, 0, 0, 0]):
         with pytest.raises(BoneAuthoringError):
             capture_rest(spec, 2, invalid)
@@ -221,17 +221,17 @@ def test_reindex_remaps_all_bone_references_and_preserves_nonbone_morph() -> Non
 
 
 def test_replace_and_reindex_preserve_connect_bone_missing_target_sentinel() -> None:
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=(
             MmdBoneSpec(
                 "terminal",
                 index=0,
                 flags=1,
                 connect_bone_index=-1,
-                binding_identity="terminal",
+                maya_node="terminal",
             ),
-            MmdBoneSpec("other", index=1, binding_identity="other"),
+            MmdBoneSpec("other", index=1, maya_node="other"),
         ),
     )
 
@@ -242,7 +242,7 @@ def test_replace_and_reindex_preserve_connect_bone_missing_target_sentinel() -> 
             index=0,
             flags=1,
             connect_bone_index=-1,
-            binding_identity="terminal",
+            maya_node="terminal",
         ),
     )
     reindexed = reindex_bones(replaced, [1, 0])
@@ -259,7 +259,7 @@ def test_reindex_rejects_non_permutation_and_malformed_refs() -> None:
             reindex_bones(spec, ordered)
         assert type(exc_info.value) is BoneAuthoringError
 
-    malformed = MmdModelAuthoringSpec(
+    malformed = MmdModelSpec(
         model=spec.model,
         bones=spec.bones,
         morphs=(
@@ -278,12 +278,12 @@ def test_unregister_rejects_all_reference_kinds() -> None:
 
 
 def test_unregister_unreferenced_bone_compacts_and_preserves_input() -> None:
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=(
-            MmdBoneSpec("root", index=0, binding_identity="root"),
-            MmdBoneSpec("unused", index=2, binding_identity="unused"),
-            MmdBoneSpec("tip", index=5, parent_index=0, binding_identity="tip"),
+            MmdBoneSpec("root", index=0, maya_node="root"),
+            MmdBoneSpec("unused", index=2, maya_node="unused"),
+            MmdBoneSpec("tip", index=5, parent_index=0, maya_node="tip"),
         ),
     )
     before = deepcopy(spec.to_mapping())

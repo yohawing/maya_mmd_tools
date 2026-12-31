@@ -193,7 +193,7 @@ class TestPhysicsTabGUI(GuiTestBase):
                     "shape_size": "0.5, 1.0, 1.5",
                     "pmx_position": "1, 2, 3",
                     "pmx_rotation_degrees": "10, 20, 30",
-                    "related_bone": (bone, 4),
+                    "related_bone_node": (bone, 4),
                     "collision_group": 1,
                     "collision_mask": "2",
                     "mass": 0.5,
@@ -250,7 +250,7 @@ class TestPhysicsTabGUI(GuiTestBase):
             self.assertEqual(tab.rigid_mass_edit.slider.maximum(), 1000)
             self.assertEqual(tab.rigid_related_bone_combo.objectName(), "rigidRelatedBoneCombo")
             self.assertEqual(tab.binding_selection("rigid_related_bone"), (bone, 4))
-            tab.set_physics_form("rigid", {"related_bone": (bone, 999)})
+            tab.set_physics_form("rigid", {"related_bone_node": (bone, 999)})
             self.assertEqual(tab.binding_selection("rigid_related_bone"), (bone, 4))
 
             tab.set_physics_form(
@@ -259,8 +259,8 @@ class TestPhysicsTabGUI(GuiTestBase):
                     "name": "右髪２",
                     "name_english": "HairJointR2",
                     "joint_type": 0,
-                    "rigid_body_a": (body_a, 1),
-                    "rigid_body_b": (body_b, 2),
+                    "rigid_body_a_node": (body_a, 1),
+                    "rigid_body_b_node": (body_b, 2),
                     "pmx_position": "4, 5, 6",
                     "pmx_rotation_degrees": "40, 50, 60",
                     "linear_constraint_states": "X: 0, Y: 0, Z: 0",

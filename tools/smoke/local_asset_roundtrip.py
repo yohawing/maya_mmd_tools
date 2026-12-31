@@ -5,7 +5,7 @@ dedicated mayapy process, so a hung Maya operation cannot stall the remaining
 cases or leave the caller waiting indefinitely.  Asset paths stay in a UTF-8
 JSON worker configuration; the command line only carries ASCII build paths.
 
-The worker uses the production Import Actions and ``ExportWorkflowService``
+The worker uses the production import functions and ``Exporter``
 with release-probe scene oracles. It never writes below the manifest scan root.
 """
 
@@ -237,8 +237,6 @@ def _classify_failure(
     if any(
         token in error_text
         for token in (
-            "importmodelaction",
-            "importvdmaction",
             "import failed",
             "import produced",
             "no root",
@@ -1310,7 +1308,7 @@ def _compare_morph_structure(
 
 
 def _import_options() -> dict[str, Any]:
-    """Return the same deterministic import options used by the UI presenter."""
+    """Return the deterministic model import options."""
 
     return {
         "scale": 1.0,
@@ -1318,10 +1316,7 @@ def _import_options() -> dict[str, Any]:
         "setup_rig": True,
         "setup_bone_orientation": True,
         "create_mmd_control_rig": False,
-        "create_mmd_shaders": False,
-        "use_cpp_fast_load": False,
-        "use_native_pmx_parse": False,
-        "require_native_pmx_parse": False,
+        "use_mmd_renderer": False,
     }
 
 
@@ -1336,117 +1331,56 @@ def _is_missing_texture_import_warning(warning: Any) -> bool:
     )
 
 
-def _require_import_success(
+def _require_clean_import(
     result: Any,
-    action_name: str,
+    label: str,
     *,
-    require_root: bool,
     allow_missing_texture_warnings: bool = False,
     acknowledged_warnings: list[Any] | None = None,
-) -> str | None:
-    """Reject incomplete imports except explicitly allowed missing textures."""
+) -> None:
+    """Reject import warnings except explicitly allowed missing textures."""
 
-    outcome = str(getattr(result, "outcome", "") or "").casefold()
-    warnings = list(getattr(result, "warnings", ()) or ())
+    warnings = list(result.warnings)
     allowed_warnings = (
         [warning for warning in warnings if _is_missing_texture_import_warning(warning)]
         if allow_missing_texture_warnings
         else []
     )
-    unexpected_warnings = [warning for warning in warnings if warning not in allowed_warnings]
-    accepted_partial = outcome == "partial" and bool(allowed_warnings) and not unexpected_warnings
-    if (outcome != "success" and not accepted_partial) or unexpected_warnings:
-        raise RuntimeError(
-            f"{action_name} did not complete cleanly: outcome={outcome!r} warnings={warnings!r}"
-        )
+    if len(allowed_warnings) != len(warnings):
+        raise RuntimeError(f"{label} import failed to complete cleanly: warnings={warnings!r}")
     if acknowledged_warnings is not None:
         acknowledged_warnings.extend(allowed_warnings)
-    root = getattr(result, "root_node", None)
-    if require_root and not root:
-        raise RuntimeError(f"{action_name} returned no model root")
-    return str(root) if root else None
 
 
-def _canonical_imported_model_root(root: str) -> str:
-    """Resolve an imported root to one existing, long Maya DAG path.
-
-    Import actions historically returned the short name in some Maya scenes.
-    The public export/prepare contracts require the canonical identity, so do
-    the same unique ``cmds.ls(..., long=True)`` resolution that the Maya
-    adapters use immediately after import.  An unresolved or ambiguous alias
-    must stop the user-path smoke rather than allowing a later phase to report
-    a misleading target error.
-    """
-
-    if not isinstance(root, str) or not root.strip():
-        raise RuntimeError(f"ImportModelAction returned an invalid model root: {root!r}")
-    try:
-        from maya import cmds
-    except Exception as exc:
-        raise RuntimeError("Maya cmds is unavailable while resolving the imported model root") from exc
-    try:
-        matches = cmds.ls(root, long=True) or []
-    except Exception as exc:
-        raise RuntimeError(f"could not resolve imported model root {root!r}") from exc
-    if isinstance(matches, (str, bytes, bytearray)) or len(matches) != 1:
-        raise RuntimeError(
-            f"imported model root is not a unique Maya DAG path: {root!r} -> {matches!r}"
-        )
-    canonical = matches[0]
-    if not isinstance(canonical, str) or not canonical.startswith("|"):
-        raise RuntimeError(
-            f"imported model root did not resolve to a canonical long DAG path: {canonical!r}"
-        )
-    return canonical
-
-
-def _import_model_action(
+def _import_model(
     source: Path,
     *,
     allow_missing_texture_warnings: bool = False,
     acknowledged_warnings: list[Any] | None = None,
 ) -> str:
-    """Import a model through the production ImportModelAction boundary."""
+    """Import a model into a new scene through the production function."""
 
-    from mmd_tools.actions.import_model_action import ImportModelAction, ImportModelRequest
+    from maya import cmds
 
-    result = ImportModelAction().execute(
-        ImportModelRequest(
-            file_path=str(source),
-            options={**_import_options(), "profile": {}},
-            create_new_scene=True,
-        )
-    )
-    if not result.succeeded:
-        raise RuntimeError(f"ImportModelAction failed: {result.error or result.warnings}")
-    root = _require_import_success(
+    from mmd_tools.io import import_model
+
+    cmds.file(new=True, force=True)
+    result = import_model(str(source), **_import_options())
+    _require_clean_import(
         result,
-        "ImportModelAction",
-        require_root=True,
+        "model",
         allow_missing_texture_warnings=allow_missing_texture_warnings,
         acknowledged_warnings=acknowledged_warnings,
     )
-    assert root is not None
-    return _canonical_imported_model_root(root)
+    return result.model_root
 
 
-def _import_vmd_action(root: str, source: Path) -> str:
-    """Apply a VMD through the production ImportVmdAction boundary."""
+def _import_vmd(root: str, source: Path) -> None:
+    """Apply a VMD through the production function."""
 
-    from mmd_tools.actions.import_vmd_action import ImportVmdAction, ImportVmdRequest
+    from mmd_tools.io import import_vmd
 
-    options = {
-        **_import_options(),
-        "target_model": root,
-        "bake_mode": False,
-    }
-    result = ImportVmdAction().execute(
-        ImportVmdRequest(file_path=str(source), options=options, create_new_scene=False)
-    )
-    if not result.succeeded:
-        raise RuntimeError(f"ImportVmdAction failed: {result.error or result.warnings}")
-    _require_import_success(result, "ImportVmdAction", require_root=False)
-    return root
+    _require_clean_import(import_vmd(str(source), root), "VMD")
 
 
 def _model_recipe_value(recipe: Mapping[str, Any], key: str, default: Any) -> Any:
@@ -1465,7 +1399,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
 
     from maya import cmds
 
-    from mmd_tools.core.constants import PHYSICS_GROUP, RIGID_BODIES_GROUP
+    from mmd_tools.core.physics import read_rigid_bodies
     from mmd_tools.ui.presenters.physics_presenter import PhysicsPresenter
 
     recipe = _adjustment_recipe(case)
@@ -1484,17 +1418,14 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
     presenter = PhysicsPresenter.__new__(PhysicsPresenter)
     presenter.app_state = app_state
     presenter._current_kind = "rigid"
-    presenter._bone_candidates = []
-    presenter._rigid_body_candidates = []
     presenter._form_dirty = True
-    physics_group = presenter._find_child(root, PHYSICS_GROUP)
-    rigid_body_group = presenter._find_child(physics_group, RIGID_BODIES_GROUP)
-    rigid_bodies = presenter._find_shapes(rigid_body_group, "mmdRigidBodyShape")
+    rigid_bodies = read_rigid_bodies(root)
     if not rigid_bodies:
         raise ValueError("physics GUI adjustment has no rigid body")
-    shape = rigid_bodies[0][1]
+    body = rigid_bodies[0]
+    shape = cmds.listRelatives(body.maya_node, shapes=True, fullPath=True, type="mmdRigidBodyShape")[0]
     presenter._current_shape = shape
-    values = presenter._read_rigid_body_values(shape)
+    values = presenter._rigid_body_form(body)
 
     before = float(cmds.getAttr(f"{shape}.mass"))
     target = before + delta
@@ -1512,7 +1443,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
     def value_control(value: Any) -> Any:
         return SimpleNamespace(value=lambda: int(value))
 
-    binding = tuple(values["related_bone"])
+    binding = tuple(values["related_bone_node"])
     presenter.view = SimpleNamespace(
         rigid_name_edit=text_control(values["name"]),
         rigid_name_english_edit=text_control(values["name_english"]),
@@ -1595,19 +1526,19 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
 
     editable_bones = [
         bone for bone in before.bones
-        if isinstance(getattr(bone, "binding_identity", None), str)
-        and bone.binding_identity
+        if isinstance(getattr(bone, "maya_node", None), str)
+        and bone.maya_node
     ]
     if not editable_bones:
         raise ValueError("model adjustment has no editable bone")
     bone = sorted(editable_bones, key=lambda item: item.index)[0]
     bone_target = replace(bone, name_english=bone.name_english + bone_suffix)
-    coordinator.replace_bone_semantic(root, bone_target)
+    coordinator.update_bone(root, bone_target)
 
     materials = [
         material for material in before.materials
-        if isinstance(getattr(material, "binding_identity", None), str)
-        and material.binding_identity
+        if isinstance(getattr(material, "maya_node", None), str)
+        and material.maya_node
     ]
     if not materials:
         raise ValueError("model adjustment has no editable material")
@@ -1617,7 +1548,7 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
     if abs(target_shininess - float(material.specular_coefficient)) <= FLOAT_TOLERANCE:
         raise ValueError("material shininess edit was clamped and did not change")
     material_target = replace(material, specular_coefficient=target_shininess)
-    coordinator.apply_material_value_patch(root, material_target)
+    coordinator.update_material(root, material_target)
 
     after = coordinator.read_spec(root)
     changed = {
@@ -1637,13 +1568,13 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
     return {
         "before": {
             "comment": before.model.comment,
-            "bone": {"index": bone.index, "binding_identity": bone.binding_identity, "name_english": bone.name_english},
-            "material": {"index": material.index, "binding_identity": material.binding_identity, "shininess": material.specular_coefficient},
+            "bone": {"index": bone.index, "maya_node": bone.maya_node, "name_english": bone.name_english},
+            "material": {"index": material.index, "maya_node": material.maya_node, "shininess": material.specular_coefficient},
         },
         "after": {
             "comment": changed["comment"],
-            "bone": {"index": bone.index, "binding_identity": bone.binding_identity, "name_english": changed["bone"]},
-            "material": {"index": material.index, "binding_identity": material.binding_identity, "shininess": changed["material_shininess"]},
+            "bone": {"index": bone.index, "maya_node": bone.maya_node, "name_english": changed["bone"]},
+            "material": {"index": material.index, "maya_node": material.maya_node, "shininess": changed["material_shininess"]},
         },
         "physics": physics,
     }
@@ -1818,7 +1749,7 @@ def _resolve_morph_controller_input_plug(
 ) -> str:
     """Resolve one model-owned morph controller input by PMX morph index.
 
-    ``binding_identity`` describes the semantic morph network, but it is not
+    ``maya_node`` describes the semantic morph network, but it is not
     the authoring/export authority.  The production collector keys morph
     tracks on the model-owned ``mmdMorphController.inputWeight[index]`` plug;
     use that same ownership boundary for both source and fresh witnesses.
@@ -1924,7 +1855,7 @@ def _apply_motion_adjustment(
     spec = composition.coordinator.read_spec(root)
     animated_bone_names = [frame_value.bone_name for frame_value in source_data.bone_frames]
     bone = _select_unique_motion_bone(spec, animated_bone_names)
-    binding = str(bone.binding_identity)
+    binding = str(bone.maya_node)
     cmds.currentTime(frame, edit=True)
     before_bone = float(cmds.getAttr(f"{binding}.rotateZ"))
     after_bone = before_bone + bone_delta
@@ -1935,7 +1866,7 @@ def _apply_motion_adjustment(
     morph = _select_unique_motion_morph(spec, morph_names)
     morph_witness = None
     if morph is not None:
-        if not isinstance(morph.binding_identity, str) or not morph.binding_identity:
+        if not isinstance(morph.maya_node, str) or not morph.maya_node:
             raise ValueError(f"motion adjustment morph {morph.index} has no binding identity")
         plug = _resolve_morph_controller_input_plug(root, int(morph.index))
         before_morph = float(cmds.getAttr(plug))
@@ -1945,7 +1876,7 @@ def _apply_motion_adjustment(
         cmds.setKeyframe(plug, time=frame)
         morph_witness = {
             "index": morph.index,
-            "binding_identity": morph.binding_identity,
+            "maya_node": morph.maya_node,
             "controller_input_plug": plug,
             "track_name": morph.name,
             "track_names": [morph.name, morph.name_english],
@@ -1960,7 +1891,7 @@ def _apply_motion_adjustment(
         "frame": frame,
         "bone": {
             "index": bone.index,
-            "binding_identity": binding,
+            "maya_node": binding,
             "track_name": bone.name,
             "track_names": [bone.name, bone.name_english],
             "before": before_bone,
@@ -2030,14 +1961,14 @@ def _capture_motion_witness(root: str, adjustment: Mapping[str, Any], frames: It
             "world_matrix": [round(value, 7) for value in world_matrix],
             "skin_matrix": [round(value, 7) for value in skin_matrix],
         }
-    witness = {"bone_index": bone_index, "binding_identity": binding, "pose": pose}
+    witness = {"bone_index": bone_index, "maya_node": binding, "pose": pose}
     morph_info = adjustment.get("morph")
     if isinstance(morph_info, Mapping):
         morph_index = int(morph_info["index"])
         plug = _resolve_morph_controller_input_plug(root, morph_index)
         witness["morph"] = {
             "index": morph_index,
-            "binding_identity": morph_info.get("binding_identity"),
+            "maya_node": morph_info.get("maya_node"),
             "controller_input_plug": plug,
             "values": {
                 str(int(frame)): float(cmds.getAttr(plug, time=int(frame)))
@@ -2124,19 +2055,16 @@ def _export_request(
 ) -> Any:
     """Build a release-style ExportWorkflow request for one local case."""
 
-    from mmd_tools.services.export_workflow_service import ExportWorkflowRequest
+    from mmd_tools.io.exporter import ExportRequest
 
-    options: dict[str, Any] = {
-        "export_format": export_format,
-        # Keep this request shape aligned with ExportTab.build_request().
-        # Current Model is authoritative; the service projects it into the
-        # model-track target while camera/light remain scene-level.
-        "authoring_semantics": "auto",
-        "require_target": True,
-        "require_current_model": True,
-        "current_model_root": target_model,
-        "validation_report_dir": str(report_dir),
-        "validation_report_evidence": {
+    return ExportRequest(
+        str(output),
+        model_root=target_model,
+        export_format=export_format,
+        frame_range=None if start_frame is None else (start_frame, end_frame),
+        model_name=model_name,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
             "gate": "LOCAL-ASSET-REPRESENTATIVE-ROUNDTRIP-HANG-1",
             "case": str(case["name"]),
             "fresh_import": True,
@@ -2144,23 +2072,14 @@ def _export_request(
             "metrics": case.get("metrics", {}),
             "oracles": ["parser", "scene", "fresh_scene"],
         },
-    }
-    if start_frame is not None:
-        options["start_frame"] = int(start_frame)
-    if end_frame is not None:
-        options["end_frame"] = int(end_frame)
-    if model_name is not None:
-        options["model_name"] = model_name
-    if export_format == "vmd":
-        options["export_strategy"] = "bake_timeline"
-    return ExportWorkflowRequest(str(output), options)
+    )
 
 
 def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContext) -> dict[str, Any]:
     """Run PMX parser/import/export/fresh-import semantic parity."""
 
     from mmd_tools.core.pmx_data import PmxData
-    from mmd_tools.services.export_workflow_service import ExportWorkflowService
+    from mmd_tools.io.exporter import Exporter
     from tests.roundtrip.pmx_roundtrip_runner import _compare_pmx_supported_content
     from tools.gates.export_release_maya_probe import (
         _build_source_bone_semantics_oracle,
@@ -2179,7 +2098,7 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
         "source_import_oracle",
         lambda: _pmx_source_import(
             source,
-            _import_model_action,
+            _import_model,
             _capture_scene_oracle,
             _build_source_bone_semantics_oracle,
             _capture_bone_semantics_oracle,
@@ -2212,11 +2131,11 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
         target_model=source_root,
         case=case,
     )
-    workflow = ExportWorkflowService()
+    workflow = Exporter()
     result = _phase(
         context,
         "export_write",
-        lambda: workflow.execute(request, acknowledge_warnings=True),
+        lambda: workflow.export(request, acknowledge_warnings=True),
     )
     if not result.succeeded:
         raise RuntimeError(f"PMX export failed: {result.error or result.report}")
@@ -2234,7 +2153,7 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
         "fresh_import_oracle",
         lambda: _pmx_source_import(
             output,
-            lambda path: _import_model_action(
+            lambda path: _import_model(
                 path,
                 allow_missing_texture_warnings=True,
                 acknowledged_warnings=fresh_import_warnings,
@@ -2378,7 +2297,7 @@ def _run_warm_vmd_export_samples(
             result = _phase(
                 context,
                 "export_write",
-                lambda: workflow.execute(request, acknowledge_warnings=True),
+                lambda: workflow.export(request, acknowledge_warnings=True),
             )
             if not result.succeeded:
                 raise RuntimeError(f"VMD export failed: {result.error or result.report}")
@@ -2507,7 +2426,7 @@ def _run_vmd_exports(
         result = _phase(
             context,
             "export_write",
-            lambda: workflow.execute(request, acknowledge_warnings=True),
+            lambda: workflow.export(request, acknowledge_warnings=True),
         )
         if not result.succeeded:
             raise RuntimeError(f"VMD export failed: {result.error or result.report}")
@@ -2642,10 +2561,10 @@ def _run_vmd_case(
     *,
     warm_runs: int = 0,
 ) -> dict[str, Any]:
-    """Run PMX+VMD Action import, Bake Timeline edit/export, and fresh pose parity."""
+    """Run PMX+VMD import, Bake Timeline edit/export, and fresh pose parity."""
 
     from mmd_tools.core.vmd_data import VmdData
-    from mmd_tools.services.export_workflow_service import ExportWorkflowService
+    from mmd_tools.io.exporter import Exporter
     from mmd_tools.adapters.maya_vmd_prepare_backend import (
         create_maya_bake_timeline_vmd_action,
     )
@@ -2676,8 +2595,8 @@ def _run_vmd_case(
         dict[str, Any] | None,
         dict[str, Any] | None,
     ]:
-        root = _import_model_action(source_model)
-        _import_vmd_action(root, source_vmd)
+        root = _import_model(source_model)
+        _import_vmd(root, source_vmd)
         ik_witness = (
             _capture_ik_import_witness(root, source_data.ik_show_hide_frames)
             if source_data.ik_show_hide_frames
@@ -2733,7 +2652,7 @@ def _run_vmd_case(
     )
     diagnostics_path = out_dir / "export-diagnostics.live.json"
     diagnostics_sink = _export_diagnostics_sink(diagnostics_path, str(case["name"]))
-    workflow = ExportWorkflowService(
+    workflow = Exporter(
         vmd_action=create_maya_bake_timeline_vmd_action(
             diagnostics_sink=diagnostics_sink,
         ),
@@ -2787,8 +2706,8 @@ def _run_vmd_case(
         dict[str, Any],
         dict[str, Any] | None,
     ]:
-        fresh_root = _import_model_action(source_model)
-        _import_vmd_action(fresh_root, output)
+        fresh_root = _import_model(source_model)
+        _import_vmd(fresh_root, output)
         fresh_ik_witness = (
             _capture_ik_import_witness(fresh_root, source_data.ik_show_hide_frames)
             if source_ik_witness is not None
@@ -2805,10 +2724,10 @@ def _run_vmd_case(
             fresh_spec = build_maya_authoring_composition().coordinator.read_spec(fresh_root)
             morph_index = int(adjustment["morph"]["index"])
             fresh_morph = next((item for item in fresh_spec.morphs if item.index == morph_index), None)
-            if fresh_morph is None or not fresh_morph.binding_identity:
+            if fresh_morph is None or not fresh_morph.maya_node:
                 raise ValueError(f"fresh motion witness morph binding missing for index {morph_index}")
             fresh_adjustment["morph"] = dict(adjustment["morph"])
-            fresh_adjustment["morph"]["binding_identity"] = fresh_morph.binding_identity
+            fresh_adjustment["morph"]["maya_node"] = fresh_morph.maya_node
         fresh_adjustment["witness"] = _capture_motion_witness(
             fresh_root, fresh_adjustment, evaluation_frames
         )

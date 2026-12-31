@@ -10,7 +10,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_REGISTRY_ROOT,
     ATTR_MMD_REGISTRY_SCHEMA,
 )
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
 
 class _FakeCmds:
@@ -137,7 +137,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds.meshes = {root: ["|ns:model_root|mesh|meshShape"]}
         cmds.vertices = {"|ns:model_root|mesh|meshShape": 3}
 
-        info = SceneModelService(cmds_module=cmds).get_model_info(root)
+        info = SceneModels(cmds_module=cmds).get_model_info(root)
 
         self.assertEqual(info["morph_count"], 2)
 
@@ -162,7 +162,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds.history = {shape: ["blendShape"]}
         cmds.blend_targets = {"blendShape": ["smile"]}
 
-        info = SceneModelService(cmds_module=cmds).get_model_info(root)
+        info = SceneModels(cmds_module=cmds).get_model_info(root)
 
         self.assertEqual(info["morph_count"], 1)
 
@@ -188,7 +188,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds.history = {shape: ["blendShape"]}
         cmds.blend_targets = {"blendShape": ["smile"]}
 
-        info = SceneModelService(cmds_module=cmds).get_model_info(root)
+        info = SceneModels(cmds_module=cmds).get_model_info(root)
 
         self.assertEqual(info["morph_count"], 0)
 
@@ -238,7 +238,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds.materials_for_connections = {"matA": ["matA"], "matB": ["matB"]}
         cmds.history = {shape_a: ["bsA"], shape_b: ["bsB"]}
         cmds.blend_targets = {"bsA": ["smile"], "bsB": ["blink", "angry"]}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         info_a = service.get_model_info(model_a)
         info_b = service.get_model_info(model_b)
@@ -258,7 +258,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds = _FakeCmds()
         cmds.existing = {"model_root"}
         cmds.attrs = {"model_root": {ATTR_MMD_MODEL_NAME: "Model"}}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertTrue(service.object_exists("model_root"))
         self.assertFalse(service.object_exists("missing_root"))
@@ -282,10 +282,10 @@ class TestSceneModelService(unittest.TestCase):
         cmds.blend_targets = {"blendShape": ["smile"]}
         cmds.selection = ["ns:model_root"]
         adapter = MayaCmdsAdapter(cmds_module=cmds)
-        service = SceneModelService(cmds_adapter=adapter)
+        service = SceneModels(cmds_adapter=adapter)
 
         self.assertTrue(service.object_exists("ns:model_root"))
-        self.assertEqual(service.list_mmd_models(), ["ns:model_root"])
+        self.assertEqual(service.list_model_roots(), ["ns:model_root"])
         info = service.get_model_info("ns:model_root")
         self.assertEqual(info["display_name"], "表示名")
         self.assertEqual(info["vertex_count"], 3)
@@ -301,7 +301,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds_adapter_source = _FakeCmds()
         cmds_module.existing = {"module_root"}
         cmds_adapter_source.existing = {"adapter_root"}
-        service = SceneModelService(
+        service = SceneModels(
             cmds_module=cmds_module,
             cmds_adapter=MayaCmdsAdapter(cmds_module=cmds_adapter_source),
         )
@@ -309,18 +309,18 @@ class TestSceneModelService(unittest.TestCase):
         self.assertFalse(service.object_exists("module_root"))
         self.assertTrue(service.object_exists("adapter_root"))
 
-    def test_list_mmd_models_returns_sorted_mmd_roots_only(self):
+    def test_list_model_roots_returns_sorted_mmd_roots_only(self):
         cmds = _FakeCmds()
         cmds.transforms = ["b_root", "not_mmd_root", "ns:a_root", "b_root"]
         cmds.attrs = {
             "b_root": {ATTR_MMD_MODEL_NAME: "B"},
             "ns:a_root": {ATTR_MMD_MODEL_NAME_EN: "A"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
-        self.assertEqual(service.list_mmd_models(), ["b_root", "ns:a_root"])
+        self.assertEqual(service.list_model_roots(), ["b_root", "ns:a_root"])
 
-    def test_list_mmd_models_uses_metadata_identity_for_renamed_and_auto_numbered_roots(self):
+    def test_list_model_roots_uses_metadata_identity_for_renamed_and_auto_numbered_roots(self):
         cmds = _FakeCmds()
         cmds.transforms = [
             "|Model_root",
@@ -337,9 +337,9 @@ class TestSceneModelService(unittest.TestCase):
             "|ns:RenamedModel2": {ATTR_MMD_MODEL_NAME_EN: "Namespaced"},
             "|RegistryOnly": {ATTR_MMD_MODEL_REGISTRY: True},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
-        models = service.list_mmd_models()
+        models = service.list_model_roots()
         self.assertEqual(
             models,
             [
@@ -359,18 +359,18 @@ class TestSceneModelService(unittest.TestCase):
         self.assertEqual(len(discovery_calls), 2)
         self.assertTrue(all(kwargs.get("recursive") is True for _args, kwargs in discovery_calls))
 
-    def test_list_mmd_models_tolerates_none_ls_results(self):
+    def test_list_model_roots_tolerates_none_ls_results(self):
         class _NoneLsCmds(_FakeCmds):
             def ls(self, *args, **kwargs):
                 if kwargs.get("type") == "transform":
                     return None
                 return super().ls(*args, **kwargs)
 
-        service = SceneModelService(cmds_module=_NoneLsCmds())
+        service = SceneModels(cmds_module=_NoneLsCmds())
 
-        self.assertEqual(service.list_mmd_models(), [])
+        self.assertEqual(service.list_model_roots(), [])
 
-    def test_list_mmd_models_uses_long_paths_for_current_model_identity(self):
+    def test_list_model_roots_uses_long_paths_for_current_model_identity(self):
         class _LongPathCmds(_FakeCmds):
             def ls(self, *args, **kwargs):
                 if kwargs.get("type") == "transform":
@@ -379,78 +379,78 @@ class TestSceneModelService(unittest.TestCase):
 
         cmds = _LongPathCmds()
         cmds.attrs = {"|group|model_root": {ATTR_MMD_MODEL_NAME: "Model"}}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
-        self.assertEqual(service.list_mmd_models(), ["|group|model_root"])
+        self.assertEqual(service.list_model_roots(), ["|group|model_root"])
 
-    def test_list_mmd_models_keeps_same_leaf_roots_by_canonical_path(self):
+    def test_list_model_roots_keeps_same_leaf_roots_by_canonical_path(self):
         cmds = _FakeCmds()
         cmds.transforms = ["|groupA|model_root", "|groupB|model_root"]
         cmds.attrs = {
             "|groupA|model_root": {ATTR_MMD_MODEL_NAME: "A"},
             "|groupB|model_root": {ATTR_MMD_MODEL_NAME: "B"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(
-            service.list_mmd_models(),
+            service.list_model_roots(),
             ["|groupA|model_root", "|groupB|model_root"],
         )
 
-    def test_resolve_model_from_selection_defaults_to_scene_models(self):
+    def test_get_selected_model_root_defaults_to_scene_models(self):
         cmds = _FakeCmds()
         root = "|group|character:model"
         cmds.transforms = [root]
         cmds.selection = [root + "|character:joint"]
         cmds.parents = {cmds.selection[0]: root}
         cmds.attrs = {root: {ATTR_MMD_MODEL_NAME: "Model"}}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
-        self.assertEqual(service.resolve_model_from_selection(), root)
-        self.assertEqual(service.resolve_model_from_selection(None), root)
+        self.assertEqual(service.get_selected_model_root(), root)
+        self.assertEqual(service.get_selected_model_root(None), root)
 
-    def test_resolve_model_from_selection_keeps_explicit_candidate_restrictions(self):
+    def test_get_selected_model_root_keeps_explicit_candidate_restrictions(self):
         cmds = _FakeCmds()
         root = "|modelA"
         cmds.selection = [root]
         cmds.attrs = {root: {ATTR_MMD_MODEL_NAME: "A"}}
-        service = SceneModelService(cmds_module=cmds)
-        service.list_mmd_models = Mock(side_effect=AssertionError("must not enumerate"))
+        service = SceneModels(cmds_module=cmds)
+        service.list_model_roots = Mock(side_effect=AssertionError("must not enumerate"))
 
         for candidates in ([], (), ["|modelB"]):
             with self.subTest(candidates=candidates):
-                self.assertIsNone(service.resolve_model_from_selection(candidates))
-        self.assertEqual(service.resolve_model_from_selection([root]), root)
-        service.list_mmd_models.assert_not_called()
+                self.assertIsNone(service.get_selected_model_root(candidates))
+        self.assertEqual(service.get_selected_model_root([root]), root)
+        service.list_model_roots.assert_not_called()
 
-    def test_resolve_model_from_selection_without_selection_does_not_enumerate(self):
-        service = SceneModelService(cmds_module=_FakeCmds())
-        service.list_mmd_models = Mock(side_effect=AssertionError("must not enumerate"))
+    def test_get_selected_model_root_without_selection_does_not_enumerate(self):
+        service = SceneModels(cmds_module=_FakeCmds())
+        service.list_model_roots = Mock(side_effect=AssertionError("must not enumerate"))
 
-        self.assertIsNone(service.resolve_model_from_selection())
-        service.list_mmd_models.assert_not_called()
+        self.assertIsNone(service.get_selected_model_root())
+        service.list_model_roots.assert_not_called()
 
-    def test_resolve_model_from_selection_defaults_reject_multiple_selected_models(self):
+    def test_get_selected_model_root_defaults_reject_multiple_selected_models(self):
         cmds = _FakeCmds()
         cmds.transforms = ["|modelA", "|modelB"]
         cmds.selection = list(cmds.transforms)
         cmds.attrs = {root: {ATTR_MMD_MODEL_NAME: root} for root in cmds.transforms}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
-        self.assertIsNone(service.resolve_model_from_selection())
+        self.assertIsNone(service.get_selected_model_root())
 
-    def test_resolve_model_from_selection_uses_canonical_identity_only(self):
+    def test_get_selected_model_root_uses_canonical_identity_only(self):
         cmds = _FakeCmds()
         cmds.selection = ["|grp|child"]
         cmds.parents = {"|grp|child": "|grp|model_root"}
         cmds.attrs = {"|grp|model_root": {ATTR_MMD_MODEL_NAME: "Model"}}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
-        self.assertEqual(service.resolve_model_from_selection(["|grp|model_root"]), "|grp|model_root")
+        self.assertEqual(service.get_selected_model_root(["|grp|model_root"]), "|grp|model_root")
         # A short available root is not a second identity or a leaf-name fallback.
-        self.assertIsNone(service.resolve_model_from_selection(["model_root"]))
+        self.assertIsNone(service.get_selected_model_root(["model_root"]))
 
-    def test_resolve_model_from_selection_rejects_same_leaf_ambiguous_available_root(self):
+    def test_get_selected_model_root_rejects_same_leaf_ambiguous_available_root(self):
         cmds = _FakeCmds()
         cmds.selection = ["joint"]
         cmds.long_paths["joint"] = ["|modelA|joint", "|modelB|joint"]
@@ -462,15 +462,15 @@ class TestSceneModelService(unittest.TestCase):
             "|modelA|model_root": {ATTR_MMD_MODEL_NAME: "A"},
             "|modelB|model_root": {ATTR_MMD_MODEL_NAME: "B"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertIsNone(
-            service.resolve_model_from_selection(
+            service.get_selected_model_root(
                 ["|modelA|model_root", "|modelB|model_root"]
             )
         )
 
-    def test_resolve_model_from_selection_routes_same_leaf_models_by_long_path(self):
+    def test_get_selected_model_root_routes_same_leaf_models_by_long_path(self):
         cmds = _FakeCmds()
         cmds.selection = ["|modelA|model_root|joint"]
         cmds.parents = {
@@ -480,16 +480,16 @@ class TestSceneModelService(unittest.TestCase):
             "|modelA|model_root": {ATTR_MMD_MODEL_NAME: "A"},
             "|modelB|model_root": {ATTR_MMD_MODEL_NAME: "B"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(
-            service.resolve_model_from_selection(
+            service.get_selected_model_root(
                 ["|modelA|model_root", "|modelB|model_root"]
             ),
             "|modelA|model_root",
         )
 
-    def test_resolve_model_from_selection_rejects_multi_root_selection(self):
+    def test_get_selected_model_root_rejects_multi_root_selection(self):
         cmds = _FakeCmds()
         cmds.selection = ["|modelA|joint", "|modelB|joint"]
         cmds.parents = {
@@ -500,10 +500,10 @@ class TestSceneModelService(unittest.TestCase):
             "|modelA|model_root": {ATTR_MMD_MODEL_NAME: "A"},
             "|modelB|model_root": {ATTR_MMD_MODEL_NAME: "B"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertIsNone(
-            service.resolve_model_from_selection(
+            service.get_selected_model_root(
                 ["|modelA|model_root", "|modelB|model_root"]
             )
         )
@@ -513,7 +513,7 @@ class TestSceneModelService(unittest.TestCase):
             def listRelatives(self, node, **kwargs):
                 raise RuntimeError("listRelatives failed")
 
-        service = SceneModelService(cmds_module=_FailingRelativesCmds())
+        service = SceneModels(cmds_module=_FailingRelativesCmds())
 
         self.assertIsNone(service.get_parent_mmd_root("|grp|child"))
 
@@ -527,7 +527,7 @@ class TestSceneModelService(unittest.TestCase):
             "|RenamedModel": {ATTR_MMD_MODEL_NAME: "Renamed"},
             "|ns:Model_root1": {ATTR_MMD_MODEL_NAME_EN: "Model Copy"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(
             service.get_parent_mmd_root("|RenamedModel|Geometry|body"),
@@ -544,7 +544,7 @@ class TestSceneModelService(unittest.TestCase):
             "jp_root": {ATTR_MMD_MODEL_NAME: "日本語名", ATTR_MMD_MODEL_NAME_EN: "English"},
             "en_root": {ATTR_MMD_MODEL_NAME_EN: "English"},
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(service.get_model_display_name("jp_root"), "日本語名")
         self.assertEqual(service.get_model_display_name("en_root"), "English")
@@ -564,7 +564,7 @@ class TestSceneModelService(unittest.TestCase):
                 },
             }
         )
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(service.get_model_display_name("jp_root", language="en"), "English Name")
         self.assertEqual(
@@ -580,7 +580,7 @@ class TestSceneModelService(unittest.TestCase):
                 ATTR_MMD_MODEL_NAME_EN: "",
             }
         }
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(
             service.get_model_display_name("generic_node_root", language="en"),
@@ -603,7 +603,7 @@ class TestSceneModelService(unittest.TestCase):
         cmds.joints = {"ns:model_root": ["j1", "j2"]}
         cmds.history = {"meshShape1": ["bs1"], "meshShape2": ["bs2"]}
         cmds.blend_targets = {"bs1": ["smile"], "bs2": ["blink", "angry"]}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         info = service.get_model_info("ns:model_root")
 
@@ -617,7 +617,7 @@ class TestSceneModelService(unittest.TestCase):
     def test_get_attr_safe_returns_default_for_missing_or_none(self):
         cmds = _FakeCmds()
         cmds.attrs = {"node": {"present": None}}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(service.get_attr_safe("node", "present", "fallback"), "fallback")
         self.assertEqual(service.get_attr_safe("node", "missing", "fallback"), "fallback")
@@ -629,7 +629,7 @@ class TestSceneModelService(unittest.TestCase):
 
         cmds = _FailingGetAttrCmds()
         cmds.attrs = {"node": {"present": "value"}}
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
 
         self.assertEqual(service.get_attr_safe("node", "present", "fallback"), "fallback")
 

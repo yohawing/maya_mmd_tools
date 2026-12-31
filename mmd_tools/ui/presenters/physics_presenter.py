@@ -2,26 +2,19 @@
 
 from __future__ import annotations
 
-import math
-
 from maya import cmds
-import maya.api.OpenMaya as om
-import maya.api.OpenMayaRender as omr
-
-from mmd_tools.core.collider_authoring import (
-    connect_collider_authoring_follow,
-    migrate_legacy_collider_authoring_pose,
-    set_collider_authoring_pose,
-)
 
 from ...adapters.maya_cmds_adapter import MayaCmdsAdapter
+from ...core import physics
+from ...core.collider_authoring import migrate_legacy_collider_authoring_pose
 from ...core.constants import CONSTRAINTS_GROUP, PHYSICS_GROUP, RIGID_BODIES_GROUP
-from ...core.coordinate_transform import mmd_point_to_maya
 from ...core.logger import get_logger
 from ...core.name_display import preferred_pmx_display_name
-from ...core.model_registry import (
-    REGISTRY_CATEGORY_PHYSICS,
-    list_model_registry_members,
+from ...core.physics_dag_descriptor import find_group, find_shapes, get_attr
+from ...core.physics_form_validation import (
+    PhysicsFormValidationError,
+    parse_joint_form,
+    parse_rigid_body_form,
 )
 from ...core.visibility_state import get_visibility_category, set_visibility_category, sync_visibility_connections
 from ..qt_compat import Qt
@@ -37,95 +30,16 @@ from .list_presenter_helpers import (
 logger = get_logger(__name__)
 
 
-def _mark_geometry_draw_dirty(shape):
-    """Invalidate VP2 geometry after collider authoring attributes change."""
-    try:
-        selection = om.MSelectionList()
-        selection.add(shape)
-        omr.MRenderer.setGeometryDrawDirty(selection.getDependNode(0), False)
-    except Exception:
-        logger.debug("Could not dirty collider viewport geometry: %s", shape, exc_info=True)
-
-
-def _get_attr(node, attr, default=None):
-    try:
-        return cmds.getAttr(f"{node}.{attr}")
-    except Exception:
-        return default
-
-
-def _get_vector_str(node, attr):
-    x = _get_attr(node, f"{attr}X", 0.0)
-    y = _get_attr(node, f"{attr}Y", 0.0)
-    z = _get_attr(node, f"{attr}Z", 0.0)
-    return f"{x:.4f}, {y:.4f}, {z:.4f}"
-
-
-def _get_angle_vector_deg_str(node, attr):
-    """Read kAngle attrs and format them in degrees regardless of Maya UI units."""
-    angle_unit = cmds.currentUnit(query=True, angle=True)
-    x = _get_attr(node, f"{attr}X", 0.0)
-    y = _get_attr(node, f"{attr}Y", 0.0)
-    z = _get_attr(node, f"{attr}Z", 0.0)
-    if angle_unit == "rad":
-        x, y, z = (math.degrees(value) for value in (x, y, z))
-    return f"{x:.2f}, {y:.2f}, {z:.2f}"
-
-
-def _set_angle_vector_degrees(node, attr, values):
-    """Write degree UI values through undoable cmds.setAttr calls."""
-    if cmds.currentUnit(query=True, angle=True) == "rad":
-        values = tuple(math.radians(value) for value in values)
-    for axis, value in zip("XYZ", values):
-        cmds.setAttr(f"{node}.{attr}{axis}", value)
-
-
-def _resolve_message_name(shape, attr):
-    """Resolve an optional message input without rejecting legacy scene nodes."""
-    plug = f"{shape}.{attr}"
-    try:
-        if not cmds.objExists(plug):
-            return ""
-        connections = cmds.listConnections(
-            plug,
-            source=True,
-            destination=False,
-        ) or []
-    except Exception:
-        # Startup list population is capability discovery.  Missing attributes
-        # on old or partially generated physics nodes mean "unbound".
-        return ""
-    return connections[0] if connections else ""
-
-
-def _parse_vector_str(text):
-    parts = [p.strip() for p in text.split(",")]
-    if len(parts) != 3:
-        return None
-    try:
-        return tuple(float(p) for p in parts)
-    except ValueError:
-        return None
+def _format_vector(values, digits=4):
+    return ", ".join(f"{value:.{digits}f}" for value in values)
 
 
 def _format_validation_error(error):
     translator = UITranslator.instance()
-    field = translator.translate(error.field_key, "fields").rstrip(" :：")
+    # Same label as PhysicsTab._add_editor_row.
+    field = translator.translate(error.field_key.replace("_node", ""), "fields").rstrip(" :：")
     reason = translator.translate(error.message_key, "messages").format(**error.params)
     return translator.translate("physics_validation_error", "messages").format(field=field, reason=reason)
-
-
-def _next_pmx_index(shape_pairs):
-    """Return a unique, monotonically increasing PMX source-order index."""
-    return max(
-        (int(_get_attr(shape, "pmxIndex", -1)) for _transform, shape in shape_pairs),
-        default=-1,
-    ) + 1
-
-
-def _long_name(node):
-    matches = cmds.ls(node, long=True) or []
-    return matches[0] if matches else ""
 
 
 def _candidate_display(index, name_jp, name_en, node, prefix=""):
@@ -159,8 +73,6 @@ class PhysicsPresenter:
         self.maya_adapter = maya_adapter or MayaCmdsAdapter()
         self._current_kind = None
         self._current_shape = None
-        self._bone_candidates = []
-        self._rigid_body_candidates = []
         self._pending_refresh_generation = None
         self._last_refresh_generation = None
         self._form_dirty = False
@@ -297,12 +209,12 @@ class PhysicsPresenter:
         if create_btn is not None:
             create_btn.setEnabled(True)
 
-        physics_group = self._find_child(root, PHYSICS_GROUP)
+        physics_group = find_group(root, PHYSICS_GROUP)
         if not physics_group:
             return
 
-        rb_group = self._find_child(physics_group, RIGID_BODIES_GROUP)
-        jt_group = self._find_child(physics_group, CONSTRAINTS_GROUP)
+        rb_group = find_group(physics_group, RIGID_BODIES_GROUP)
+        jt_group = find_group(physics_group, CONSTRAINTS_GROUP)
 
         self._refresh_binding_candidates(root, rb_group)
 
@@ -312,118 +224,14 @@ class PhysicsPresenter:
         self.view.set_physics_details_enabled(True)
         self._sync_collider_visibility_checkbox(root)
 
-    def _find_physics_world_shape(self):
-        root = getattr(self.app_state, "current_model_root", None)
-        if not root or not cmds.objExists(root):
-            return None
-        try:
-            solvers = self._model_physics_solvers(root)
-            for solver in dict.fromkeys(solvers):
-                world_nodes = cmds.listConnections(
-                    f"{solver}.inWorldSettings",
-                    source=True,
-                    destination=False,
-                ) or []
-                for world_node in world_nodes:
-                    if cmds.nodeType(world_node) == "mmdPhysicsWorldShape":
-                        shapes = [world_node]
-                    else:
-                        shapes = cmds.listRelatives(
-                            world_node,
-                            shapes=True,
-                            fullPath=True,
-                            type="mmdPhysicsWorldShape",
-                        ) or []
-                    if shapes:
-                        return (cmds.ls(shapes[0], long=True) or [shapes[0]])[0]
-            return None
-        except Exception:
-            return None
-
-    def _model_physics_solvers(self, model_root=None):
-        """Return only physics solvers owned by the selected model.
-
-        New scenes keep non-DAG ownership on the model registry.  A missing
-        registry means this is an older scene, so retain the explicit
-        ``root.message`` fallback.  A malformed registry is fail-closed and
-        must not broaden the search to unrelated scene solvers.
-        """
-        root = model_root or getattr(self.app_state, "current_model_root", None)
-        if not root or not cmds.objExists(root):
-            return []
-        try:
-            registry_members = list_model_registry_members(root, REGISTRY_CATEGORY_PHYSICS)
-        except Exception:
-            logger.debug("Could not validate model physics registry: %s", root, exc_info=True)
-            return []
-        if registry_members is None:
-            return cmds.listConnections(
-                f"{root}.message",
-                source=False,
-                destination=True,
-                type="mmdPhysicsSolver",
-            ) or []
-        return [
-            solver
-            for solver in dict.fromkeys(registry_members)
-            if cmds.objExists(solver) and cmds.nodeType(solver) == "mmdPhysicsSolver"
-        ]
-
-    def _world_solvers(self, world):
-        if not world:
-            return []
-        try:
-            connected = list(dict.fromkeys(cmds.listConnections(
-                f"{world}.message",
-                source=False,
-                destination=True,
-                type="mmdPhysicsSolver",
-            ) or []))
-            root = getattr(self.app_state, "current_model_root", None)
-            if not root or not cmds.objExists(root):
-                return []
-            selected = set(self._model_physics_solvers(root))
-            return [solver for solver in connected if solver in selected]
-        except Exception:
-            return []
-
-    def _solvers_requiring_world_settings_version_repair(self, world):
-        repairs = []
-        world_long = (cmds.ls(world, long=True) or [world])[0]
-        for solver in self._world_solvers(world):
-            try:
-                source = cmds.connectionInfo(
-                    f"{solver}.inWorldSettingsVersion", isDestination=True
-                ) and cmds.connectionInfo(
-                    f"{solver}.inWorldSettingsVersion", sourceFromDestination=True
-                )
-                if not source:
-                    repairs.append(solver)
-                    continue
-                source_node, source_attr = source.rsplit(".", 1)
-                source_long = (cmds.ls(source_node, long=True) or [source_node])[0]
-                if source_attr != "outSettingsVersion" or source_long != world_long:
-                    repairs.append(solver)
-            except Exception:
-                continue
-        return repairs
-
-    @staticmethod
-    def _repair_world_settings_version_connections(world, solvers):
-        for solver in solvers:
-            cmds.connectAttr(
-                f"{world}.outSettingsVersion",
-                f"{solver}.inWorldSettingsVersion",
-                force=True,
-            )
-
     def _on_refresh_requested(self, *_args):
-        world = self._find_physics_world_shape()
-        repairs = self._solvers_requiring_world_settings_version_repair(world)
+        root = getattr(self.app_state, "current_model_root", None)
+        world = physics.find_physics_world_shape(root)
+        repairs = physics.solvers_requiring_world_settings_version_repair(root, world)
         if repairs:
             cmds.undoInfo(openChunk=True, chunkName="Repair MMD Physics Settings")
             try:
-                self._repair_world_settings_version_connections(world, repairs)
+                physics.repair_world_settings_version_connections(world, repairs)
             finally:
                 cmds.undoInfo(closeChunk=True)
         self.refresh_physics(force=True)
@@ -432,11 +240,12 @@ class PhysicsPresenter:
         checkbox = getattr(self.view, "physics_enable_check", None)
         if checkbox is None:
             return
-        world = self._find_physics_world_shape()
+        root = getattr(self.app_state, "current_model_root", None)
+        world = physics.find_physics_world_shape(root)
         has_physics_data = False
         if world:
             try:
-                has_physics_data = bool(self._world_solvers(world))
+                has_physics_data = bool(physics.world_solvers(root, world))
                 enabled = bool(cmds.getAttr(f"{world}.enable")) if has_physics_data else False
             except Exception:
                 has_physics_data = False
@@ -449,71 +258,19 @@ class PhysicsPresenter:
         checkbox.blockSignals(False)
 
     def _on_physics_enable_changed(self, enabled):
-        world = self._find_physics_world_shape()
-        if not world:
-            self._sync_physics_enable_checkbox()
-            return
-        solvers = self._world_solvers(world)
-        has_physics_data = bool(solvers)
-        if not has_physics_data:
-            self._sync_physics_enable_checkbox()
-            return
-        cmds.undoInfo(openChunk=True, chunkName="MMD Physics Enable")
         try:
-            repairs = self._solvers_requiring_world_settings_version_repair(world)
-            self._repair_world_settings_version_connections(world, repairs)
-            cmds.setAttr(f"{world}.enable", bool(enabled))
-            if enabled:
-                for solver in solvers:
-                    if not cmds.getAttr(f"{solver}.enable"):
-                        continue
-                    if not cmds.getAttr(f"{solver}.outSolved"):
-                        status = cmds.getAttr(f"{solver}.outStatus")
-                        raise RuntimeError(f"solver={solver} status={status}")
+            physics.set_physics_enabled(getattr(self.app_state, "current_model_root", None), enabled)
         except Exception as exc:
-            if enabled:
-                try:
-                    cmds.setAttr(f"{world}.enable", False)
-                except Exception:
-                    logger.error(
-                        "Failed to disable MMD Physics after enable failure",
-                        exc_info=True,
-                    )
             logger.warning(
                 "event=mmd_physics_toggle_failed enabled=%s detail=%s",
                 bool(enabled),
                 exc,
             )
-            try:
-                action = "enable" if enabled else "disable"
-                cmds.warning(f"MMD Physics {action} failed")
-            except Exception:
-                pass
-        finally:
-            cmds.undoInfo(closeChunk=True)
+            cmds.warning(f"MMD Physics {'enable' if enabled else 'disable'} failed")
         self._sync_physics_enable_checkbox()
 
     def load_physics(self):
         self.refresh_physics(force=True)
-
-    def invalidate_physics_cache(self, *_args):
-        root = getattr(self.app_state, "current_model_root", None)
-        if not root or not cmds.objExists(root):
-            return
-        solvers = self._model_physics_solvers(root)
-        for solver in dict.fromkeys(solvers):
-            if cmds.attributeQuery("inDescriptorVersion", node=solver, exists=True):
-                version = int(cmds.getAttr(f"{solver}.inDescriptorVersion"))
-                cmds.setAttr(f"{solver}.inDescriptorVersion", version + 1)
-                continue
-
-            # Nodes registered before this input was added need one explicit
-            # invalidation so Apply also works in an already-open Maya session.
-            selection = om.MSelectionList()
-            selection.add(solver)
-            user_node = om.MFnDependencyNode(selection.getDependNode(0)).userNode()
-            user_node._free_handles()
-            cmds.dgdirty(solver)
 
     def filter_rigid_bodies(self, text):
         rb_list = self.view.rigid_body_list
@@ -533,39 +290,17 @@ class PhysicsPresenter:
 
     # -- internal --
 
-    def _find_child(self, parent, name):
-        children = cmds.listRelatives(parent, children=True, fullPath=True, type="transform") or []
-        for child in children:
-            leaf_name = child.rsplit("|", 1)[-1].rsplit(":", 1)[-1]
-            if leaf_name == name:
-                return child
-        return None
-
-    def _find_shapes(self, group, node_type):
-        if not group:
-            return []
-        result = []
-        children = cmds.listRelatives(group, children=True, fullPath=True, type="transform") or []
-        for transform in children:
-            shapes = cmds.listRelatives(transform, shapes=True, fullPath=True, type=node_type) or []
-            if shapes:
-                result.append((transform, shapes[0]))
-        result.sort(key=lambda p: int(_get_attr(p[1], "pmxIndex", 9999)))
-        return result
-
-    def _refresh_binding_candidates(self, root, rigid_body_group, *, publish=True):
-        root = _long_name(root)
+    def _refresh_binding_candidates(self, root, rigid_body_group):
         bones = []
         for node in cmds.listRelatives(root, allDescendents=True, fullPath=True, type="joint") or []:
             if not cmds.attributeQuery("mmd_bone_index", node=node, exists=True):
                 continue
-            node = _long_name(node)
-            index = int(_get_attr(node, "mmd_bone_index", -1))
+            index = int(get_attr(node, "mmd_bone_index", -1))
             bones.append((
                 _candidate_display(
                     index,
-                    _get_attr(node, "mmd_bone_name", "") or "",
-                    _get_attr(node, "mmd_bone_name_en", "") or "",
+                    get_attr(node, "mmd_bone_name", "") or "",
+                    get_attr(node, "mmd_bone_name_en", "") or "",
                     node,
                 ),
                 node,
@@ -573,22 +308,19 @@ class PhysicsPresenter:
             ))
         bones.sort(key=lambda candidate: candidate[2])
         rigids = []
-        for transform, shape in self._find_shapes(rigid_body_group, "mmdRigidBodyShape"):
-            transform = _long_name(transform)
-            index = int(_get_attr(shape, "pmxIndex", -1))
+        for transform, shape in find_shapes(rigid_body_group, "mmdRigidBodyShape"):
+            index = int(get_attr(shape, "pmxIndex", -1))
             rigids.append((
                 _candidate_display(
                     index,
-                    _get_attr(shape, "nameJp", "") or "",
-                    _get_attr(shape, "nameEn", "") or "",
+                    get_attr(shape, "nameJp", "") or "",
+                    get_attr(shape, "nameEn", "") or "",
                     transform,
                 ),
                 transform,
                 index,
             ))
-        self._bone_candidates = bones
-        self._rigid_body_candidates = rigids
-        setter = getattr(self.view, "set_binding_options", None) if publish else None
+        setter = getattr(self.view, "set_binding_options", None)
         if setter:
             setter("rigid_related_bone", bones)
             setter("joint_body_a", rigids)
@@ -599,11 +331,11 @@ class PhysicsPresenter:
             return
         cmds.undoInfo(openChunk=True, chunkName="Migrate Collider Authoring Pose")
         try:
-            for transform, shape in self._find_shapes(
+            for transform, shape in find_shapes(
                 rigid_body_group, "mmdRigidBodyShape"
             ):
                 try:
-                    display_scale = float(_get_attr(transform, "scaleX", 1.0) or 1.0)
+                    display_scale = float(get_attr(transform, "scaleX", 1.0) or 1.0)
                     if migrate_legacy_collider_authoring_pose(
                         transform, shape, display_scale
                     ):
@@ -621,17 +353,17 @@ class PhysicsPresenter:
         from ..qt_compat import QListWidgetItem
         rb_list = self.view.rigid_body_list
         rb_list.clear()
-        for transform, shape in self._find_shapes(rb_group, "mmdRigidBodyShape"):
-            index = int(_get_attr(shape, "pmxIndex", -1))
-            name_jp = _get_attr(shape, "nameJp", "") or ""
-            name_en = _get_attr(shape, "nameEn", "") or ""
-            group = max(0, min(15, int(_get_attr(shape, "collisionGroup", 0)))) + 1
-            bone = _resolve_message_name(shape, "relatedBone")
+        for transform, shape in find_shapes(rb_group, "mmdRigidBodyShape"):
+            index = int(get_attr(shape, "pmxIndex", -1))
+            name_jp = get_attr(shape, "nameJp", "") or ""
+            name_en = get_attr(shape, "nameEn", "") or ""
+            group = max(0, min(15, int(get_attr(shape, "collisionGroup", 0)))) + 1
+            bone = physics.connected_node(shape, "relatedBone")
             bone_name = ""
             if bone:
                 bone_name = _related_bone_display(
-                    _get_attr(bone, "mmd_bone_name", "") or "",
-                    _get_attr(bone, "mmd_bone_name_en", "") or "",
+                    get_attr(bone, "mmd_bone_name", "") or "",
+                    get_attr(bone, "mmd_bone_name_en", "") or "",
                     bone,
                 )
             display = _candidate_display(
@@ -650,10 +382,10 @@ class PhysicsPresenter:
         from ..qt_compat import QListWidgetItem
         jt_list = self.view.joint_list
         jt_list.clear()
-        for transform, shape in self._find_shapes(jt_group, "mmdPhysicsJointShape"):
-            index = int(_get_attr(shape, "pmxIndex", -1))
-            name_jp = _get_attr(shape, "nameJp", "") or ""
-            name_en = _get_attr(shape, "nameEn", "") or ""
+        for transform, shape in find_shapes(jt_group, "mmdPhysicsJointShape"):
+            index = int(get_attr(shape, "pmxIndex", -1))
+            name_jp = get_attr(shape, "nameJp", "") or ""
+            name_en = get_attr(shape, "nameEn", "") or ""
             display = _candidate_display(
                 index,
                 name_jp,
@@ -665,26 +397,12 @@ class PhysicsPresenter:
             jt_list.addItem(item)
 
     def _on_rigid_body_selected(self, current, _previous):
-        if current is None:
-            self._current_kind = None
-            self._current_shape = None
-            self._set_apply_reset_enabled(False)
-            return
-        shape = current.data(Qt.UserRole)
-        if not shape or not cmds.objExists(shape):
-            return
-        self._current_kind = "rigid"
-        self._current_shape = shape
-        values = self._read_rigid_body_values(shape)
-        self._loading_form = True
-        try:
-            self.view.set_physics_form("rigid", values)
-        finally:
-            self._loading_form = False
-        self._form_dirty = False
-        self._set_apply_reset_enabled(True)
+        self._select_item("rigid", current)
 
     def _on_joint_selected(self, current, _previous):
+        self._select_item("joint", current)
+
+    def _select_item(self, kind, current):
         if current is None:
             self._current_kind = None
             self._current_shape = None
@@ -693,15 +411,13 @@ class PhysicsPresenter:
         shape = current.data(Qt.UserRole)
         if not shape or not cmds.objExists(shape):
             return
-        self._current_kind = "joint"
+        self._current_kind = kind
         self._current_shape = shape
-        values = self._read_joint_values(shape)
         self._loading_form = True
         try:
-            self.view.set_physics_form("joint", values)
+            self._load_form()
         finally:
             self._loading_form = False
-        self._form_dirty = False
         self._set_apply_reset_enabled(True)
 
     def _set_apply_reset_enabled(self, enabled):
@@ -730,98 +446,81 @@ class PhysicsPresenter:
             label="joints",
         )
 
-    def _read_rigid_body_values(self, shape):
-        bone_name = _long_name(_resolve_message_name(shape, "relatedBone"))
-        bone_index = int(_get_attr(shape, "relatedBoneIndex", -1))
-        mask = int(_get_attr(shape, "collisionMask", 0))
+    def _read_current(self):
+        """Read the selected rigid body or joint from the scene."""
+        root = self.app_state.current_model_root
+        node = cmds.listRelatives(self._current_shape, parent=True, fullPath=True)[0]
+        if self._current_kind == "rigid":
+            return physics.read_rigid_body(root, node)
+        return physics.read_joint(root, node)
+
+    def _load_form(self):
+        to_form = self._rigid_body_form if self._current_kind == "rigid" else self._joint_form
+        self.view.set_physics_form(self._current_kind, to_form(self._read_current()))
+        self._form_dirty = False
+
+    @staticmethod
+    def _rigid_body_form(body):
         return {
-            "name": _get_attr(shape, "nameJp", "") or "",
-            "name_english": _get_attr(shape, "nameEn", "") or "",
-            "shape": int(_get_attr(shape, "shapeType", 0)),
-            "physics_mode": int(_get_attr(shape, "physicsMode", 0)),
-            "related_bone": (bone_name, bone_index),
-            "shape_size": _get_vector_str(shape, "shapeSize"),
-            "pmx_position": _get_vector_str(shape, "position"),
-            "pmx_rotation_degrees": _get_angle_vector_deg_str(shape, "rotation"),
-            "collision_group": int(_get_attr(shape, "collisionGroup", 0)),
-            "collision_mask": f"0x{mask:04X}",
-            "mass": f"{_get_attr(shape, 'mass', 0.0):.4f}",
-            "linear_damping": f"{_get_attr(shape, 'linearDamping', 0.0):.4f}",
-            "angular_damping": f"{_get_attr(shape, 'angularDamping', 0.0):.4f}",
-            "restitution": f"{_get_attr(shape, 'restitution', 0.0):.4f}",
-            "friction": f"{_get_attr(shape, 'friction', 0.0):.4f}",
-            "node": shape.rsplit("|", 1)[-1],
+            "name": body.name,
+            "name_english": body.name_english,
+            "shape": body.shape,
+            "physics_mode": body.physics_mode,
+            "related_bone_node": (body.related_bone_node, -1),
+            "shape_size": _format_vector(body.shape_size),
+            "pmx_position": _format_vector(body.pmx_position),
+            "pmx_rotation_degrees": _format_vector(body.pmx_rotation_degrees, 2),
+            "collision_group": body.collision_group,
+            "collision_mask": f"0x{body.collision_mask:04X}",
+            "mass": f"{body.mass:.4f}",
+            "linear_damping": f"{body.linear_damping:.4f}",
+            "angular_damping": f"{body.angular_damping:.4f}",
+            "restitution": f"{body.restitution:.4f}",
+            "friction": f"{body.friction:.4f}",
         }
 
-    def _read_joint_values(self, shape):
-        rb_a = _long_name(_resolve_message_name(shape, "rigidBodyA"))
-        rb_b = _long_name(_resolve_message_name(shape, "rigidBodyB"))
-        rb_a_idx = int(_get_attr(shape, "rigidBodyAIndex", -1))
-        rb_b_idx = int(_get_attr(shape, "rigidBodyBIndex", -1))
+    @staticmethod
+    def _joint_form(joint):
         return {
-            "name": _get_attr(shape, "nameJp", "") or "",
-            "name_english": _get_attr(shape, "nameEn", "") or "",
-            "joint_type": int(_get_attr(shape, "jointType", 0)),
-            "rigid_body_a": (rb_a, rb_a_idx),
-            "rigid_body_b": (rb_b, rb_b_idx),
-            "pmx_position": _get_vector_str(shape, "position"),
-            "pmx_rotation_degrees": _get_angle_vector_deg_str(shape, "rotation"),
-            "linear_constraint_states": "",
-            "angular_constraint_states": "",
-            "translation_limit_min": _get_vector_str(shape, "translationLimitMin"),
-            "translation_limit_max": _get_vector_str(shape, "translationLimitMax"),
-            "rotation_limit_min_degrees": _get_angle_vector_deg_str(shape, "rotationLimitMin"),
-            "rotation_limit_max_degrees": _get_angle_vector_deg_str(shape, "rotationLimitMax"),
-            "spring_translation": _get_vector_str(shape, "springTranslation"),
-            "spring_rotation": _get_vector_str(shape, "springRotation"),
-            "spring_translation_enabled": "",
-            "spring_rotation_enabled": "",
-            "node": shape.rsplit("|", 1)[-1],
+            "name": joint.name,
+            "name_english": joint.name_english,
+            "joint_type": joint.joint_type,
+            "rigid_body_a_node": (joint.rigid_body_a_node, -1),
+            "rigid_body_b_node": (joint.rigid_body_b_node, -1),
+            "pmx_position": _format_vector(joint.pmx_position),
+            "pmx_rotation_degrees": _format_vector(joint.pmx_rotation_degrees, 2),
+            "translation_limit_min": _format_vector(joint.translation_limit_min),
+            "translation_limit_max": _format_vector(joint.translation_limit_max),
+            "rotation_limit_min_degrees": _format_vector(joint.rotation_limit_min_degrees, 2),
+            "rotation_limit_max_degrees": _format_vector(joint.rotation_limit_max_degrees, 2),
+            "spring_translation": _format_vector(joint.spring_translation),
+            "spring_rotation": _format_vector(joint.spring_rotation),
         }
 
     def apply_changes(self):
-        from ...core.physics_form_validation import (
-            PhysicsFormValidationError,
-            parse_joint_form,
-            parse_rigid_body_form,
-        )
-
         shape = self._current_shape
-        if not shape or not cmds.objExists(shape):
+        if not shape or not cmds.objExists(shape) or self._current_kind not in ("rigid", "joint"):
             return
-
+        root = self.app_state.current_model_root
         try:
-            bindings = self._validated_binding_selections(shape)
+            current = self._read_current()
             if self._current_kind == "rigid":
-                values = self._collect_rigid_body_form_values(shape)
-                parsed = parse_rigid_body_form(values)
-            elif self._current_kind == "joint":
-                values = self._collect_joint_form_values(shape)
-                parsed = parse_joint_form(values)
-                if parsed.joint_type != 0:
-                    raise PhysicsFormValidationError(
-                        "joint_type", "physics_validation_joint_type_live_unsupported"
-                    )
+                body = parse_rigid_body_form(self._collect_rigid_body_form_values(current))
+                physics.update_rigid_body(root, body)
+                try:
+                    cmds.refresh(force=True)
+                except RuntimeError:
+                    logger.debug("Collider viewport refresh is unavailable", exc_info=True)
             else:
-                return
-        except PhysicsFormValidationError as e:
-            self._report_validation_error(e)
-            return
-
-        try:
-            cmds.undoInfo(openChunk=True, chunkName="MMD Physics Edit")
-            if self._current_kind == "rigid":
-                self._apply_validated_rigid_body(shape, parsed, bindings)
-            elif self._current_kind == "joint":
-                self._apply_validated_joint(shape, parsed, bindings)
-            self.invalidate_physics_cache()
+                joint = parse_joint_form(self._collect_joint_form_values(current))
+                physics.update_physics_joint(root, joint)
             self._form_dirty = False
             self.app_state.emit_status(f"Applied physics changes: {shape}")
             logger.info("Applied physics changes to '%s'", shape)
+        except PhysicsFormValidationError as e:
+            self._report_validation_error(e)
         except Exception:
             logger.error("Failed to apply physics changes to '%s'", shape, exc_info=True)
-        finally:
-            cmds.undoInfo(closeChunk=True)
 
     def _report_validation_error(self, error):
         message = _format_validation_error(error)
@@ -833,15 +532,10 @@ class PhysicsPresenter:
         shape = self._current_shape
         if not shape or not cmds.objExists(shape):
             return
-        if self._current_kind == "rigid":
-            values = self._read_rigid_body_values(shape)
-            self.view.set_physics_form("rigid", values)
-        elif self._current_kind == "joint":
-            values = self._read_joint_values(shape)
-            self.view.set_physics_form("joint", values)
-        self._form_dirty = False
+        if self._current_kind:
+            self._load_form()
 
-    def _collect_rigid_body_form_values(self, shape):
+    def _collect_rigid_body_form_values(self, body):
         """Collect form values for rigid body validation."""
         v = self.view
         mask_text = v.rigid_collision_mask_spin.text().strip()
@@ -854,9 +548,7 @@ class PhysicsPresenter:
             "name_english": v.rigid_name_english_edit.text(),
             "shape": v.rigid_shape_combo.currentIndex(),
             "physics_mode": v.rigid_physics_mode_combo.currentIndex(),
-            "related_bone": self._selected_binding(
-                "rigid_related_bone", shape, "relatedBone", "relatedBoneIndex"
-            )[1],
+            "related_bone_node": self._selected_binding("rigid_related_bone", body.related_bone_node),
             "shape_size": v.rigid_shape_size_edit.text(),
             "pmx_position": v.rigid_position_edit.text(),
             "pmx_rotation_degrees": v.rigid_rotation_edit.text(),
@@ -867,170 +559,32 @@ class PhysicsPresenter:
             "angular_damping": v.rigid_angular_damping_edit.text(),
             "restitution": v.rigid_restitution_edit.text(),
             "friction": v.rigid_friction_edit.text(),
+            "maya_node": body.maya_node,
         }
 
-    def _collect_joint_form_values(self, shape):
+    def _collect_joint_form_values(self, joint):
         """Collect form values for joint validation."""
         v = self.view
         return {
             "name": v.joint_name_edit.text(),
             "name_english": v.joint_name_english_edit.text(),
             "joint_type": v.joint_type_combo.currentIndex(),
-            "rigid_body_a": self._selected_binding(
-                "joint_body_a", shape, "rigidBodyA", "rigidBodyAIndex"
-            )[1],
-            "rigid_body_b": self._selected_binding(
-                "joint_body_b", shape, "rigidBodyB", "rigidBodyBIndex"
-            )[1],
+            "rigid_body_a_node": self._selected_binding("joint_body_a", joint.rigid_body_a_node),
+            "rigid_body_b_node": self._selected_binding("joint_body_b", joint.rigid_body_b_node),
             "pmx_position": v.joint_position_edit.text(),
             "pmx_rotation_degrees": v.joint_rotation_edit.text(),
-            "linear_constraint_states": "0, 0, 0",
-            "angular_constraint_states": "0, 0, 0",
-            "translation_limit_min": getattr(v, "joint_translation_min_edit").text(),
-            "translation_limit_max": getattr(v, "joint_translation_max_edit").text(),
-            "rotation_limit_min_degrees": getattr(v, "joint_rotation_min_edit").text(),
-            "rotation_limit_max_degrees": getattr(v, "joint_rotation_max_edit").text(),
-            "spring_translation": getattr(v, "joint_spring_translation_edit").text(),
-            "spring_rotation": getattr(v, "joint_spring_rotation_edit").text(),
-            "spring_translation_enabled": "0, 0, 0",
-            "spring_rotation_enabled": "0, 0, 0",
+            "translation_limit_min": v.joint_translation_min_edit.text(),
+            "translation_limit_max": v.joint_translation_max_edit.text(),
+            "rotation_limit_min_degrees": v.joint_rotation_min_edit.text(),
+            "rotation_limit_max_degrees": v.joint_rotation_max_edit.text(),
+            "spring_translation": v.joint_spring_translation_edit.text(),
+            "spring_rotation": v.joint_spring_rotation_edit.text(),
+            "maya_node": joint.maya_node,
         }
 
-    def _selected_binding(self, editor_key, shape, message_attr, index_attr):
+    def _selected_binding(self, editor_key, current):
         getter = getattr(self.view, "binding_selection", None)
-        if getter:
-            return getter(editor_key)
-        node = _long_name(_resolve_message_name(shape, message_attr))
-        return node, int(_get_attr(shape, index_attr, -1))
-
-    def _validated_binding_selections(self, shape):
-        from ...core.physics_form_validation import PhysicsFormValidationError
-
-        specs = (
-            ("rigid_related_bone", "relatedBone", "relatedBoneIndex", "related_bone"),
-        ) if self._current_kind == "rigid" else (
-            ("joint_body_a", "rigidBodyA", "rigidBodyAIndex", "rigid_body_a"),
-            ("joint_body_b", "rigidBodyB", "rigidBodyBIndex", "rigid_body_b"),
-        )
-        selections = {
-            message_attr: self._selected_binding(editor_key, shape, message_attr, index_attr)
-            for editor_key, message_attr, index_attr, _field_key in specs
-        }
-        root = getattr(self.app_state, "current_model_root", None)
-        root_long = _long_name(root) if root and cmds.objExists(root) else ""
-        shape_long = _long_name(shape)
-        if not root_long or not shape_long.startswith(root_long + "|"):
-            raise PhysicsFormValidationError(specs[0][3], "physics_validation_binding")
-        physics_group = self._find_child(root, PHYSICS_GROUP) if root else None
-        rb_group = self._find_child(physics_group, RIGID_BODIES_GROUP) if physics_group else None
-        self._refresh_binding_candidates(root_long, rb_group, publish=False)
-        candidate_specs = (
-            (specs[0], getattr(self, "_bone_candidates", [])),
-        ) if self._current_kind == "rigid" else (
-            (specs[0], getattr(self, "_rigid_body_candidates", [])),
-            (specs[1], getattr(self, "_rigid_body_candidates", [])),
-        )
-        result = {}
-        for (_editor_key, message_attr, _index_attr, field_key), candidates in candidate_specs:
-            selection = selections[message_attr]
-            selection = (_long_name(selection[0]) if selection[0] else "", int(selection[1]))
-            valid = selection == ("", -1) or any(
-                selection == (candidate[1], candidate[2]) for candidate in candidates
-            )
-            if not valid:
-                raise PhysicsFormValidationError(field_key, "physics_validation_binding")
-            result[message_attr] = selection
-        return result
-
-    @staticmethod
-    def _apply_message_binding(shape, message_attr, index_attr, selection):
-        destination = f"{shape}.{message_attr}"
-        for source in cmds.listConnections(
-            destination, source=True, destination=False, plugs=True
-        ) or []:
-            cmds.disconnectAttr(source, destination)
-        node, index = selection
-        if node:
-            cmds.connectAttr(f"{node}.message", destination)
-        cmds.setAttr(f"{shape}.{index_attr}", index)
-
-    def _apply_validated_rigid_body(self, shape, parsed, bindings=None):
-        bindings = bindings or {
-            "relatedBone": self._selected_binding(
-                "rigid_related_bone", shape, "relatedBone", "relatedBoneIndex"
-            )
-        }
-        cmds.setAttr(f"{shape}.nameJp", parsed.name, type="string")
-        cmds.setAttr(f"{shape}.nameEn", parsed.name_english, type="string")
-        cmds.setAttr(f"{shape}.shapeType", parsed.shape_type)
-        cmds.setAttr(f"{shape}.physicsMode", parsed.physics_mode)
-        cmds.setAttr(f"{shape}.collisionGroup", parsed.collision_group)
-        cmds.setAttr(f"{shape}.collisionMask", parsed.collision_mask)
-        cmds.setAttr(f"{shape}.mass", parsed.mass)
-        cmds.setAttr(f"{shape}.linearDamping", parsed.linear_damping)
-        cmds.setAttr(f"{shape}.angularDamping", parsed.angular_damping)
-        cmds.setAttr(f"{shape}.restitution", parsed.restitution)
-        cmds.setAttr(f"{shape}.friction", parsed.friction)
-        cmds.setAttr(f"{shape}.shapeSize", *parsed.shape_size, type="double3")
-        self._apply_message_binding(
-            shape, "relatedBone", "relatedBoneIndex", bindings["relatedBone"]
-        )
-        transform = (cmds.listRelatives(shape, parent=True, fullPath=True) or [None])[0]
-        if not transform:
-            raise RuntimeError(f"Rigid body transform not found for {shape}")
-        set_collider_authoring_pose(
-            transform,
-            shape,
-            parsed.pmx_position,
-            tuple(math.radians(value) for value in parsed.pmx_rotation_degrees),
-        )
-        _mark_geometry_draw_dirty(shape)
-        try:
-            cmds.refresh(force=True)
-        except RuntimeError:
-            logger.debug("Collider viewport refresh is unavailable", exc_info=True)
-
-    def _apply_validated_joint(self, shape, parsed, bindings=None):
-        bindings = bindings or {
-            attr: self._selected_binding(editor_key, shape, attr, index_attr)
-            for attr, editor_key, index_attr in (
-                ("rigidBodyA", "joint_body_a", "rigidBodyAIndex"),
-                ("rigidBodyB", "joint_body_b", "rigidBodyBIndex"),
-            )
-        }
-        cmds.setAttr(f"{shape}.nameJp", parsed.name, type="string")
-        cmds.setAttr(f"{shape}.nameEn", parsed.name_english, type="string")
-        cmds.setAttr(f"{shape}.jointType", parsed.joint_type)
-        self._apply_message_binding(
-            shape, "rigidBodyA", "rigidBodyAIndex", bindings["rigidBodyA"]
-        )
-        self._apply_message_binding(
-            shape, "rigidBodyB", "rigidBodyBIndex", bindings["rigidBodyB"]
-        )
-        cmds.setAttr(f"{shape}.position", *parsed.pmx_position, type="double3")
-        _set_angle_vector_degrees(shape, "rotation", parsed.pmx_rotation_degrees)
-        transform = (cmds.listRelatives(shape, parent=True, fullPath=True) or [None])[0]
-        if not transform:
-            raise RuntimeError(f"Physics joint transform not found for {shape}")
-        cmds.setAttr(
-            f"{transform}.translate",
-            *mmd_point_to_maya(parsed.pmx_position),
-            type="double3",
-        )
-        for attr, values in (
-            ("translationLimitMin", parsed.translation_limit_min),
-            ("translationLimitMax", parsed.translation_limit_max),
-            ("springTranslation", parsed.spring_translation),
-            ("springRotation", parsed.spring_rotation),
-        ):
-            cmds.setAttr(f"{shape}.{attr}X", values[0])
-            cmds.setAttr(f"{shape}.{attr}Y", values[1])
-            cmds.setAttr(f"{shape}.{attr}Z", values[2])
-        for attr, values in (
-            ("rotationLimitMin", parsed.rotation_limit_min_degrees),
-            ("rotationLimitMax", parsed.rotation_limit_max_degrees),
-        ):
-            _set_angle_vector_degrees(shape, attr, values)
+        return getter(editor_key)[0] if getter else current
 
     def _on_collider_visibility_changed(self, visible):
         root = self.app_state.current_model_root
@@ -1069,16 +623,12 @@ class PhysicsPresenter:
         list_tabs = getattr(self.view, "list_tabs", None)
         tab_index = list_tabs.currentIndex() if list_tabs else 0
         try:
-            cmds.undoInfo(openChunk=True, chunkName="MMD Physics Create")
             if tab_index == 0:
-                self._create_rigid_body(root)
+                physics.create_rigid_body(root)
             else:
-                self._create_joint(root)
-            self.invalidate_physics_cache()
+                physics.create_physics_joint(root)
         except Exception:
             logger.error("Failed to create physics item", exc_info=True)
-        finally:
-            cmds.undoInfo(closeChunk=True)
         self.refresh_physics(force=True)
 
     def duplicate_item(self):
@@ -1089,187 +639,29 @@ class PhysicsPresenter:
         if not root or not cmds.objExists(root):
             return
         try:
-            cmds.undoInfo(openChunk=True, chunkName="MMD Physics Duplicate")
             if self._current_kind == "rigid":
-                self._duplicate_rigid_body(root, shape)
+                physics.duplicate_rigid_body(root, self._read_current())
             elif self._current_kind == "joint":
-                self._duplicate_joint(root, shape)
-            self.invalidate_physics_cache()
+                physics.duplicate_physics_joint(root, self._read_current())
         except Exception:
             logger.error("Failed to duplicate physics item", exc_info=True)
-        finally:
-            cmds.undoInfo(closeChunk=True)
         self.refresh_physics(force=True)
 
     def delete_item(self):
         shape = self._current_shape
         if not shape or not cmds.objExists(shape):
             return
-        parent = cmds.listRelatives(shape, parent=True, fullPath=True)
-        if not parent:
-            return
+        root = self.app_state.current_model_root
         try:
-            cmds.undoInfo(openChunk=True, chunkName="MMD Physics Delete")
             if self._current_kind == "rigid":
-                self._clear_deleted_rigid_body_references(
-                    root=self.app_state.current_model_root,
-                    rigid_transform=parent[0],
-                )
-            cmds.delete(parent[0])
-            self.invalidate_physics_cache()
+                physics.delete_rigid_body(root, self._read_current())
+            elif self._current_kind == "joint":
+                physics.delete_physics_joint(root, self._read_current())
         except Exception:
             logger.error("Failed to delete physics item", exc_info=True)
-        finally:
-            cmds.undoInfo(closeChunk=True)
         self._current_shape = None
         self._current_kind = None
         self.refresh_physics(force=True)
-
-    def _clear_deleted_rigid_body_references(self, root, rigid_transform):
-        """Prevent disconnected joints from falling back to a stale PMX index."""
-        physics_group = self._find_child(root, PHYSICS_GROUP)
-        jt_group = self._find_child(physics_group, CONSTRAINTS_GROUP) if physics_group else None
-        for _transform, joint_shape in self._find_shapes(jt_group, "mmdPhysicsJointShape"):
-            for message_attr, fallback_attr in (
-                ("rigidBodyA", "rigidBodyAIndex"),
-                ("rigidBodyB", "rigidBodyBIndex"),
-            ):
-                source = f"{rigid_transform}.message"
-                destination = f"{joint_shape}.{message_attr}"
-                if cmds.isConnected(source, destination):
-                    cmds.setAttr(f"{joint_shape}.{fallback_attr}", -1)
-                    cmds.disconnectAttr(source, destination)
-
-    def _create_rigid_body(self, root):
-        physics_group = self._find_child(root, PHYSICS_GROUP)
-        if not physics_group:
-            physics_group = cmds.group(empty=True, name=PHYSICS_GROUP, parent=root)
-        rb_group = self._find_child(physics_group, RIGID_BODIES_GROUP)
-        if not rb_group:
-            rb_group = cmds.group(empty=True, name=RIGID_BODIES_GROUP, parent=physics_group)
-
-        existing = self._find_shapes(rb_group, "mmdRigidBodyShape")
-        new_index = _next_pmx_index(existing)
-
-        transform = cmds.createNode("transform", name=f"rb_{new_index}", parent=rb_group)
-        shape = cmds.createNode("mmdRigidBodyShape", name=f"rb_{new_index}Shape", parent=transform)
-        cmds.setAttr(f"{shape}.pmxIndex", new_index)
-        cmds.setAttr(f"{shape}.nameJp", f"剛体{new_index}", type="string")
-        cmds.setAttr(f"{shape}.nameEn", f"rigid_body_{new_index}", type="string")
-        cmds.setAttr(f"{shape}.shapeType", 0)
-        cmds.setAttr(f"{shape}.shapeSizeX", 0.5)
-        cmds.setAttr(f"{shape}.shapeSizeY", 0.5)
-        cmds.setAttr(f"{shape}.shapeSizeZ", 0.5)
-        cmds.setAttr(f"{shape}.mass", 1.0)
-        cmds.setAttr(f"{shape}.collisionGroup", 0)
-        cmds.setAttr(f"{shape}.collisionMask", 0xFFFF)
-        set_collider_authoring_pose(
-            transform,
-            shape,
-            (0.0, 0.0, 0.0),
-            (0.0, 0.0, 0.0),
-        )
-        logger.info("Created rigid body '%s'", transform)
-
-    def _create_joint(self, root):
-        physics_group = self._find_child(root, PHYSICS_GROUP)
-        if not physics_group:
-            physics_group = cmds.group(empty=True, name=PHYSICS_GROUP, parent=root)
-        jt_group = self._find_child(physics_group, CONSTRAINTS_GROUP)
-        if not jt_group:
-            jt_group = cmds.group(empty=True, name=CONSTRAINTS_GROUP, parent=physics_group)
-
-        existing = self._find_shapes(jt_group, "mmdPhysicsJointShape")
-        new_index = _next_pmx_index(existing)
-
-        transform = cmds.createNode("transform", name=f"joint_{new_index}", parent=jt_group)
-        shape = cmds.createNode("mmdPhysicsJointShape", name=f"joint_{new_index}Shape", parent=transform)
-        cmds.setAttr(f"{shape}.pmxIndex", new_index)
-        cmds.setAttr(f"{shape}.nameJp", f"ジョイント{new_index}", type="string")
-        cmds.setAttr(f"{shape}.nameEn", f"joint_{new_index}", type="string")
-        logger.info("Created joint '%s'", transform)
-
-    def _duplicate_rigid_body(self, root, source_shape):
-        physics_group = self._find_child(root, PHYSICS_GROUP)
-        rb_group = self._find_child(physics_group, RIGID_BODIES_GROUP) if physics_group else None
-        if not rb_group:
-            return
-
-        existing = self._find_shapes(rb_group, "mmdRigidBodyShape")
-        new_index = _next_pmx_index(existing)
-
-        transform = cmds.createNode("transform", name=f"rb_{new_index}", parent=rb_group)
-        shape = cmds.createNode("mmdRigidBodyShape", name=f"rb_{new_index}Shape", parent=transform)
-        cmds.setAttr(f"{shape}.pmxIndex", new_index)
-        for attr in (
-            "nameJp", "nameEn", "shapeType", "physicsMode", "mass",
-            "linearDamping", "angularDamping", "restitution", "friction",
-            "collisionGroup", "collisionMask", "relatedBoneIndex",
-        ):
-            val = _get_attr(source_shape, attr)
-            if val is not None:
-                if isinstance(val, str):
-                    cmds.setAttr(f"{shape}.{attr}", val, type="string")
-                else:
-                    cmds.setAttr(f"{shape}.{attr}", val)
-        for vec_attr in ("shapeSize",):
-            for axis in ("X", "Y", "Z"):
-                val = _get_attr(source_shape, f"{vec_attr}{axis}", 0.0)
-                cmds.setAttr(f"{shape}.{vec_attr}{axis}", val)
-        position = tuple(_get_attr(source_shape, f"position{axis}", 0.0) for axis in "XYZ")
-        rotation_degrees = tuple(_get_attr(source_shape, f"rotation{axis}", 0.0) for axis in "XYZ")
-        set_collider_authoring_pose(
-            transform,
-            shape,
-            position,
-            tuple(math.radians(value) for value in rotation_degrees),
-        )
-        bone_conn = cmds.listConnections(f"{source_shape}.relatedBone", source=True, destination=False) or []
-        if bone_conn:
-            cmds.connectAttr(f"{bone_conn[0]}.message", f"{shape}.relatedBone", force=True)
-            connect_collider_authoring_follow(transform, shape)
-        logger.info("Duplicated rigid body '%s' from '%s'", transform, source_shape)
-
-    def _duplicate_joint(self, root, source_shape):
-        physics_group = self._find_child(root, PHYSICS_GROUP)
-        jt_group = self._find_child(physics_group, CONSTRAINTS_GROUP) if physics_group else None
-        if not jt_group:
-            return
-
-        existing = self._find_shapes(jt_group, "mmdPhysicsJointShape")
-        new_index = _next_pmx_index(existing)
-
-        transform = cmds.createNode("transform", name=f"joint_{new_index}", parent=jt_group)
-        shape = cmds.createNode("mmdPhysicsJointShape", name=f"joint_{new_index}Shape", parent=transform)
-        cmds.setAttr(f"{shape}.pmxIndex", new_index)
-        for attr in ("nameJp", "nameEn", "jointType", "rigidBodyAIndex", "rigidBodyBIndex"):
-            val = _get_attr(source_shape, attr)
-            if val is not None:
-                if isinstance(val, str):
-                    cmds.setAttr(f"{shape}.{attr}", val, type="string")
-                else:
-                    cmds.setAttr(f"{shape}.{attr}", val)
-        for vec_attr in (
-            "position", "rotation",
-            "translationLimitMin", "translationLimitMax",
-            "rotationLimitMin", "rotationLimitMax",
-            "springTranslation", "springRotation",
-        ):
-            for axis in ("X", "Y", "Z"):
-                val = _get_attr(source_shape, f"{vec_attr}{axis}", 0.0)
-                cmds.setAttr(f"{shape}.{vec_attr}{axis}", val)
-        cmds.setAttr(
-            f"{transform}.translate",
-            *mmd_point_to_maya(
-                tuple(_get_attr(shape, f"position{axis}", 0.0) for axis in "XYZ"),
-            ),
-            type="double3",
-        )
-        for rb_attr in ("rigidBodyA", "rigidBodyB"):
-            conn = cmds.listConnections(f"{source_shape}.{rb_attr}", source=True, destination=False) or []
-            if conn:
-                cmds.connectAttr(f"{conn[0]}.message", f"{shape}.{rb_attr}", force=True)
-        logger.info("Duplicated joint '%s' from '%s'", transform, source_shape)
 
     def _clear_view(self):
         self._current_kind = None

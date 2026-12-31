@@ -68,8 +68,8 @@ class TestBoneSyncAfterDelete(MayaTestBase):
         names = {bone.index: bone.name for bone in self.spec.bones}
         frames = self._frame_bones()
         expected_frames = [names[index] for index in frames if index != target.index]
-        rows = tuple(bone.binding_identity for bone in self.spec.bones)
-        cmds.delete(target.binding_identity)
+        rows = tuple(bone.maya_node for bone in self.spec.bones)
+        cmds.delete(target.maya_node)
 
         plan = self.coordinator.plan_bone_reset(self.root, requested_order=rows)
         self.assertEqual(plan.blockers, ())
@@ -95,7 +95,7 @@ class TestBoneSyncAfterDelete(MayaTestBase):
             )
             shape = cmds.ls(shape, long=True)[0]
         cmds.setAttr(f"{shape}.relatedBoneIndex", target.index)
-        cmds.delete(target.binding_identity)
+        cmds.delete(target.maya_node)
 
         plan = self.coordinator.plan_bone_reset(self.root)
 
@@ -106,8 +106,8 @@ class TestBoneSyncAfterDelete(MayaTestBase):
         """Rows listed before a rename must not reorder the skeleton."""
         parents = {bone.parent_index for bone in self.spec.bones}
         renamed = next(bone for bone in self.spec.bones if bone.index in parents)
-        rows = tuple(bone.binding_identity for bone in self.spec.bones)
-        cmds.rename(renamed.binding_identity, "renamed_in_maya")
+        rows = tuple(bone.maya_node for bone in self.spec.bones)
+        cmds.rename(renamed.maya_node, "renamed_in_maya")
 
         plan = self.coordinator.plan_bone_reset(self.root, requested_order=rows)
 

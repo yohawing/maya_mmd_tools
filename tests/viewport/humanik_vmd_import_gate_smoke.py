@@ -8,7 +8,7 @@ HumanIK TARGET preview, and the refusal must be completely side-effect free
 
 Scenario, all against one Kokomi PMX fixture imported twice:
 
-1. Characterize both copies (``HumanIkFrontendSession.setup_and_characterize``),
+1. Characterize both copies (``HumanIkSession.setup_and_characterize``),
    select the first as SOURCE and enter a TARGET preview on the second
    through the production frontend session.
 2. Attempt a VMD import onto the TARGET model.  Expect
@@ -86,7 +86,7 @@ def _import_motion(motion: Path, model: Path, target_model: str) -> None:
         options={
             "target_model": target_model,
             "pmx_path": str(model),
-            "bake_mode": False,
+            "bake_motion": False,
             "clear_existing_motion": True,
             "use_native_pmx_parse": False,
             "require_native_pmx_parse": False,
@@ -119,7 +119,7 @@ def main() -> int:
     try:
         from mmd_tools.core.exceptions import MMDImportException
         from mmd_tools.core.humanik_builder import resolve_scene_humanik_assignments
-        from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
+        from mmd_tools.core.humanik_session import HumanIkSession
 
         _load_plugin()
         model = Path(args.model).resolve()
@@ -128,11 +128,11 @@ def main() -> int:
         source_root = _import_model(model)
         target_root = _import_model(model)
 
-        session = HumanIkFrontendSession()
+        session = HumanIkSession()
         session.setup_and_characterize(source_root)
-        session.enter_source_mode(source_root)
+        session.set_source(source_root)
         session.setup_and_characterize(target_root)
-        session.enter_target_mode(target_root)
+        session.start_preview(target_root)
 
         target_result = resolve_scene_humanik_assignments(target_root)
         target_joints = [item.joint for item in target_result.assignments]

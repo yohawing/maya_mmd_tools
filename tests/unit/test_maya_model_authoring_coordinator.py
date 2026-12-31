@@ -9,15 +9,15 @@ from typing import Any
 import pytest
 
 from mmd_tools.adapters.maya_material_authoring import MaterialReindexResult
-from mmd_tools.adapters.maya_model_authoring_coordinator import (
-    MayaModelAuthoringCoordinator,
-    MayaModelAuthoringCoordinatorError,
+from mmd_tools.model_editor import (
+    ModelEditor,
+    ModelEditorError,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -42,22 +42,22 @@ from mmd_tools.core.material_read_projection import (
 )
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(
-            MmdBoneSpec("root", index=0, binding_identity="|root|root"),
-            MmdBoneSpec("spare", index=1, binding_identity="|root|spare"),
+            MmdBoneSpec("root", index=0, maya_node="|root|root"),
+            MmdBoneSpec("spare", index=1, maya_node="|root|spare"),
         ),
-        materials=(MmdMaterialSpec("Material", index=0, binding_identity="material0"),),
+        materials=(MmdMaterialSpec("Material", index=0, maya_node="material0"),),
     )
 
 
 class FakeBackend:
-    def __init__(self, scene: MmdModelAuthoringSpec) -> None:
+    def __init__(self, scene: MmdModelSpec) -> None:
         self.scene = scene
         self.active = False
-        self.snapshot: MmdModelAuthoringSpec | None = None
+        self.snapshot: MmdModelSpec | None = None
         self.payload: dict[str, Any] | None = None
         self.events: list[str] = []
         self.begin_count = 0
@@ -252,7 +252,7 @@ class FakeBackend:
         self.begin_count += 1
         return len(self.scene.morphs)
 
-    def rebase_write_bindings(self, _root: str, target: MmdModelAuthoringSpec) -> None:
+    def rebase_write_bindings(self, _root: str, target: MmdModelSpec) -> None:
         assert self.active
         assert self.rebase_count == 0
         for scene_items, target_items in (
@@ -260,8 +260,8 @@ class FakeBackend:
             (self.scene.materials, target.materials),
             (self.scene.morphs, target.morphs),
         ):
-            assert {(item.index, item.binding_identity) for item in scene_items} == {
-                (item.index, item.binding_identity) for item in target_items
+            assert {(item.index, item.maya_node) for item in scene_items} == {
+                (item.index, item.maya_node) for item in target_items
             }
         self.payload = self.scene.to_mapping()
         self.rebase_count += 1
@@ -288,7 +288,7 @@ class FakeBackend:
 
     def commit_write(self, _root: str) -> None:
         assert self.active and self.payload is not None
-        self.scene = MmdModelAuthoringSpec.from_mapping(self.payload)
+        self.scene = MmdModelSpec.from_mapping(self.payload)
         self.active = False
         self.commit_count += 1
         self.events.append("commit")
@@ -307,14 +307,14 @@ class FakeMetadataAdapter:
     def __init__(self, backend: FakeBackend) -> None:
         self.backend = backend
 
-    def read_spec(self, _root: str) -> MmdModelAuthoringSpec:
+    def read_spec(self, _root: str) -> MmdModelSpec:
         return self.backend.scene
 
     def read_bone_value(self, _root: str, binding: str, index: int) -> MmdBoneSpec:
         return next(
             bone
             for bone in self.backend.scene.bones
-            if bone.binding_identity == binding and bone.index == index
+            if bone.maya_node == binding and bone.index == index
         )
 
     def commit_bone_value_patch(self, _root: str, _binding: str, bone: MmdBoneSpec) -> None:
@@ -331,7 +331,7 @@ class FakeMetadataAdapter:
         return next(
             morph
             for morph in self.backend.scene.morphs
-            if morph.binding_identity == binding and morph.index == index
+            if morph.maya_node == binding and morph.index == index
         )
 
     def commit_morph_value_patch(
@@ -416,8 +416,8 @@ class _ReloadGenerationSpec:
         }
 
 
-_ReloadGenerationSpec.__module__ = MmdModelAuthoringSpec.__module__
-_ReloadGenerationSpec.__qualname__ = MmdModelAuthoringSpec.__qualname__
+_ReloadGenerationSpec.__module__ = MmdModelSpec.__module__
+_ReloadGenerationSpec.__qualname__ = MmdModelSpec.__qualname__
 
 
 def _old_projection_dataclass(current_type):
@@ -458,7 +458,7 @@ class FakeMaterialAuthoring:
         if source_shader is not None:
             self.source_shader = source_shader
         binding = f"material{material.index}"
-        bound = replace(material, binding_identity=binding)
+        bound = replace(material, maya_node=binding)
         if not narrow:
             self.backend.scene = replace(
                 self.backend.scene,
@@ -467,21 +467,12 @@ class FakeMaterialAuthoring:
         return bound, binding, f"{binding}SG"
 
     def resolve_material(self, _root: str, material: MmdMaterialSpec) -> tuple[str, str] | None:
-        if material.binding_identity is None:
+        if material.maya_node is None:
             return None
-        return material.binding_identity, f"{material.binding_identity}SG"
+        return material.maya_node, f"{material.maya_node}SG"
 
     def assign_material(self, _root: str, material: MmdMaterialSpec, targets: tuple[str, ...]) -> None:
         self.assignments.append((material.index, targets))
-
-    def replace_material(
-        self,
-        _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
-        self.backend.scene = new
-        return new
 
     def delete_material(self, *_args: Any, **_kwargs: Any) -> None:
         raise AssertionError("delete must remain fail-closed")
@@ -489,12 +480,12 @@ class FakeMaterialAuthoring:
     def apply_material_spec_change(
         self,
         _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
+        _old: MmdModelSpec,
+        new: MmdModelSpec,
         replacement_shader: str,
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         if len(new.materials) < len(_old.materials):
-            assert replacement_shader == new.materials[0].binding_identity
+            assert replacement_shader == new.materials[0].maya_node
         else:
             assert replacement_shader is None
         self.backend.scene = new
@@ -503,9 +494,9 @@ class FakeMaterialAuthoring:
     def apply_material_reindex(
         self,
         _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        _old: MmdModelSpec,
+        new: MmdModelSpec,
+    ) -> MmdModelSpec:
         self.backend.scene = new
         return new
 
@@ -565,9 +556,9 @@ class FakeBoneApi:
             "newJoint",
             index=2,
             parent_index=0,
-            rest_position=(0.0, 0.0, 0.0),
+            pmx_rest_position=(0.0, 0.0, 0.0),
             tail_offset=(0.0, 0.0, 0.0),
-            binding_identity=joint,
+            maya_node=joint,
         )
 
     def register_selected_joint(self, _root: str, bone: MmdBoneSpec, _adapter: Any) -> MmdBoneSpec:
@@ -584,8 +575,8 @@ class FakeBoneApi:
     def apply_bone_reindex(
         self,
         _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
+        _old: MmdModelSpec,
+        new: MmdModelSpec,
         _adapter: Any,
     ) -> None:
         self.events.append("reindex")
@@ -595,7 +586,7 @@ class FakeBoneApi:
         self.events.append("unregister")
         self.backend.scene = replace(
             self.backend.scene,
-            bones=tuple(item for item in self.backend.scene.bones if item.binding_identity != joint),
+            bones=tuple(item for item in self.backend.scene.bones if item.maya_node != joint),
         )
 
 
@@ -630,19 +621,19 @@ class FakeCmds:
 class FakeMorphAuthoring:
     def __init__(self, backend: FakeBackend) -> None:
         self.backend = backend
-        self.calls: list[tuple[MmdModelAuthoringSpec, MmdModelAuthoringSpec]] = []
+        self.calls: list[tuple[MmdModelSpec, MmdModelSpec]] = []
 
     def __call__(
         self,
         _root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
+    ) -> MmdModelSpec:
         self.calls.append((old_spec, new_spec))
         bound = replace(
             new_spec,
             morphs=tuple(
-                replace(morph, binding_identity=morph.binding_identity or f"morph{morph.index}")
+                replace(morph, maya_node=morph.maya_node or f"morph{morph.index}")
                 for morph in new_spec.morphs
             ),
         )
@@ -650,7 +641,7 @@ class FakeMorphAuthoring:
         return bound
 
     def apply_morph_create(self, _root: str, morph: MmdMorphSpec, _cmds: Any) -> MmdMorphSpec:
-        return replace(morph, binding_identity=f"morph{morph.index}")
+        return replace(morph, maya_node=f"morph{morph.index}")
 
     def apply_morph_value_patch(
         self,
@@ -670,7 +661,7 @@ class FakeMorphAuthoring:
 
 
 def _coordinator() -> tuple[
-    MayaModelAuthoringCoordinator,
+    ModelEditor,
     FakeBackend,
     FakeMaterialAuthoring,
     FakeBoneApi,
@@ -679,7 +670,7 @@ def _coordinator() -> tuple[
     materials = FakeMaterialAuthoring(backend)
     bones = FakeBoneApi(backend)
     morphs = FakeMorphAuthoring(backend)
-    coordinator = MayaModelAuthoringCoordinator(
+    coordinator = ModelEditor(
         FakeMetadataAdapter(backend),
         backend,
         materials,
@@ -712,7 +703,7 @@ def test_info_metadata_update_failure_rolls_back_exactly_once() -> None:
     coordinator, backend, _, _ = _coordinator()
     session = coordinator.begin_info_metadata_edit("|root", "mmd_name")
     backend.info_fail_update = True
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="update_info_metadata_edit"):
+    with pytest.raises(ModelEditorError, match="update_info_metadata_edit"):
         coordinator.update_info_metadata_edit(session, "new")
     assert backend.events == ["begin:info", "apply:info", "rollback:info"]
 
@@ -721,7 +712,7 @@ def test_explicit_info_rollback_preserves_terminal_state() -> None:
     coordinator, backend, _, _ = _coordinator()
     session = coordinator.begin_info_metadata_edit("|root", "mmd_name")
     backend.info_fail_rollback_pending = False
-    with pytest.raises(MayaModelAuthoringCoordinatorError) as caught:
+    with pytest.raises(ModelEditorError) as caught:
         coordinator.rollback_info_metadata_edit(session)
     assert caught.value.rollback_pending is False
     assert caught.value.rollback_verified is False
@@ -745,7 +736,7 @@ def test_repair_morph_topology_commit_failure_rolls_back_exactly_once() -> None:
     coordinator, backend, _, _ = _coordinator()
     backend.topology_fail_commit = True
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="verify/commit"):
+    with pytest.raises(ModelEditorError, match="verify/commit"):
         coordinator.repair_morph_topology("|root")
 
     assert backend.topology_source == "{}"
@@ -764,7 +755,7 @@ def test_read_spec_rehydrates_a_strict_previous_module_generation() -> None:
 
     result = coordinator.read_spec("|root")
 
-    assert type(result) is MmdModelAuthoringSpec
+    assert type(result) is MmdModelSpec
     assert result.to_mapping() == current.to_mapping()
 
 
@@ -784,7 +775,7 @@ def test_read_morph_authoring_snapshot_rehydrates_strict_previous_generation() -
         "Morph",
         index=0,
         morph_type="vertex",
-        binding_identity="morph0",
+        maya_node="morph0",
     )
     old_spec = _ReloadGenerationSpec(
         model=current.model,
@@ -835,14 +826,14 @@ def test_read_morph_authoring_snapshot_rehydrates_strict_previous_generation() -
     result = coordinator.read_morph_authoring_snapshot("|root")
 
     assert type(result) is MorphAuthoringReadSnapshot
-    assert type(result.spec) is MmdModelAuthoringSpec
+    assert type(result.spec) is MmdModelSpec
     assert type(result.projection) is MorphBlendShapeReadProjection
     assert type(result.projection.morphs[0]) is MorphBindingProjection
     assert type(result.projection.morphs[0].bindings[0]) is MorphBinding
     assert type(result.projection.morphs[0].warnings[0]) is MorphBindingWarning
     assert type(result.topology_inspection) is MorphTopologyInspection
-    assert result.projection.morphs[0].binding_identity == "morph0"
-    assert result.spec.morphs[0].binding_identity == "morph0"
+    assert result.projection.morphs[0].maya_node == "morph0"
+    assert result.spec.morphs[0].maya_node == "morph0"
 
 
 def test_read_morph_authoring_snapshot_rejects_schema_drift_and_wrong_root() -> None:
@@ -856,7 +847,7 @@ def test_read_morph_authoring_snapshot_rejects_schema_drift_and_wrong_root() -> 
     )
 
     with pytest.raises(
-        MayaModelAuthoringCoordinatorError,
+        ModelEditorError,
         match="morph authoring snapshot reader returned an invalid result",
     ):
         coordinator.read_morph_authoring_snapshot("|root")
@@ -867,7 +858,7 @@ def test_read_morph_authoring_snapshot_rejects_schema_drift_and_wrong_root() -> 
         backend.morph_snapshot.topology_inspection,
     )
     with pytest.raises(
-        MayaModelAuthoringCoordinatorError,
+        ModelEditorError,
         match="morph authoring snapshot returned the wrong root",
     ):
         coordinator.read_morph_authoring_snapshot("|root")
@@ -912,7 +903,7 @@ def test_read_material_list_projection_rehydrates_strict_previous_generation() -
     assert type(result.items[0].semantic) is MaterialListSemantic
     assert type(result.items[0].assignment) is MaterialAssignmentSummary
     assert result.root_identity == "|root"
-    assert result.items[0].binding_identity == "material0"
+    assert result.items[0].maya_node == "material0"
     assert result.items[0].assignment == MaterialAssignmentSummary(
         MaterialAssignmentKind.EXPLICIT_FACES,
         1,
@@ -927,14 +918,14 @@ def test_read_material_list_projection_rejects_schema_drift_and_wrong_root() -> 
     backend.material_list_projection = old_projection("|root", ())
 
     with pytest.raises(
-        MayaModelAuthoringCoordinatorError,
+        ModelEditorError,
         match="material list projection reader returned an invalid result",
     ):
         coordinator.read_material_list_projection("|root")
 
     backend.material_list_projection = MaterialListProjection("|other", ())
     with pytest.raises(
-        MayaModelAuthoringCoordinatorError,
+        ModelEditorError,
         match="material list projection returned the wrong root",
     ):
         coordinator.read_material_list_projection("|root")
@@ -982,7 +973,7 @@ def test_read_material_detail_projection_rehydrates_strict_previous_generation()
     assert type(result.material) is MmdMaterialSpec
     assert type(result.assignment) is MaterialAssignmentSummary
     assert type(result.preview) is MaterialPreviewState
-    assert result.material.binding_identity == "material0"
+    assert result.material.maya_node == "material0"
 
 
 def test_read_material_detail_projection_delegates_and_checks_identity() -> None:
@@ -1003,7 +994,7 @@ def test_read_material_detail_projection_delegates_and_checks_identity() -> None
         (),
         MaterialPreviewState("lambert", False),
     )
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="wrong binding"):
+    with pytest.raises(ModelEditorError, match="wrong binding"):
         coordinator.read_material_detail_projection(
             "|root", 0, "material0", assignment
         )
@@ -1024,7 +1015,7 @@ def test_write_display_frames_rolls_back_apply_failure() -> None:
     coordinator, backend, _, _ = _coordinator()
     backend.fail_section = "display"
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="write_display_frames"):
+    with pytest.raises(ModelEditorError, match="write_display_frames"):
         coordinator.write_display_frames("|root", "payload")
 
     assert backend.events == ["begin:display", "apply:display", "rollback"]
@@ -1043,7 +1034,7 @@ def test_read_spec_rejects_reload_generation_with_schema_drift() -> None:
     )
 
     with pytest.raises(
-        MayaModelAuthoringCoordinatorError,
+        ModelEditorError,
         match="reload-spec normalization failed.*unsupported schema_version",
     ):
         coordinator.read_spec("|root")
@@ -1053,48 +1044,68 @@ def test_read_spec_rejects_unrelated_duck_typed_value() -> None:
     coordinator, backend, _, _ = _coordinator()
     backend.scene = type("DuckSpec", (), {"to_mapping": _spec().to_mapping})()
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="invalid spec.*DuckSpec"):
+    with pytest.raises(ModelEditorError, match="invalid spec.*DuckSpec"):
         coordinator.read_spec("|root")
 
 
 def test_create_and_duplicate_material_generate_fresh_binding_identities() -> None:
     coordinator, backend, materials, _ = _coordinator()
     created = coordinator.create_material("|root")
-    assert created.binding_identity == "material1"
+    assert created.maya_node == "material1"
     assert materials.assignments == []
     assert backend.events == ["begin:material_create", "commit:material_create"]
 
     backend.rebase_count = 0
     duplicated = coordinator.duplicate_material("|root", 0)
-    assert duplicated.binding_identity == "material2"
-    assert duplicated.binding_identity != backend.scene.materials[0].binding_identity
-    assert materials.source_shader == backend.scene.materials[0].binding_identity
+    assert duplicated.maya_node == "material2"
+    assert duplicated.maya_node != backend.scene.materials[0].maya_node
+    assert materials.source_shader == backend.scene.materials[0].maya_node
     assert materials.assignments == []
     assert backend.begin_count == 2
     assert backend.commit_count == 2
 
 
+def _forbid_full_read(_root: str) -> None:
+    raise AssertionError("a value edit must not read the whole model")
+
+
 def test_create_and_duplicate_allow_registry_owned_unassigned_materials() -> None:
     coordinator, backend, materials, _ = _coordinator()
     created = coordinator.create_material("|root")
-    assert created.binding_identity == "material1"
+    assert created.maya_node == "material1"
     assert materials.assignments == []
 
     backend.rebase_count = 0
     duplicated = coordinator.duplicate_material("|root", 0)
-    assert duplicated.binding_identity == "material2"
+    assert duplicated.maya_node == "material2"
     assert materials.assignments == []
 
 
-def test_replace_material_uses_public_binding_api_in_one_transaction() -> None:
-    coordinator, backend, _materials, _ = _coordinator()
-    replacement = replace(backend.scene.materials[0], name="材質編集", diffuse=(0.2, 0.3, 0.4, 1.0))
+def test_update_material_picks_the_route_without_a_full_read() -> None:
+    coordinator, backend, materials, _ = _coordinator()
+    previous = backend.scene.materials[0]
+    coordinator._metadata.read_spec = _forbid_full_read
+    coordinator._metadata.read_material_value = lambda *_args: previous
+    for route in ("value", "binding"):
+        setattr(
+            backend,
+            f"begin_material_{route}_patch",
+            lambda *_args, route=route: backend.events.append(f"begin:{route}"),
+        )
+        setattr(
+            coordinator._metadata,
+            f"commit_material_{route}_patch",
+            lambda *_args, route=route: backend.events.append(f"commit:{route}"),
+        )
+        setattr(materials, f"apply_material_{route}_patch", lambda _root, _old, new: new)
 
-    result = coordinator.replace_material("|root", replacement)
-
-    assert result.materials[0].name == "材質編集"
-    assert result.materials[0].binding_identity == "material0"
-    _assert_one_successful_transaction(backend)
+    assert coordinator.update_material("|root", previous) is previous
+    assert backend.events == []
+    renamed = replace(previous, name="材質編集")
+    assert coordinator.update_material("|root", renamed) == renamed
+    textured = replace(previous, sphere_texture_path="sphere.spa")
+    assert coordinator.update_material("|root", textured) == textured
+    assert backend.events == ["begin:value", "commit:value", "begin:binding", "commit:binding"]
 
 
 def test_reindex_materials_uses_one_binding_transaction() -> None:
@@ -1104,7 +1115,7 @@ def test_reindex_materials_uses_one_binding_transaction() -> None:
 
     result = coordinator.reindex_materials("|root", (1, 0))
 
-    assert [(item.index, item.binding_identity) for item in result.materials] == [
+    assert [(item.index, item.maya_node) for item in result.materials] == [
         (0, "material1"),
         (1, "material0"),
     ]
@@ -1119,8 +1130,8 @@ def test_move_material_preserves_full_spec_return_contract() -> None:
 
     result = coordinator.move_material("|root", 1, 0)
 
-    assert isinstance(result, MmdModelAuthoringSpec)
-    assert [(item.index, item.binding_identity) for item in result.materials] == [
+    assert isinstance(result, MmdModelSpec)
+    assert [(item.index, item.maya_node) for item in result.materials] == [
         (0, "material1"),
         (1, "material0"),
     ]
@@ -1135,7 +1146,7 @@ def test_move_material_uses_narrow_transaction_without_full_metadata_hooks() -> 
     result = coordinator.move_material_fast("|root", 1, 0)
 
     assert (result.first_index, result.second_index) == (0, 1)
-    assert [(item.index, item.binding_identity) for item in backend.scene.materials] == [
+    assert [(item.index, item.maya_node) for item in backend.scene.materials] == [
         (0, "material1"),
         (1, "material0"),
     ]
@@ -1200,7 +1211,7 @@ def test_move_material_specialized_write_failure_rolls_back() -> None:
     materials.apply_material_reindex_fast = write  # type: ignore[attr-defined]
     coordinator._metadata.commit_material_reindex = lambda *_args: None  # type: ignore[attr-defined]
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="write failed"):
+    with pytest.raises(ModelEditorError, match="write failed"):
         coordinator.move_material_fast("|root", 0, 1)
 
     assert backend.scene == original
@@ -1216,7 +1227,7 @@ def test_delete_material_uses_injected_structural_change_and_one_transaction() -
 
     assert len(result.materials) == 1
     assert result.materials[0].index == 0
-    assert result.materials[0].binding_identity == "material1"
+    assert result.materials[0].maya_node == "material1"
     assert backend.begin_count == 2
     assert backend.commit_count == 2
 
@@ -1224,7 +1235,7 @@ def test_delete_material_uses_injected_structural_change_and_one_transaction() -
 def test_delete_material_without_structural_api_fails_before_transaction() -> None:
     coordinator, backend, materials, _ = _coordinator()
     materials.apply_material_spec_change = None
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="requires apply_material_spec_change"):
+    with pytest.raises(ModelEditorError, match="requires apply_material_spec_change"):
         coordinator.delete_material("|root", 0)
     assert backend.begin_count == 0
     assert backend.scene == _spec()
@@ -1234,10 +1245,10 @@ def test_register_bone_canonicalizes_binding_and_persists_generated_identity() -
     coordinator, backend, _, bones = _coordinator()
     result = coordinator.register_bone(
         "|root",
-        MmdBoneSpec("new", index=2, parent_index=0, binding_identity="newJoint"),
+        MmdBoneSpec("new", index=2, parent_index=0, maya_node="newJoint"),
     )
 
-    assert result.binding_identity == "|root|newJoint"
+    assert result.maya_node == "|root|newJoint"
     assert bones.events == ["register"]
     assert backend.events == ["begin:bone_register", "commit:bone_register"]
 
@@ -1249,8 +1260,8 @@ def test_register_selected_joint_uses_zero_rest_and_registered_parent() -> None:
     registered = result
     assert registered.name == "newJoint"
     assert registered.parent_index == 0
-    assert registered.rest_position == (0.0, 0.0, 0.0)
-    assert registered.binding_identity == "|root|newJoint"
+    assert registered.pmx_rest_position == (0.0, 0.0, 0.0)
+    assert registered.maya_node == "|root|newJoint"
     assert bones.events == ["prepare_register", "register"]
     assert backend.events == ["begin:bone_register", "commit:bone_register"]
     assert backend.rollback_count == 0
@@ -1261,7 +1272,7 @@ def test_capture_rest_is_preflighted_before_begin_and_then_fully_applied() -> No
     result = coordinator.capture_rest("|root", 1, "|root|spare")
 
     assert bones.events == ["capture", "patch"]
-    assert result.rest_position == (2.0, 3.0, 4.0)
+    assert result.pmx_rest_position == (2.0, 3.0, 4.0)
     assert backend.events == ["begin:bone_value", "commit:bone_value"]
     assert backend.rollback_count == 0
 
@@ -1278,35 +1289,36 @@ def test_replace_bone_updates_semantics_and_world_position_in_one_transaction() 
     result = coordinator.replace_bone("|root", replacement, (2.0, 4.0, -6.0))
 
     assert result.bones[1].name == "edited"
-    assert result.bones[1].rest_position == (2.0, 4.0, 6.0)
+    assert result.bones[1].pmx_rest_position == (2.0, 4.0, 6.0)
     assert coordinator._cmds.positions["|root|spare"] == (2.0, 4.0, -6.0)
     _assert_one_successful_transaction(backend)
 
 
-def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
+def test_update_bone_preserves_rest_tail_and_does_not_xform() -> None:
     coordinator, backend, _, _ = _coordinator()
     original = replace(
         backend.scene.bones[1],
         flags=int(PmxBoneFlag.CONNECT_BONE),
         connect_bone_index=0,
         tail_offset=(0.0, 3.0, 0.0),
-        rest_position=(4.0, 5.0, 6.0),
+        pmx_rest_position=(4.0, 5.0, 6.0),
     )
     backend.scene = replace(backend.scene, bones=(backend.scene.bones[0], original))
+    read_spec = coordinator._metadata.read_spec
+    coordinator._metadata.read_spec = _forbid_full_read
     replacement = replace(
         original,
         name="edited",
         flags=0,
         connect_bone_index=None,
         tail_offset=(8.0, 9.0, 10.0),
-        rest_position=(100.0, 100.0, 100.0),
+        pmx_rest_position=(100.0, 100.0, 100.0),
     )
 
-    result = coordinator.replace_bone_semantic("|root", replacement)
+    edited = coordinator.update_bone("|root", replacement)
 
-    edited = result.bones[1]
     assert edited.name == "edited"
-    assert edited.rest_position == (4.0, 5.0, 6.0)
+    assert edited.pmx_rest_position == (4.0, 5.0, 6.0)
     assert edited.tail_offset == (0.0, 3.0, 0.0)
     assert edited.connect_bone_index == 0
     assert edited.flags & PmxBoneFlag.CONNECT_BONE
@@ -1315,6 +1327,12 @@ def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
     assert backend.events == ["begin:bone_value", "commit:bone_value"]
     assert backend.rollback_count == 0
 
+    # A reference edit takes the full route and keeps the same fields.
+    coordinator._metadata.read_spec = read_spec
+    reparented = coordinator.update_bone("|root", replace(replacement, parent_index=0))
+    assert reparented == replace(edited, parent_index=0)
+    assert backend.rebase_count == 1
+
 
 def test_morph_crud_uses_injected_structural_writer_and_canonical_binding() -> None:
     coordinator, backend, _, _ = _coordinator()
@@ -1322,16 +1340,16 @@ def test_morph_crud_uses_injected_structural_writer_and_canonical_binding() -> N
         "|root",
         MmdMorphSpec("Smile", morph_type="bone", panel=1),
     )
-    assert created.binding_identity == "morph0"
+    assert created.maya_node == "morph0"
     assert coordinator.read_spec("|root").morphs[0] == created
 
     backend.rebase_count = 0
-    replaced = coordinator.replace_morph(
-        "|root",
-        replace(created, name="Smile Wide"),
-    )
-    assert replaced.morphs[0].name == "Smile Wide"
+    read_spec = coordinator._metadata.read_spec
+    coordinator._metadata.read_spec = _forbid_full_read
+    updated = coordinator.update_morph("|root", replace(created, name="Smile Wide"))
+    assert updated.name == "Smile Wide"
     assert backend.rebase_count == 0
+    coordinator._metadata.read_spec = read_spec
     backend.rebase_count = 0
     deleted = coordinator.delete_morph("|root", 0)
     assert deleted.morphs == ()
@@ -1345,7 +1363,7 @@ def test_replace_morph_numeric_offsets_uses_selected_narrow_transaction() -> Non
         "Weighted",
         index=0,
         morph_type="bone",
-        binding_identity="morph0",
+        maya_node="morph0",
         offsets=(
             {
                 "bone_index": 0,
@@ -1380,7 +1398,7 @@ def test_morph_change_without_structural_writer_fails_before_transaction() -> No
     coordinator, backend, _, _ = _coordinator()
     coordinator._morphs = None
     backend.begin_morph_create = None
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="narrow morph transaction"):
+    with pytest.raises(ModelEditorError, match="narrow morph transaction"):
         coordinator.create_morph("|root", MmdMorphSpec("Smile", morph_type="bone"))
     assert backend.begin_count == 0
 
@@ -1406,7 +1424,7 @@ def test_morph_offsets_move_requires_narrow_path_and_reindex_remains_full() -> N
     assert updated.morphs[0].offsets[0]["bone_index"] == 0
     backend.rebase_count = 0
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="narrow morph reindex"):
+    with pytest.raises(ModelEditorError, match="narrow morph reindex"):
         coordinator.move_morph("|root", 0, 1)
     backend.rebase_count = 0
     reindexed = coordinator.reindex_morphs("|root", (1, 0))
@@ -1418,14 +1436,14 @@ def test_morph_offsets_move_requires_narrow_path_and_reindex_remains_full() -> N
 def test_reindex_and_unregister_bones_use_structural_api_then_one_full_apply() -> None:
     coordinator, backend, _, bones = _coordinator()
     reindexed = coordinator.reindex_bones("|root", [1, 0])
-    assert [item.binding_identity for item in reindexed.bones] == ["|root|spare", "|root|root"]
+    assert [item.maya_node for item in reindexed.bones] == ["|root|spare", "|root|root"]
     assert bones.events == ["reindex"]
     _assert_one_successful_transaction(backend)
 
     backend.rebase_count = 0
     bones.events.clear()
     unregistered = coordinator.unregister_bone("|root", 0)
-    assert [item.binding_identity for item in unregistered.bones] == ["|root|root"]
+    assert [item.maya_node for item in unregistered.bones] == ["|root|root"]
     assert bones.events == ["unregister", "reindex"]
     assert backend.begin_count == 2
     assert backend.commit_count == 2
@@ -1433,7 +1451,7 @@ def test_reindex_and_unregister_bones_use_structural_api_then_one_full_apply() -
 
 def test_pure_preflight_failure_performs_no_maya_write() -> None:
     coordinator, backend, _, _ = _coordinator()
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="preflight failed"):
+    with pytest.raises(ModelEditorError, match="preflight failed"):
         coordinator.reindex_bones("|root", [0])
     assert backend.begin_count == 0
     assert backend.events == []
@@ -1443,7 +1461,7 @@ def test_material_create_failure_rolls_back_original_spec() -> None:
     coordinator, backend, materials, _ = _coordinator()
     original = backend.scene
     materials.fail_create = True
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="create_material failed"):
+    with pytest.raises(ModelEditorError, match="create_material failed"):
         coordinator.create_material("|root")
 
     assert backend.scene == original
@@ -1457,7 +1475,7 @@ def test_nested_transaction_is_rejected_without_rolling_back_outer_owner() -> No
     coordinator, backend, _, _ = _coordinator()
     backend.begin_write("|root")
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="nested transaction"):
+    with pytest.raises(ModelEditorError, match="nested transaction"):
         coordinator.create_material("|root")
 
     assert backend.active is True

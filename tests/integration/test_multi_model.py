@@ -5,7 +5,7 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
@@ -19,7 +19,7 @@ class TestMultiModel(MayaTestBase):
         roots = [import_mmd_file(MODEL, options={"setup_rig": True, "import_physics": False}) for _ in range(2)]
         for root in roots:
             build_mmd_control_rig(root)
-            enter_mmd_control_rig_edit(root)
+            activate_mmd_control_rig(root)
         for root in roots:
             metadata = read_mmd_control_rig_metadata(root)
             self.assertEqual(metadata["state"], "EDIT")
@@ -33,7 +33,7 @@ class TestMultiModel(MayaTestBase):
         roots = [import_mmd_file(model, options={"setup_rig": True, "import_physics": False}) for _ in range(2)]
         for root in roots:
             build_mmd_control_rig(root)
-            enter_mmd_control_rig_edit(root)
+            activate_mmd_control_rig(root)
         journal = read_mmd_control_rig_metadata(roots[0])["journal"]["channels"]
         row = next(row for row in journal if "translateBaseline" in row)
         cmds.delete(cmds.ls(row["controlRef"]["nodeUuid"], long=True)[0])

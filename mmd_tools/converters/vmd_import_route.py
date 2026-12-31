@@ -29,8 +29,8 @@ def plan_vmd_import_route(
     *,
     scene_animation_only: bool,
     target_model: Optional[str],
-    bake_mode: bool,
-    create_mmd_control_rig: bool,
+    bake_motion: bool,
+    use_mmd_control_rig: bool,
     runtime_bake_available: bool,
     registered_sparse_available: bool,
 ) -> VmdImportPlan:
@@ -46,11 +46,11 @@ def plan_vmd_import_route(
         return VmdImportPlan(route="scene_animation_only")
     if not isinstance(target_model, str) or not target_model.strip():
         raise VmdImportRouteError("VMD model motion requires an explicit target model")
-    if create_mmd_control_rig and bake_mode:
+    if use_mmd_control_rig and bake_motion:
         raise VmdImportRouteError(
             "MMD Control Rig import cannot be combined with Bake Motion"
         )
-    if create_mmd_control_rig:
+    if use_mmd_control_rig:
         return VmdImportPlan(
             route="control_rig",
             use_registered_sparse=bool(registered_sparse_available),

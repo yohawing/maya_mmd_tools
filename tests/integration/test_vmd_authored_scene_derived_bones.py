@@ -137,7 +137,7 @@ class TestVmdAuthoredSceneDerivedBones(MayaTestBase):
 
     def test_bake_mode_without_pmx_source(self):
         vmd = self._leg_motion(ik_enabled=True)
-        self._import(vmd, bake_mode=True, pmx_path=None)
+        self._import(vmd, bake_motion=True, pmx_path=None)
         self._assert_matches_runtime(vmd)
 
     def test_reimport_replaces_derived_keys(self):

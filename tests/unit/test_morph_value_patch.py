@@ -11,7 +11,7 @@ install_maya_stub()
 
 from mmd_tools.adapters.maya_morph_authoring import apply_morph_value_patch  # noqa: E402
 from mmd_tools.core.morph_authoring import classify_morph_change  # noqa: E402
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec  # noqa: E402
+from mmd_tools.core.model_spec import MmdMorphSpec  # noqa: E402
 from tests.unit.test_maya_morph_authoring import FakeAdapter, FakeRegistry  # noqa: E402
 
 
@@ -30,7 +30,7 @@ def _morph(
         panel=4,
         morph_type=morph_type,
         offsets=offsets,
-        binding_identity=binding,
+        maya_node=binding,
     )
 
 
@@ -389,7 +389,7 @@ def test_coordinator_morph_patch_is_selected_only_and_rolls_back() -> None:
     coordinator._morphs.apply_morph_value_patch = (  # type: ignore[attr-defined]
         lambda _root, _old, new, _adapter: new
     )
-    result = coordinator.apply_morph_value_patch("|root", replace(previous, name="Edited"))
+    result = coordinator.update_morph("|root", replace(previous, name="Edited"))
     assert result.name == "Edited"
     assert backend.events == ["begin:morph_value", "commit:morph_value"]
 
@@ -411,10 +411,10 @@ def test_coordinator_morph_noop_skips_transaction_and_failure_rolls_back() -> No
     coordinator._morphs.apply_morph_value_patch = (  # type: ignore[attr-defined]
         lambda _root, _old, new, _adapter: new
     )
-    assert coordinator.apply_morph_value_patch("|root", previous) == previous
+    assert coordinator.update_morph("|root", previous) == previous
     assert backend.events == []
-    with pytest.raises(Exception, match="apply_morph_value_patch failed"):
-        coordinator.apply_morph_value_patch("|root", replace(previous, name="Edited"))
+    with pytest.raises(Exception, match="update_morph failed"):
+        coordinator.update_morph("|root", replace(previous, name="Edited"))
     assert backend.events == ["begin:morph_value", "rollback"]
 
 
@@ -425,7 +425,7 @@ def test_presenter_narrow_apply_updates_selected_row_without_list_reload() -> No
     presenter, view, _state, _adapter, coordinator = _presenter()
     prior = coordinator.spec.morphs[0]
     coordinator.read_morph_value = lambda _root, _index, _binding: prior
-    coordinator.apply_morph_value_patch = lambda _root, value: value
+    coordinator.update_morph = lambda _root, value: value
     item = _FakeItem("0:V|Morph", key="key")
     item.setText = lambda text: setattr(item, "_text", text)  # type: ignore[attr-defined]
     view.morph_list.items = [item]

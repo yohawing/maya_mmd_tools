@@ -3,9 +3,9 @@
 from pathlib import Path
 
 from mmd_tools.actions.export_model_action import ExportModelAction
-from mmd_tools.services.export_workflow_service import (
-    ExportWorkflowRequest,
-    ExportWorkflowService,
+from mmd_tools.io.exporter import (
+    ExportRequest,
+    Exporter,
     STATE_BLOCKED,
 )
 from mmd_tools.validation.export_validator import validate_model_data
@@ -35,14 +35,14 @@ def test_pmd_workflow_rejects_before_collector_and_preserves_existing_output(tmp
     collector = _SpyCollector()
     writer = _SpyWriter()
     action = ExportModelAction(pmx_exporter=writer, collector=collector)
-    service = ExportWorkflowService(model_action=action)
+    service = Exporter(model_action=action)
     output = tmp_path / "model.pmd"
     output.write_bytes(b"existing")
 
-    result = service.execute(
-        ExportWorkflowRequest(
+    result = service.export(
+        ExportRequest(
             str(output),
-            {"export_format": "pmd", "target_model": "model_ROOT"},
+            export_format="pmd", model_root="model_ROOT",
         )
     )
 

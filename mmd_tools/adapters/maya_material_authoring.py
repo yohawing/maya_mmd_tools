@@ -49,7 +49,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_TOON_PATH,
     ATTR_MMD_TOON_TEXTURE_INDEX,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelSpec
 from mmd_tools.adapters.native_authoring_command import (
     COMMAND_SET_MATERIAL_OUTLINE,
     COMMAND_SET_MATERIAL_VALUES,
@@ -227,7 +227,7 @@ class MayaMaterialAuthoring:
             shader, shading_group = existing
             self._bind_texture_graphs(shader, material)
             self._rebuild_material_morph_graph(root)
-            return replace(material, binding_identity=shader), shader, shading_group
+            return replace(material, maya_node=shader), shader, shading_group
 
         shader: str | None = None
         shading_group: str | None = None
@@ -254,7 +254,7 @@ class MayaMaterialAuthoring:
                 )
             )
             self._call("connect_attr", f"{shader}.outColor", f"{shading_group}.surfaceShader", force=True)
-            bound_material = replace(material, binding_identity=shader)
+            bound_material = replace(material, maya_node=shader)
             # A duplicate may carry a resolved main texture; binding that one
             # local file node is part of cloning the selected shader.  The
             # narrow route still skips the model-wide Material Morph rebuild.
@@ -295,25 +295,6 @@ class MayaMaterialAuthoring:
         self._require_material(material)
         return self._resolve_material(root, material)
 
-    def replace_material(
-        self,
-        model_root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
-        """Replace material fields while preserving the canonical Maya binding.
-
-        The caller computes ``new_spec`` before opening its transaction.  This
-        method writes the complete existing shader attributes and refreshes all
-        registry-owned material morph evaluators in that same transaction.
-        """
-        return self.apply_material_spec_change(
-            model_root,
-            old_spec,
-            new_spec,
-            allow_material_edits=True,
-        )
-
     def apply_material_value_patch(
         self,
         model_root: str,
@@ -331,7 +312,7 @@ class MayaMaterialAuthoring:
         root = self._require_root(model_root)
         self._require_material(old_material)
         self._require_material(new_material)
-        if old_material.binding_identity != new_material.binding_identity:
+        if old_material.maya_node != new_material.maya_node:
             raise MayaMaterialAuthoringError("material value patch cannot change binding identity")
         route = classify_material_change(old_material, new_material)
         if route == "noop":
@@ -340,7 +321,7 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError(
                 "material value patch contains binding-sensitive fields"
             )
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("material value patch requires a binding identity")
         resolved = self._resolve_material_value_binding(root, old_material)
@@ -376,10 +357,10 @@ class MayaMaterialAuthoring:
         self._require_material(new_material)
         if classify_material_change(old_material, new_material) != "value":
             raise MayaMaterialAuthoringError("native material value command requires a value patch")
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("native material value patch requires a binding identity")
-        if new_material.binding_identity != binding or new_material.index != old_material.index:
+        if new_material.maya_node != binding or new_material.index != old_material.index:
             raise MayaMaterialAuthoringError("native material value patch cannot change identity")
         resolved = self._resolve_material_value_binding(root, old_material)
         if resolved is None or resolved[0] != binding:
@@ -446,10 +427,10 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError(
                 "native material outline command requires a value or noop patch"
             )
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("native material outline patch requires a binding identity")
-        if new_material.binding_identity != binding or new_material.index != old_material.index:
+        if new_material.maya_node != binding or new_material.index != old_material.index:
             raise MayaMaterialAuthoringError("native material outline patch cannot change identity")
         resolved = self._resolve_material_value_binding(root, old_material)
         if resolved is None or resolved[0] != binding:
@@ -598,13 +579,13 @@ class MayaMaterialAuthoring:
         root = self._require_root(model_root)
         self._require_material(old_material)
         self._require_material(new_material)
-        if old_material.binding_identity != new_material.binding_identity:
+        if old_material.maya_node != new_material.maya_node:
             raise MayaMaterialAuthoringError("material binding patch cannot change binding identity")
         if old_material.index != new_material.index:
             raise MayaMaterialAuthoringError("material binding patch cannot change material index")
         if classify_material_change(old_material, new_material) != "binding":
             raise MayaMaterialAuthoringError("material binding patch requires binding-sensitive fields")
-        binding = old_material.binding_identity
+        binding = old_material.maya_node
         if not isinstance(binding, str) or not binding:
             raise MayaMaterialAuthoringError("material binding patch requires a binding identity")
         resolved = self._resolve_material_value_binding(root, old_material)
@@ -648,7 +629,7 @@ class MayaMaterialAuthoring:
     ) -> tuple[str, str] | None:
         """Resolve only the selected shader without creating registry metadata."""
         members = self._registry.list_model_registry_members(root, REGISTRY_CATEGORY_MATERIAL) or []
-        shader = self._canonical_node(str(material.binding_identity))
+        shader = self._canonical_node(str(material.maya_node))
         matches: list[str] = []
         if shader in {str(member) for member in members}:
             index = self._get_attr(shader, ATTR_MMD_MATERIAL_INDEX)
@@ -902,13 +883,11 @@ class MayaMaterialAuthoring:
     def apply_material_spec_change(
         self,
         model_root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
         replacement_shader: str | None = None,
-        *,
-        allow_material_edits: bool = False,
-    ) -> MmdModelAuthoringSpec:
-        """Apply a validated material edit/reindex/delete plan to Maya bindings.
+    ) -> MmdModelSpec:
+        """Apply a validated material reindex/delete plan to Maya bindings.
 
         The pure material authoring layer must produce ``new_spec`` first.
         This method then updates survivor indices, remaps material-morph raw
@@ -918,11 +897,7 @@ class MayaMaterialAuthoring:
         root = self._require_root(model_root)
         self._require_model_spec(old_spec, "old_spec")
         self._require_model_spec(new_spec, "new_spec")
-        self._validate_material_spec_shape(
-            old_spec,
-            new_spec,
-            allow_material_edits=allow_material_edits,
-        )
+        self._validate_material_spec_shape(old_spec, new_spec)
 
         mutation_started = False
 
@@ -1004,9 +979,7 @@ class MayaMaterialAuthoring:
         try:
             for binding, material in new_by_binding.items():
                 prior = old_by_binding[binding]
-                if allow_material_edits and self._material_fields_changed(prior, material):
-                    self._write_material_attrs(binding, material)
-                elif material.index != prior.index:
+                if material.index != prior.index:
                     self._set_attr(
                         binding,
                         ATTR_MMD_MATERIAL_INDEX,
@@ -1048,9 +1021,9 @@ class MayaMaterialAuthoring:
     def apply_material_reindex(
         self,
         model_root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
+    ) -> MmdModelSpec:
         """Apply one adjacent material swap without rebuilding material graphs.
 
         Only the two survivor shader ``mmd_material_index`` attributes, the
@@ -1219,11 +1192,11 @@ class MayaMaterialAuthoring:
 
     def _validate_adjacent_reindex(
         self,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
     ) -> tuple[int, int]:
         """Validate that exactly two adjacent material indices were swapped."""
-        self._validate_material_spec_shape(old_spec, new_spec, allow_material_edits=False)
+        self._validate_material_spec_shape(old_spec, new_spec)
         old_by_binding = self._material_bindings(old_spec)
         new_by_binding = self._material_bindings(new_spec)
         if set(old_by_binding) != set(new_by_binding):
@@ -1301,10 +1274,8 @@ class MayaMaterialAuthoring:
 
     def _validate_material_spec_shape(
         self,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-        *,
-        allow_material_edits: bool = False,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
     ) -> None:
         if old_spec.schema_version != new_spec.schema_version:
             raise MayaMaterialAuthoringError("material structural change cannot change schema version")
@@ -1312,8 +1283,8 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError("material structural change cannot change model metadata")
         if old_spec.bones != new_spec.bones:
             raise MayaMaterialAuthoringError("material structural change cannot change bone metadata")
-        old_materials = {material.binding_identity: material for material in old_spec.materials}
-        new_materials = {material.binding_identity: material for material in new_spec.materials}
+        old_materials = {material.maya_node: material for material in old_spec.materials}
+        new_materials = {material.maya_node: material for material in new_spec.materials}
         if None in old_materials or None in new_materials:
             raise MayaMaterialAuthoringError(
                 "material structural change requires binding identities on every material"
@@ -1321,15 +1292,15 @@ class MayaMaterialAuthoring:
         for binding in set(old_materials) & set(new_materials):
             old_mapping = old_materials[binding].to_mapping()
             new_mapping = new_materials[binding].to_mapping()
-            for field in ("index", "binding_identity"):
+            for field in ("index", "maya_node"):
                 old_mapping.pop(field, None)
                 new_mapping.pop(field, None)
-            if not allow_material_edits and old_mapping != new_mapping:
+            if old_mapping != new_mapping:
                 raise MayaMaterialAuthoringError(
                     f"material binding {binding!r} changed fields beyond index"
                 )
-        old_morphs = {morph.binding_identity: morph for morph in old_spec.morphs}
-        new_morphs = {morph.binding_identity: morph for morph in new_spec.morphs}
+        old_morphs = {morph.maya_node: morph for morph in old_spec.morphs}
+        new_morphs = {morph.maya_node: morph for morph in new_spec.morphs}
         if None in old_morphs or None in new_morphs:
             raise MayaMaterialAuthoringError(
                 "material structural change requires binding identities on every morph"
@@ -1352,15 +1323,15 @@ class MayaMaterialAuthoring:
 
     def _material_bindings(
         self,
-        spec: MmdModelAuthoringSpec,
+        spec: MmdModelSpec,
     ) -> dict[str, MmdMaterialSpec]:
         result: dict[str, MmdMaterialSpec] = {}
         for material in spec.materials:
-            if not material.binding_identity:
+            if not material.maya_node:
                 raise MayaMaterialAuthoringError(
                     f"material {material.index} has no binding identity"
                 )
-            binding = self._canonical_node(material.binding_identity)
+            binding = self._canonical_node(material.maya_node)
             if binding in result:
                 raise MayaMaterialAuthoringError(
                     f"duplicate material binding identity: {binding!r}"
@@ -1371,16 +1342,16 @@ class MayaMaterialAuthoring:
     def _material_morph_updates(
         self,
         root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
     ) -> list[tuple[str, str]]:
         old_by_binding = {
-            morph.binding_identity: morph
+            morph.maya_node: morph
             for morph in old_spec.morphs
             if morph.morph_type == "material"
         }
         new_by_binding = {
-            morph.binding_identity: morph
+            morph.maya_node: morph
             for morph in new_spec.morphs
             if morph.morph_type == "material"
         }
@@ -1404,10 +1375,10 @@ class MayaMaterialAuthoring:
         # The deleted-index set is derived directly from old/new bindings so a
         # pure delete cannot be bypassed by manually rewriting an offset.
         old_material_bindings = {
-            material.binding_identity: material for material in old_spec.materials
+            material.maya_node: material for material in old_spec.materials
         }
         new_material_bindings = {
-            material.binding_identity: material for material in new_spec.materials
+            material.maya_node: material for material in new_spec.materials
         }
         deleted_indices = {
             old_material_bindings[binding].index
@@ -1442,16 +1413,6 @@ class MayaMaterialAuthoring:
             )
             updates.append((self._canonical_node(str(binding)), payload))
         return updates
-
-    @staticmethod
-    def _material_fields_changed(old: MmdMaterialSpec, new: MmdMaterialSpec) -> bool:
-        """Return whether a material changed outside its explicit index."""
-        old_mapping = old.to_mapping()
-        new_mapping = new.to_mapping()
-        for field in ("index", "binding_identity"):
-            old_mapping.pop(field, None)
-            new_mapping.pop(field, None)
-        return old_mapping != new_mapping
 
     @staticmethod
     def _default_material_rebuilder(root: str) -> Any:
@@ -1673,7 +1634,7 @@ class MayaMaterialAuthoring:
         matches: list[str] = []
         for member in members:
             shader = self._canonical_node(str(member))
-            if material.binding_identity is None or shader != material.binding_identity:
+            if material.maya_node is None or shader != material.maya_node:
                 continue
             index = self._get_attr(shader, ATTR_MMD_MATERIAL_INDEX)
             if type(index) is int and index == material.index:
@@ -2224,8 +2185,8 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError("material must be an MmdMaterialSpec")
 
     def _require_model_spec(self, spec: Any, field: str) -> None:
-        if not isinstance(spec, MmdModelAuthoringSpec):
-            raise MayaMaterialAuthoringError(f"{field} must be an MmdModelAuthoringSpec")
+        if not isinstance(spec, MmdModelSpec):
+            raise MayaMaterialAuthoringError(f"{field} must be an MmdModelSpec")
 
     def _call(self, method: str, *args: Any, **kwargs: Any) -> Any:
         try:

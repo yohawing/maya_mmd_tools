@@ -6,7 +6,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 from typing import Any, Callable, ClassVar, Optional, Tuple
 
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec
 
 
 PROJECTION_SCHEMA_VERSION = 1
@@ -170,14 +170,14 @@ class MaterialListSemantic:
     projection_schema_version: ClassVar[int] = PROJECTION_SCHEMA_VERSION
 
     index: int
-    binding_identity: str
+    maya_node: str
     name: str
     name_english: str = ""
 
     def __post_init__(self) -> None:
         if type(self.index) is not int or self.index < 0:
             raise ValueError("index must be a non-negative integer")
-        _identity(self.binding_identity, field="binding_identity")
+        _identity(self.maya_node, field="maya_node")
         if not isinstance(self.name, str) or not isinstance(self.name_english, str):
             raise TypeError("material list names must be strings")
 
@@ -202,8 +202,8 @@ class MaterialListItemProjection:
         return self.semantic.index
 
     @property
-    def binding_identity(self) -> str:
-        return self.semantic.binding_identity
+    def maya_node(self) -> str:
+        return self.semantic.maya_node
 
 
 @dataclass(frozen=True)
@@ -222,7 +222,7 @@ class MaterialListProjection:
         ):
             raise TypeError("items must be a tuple of MaterialListItemProjection")
         indices = tuple(item.index for item in self.items)
-        bindings = tuple(item.binding_identity for item in self.items)
+        bindings = tuple(item.maya_node for item in self.items)
         if indices != tuple(sorted(indices)) or len(indices) != len(set(indices)):
             raise ValueError("material items must have unique ascending PMX indices")
         if len(bindings) != len(set(bindings)):
@@ -236,15 +236,15 @@ class MaterialListProjection:
             raise KeyError("material index {!r} is not present".format(index))
         return matches[0]
 
-    def item_for_binding(self, binding_identity: str) -> MaterialListItemProjection:
+    def item_for_binding(self, maya_node: str) -> MaterialListItemProjection:
         """Return the one list item addressed by canonical shader identity."""
 
-        _identity(binding_identity, field="binding_identity")
+        _identity(maya_node, field="maya_node")
         matches = tuple(
-            item for item in self.items if item.binding_identity == binding_identity
+            item for item in self.items if item.maya_node == maya_node
         )
         if len(matches) != 1:
-            raise KeyError("material binding {!r} is not present".format(binding_identity))
+            raise KeyError("material binding {!r} is not present".format(maya_node))
         return matches[0]
 
 
@@ -276,8 +276,8 @@ class MaterialDetailProjection:
             isinstance(texture, MaterialTextureProvenance) for texture in self.textures
         ):
             raise TypeError("textures must be a tuple of MaterialTextureProvenance")
-        binding_identity = _identity(
-            self.material.binding_identity, field="material.binding_identity"
+        maya_node = _identity(
+            self.material.maya_node, field="material.maya_node"
         )
         slots = tuple(texture.slot for texture in self.textures)
         if len(slots) != len(set(slots)):
@@ -312,7 +312,7 @@ class MaterialDetailProjection:
                 )
             if (
                 texture.binding is not None
-                and _shader_identity(texture.binding.shader_plug) != binding_identity
+                and _shader_identity(texture.binding.shader_plug) != maya_node
             ):
                 raise ValueError(
                     "texture binding must target the material canonical binding"

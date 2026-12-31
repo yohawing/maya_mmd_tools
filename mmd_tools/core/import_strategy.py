@@ -60,11 +60,11 @@ def resolve_vmd_runtime_bake_strategy(
     pmx_path: Optional[str],
     has_runtime: bool,
     runtime_available: Callable[[], bool],
-    bake_mode: bool = False,
+    bake_motion: bool = False,
     path_exists: PathExists = os.path.exists,
 ) -> VmdRuntimeBakeStrategy:
     """Resolve whether VMD import should use the mmd-anim runtime bake path."""
-    if not bake_mode:
+    if not bake_motion:
         return VmdRuntimeBakeStrategy(False, "disabled: bake mode is off")
     if not has_runtime:
         return VmdRuntimeBakeStrategy(False, "disabled: mmd-anim runtime symbols unavailable")

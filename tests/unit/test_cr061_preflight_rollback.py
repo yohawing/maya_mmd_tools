@@ -54,7 +54,7 @@ class TestCr061PreflightRollback(unittest.TestCase):
         stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
         stack.enter_context(
             patch(
-                "mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit",
+                "mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig",
             )
         )
         stack.enter_context(

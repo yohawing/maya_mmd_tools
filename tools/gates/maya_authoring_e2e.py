@@ -19,10 +19,10 @@ import time
 from typing import Any
 
 from mmd_tools.actions.export_model_action import ExportModelAction, ExportModelRequest
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_authoring import MorphReindexResult
@@ -142,7 +142,7 @@ def _require_string(value: Any, *, field: str, allow_empty: bool = False) -> str
     return value
 
 
-def normalize_spec_payload(spec: MmdModelAuthoringSpec | Mapping[str, Any]) -> dict[str, Any]:
+def normalize_spec_payload(spec: MmdModelSpec | Mapping[str, Any]) -> dict[str, Any]:
     """Return a detached semantic payload with Maya bindings normalized.
 
     Fresh Maya imports necessarily receive different DAG/DG identities.  The
@@ -150,12 +150,12 @@ def normalize_spec_payload(spec: MmdModelAuthoringSpec | Mapping[str, Any]) -> d
     fingerprint is calculated, so the fingerprint and field comparison use
     exactly the same normalized payload.
     """
-    if isinstance(spec, MmdModelAuthoringSpec):
+    if isinstance(spec, MmdModelSpec):
         payload = spec.to_mapping()
     elif isinstance(spec, Mapping):
         payload = copy.deepcopy(dict(spec))
     else:
-        raise TypeError("spec must be an MmdModelAuthoringSpec or mapping")
+        raise TypeError("spec must be an MmdModelSpec or mapping")
     expected = {"schema_version", "model", "bones", "materials", "morphs"}
     if set(payload) != expected:
         raise MayaAuthoringE2EError(
@@ -181,7 +181,7 @@ def normalize_spec_payload(spec: MmdModelAuthoringSpec | Mapping[str, Any]) -> d
         for item in items:
             if not isinstance(item, dict) or "index" not in item:
                 raise MayaAuthoringE2EError(f"spec.{section} contains malformed item")
-            item["binding_identity"] = f"{section}:{item['index']}"
+            item["maya_node"] = f"{section}:{item['index']}"
     payload["fingerprint"] = fingerprint_payload(payload)
     return payload
 
@@ -264,17 +264,14 @@ def _edit_material(
     material_authoring: Any,
     root: str,
     material_index: int,
-) -> tuple[MmdModelAuthoringSpec, float]:
+) -> tuple[MmdModelSpec, float]:
     """Perform a real semantic material edit through the coordinator boundary."""
     current = coordinator.read_spec(root)
     old = next((item for item in current.materials if item.index == material_index), None)
     if not isinstance(old, MmdMaterialSpec):
         raise MayaAuthoringE2EError(f"material index {material_index} was not created")
 
-    value_patch = getattr(coordinator, "apply_material_value_patch", None)
-    read_material_value = getattr(coordinator, "read_material_value", None)
-    if not callable(value_patch) or not callable(read_material_value):
-        raise MayaAuthoringE2EError("material edit requires the selected-material value patch API")
+    read_material_value = coordinator.read_material_value
     value_edited = replace(
         old,
         name=f"{old.name} (edited)",
@@ -284,11 +281,11 @@ def _edit_material(
         draw_flags=old.draw_flags ^ 0x10,
     )
     patch_started = time.perf_counter()
-    patched = value_patch(root, value_edited)
+    patched = coordinator.update_material(root, value_edited)
     patch_elapsed_ms = (time.perf_counter() - patch_started) * 1000.0
     if not isinstance(patched, MmdMaterialSpec) or patched != value_edited:
         raise MayaAuthoringE2EError("material value patch returned an invalid material")
-    selected = read_material_value(root, material_index, old.binding_identity)
+    selected = read_material_value(root, material_index, old.maya_node)
     if selected != value_edited:
         raise MayaAuthoringE2EError("material value patch did not persist selected shader values")
     undo = getattr(cmds_adapter, "undo", None)
@@ -296,15 +293,12 @@ def _edit_material(
     if not callable(undo) or not callable(redo):
         raise MayaAuthoringE2EError("material value patch E2E requires Maya undo and redo")
     undo()
-    if read_material_value(root, material_index, old.binding_identity) != old:
+    if read_material_value(root, material_index, old.maya_node) != old:
         raise MayaAuthoringE2EError("material value patch undo did not restore the selected shader")
     redo()
-    if read_material_value(root, material_index, old.binding_identity) != value_edited:
+    if read_material_value(root, material_index, old.maya_node) != value_edited:
         raise MayaAuthoringE2EError("material value patch redo did not restore the edited shader")
 
-    binding_patch = getattr(coordinator, "apply_material_binding_patch", None)
-    if not callable(binding_patch):
-        raise MayaAuthoringE2EError("material edit requires the selected-material binding patch API")
     edited = replace(
         value_edited,
         resolved_texture_path=(value_edited.resolved_texture_path or "C:/mmd_e2e_texture.png")
@@ -316,16 +310,16 @@ def _edit_material(
         current,
         materials=tuple(edited if item.index == material_index else item for item in current.materials),
     )
-    result = binding_patch(root, edited)
+    result = coordinator.update_material(root, edited)
     if not isinstance(result, MmdMaterialSpec) or result != edited:
         raise MayaAuthoringE2EError("material binding patch returned an invalid material")
-    if read_material_value(root, material_index, old.binding_identity) != edited:
+    if read_material_value(root, material_index, old.maya_node) != edited:
         raise MayaAuthoringE2EError("material binding patch did not persist the selected shader")
     undo()
-    if read_material_value(root, material_index, old.binding_identity) != value_edited:
+    if read_material_value(root, material_index, old.maya_node) != value_edited:
         raise MayaAuthoringE2EError("material binding patch undo did not restore the selected shader")
     redo()
-    if read_material_value(root, material_index, old.binding_identity) != edited:
+    if read_material_value(root, material_index, old.maya_node) != edited:
         raise MayaAuthoringE2EError("material binding patch redo did not restore the edited shader")
     observed = coordinator.read_spec(root)
     if observed.materials != target.materials:
@@ -459,12 +453,12 @@ def run_authoring_e2e(
     material_create_elapsed_ms = (time.perf_counter() - material_create_started) * 1000.0
     if not isinstance(created_material, MmdMaterialSpec):
         raise MayaAuthoringE2EError("material.create did not return a material")
-    if created_material.index == 0 or not created_material.binding_identity:
+    if created_material.index == 0 or not created_material.maya_node:
         raise MayaAuthoringE2EError("material.create did not create a bound material")
     cmds_adapter.undo()
     try:
         coordinator.read_material_value(
-            root, created_material.index, created_material.binding_identity
+            root, created_material.index, created_material.maya_node
         )
     except Exception:
         pass
@@ -472,7 +466,7 @@ def run_authoring_e2e(
         raise MayaAuthoringE2EError("material.create undo did not remove the new binding")
     cmds_adapter.redo()
     if coordinator.read_material_value(
-        root, created_material.index, created_material.binding_identity
+        root, created_material.index, created_material.maya_node
     ) != created_material:
         raise MayaAuthoringE2EError("material.create redo did not restore the new binding")
     operations.append(
@@ -527,12 +521,12 @@ def run_authoring_e2e(
     created_material = coordinator.read_material_value(
         root,
         0,
-        created_material.binding_identity,
+        created_material.maya_node,
     )
     if created_material.index != 0:
         raise MayaAuthoringE2EError("material.reindex did not move the created binding to index 0")
     moved_probe = coordinator.read_morph_value(
-        root, reindex_probe.index, reindex_probe.binding_identity
+        root, reindex_probe.index, reindex_probe.maya_node
     )
     if moved_probe.offsets[0]["material_index"] != 0:
         raise MayaAuthoringE2EError("material.reindex did not remap Material Morph offsets")
@@ -541,10 +535,10 @@ def run_authoring_e2e(
     coordinator.read_material_value(
         root,
         original_material_index,
-        created_material.binding_identity,
+        created_material.maya_node,
     )
     undo_probe = coordinator.read_morph_value(
-        root, reindex_probe.index, reindex_probe.binding_identity
+        root, reindex_probe.index, reindex_probe.maya_node
     )
     if undo_probe.offsets[0]["material_index"] != original_material_index:
         raise MayaAuthoringE2EError("material.reindex undo did not restore Material Morph offsets")
@@ -553,10 +547,10 @@ def run_authoring_e2e(
     created_material = coordinator.read_material_value(
         root,
         0,
-        created_material.binding_identity,
+        created_material.maya_node,
     )
     redo_probe = coordinator.read_morph_value(
-        root, reindex_probe.index, reindex_probe.binding_identity
+        root, reindex_probe.index, reindex_probe.maya_node
     )
     if redo_probe.offsets[0]["material_index"] != 0:
         raise MayaAuthoringE2EError("material.reindex redo did not restore Material Morph offsets")
@@ -565,7 +559,7 @@ def run_authoring_e2e(
         _operation(
             "material.reindex",
             details={
-                "binding": created_material.binding_identity,
+                "binding": created_material.maya_node,
                 "index": created_material.index,
                 "elapsed_ms": reindex_elapsed_ms,
                 "undo_redo_verified": True,
@@ -602,7 +596,7 @@ def run_authoring_e2e(
     unassigned_material = coordinator.create_material(root)
     if not isinstance(unassigned_material, MmdMaterialSpec):
         raise MayaAuthoringE2EError("material.create did not return a material")
-    if unassigned_material.index == 0 or not unassigned_material.binding_identity:
+    if unassigned_material.index == 0 or not unassigned_material.maya_node:
         raise MayaAuthoringE2EError("material.create did not preserve an unassigned binding")
 
     # Bone CRUD ---------------------------------------------------------
@@ -613,7 +607,7 @@ def run_authoring_e2e(
     bone_register_started = time.perf_counter()
     registered = coordinator.register_selected_joint(root, joint)
     bone_register_elapsed_ms = (time.perf_counter() - bone_register_started) * 1000.0
-    if not isinstance(registered, MmdBoneSpec) or registered.binding_identity != joint:
+    if not isinstance(registered, MmdBoneSpec) or registered.maya_node != joint:
         raise MayaAuthoringE2EError("bone.register did not persist the new joint")
     read_bone_value = getattr(coordinator, "read_bone_value", None)
     if not callable(read_bone_value):
@@ -643,7 +637,7 @@ def run_authoring_e2e(
     capture_started = time.perf_counter()
     captured = coordinator.capture_rest(root, registered.index, joint)
     capture_elapsed_ms = (time.perf_counter() - capture_started) * 1000.0
-    if not isinstance(captured, MmdBoneSpec) or captured.rest_position == before_capture.rest_position:
+    if not isinstance(captured, MmdBoneSpec) or captured.pmx_rest_position == before_capture.pmx_rest_position:
         raise MayaAuthoringE2EError("bone.capture_rest did not patch the selected Rest value")
     cmds_adapter.undo()
     if read_bone_value(root, registered.index, joint) != before_capture:
@@ -682,18 +676,18 @@ def run_authoring_e2e(
     morph_create_started = time.perf_counter()
     created_morph_a = coordinator.create_morph(root, morph_a)
     morph_create_elapsed_ms = (time.perf_counter() - morph_create_started) * 1000.0
-    if not isinstance(created_morph_a, MmdMorphSpec) or not created_morph_a.binding_identity:
+    if not isinstance(created_morph_a, MmdMorphSpec) or not created_morph_a.maya_node:
         raise MayaAuthoringE2EError("morph.create did not return a bound morph")
     cmds_adapter.undo()
     try:
-        coordinator.read_morph_value(root, created_morph_a.index, created_morph_a.binding_identity)
+        coordinator.read_morph_value(root, created_morph_a.index, created_morph_a.maya_node)
     except Exception:
         pass
     else:
         raise MayaAuthoringE2EError("morph.create undo did not remove the new binding")
     cmds_adapter.redo()
     if coordinator.read_morph_value(
-        root, created_morph_a.index, created_morph_a.binding_identity
+        root, created_morph_a.index, created_morph_a.maya_node
     ) != created_morph_a:
         raise MayaAuthoringE2EError("morph.create redo did not restore the new binding")
     morph_b = replace(morph_a, name="E2E Morph B", name_english="E2E Morph B")
@@ -761,10 +755,7 @@ def run_authoring_e2e(
     # Edit the existing Bone Morph payload through the selected-binding value
     # transaction, then exercise the structural routes for the remaining
     # families which do not all expose a selected-only runtime contract.
-    read_morph_value = getattr(coordinator, "read_morph_value", None)
-    apply_morph_value_patch = getattr(coordinator, "apply_morph_value_patch", None)
-    if not callable(read_morph_value) or not callable(apply_morph_value_patch):
-        raise MayaAuthoringE2EError("morph.edit requires the selected-morph value patch API")
+    read_morph_value = coordinator.read_morph_value
     current = coordinator.replace_morph_offsets(
         root,
         0,
@@ -776,7 +767,7 @@ def run_authoring_e2e(
             },
         ),
     )
-    old_bone_morph = read_morph_value(root, 0, current.morphs[0].binding_identity)
+    old_bone_morph = read_morph_value(root, 0, current.morphs[0].maya_node)
     edited_bone_morph = replace(
         old_bone_morph,
         offsets=(
@@ -788,17 +779,17 @@ def run_authoring_e2e(
         ),
     )
     morph_patch_started = time.perf_counter()
-    patched_bone_morph = apply_morph_value_patch(root, edited_bone_morph)
+    patched_bone_morph = coordinator.update_morph(root, edited_bone_morph)
     morph_patch_elapsed_ms = (time.perf_counter() - morph_patch_started) * 1000.0
     if not isinstance(patched_bone_morph, MmdMorphSpec) or patched_bone_morph != edited_bone_morph:
         raise MayaAuthoringE2EError("morph value patch returned an invalid morph")
-    if read_morph_value(root, 0, old_bone_morph.binding_identity) != edited_bone_morph:
+    if read_morph_value(root, 0, old_bone_morph.maya_node) != edited_bone_morph:
         raise MayaAuthoringE2EError("morph value patch did not persist selected offsets")
     cmds_adapter.undo()
-    if read_morph_value(root, 0, old_bone_morph.binding_identity) != old_bone_morph:
+    if read_morph_value(root, 0, old_bone_morph.maya_node) != old_bone_morph:
         raise MayaAuthoringE2EError("morph value patch undo did not restore selected offsets")
     cmds_adapter.redo()
-    if read_morph_value(root, 0, old_bone_morph.binding_identity) != edited_bone_morph:
+    if read_morph_value(root, 0, old_bone_morph.maya_node) != edited_bone_morph:
         raise MayaAuthoringE2EError("morph value patch redo did not restore selected offsets")
     current = coordinator.read_spec(root)
     current = coordinator.replace_morph_offsets(
@@ -841,17 +832,17 @@ def run_authoring_e2e(
     move_elapsed_ms = (time.perf_counter() - move_started) * 1000.0
     if not isinstance(move_result, MorphReindexResult) or move_result.swapped_indices != (0, 1):
         raise MayaAuthoringE2EError("morph.reindex did not return the adjacent swap result")
-    moved_first = read_morph_value(root, 1, old_first.binding_identity)
-    moved_second = read_morph_value(root, 0, old_second.binding_identity)
+    moved_first = read_morph_value(root, 1, old_first.maya_node)
+    moved_second = read_morph_value(root, 0, old_second.maya_node)
     if moved_first.name != old_first.name or moved_second.name != old_second.name:
         raise MayaAuthoringE2EError("morph.reindex did not preserve binding identity")
     cmds_adapter.undo()
-    if read_morph_value(root, 0, old_first.binding_identity) != old_first:
+    if read_morph_value(root, 0, old_first.maya_node) != old_first:
         raise MayaAuthoringE2EError("morph.reindex undo did not restore the first morph")
-    if read_morph_value(root, 1, old_second.binding_identity) != old_second:
+    if read_morph_value(root, 1, old_second.maya_node) != old_second:
         raise MayaAuthoringE2EError("morph.reindex undo did not restore the second morph")
     cmds_adapter.redo()
-    if read_morph_value(root, 1, old_first.binding_identity) != moved_first:
+    if read_morph_value(root, 1, old_first.maya_node) != moved_first:
         raise MayaAuthoringE2EError("morph.reindex redo did not restore the adjacent swap")
     current = coordinator.read_spec(root)
     operations.append(
@@ -866,7 +857,7 @@ def run_authoring_e2e(
     )
 
     before_spec = metadata_adapter.read_spec(root)
-    if not isinstance(before_spec, MmdModelAuthoringSpec):
+    if not isinstance(before_spec, MmdModelSpec):
         raise MayaAuthoringE2EError("pre-export metadata read did not return strict Spec")
 
     # Export and parse --------------------------------------------------
@@ -918,7 +909,7 @@ def run_authoring_e2e(
         raise MayaAuthoringE2EError("fresh PMX import returned no model root")
     operations.append(_operation("import.fresh_scene", details={"root": fresh_root}))
     after_spec = metadata_adapter.read_spec(fresh_root)
-    if not isinstance(after_spec, MmdModelAuthoringSpec):
+    if not isinstance(after_spec, MmdModelSpec):
         raise MayaAuthoringE2EError("fresh scene metadata read did not return strict Spec")
     operations.append(_operation("spec.read", details={"root": fresh_root}))
 

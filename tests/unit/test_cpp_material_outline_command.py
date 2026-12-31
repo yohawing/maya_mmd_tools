@@ -126,7 +126,7 @@ class _Gateway:
 
 def _native_adapter(unavailable=False):
     material = _material()
-    shader = str(material.binding_identity)
+    shader = str(material.maya_node)
     cmds = FakeCmdsAdapter()
     cmds.types[shader] = "dx11Shader"
     cmds.types["materialSG"] = "shadingEngine"
@@ -151,7 +151,7 @@ def test_python_owns_outline_policy_and_semantic_write_expansion(monkeypatch):
         "|Model_root", old, new, True, outline_target_sink=sink
     ) == new
     root, shader, index, updates, preimage, target = gateway.calls[0]
-    assert (root, shader, index) == ("|Model_root", old.binding_identity, old.index)
+    assert (root, shader, index) == ("|Model_root", old.maya_node, old.index)
     assert updates == [
         {"field": "name_english", "value": "New"},
         {"field": "edge_size", "value": 1.25},
@@ -214,7 +214,7 @@ def test_coordinator_native_outline_uses_shared_transaction_and_python_readback(
     backend.begin_material_value_patch = lambda *_args: events.append("begin:outline")
     backend.commit_material_value_patch = lambda *_args: events.append("commit:outline")
 
-    assert coordinator.apply_material_value_patch("|root", prior, outline_enabled=True) == prior
+    assert coordinator.update_material("|root", prior, outline_enabled=True) == prior
     assert events == ["begin:outline", "native:outline", "commit:outline"]
 
 
@@ -238,8 +238,8 @@ def test_coordinator_registered_outline_failure_rolls_back_without_python_fallba
     )
     backend.rollback_write = lambda *_args: backend.events.append("rollback:outline")
 
-    with pytest.raises(Exception, match="apply_material_value_patch failed"):
-        coordinator.apply_material_value_patch("|root", prior, outline_enabled=True)
+    with pytest.raises(Exception, match="update_material failed"):
+        coordinator.update_material("|root", prior, outline_enabled=True)
 
     assert backend.events == ["begin:outline", "rollback:outline"]
 

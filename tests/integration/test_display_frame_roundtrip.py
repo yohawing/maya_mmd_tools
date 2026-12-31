@@ -11,15 +11,15 @@ from maya import cmds
 
 from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
-from mmd_tools.adapters.maya_model_authoring_coordinator import (
-    MayaModelAuthoringCoordinatorError,
+from mmd_tools.model_editor import (
+    ModelEditorError,
 )
 from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
 from mmd_tools.converters.export_scene_collector import ExportSceneCollector
 from mmd_tools.core.constants import ATTR_MMD_DISPLAY_FRAMES_JSON
 from mmd_tools.core.display_frame_metadata import is_facial_frame
 from mmd_tools.core.mmd_parser import parse_pmx_file
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMorphSpec
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.pmx_exporter import PmxExporter
 from tests.common.maya_plugin_setup import load_mmd_tools_plugin
@@ -135,7 +135,7 @@ class TestMorphAuthoringDisplayFrames(MayaTestBase):
 
     def test_rejected_create_keeps_the_previous_user_operation(self):
         cmds.createNode("transform", name="userNode")
-        with self.assertRaises(MayaModelAuthoringCoordinatorError):
+        with self.assertRaises(ModelEditorError):
             self.coordinator.create_morph(self.root, MmdMorphSpec("impulse", morph_type="impulse"))
         self.assertTrue(cmds.objExists("userNode"))
         self.assertEqual(self._facial_names(), ["a", "b", "c"])

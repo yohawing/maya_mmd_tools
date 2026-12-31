@@ -40,12 +40,12 @@ class LocalAssetMotionCompareTest(unittest.TestCase):
             Path("motion.vmd"),
             setup_rig=False,
             setup_bone_orientation=False,
-            bake_mode=True,
+            bake_motion=True,
         )
 
         self.assertEqual(root, "|model")
         vmd_options = import_mmd_file_mock.call_args_list[1].kwargs["options"]
-        self.assertIs(vmd_options["bake_mode"], True)
+        self.assertIs(vmd_options["bake_motion"], True)
 
     @patch("tests.viewport.local_asset_motion_compare._compare_frames")
     @patch("tests.viewport.local_asset_motion_compare._capture_vertices")
@@ -84,8 +84,8 @@ class LocalAssetMotionCompareTest(unittest.TestCase):
             )
 
         self.assertEqual(result["status"], "passed")
-        self.assertIs(import_pmx_vmd_mock.call_args_list[0].kwargs["bake_mode"], True)
-        self.assertIs(import_pmx_vmd_mock.call_args_list[1].kwargs["bake_mode"], False)
+        self.assertIs(import_pmx_vmd_mock.call_args_list[0].kwargs["bake_motion"], True)
+        self.assertIs(import_pmx_vmd_mock.call_args_list[1].kwargs["bake_motion"], False)
 
 
 if __name__ == "__main__":

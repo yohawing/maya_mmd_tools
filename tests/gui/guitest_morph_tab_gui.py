@@ -27,7 +27,7 @@ from mmd_tools.ui.presenters.morph_presenter import MorphPresenter
 from mmd_tools.ui.qt_compat import QApplication, QT_BINDING, Qt
 from mmd_tools.ui.tabs.morph_tab import MorphTab
 from mmd_tools.core.morph_topology import MorphTopologyInspection
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMorphSpec
 
 if QT_BINDING == "PySide6":
     from PySide6.QtTest import QTest
@@ -409,7 +409,7 @@ class TestMorphTabGUI(GuiTestBase):
                 QApplication.processEvents()
                 key = item.data(Qt.UserRole)
                 data = presenter.morph_data[key]
-                self.assertEqual(data["binding_identity"], morph.binding_identity)
+                self.assertEqual(data["maya_node"], morph.maya_node)
                 targets = tuple(data.get("runtime_targets") or ())
                 self.assertEqual(len(targets), 1)
                 self.assertTrue(cmds.objExists(targets[0]))
@@ -437,7 +437,7 @@ class TestMorphTabGUI(GuiTestBase):
             QTest.mouseRelease(view.morph_slider, Qt.LeftButton, pos=handle.center())
             QApplication.processEvents()
             morph_b, key_b, plug_b, spec_b, data_b = select_only_morph(root_b)
-            self.assertNotEqual(morph_b.binding_identity, morph_a.binding_identity)
+            self.assertNotEqual(morph_b.maya_node, morph_a.maya_node)
             self.assertNotEqual(plug_b, plug_a)
             self.assertAlmostEqual(cmds.getAttr(plug_b), 0.0, places=7)
             self.assertIsNot(spec_b, spec_a)
@@ -480,7 +480,7 @@ class TestMorphTabGUI(GuiTestBase):
             )
             self.assertIsNot(spec_a_after, spec_b)
             self.assertIsNot(data_a_after, data_b)
-            self.assertEqual(morph_a_after.binding_identity, morph_a.binding_identity)
+            self.assertEqual(morph_a_after.maya_node, morph_a.maya_node)
             self.assertEqual(key_a_after, key_a)
             self.assertEqual(plug_a_after, plug_a)
             self.assertEqual(view.morph_name_en_edit.text(), "A Original")

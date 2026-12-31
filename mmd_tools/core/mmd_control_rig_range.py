@@ -187,7 +187,7 @@ def _to_control(cmds, root, metadata, span):
     original = _read(cmds, targets, span)
     baselines = {motion._resolve_plug_reference(cmds, rep["targetRef"], "MMD channel"): rep["rangeBaseline"]
                  for rep in metadata.get("curveRepresentations", ()) if "rangeBaseline" in rep}
-    result = motion.enter_mmd_control_rig_edit(root, cmds_module=cmds)
+    result = motion.activate_mmd_control_rig(root, cmds_module=cmds)
     ik, channels, _ = motion._resolve_edit_journal(cmds, result)
     rows = ik + channels
     if any(row.get("layerRoute") for row in rows):

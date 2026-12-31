@@ -177,7 +177,7 @@ class TestAuthoredFollowRig(MayaTestBase):
         cmds.setAttr(f"{_input(target).split('.')[0]}.baseRotateX", 7)
         # The unexported model has no PMX source, so the preflight refuses the Control Rig.
         with self.assertRaises(MMDImportException):
-            VmdConverter().convert(data, target_model=self.root, create_mmd_control_rig=True)
+            VmdConverter().convert(data, target_model=self.root, use_mmd_control_rig=True)
         self.assertEqual(len(_appends()), 24)
         self.assertAlmostEqual(cmds.getAttr(target), 7, delta=1e-4)
         with patch.object(VmdConverter, "_convert_legacy_bone_frames", side_effect=RuntimeError("late failure")):

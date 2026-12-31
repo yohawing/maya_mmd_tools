@@ -6,7 +6,7 @@ from maya import cmds
 
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_motion import (
-    enter_mmd_control_rig_edit,
+    activate_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig_attached,
 )
@@ -51,7 +51,7 @@ class TestControlRigEditPose(MayaTestBase):
                 cmds.setKeyframe(user, time=1, value=13)
                 curves = set(cmds.ls(type="animCurve"))
                 original_ids = set(cmds.ls(list(curves), uuid=True))
-                enter_mmd_control_rig_edit(root)
+                activate_mmd_control_rig(root)
                 self._assert_poses(joints, expected)
                 # The controllers now own the motion; handing it back keeps it as well.
                 restore_mmd_control_rig_attached(root)
@@ -90,9 +90,9 @@ class TestControlRigEditPose(MayaTestBase):
 
         with tempfile.TemporaryDirectory() as folder:
             for index, change in enumerate((
-                enter_mmd_control_rig_edit, restore_mmd_control_rig_attached, enter_mmd_control_rig_edit,
+                activate_mmd_control_rig, restore_mmd_control_rig_attached, activate_mmd_control_rig,
                 lambda root: bake_rig_range(root, to_control=False, frame_range=(1, 20), cmds_module=cmds),
-                enter_mmd_control_rig_edit, restore_and_remove_mmd_control_rig,
+                activate_mmd_control_rig, restore_and_remove_mmd_control_rig,
             )):
                 with self.subTest(step=index):
                     change(root)

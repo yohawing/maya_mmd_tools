@@ -16,8 +16,7 @@ standalone.initialize(name="python")
 from maya import cmds  # noqa: E402
 from maya.api import OpenMaya as om  # noqa: E402
 
-from mmd_tools.actions import ImportModelAction, ImportModelRequest
-from mmd_tools.io.mmd_importer import import_mmd_file
+from mmd_tools.io.mmd_importer import import_mmd_file, import_model
 from tests.common.maya_plugin_setup import load_mmd_tools_plugin
 
 MAYA_MESSAGE_ERROR = 4
@@ -192,19 +191,15 @@ def _check_asset(asset: dict[str, Any], manifest_dir: Path, strict: bool) -> dic
         "setup_bone_orientation": bool(asset.get("setup_bone_orientation", False)),
     }
     with _capture_maya_command_messages() as maya_messages:
-        result = ImportModelAction().execute(
-            ImportModelRequest(
-                file_path=str(model_path),
-                options=options,
-                create_new_scene=True,
-            )
-        )
-        if not result.succeeded:
+        try:
+            cmds.file(new=True, force=True)
+            root = import_model(str(model_path), use_mmd_renderer=False, **options).model_root
+        except Exception as exc:
             return {
                 "name": name,
                 "status": "fail",
                 "duration_sec": round(time.perf_counter() - started, 3),
-                "detail": f"model import failed: {result.error}",
+                "detail": f"model import failed: {exc}",
                 "maya_messages": maya_messages,
                 "maya_errors": _maya_error_messages(maya_messages),
             }
@@ -225,7 +220,7 @@ def _check_asset(asset: dict[str, Any], manifest_dir: Path, strict: bool) -> dic
                 import_mmd_file(
                     str(motion_path),
                     options={
-                        "target_model": result.root_node,
+                        "target_model": root,
                         "pmx_path": str(model_path),
                         "setup_rig": options["setup_rig"],
                     },
@@ -254,7 +249,7 @@ def _check_asset(asset: dict[str, Any], manifest_dir: Path, strict: bool) -> dic
             "status": "fail",
             "duration_sec": round(time.perf_counter() - started, 3),
             "detail": f"maya error after import: {first_error}",
-            "root": result.root_node,
+            "root": root,
             "maya_messages": maya_messages,
             "maya_errors": maya_errors,
             "dg_eval": dg_eval,
@@ -266,7 +261,7 @@ def _check_asset(asset: dict[str, Any], manifest_dir: Path, strict: bool) -> dic
             "status": "fail",
             "duration_sec": round(time.perf_counter() - started, 3),
             "detail": f"post-import DG eval failed: {first_failure['plug']}: {first_failure['error']}",
-            "root": result.root_node,
+            "root": root,
             "maya_messages": maya_messages,
             "maya_errors": maya_errors,
             "dg_eval": dg_eval,
@@ -279,10 +274,10 @@ def _check_asset(asset: dict[str, Any], manifest_dir: Path, strict: bool) -> dic
         "status": "pass",
         "duration_sec": round(time.perf_counter() - started, 3),
         "detail": (
-            f"root={result.root_node}, joints={joint_count}, meshes={mesh_count}, "
+            f"root={root}, joints={joint_count}, meshes={mesh_count}, "
             f"dg_eval={dg_eval['evaluated_count']}, maya_errors=0"
         ),
-        "root": result.root_node,
+        "root": root,
         "maya_messages": maya_messages,
         "maya_errors": maya_errors,
         "dg_eval": dg_eval,

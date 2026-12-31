@@ -302,7 +302,7 @@
       "expected_handler": "mmd_tools.ui.presenters.import_export_presenter.ImportExportPresenter.import_vmd_file"
     },
     {
-      "id": "import_export.bake_mode",
+      "id": "import_export.bake_motion",
       "tab": "import_export",
       "kind": "check",
       "attribute": "bake_mode_check",

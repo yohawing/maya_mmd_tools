@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 
 from mmd_tools.tools import time_editor_clips as tool
 
-MODELS = "mmd_tools.services.scene_model_service.SceneModelService.list_mmd_models"
-RESOLVE = "mmd_tools.services.scene_model_service.SceneModelService.resolve_model_from_selection"
+MODELS = "mmd_tools.scene.SceneModels.list_model_roots"
+RESOLVE = "mmd_tools.scene.SceneModels.get_selected_model_root"
 
 
 class TestTimeEditorMenu(unittest.TestCase):

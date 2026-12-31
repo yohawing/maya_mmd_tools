@@ -31,10 +31,10 @@ from mmd_tools.core.constants import (
     ATTR_MMD_REGISTRY_ROOT,
     ATTR_MMD_REGISTRY_SCHEMA,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -124,13 +124,13 @@ def _bone(
         grant_ratio=0.5 if grant is not None else 0.0,
         ik_target_index=target,
         ik_loop_count=4 if target is not None else 0,
-        ik_limit_radian=1.0 if target is not None else None,
+        ik_limit_radians=1.0 if target is not None else None,
         ik_links=links,
-        binding_identity=binding,
+        maya_node=binding,
     )
 
 
-def _reindex_specs() -> tuple[MmdModelAuthoringSpec, MmdModelAuthoringSpec]:
+def _reindex_specs() -> tuple[MmdModelSpec, MmdModelSpec]:
     flags = int(PmxBoneFlag.CONNECT_BONE | PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.IK)
     old_bones = (
         _bone("root", 0, "|モデル|root"),
@@ -160,16 +160,16 @@ def _reindex_specs() -> tuple[MmdModelAuthoringSpec, MmdModelAuthoringSpec]:
             links=({"bone": 1},),
         ),
     )
-    model = MmdModelSpec("モデル")
-    old = MmdModelAuthoringSpec(
+    model = MmdModelInfo("モデル")
+    old = MmdModelSpec(
         model=model,
         bones=old_bones,
-        morphs=(MmdMorphSpec("bone", morph_type="bone", offsets=({"bone_index": 1},), binding_identity="|morph"),),
+        morphs=(MmdMorphSpec("bone", morph_type="bone", offsets=({"bone_index": 1},), maya_node="|morph"),),
     )
-    new = MmdModelAuthoringSpec(
+    new = MmdModelSpec(
         model=model,
         bones=new_bones,
-        morphs=(MmdMorphSpec("bone", morph_type="bone", offsets=({"bone_index": 0},), binding_identity="|morph"),),
+        morphs=(MmdMorphSpec("bone", morph_type="bone", offsets=({"bone_index": 0},), maya_node="|morph"),),
     )
     return old, new
 
@@ -212,8 +212,8 @@ def test_register_writes_spec_and_never_reads_live_transform() -> None:
         name="日本語骨",
         name_english="Unicode Bone",
         index=0,
-        rest_position=(1.0, 2.0, 3.0),
-        binding_identity=joint,
+        pmx_rest_position=(1.0, 2.0, 3.0),
+        maya_node=joint,
     )
 
     register_existing_joint("|モデル", bone, adapter)
@@ -234,7 +234,7 @@ def test_register_accepts_connect_bone_missing_target_sentinel() -> None:
         index=0,
         flags=int(PmxBoneFlag.CONNECT_BONE),
         connect_bone_index=-1,
-        binding_identity=joint,
+        maya_node=joint,
     )
 
     register_existing_joint("|モデル", bone, adapter)
@@ -253,7 +253,7 @@ def test_register_rejects_duplicate_identity_without_writes() -> None:
     before = dict(adapter.attrs)
 
     with pytest.raises(MayaBoneAuthoringError):
-        register_existing_joint("|モデル", MmdBoneSpec("重複", binding_identity=joint), adapter)
+        register_existing_joint("|モデル", MmdBoneSpec("重複", maya_node=joint), adapter)
     assert adapter.attrs == before
     assert adapter.write_calls == []
 

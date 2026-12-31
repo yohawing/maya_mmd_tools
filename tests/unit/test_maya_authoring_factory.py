@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from mmd_tools import model_editor
 from mmd_tools.adapters import maya_authoring_factory as factory
 
 
@@ -39,12 +40,9 @@ class _Materials:
 
 
 class _Coordinator:
-    def __init__(self, metadata, backend, materials, adapter, **kwargs) -> None:
-        self.metadata = metadata
-        self.backend = backend
-        self.materials = materials
-        self.adapter = adapter
-        self.morph_authoring = kwargs["morph_authoring"]
+    def __init__(self, **parts) -> None:
+        self.adapter = parts["cmds_adapter"]
+        self.morph_authoring = parts["morph_authoring"]
 
 
 class _Initializer:
@@ -65,20 +63,20 @@ def test_factory_shares_one_graph_and_injects_runtime_rebuilders(monkeypatch) ->
     observed = {}
     rebuilders = {"bone": object(), "material": object()}
 
-    monkeypatch.setattr(factory, "MayaCmdsAdapter", _CmdsAdapter)
-    monkeypatch.setattr(factory, "MayaSceneMetadataBackend", _Backend)
-    monkeypatch.setattr(factory, "SceneMetadataAdapter", _Metadata)
-    monkeypatch.setattr(factory, "MayaMaterialAuthoring", _Materials)
-    monkeypatch.setattr(factory, "MayaModelAuthoringCoordinator", _Coordinator)
+    monkeypatch.setattr(model_editor, "MayaCmdsAdapter", _CmdsAdapter)
+    monkeypatch.setattr(model_editor, "MayaSceneMetadataBackend", _Backend)
+    monkeypatch.setattr(model_editor, "SceneMetadataAdapter", _Metadata)
+    monkeypatch.setattr(model_editor, "MayaMaterialAuthoring", _Materials)
+    monkeypatch.setattr(factory, "ModelEditor", _Coordinator)
     monkeypatch.setattr(factory, "MayaModelTemplateInitializer", _Initializer)
     monkeypatch.setattr(factory, "CreateModelAction", _CreateModelAction)
-    monkeypatch.setattr(factory, "maya_runtime_rebuilders", lambda: rebuilders)
+    monkeypatch.setattr(model_editor, "maya_runtime_rebuilders", lambda: rebuilders)
 
     def apply(root, old, new, adapter, **kwargs):
         observed.update(root=root, old=old, new=new, adapter=adapter, **kwargs)
         return "bound"
 
-    monkeypatch.setattr(factory, "apply_morph_spec_change", apply)
+    monkeypatch.setattr(model_editor, "apply_morph_spec_change", apply)
     composition = factory.build_maya_authoring_composition(module, registry_api=registry)
 
     assert not hasattr(composition, "run_authoring_e2e")
@@ -94,3 +92,12 @@ def test_factory_shares_one_graph_and_injects_runtime_rebuilders(monkeypatch) ->
     assert composition.model_initializer.metadata_backend_factory(None) is composition.metadata_backend
     assert composition.model_initializer.material_authoring_factory(None) is composition.material_authoring
     assert composition.create_model_action.initializer is composition.model_initializer
+
+
+def test_model_editor_builds_its_own_parts() -> None:
+    editor = model_editor.ModelEditor()
+
+    assert editor._backend._cmds is editor._cmds
+    assert editor._metadata._backend is editor._backend
+    assert editor._materials._cmds is editor._cmds
+    assert callable(editor._morphs)

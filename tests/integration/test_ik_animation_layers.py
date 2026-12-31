@@ -14,26 +14,24 @@ FRAMES = tuple(range(61))
 
 
 def create_scene():
-    from mmd_tools.io.mmd_importer import import_mmd_file
+    from mmd_tools.io import import_model
     from mmd_tools.services.settings_service import SettingsService
 
     cmds.file(new=True, force=True)
     options = SettingsService().build_pmx_import_options()
     options.update(import_physics=False, separate_meshes_by_material=False)
-    root = import_mmd_file(str(ROOT / "tests/data/mmt_test_model.pmx"), options=options)
+    root = import_model(str(ROOT / "tests/data/mmt_test_model.pmx"), **options).model_root
     import_motion(root)
     return root
 
 
 def import_motion(root, clear_existing_motion=False):
-    from mmd_tools.io.mmd_importer import import_mmd_file
+    from mmd_tools.io import import_vmd
     from mmd_tools.services.settings_service import SettingsService
 
     options = SettingsService().build_vmd_import_options(root)
     options["clear_existing_motion"] = clear_existing_motion
-    result = import_mmd_file(str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"), options=options)
-    if not result:
-        raise AssertionError("VMD import returned no model")
+    import_vmd(str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"), **options)
 
 
 def matrices(root):
@@ -123,7 +121,7 @@ class TestIkAnimationLayers(MayaTestBase):
 
         def load_motion(root, path):
             self.assertTrue(import_mmd_file(str(path), options=dict(
-                target_model=root, pmx_path=pmx, bake_mode=False, create_mmd_control_rig=True,
+                target_model=root, pmx_path=pmx, bake_motion=False, use_mmd_control_rig=True,
                 clear_existing_motion=False, use_animation_layers=True, start_frame=1,
             )))
 
@@ -174,7 +172,7 @@ class TestIkAnimationLayers(MayaTestBase):
         def load_motion(pmx, root, name):
             before = set(cmds.ls(type="animLayer") or [])
             self.assertTrue(import_mmd_file(str(data / f"{name}.vmd"), options=dict(
-                target_model=root, pmx_path=pmx, bake_mode=False, create_mmd_control_rig=True,
+                target_model=root, pmx_path=pmx, bake_motion=False, use_mmd_control_rig=True,
                 clear_existing_motion=False, use_animation_layers=True, start_frame=1,
             )))
             return set(cmds.ls(type="animLayer")) - before - {"BaseAnimation"}
@@ -215,8 +213,8 @@ class TestIkAnimationLayers(MayaTestBase):
         self.assertTrue(import_mmd_file(
             str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"),
             options=dict(
-                target_model=root, pmx_path=self.pmx, bake_mode=False,
-                create_mmd_control_rig=create_rig, clear_existing_motion=clear_existing_motion,
+                target_model=root, pmx_path=self.pmx, bake_motion=False,
+                use_mmd_control_rig=create_rig, clear_existing_motion=clear_existing_motion,
                 use_animation_layers=True, start_frame=1,
             ),
         ))
@@ -268,7 +266,7 @@ class TestIkAnimationLayers(MayaTestBase):
         root = self._load_rig_scene(create_rig=False)
         original = samples(root)
         build_mmd_control_rig(root)
-        motion.enter_mmd_control_rig_edit(root)
+        motion.activate_mmd_control_rig(root)
         editing = samples(root)
         layer = self._stack_motion(root)
         stacked = samples(root)

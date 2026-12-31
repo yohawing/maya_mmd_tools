@@ -38,7 +38,7 @@ from mmd_tools.core.material_read_projection import (
     MaterialListProjection,
     MaterialListSemantic,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec
 
 
 MaterialMemberReader = Callable[[str], list[str] | None]
@@ -101,7 +101,7 @@ class MayaMaterialMetadataRepository:
                             ATTR_MMD_MATERIAL_INDEX,
                             minimum=0,
                         ),
-                        binding_identity=binding,
+                        maya_node=binding,
                         name=self._required_string(binding, ATTR_MMD_MATERIAL_NAME),
                         name_english=self._required_string(
                             binding,
@@ -399,7 +399,7 @@ class MayaMaterialMetadataRepository:
                 )
             ),
             "memo": self._required_string(shader, ATTR_MMD_MEMO),
-            "binding_identity": shader,
+            "maya_node": shader,
         }
 
     def _required_vector_with_alpha(

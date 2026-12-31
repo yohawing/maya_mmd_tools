@@ -65,7 +65,7 @@ from mmd_tools.core.humanik_transaction import (
 from mmd_tools.core.humanik_utils import maya_cmds, maya_mel, mel_string
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_identity import unique_node_uuid
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
 
 logger = get_logger(__name__)
@@ -89,7 +89,7 @@ FRONTEND_MODE_CONTROL_RIG = "control_rig"
 # --- Reason codes -------------------------------------------------------------
 #
 # One code per guard condition currently enforced by
-# ``HumanIkFrontendSession``'s mutating methods.  ``describe_frontend_state``
+# ``HumanIkSession``'s mutating methods.  ``describe_frontend_state``
 # mirrors these guards to predict allowed/blocked without executing them; the
 # guard logic itself remains the source of truth.
 REASON_PREVIEW_ACTIVE = "preview_active"
@@ -181,11 +181,11 @@ def _find_mmd_model_root_for_character(character: str, cmds) -> Optional[str]:
     Control Rig belonging to an unrelated (non-MMD) HIK character is never
     touched.
 
-    Any Maya query failure or an empty ``list_mmd_models()`` returns
+    Any Maya query failure or an empty ``list_model_roots()`` returns
     ``None`` -- "cannot prove this is MMD-driven" -- never raises.
     """
     try:
-        model_roots = SceneModelService(cmds_module=cmds).list_mmd_models()
+        model_roots = SceneModels(cmds_module=cmds).list_model_roots()
     except Exception:
         return None
     for model_root in model_roots:
@@ -359,8 +359,8 @@ def _restore_plugs_overlap(first: Any, second: Any) -> bool:
 
 
 @dataclass
-class HumanIkFrontendBinding:
-    """Characterized HumanIK binding retained by a frontend session."""
+class HumanIkBinding:
+    """A model registered as a HumanIK character."""
 
     model_root: str
     character: str
@@ -416,8 +416,8 @@ class HumanIkFrontendBinding:
         return self.to_dict().get(key, default)
 
 
-class HumanIkFrontendSession:
-    """Manage UI-independent HumanIK character and preview lifecycle."""
+class HumanIkSession:
+    """Retarget motion between HumanIK characters. Use one session from setup to bake or restore."""
 
     def __init__(
         self,
@@ -429,7 +429,7 @@ class HumanIkFrontendSession:
         self._cmds = cmds_module
         self._mel = mel_module
         self._ownership_id = str(ownership_id)
-        self._bindings: Dict[str, HumanIkFrontendBinding] = {}
+        self._bindings: Dict[str, HumanIkBinding] = {}
         self._source_model_root: Optional[str] = None
         # HUMANIK-EXTERNAL-SOURCE-1 ES-1: a SOURCE character already
         # characterized+locked in the scene by something other than this
@@ -692,7 +692,7 @@ class HumanIkFrontendSession:
     def _adopt_existing_character(
         self,
         model_root: str,
-    ) -> Optional[HumanIkFrontendBinding]:
+    ) -> Optional[HumanIkBinding]:
         """Adopt a complete, locked MMD HumanIK character already in the scene.
 
         A frontend session is deliberately ephemeral: a new Maya Python
@@ -798,7 +798,7 @@ class HumanIkFrontendSession:
             else FRONTEND_ASSIGNMENT_PROFILE
         )
         selected_result, selected_excluded = _select_profile_result(result, actual_profile)
-        binding = HumanIkFrontendBinding(
+        binding = HumanIkBinding(
             model_root=model_root,
             character=str(character),
             result=selected_result,
@@ -817,8 +817,13 @@ class HumanIkFrontendSession:
         *,
         profile: Optional[str] = None,
         include_fingers: Optional[bool] = None,
-    ) -> HumanIkFrontendBinding:
-        """Automatically pose, characterize, lock, and restore one model."""
+    ) -> HumanIkBinding:
+        """Register an MMD model as a HumanIK character. `profile` is "body-only" (default) or "full" (with fingers).
+
+        Raises:
+            ValueError: The root is missing, nothing can be assigned, or the profile is invalid.
+            RuntimeError: Arm bones for the T-pose are missing, or the definition cannot be created, locked or restored.
+        """
         key = self._require_model_root(model_root)
         selected_profile, _selected_include_fingers = _normalize_assignment_profile(
             profile,
@@ -907,7 +912,7 @@ class HumanIkFrontendSession:
                 self._pending_characters.pop(character, None)
             raise operation_error
         self._pending_characters.pop(character, None)
-        binding = HumanIkFrontendBinding(
+        binding = HumanIkBinding(
             model_root=key,
             character=character,
             result=selected_result,
@@ -932,46 +937,17 @@ class HumanIkFrontendSession:
         """
         return list_scene_hik_characters(cmds_module=self._cmds, mel_module=self._mel)
 
-    def enter_source_mode(self, model_root: str) -> HumanIkFrontendBinding:
-        """Select a characterized MMD binding as the HumanIK source character.
-
-        Replaces any external source selection (``enter_external_source_mode``)
-        -- HumanIK has exactly one active retarget input per TARGET, so the two
-        SOURCE kinds are mutually exclusive on this session.
-        """
-        self._reject_active_preview_mutation("enter_source_mode")
+    def set_source(self, model_root: str) -> HumanIkBinding:
+        """Use a registered MMD model as the motion source."""
+        self._reject_active_preview_mutation("set_source")
         binding = self._require_binding(model_root)
         self._source_model_root = binding.model_root
         self._external_source_character = None
         return binding
 
-    def enter_external_source_mode(self, character: str) -> Dict[str, Any]:
-        """Select an existing, locked, non-MMD HIK character as SOURCE.
-
-        Unlike ``enter_source_mode`` (which requires a binding this session
-        itself created via ``setup_and_characterize``), this accepts any
-        ``HIKCharacterNode`` already present and locked in the scene -- for
-        example a mocap performer characterized outside mmd_tools
-        (HUMANIK-EXTERNAL-SOURCE-1). The character's scene content (its
-        joints, animation, characterization) is never mutated here or by
-        ``restore_mmd_rig``: this session only remembers its name so
-        ``enter_target_mode``/``begin_humanik_target_preview`` can pass it to
-        ``hikSetCharacterInput`` as the retarget input, exactly as it would an
-        MMD source character.
-
-        Replaces any MMD source selection (``enter_source_mode``) -- the two
-        SOURCE kinds are mutually exclusive on this session.
-
-        Args:
-            character: The scene's ``HIKCharacterNode`` name to use as SOURCE.
-
-        Raises:
-            RuntimeError: While a HumanIK target preview is active; when
-                ``character`` is not a ``HIKCharacterNode`` present in the
-                scene; or when its HumanIK definition is not locked.
-            ValueError: When ``character`` is empty.
-        """
-        self._reject_active_preview_mutation("enter_external_source_mode")
+    def set_external_source(self, character: str) -> Dict[str, Any]:
+        """Use a locked HumanIK character that is not an MMD model as the source. It is never modified."""
+        self._reject_active_preview_mutation("set_external_source")
         character = str(character or "").strip()
         if not character:
             raise ValueError("character is required")
@@ -1064,15 +1040,12 @@ class HumanIkFrontendSession:
             disconnected = True
         return disconnected
 
-    def enter_target_mode(self, model_root: str) -> HumanIkTargetPreview:
-        """Start a target preview after ownership classification and blocker checks.
+    def start_preview(self, model_root: str) -> HumanIkTargetPreview:
+        """Preview the source motion on another registered model.
 
-        SOURCE may be either an MMD binding (``enter_source_mode``) or an
-        external HIK character already characterized and locked in the scene
-        (``enter_external_source_mode``, HUMANIK-EXTERNAL-SOURCE-1). The
-        source/target assignment-profile check only applies to an MMD
-        source -- an external source has no MMD assignment profile to
-        compare.
+        Raises:
+            ValueError: The source and target are the same character, or their profiles differ.
+            RuntimeError: A model is not registered, or its connections conflict.
         """
         key = self._require_model_root(model_root)
         has_source = self._source_model_root is not None or self._external_source_character is not None
@@ -1149,31 +1122,7 @@ class HumanIkFrontendSession:
         return preview
 
     def create_control_rig(self, model_root: str) -> bool:
-        """Create a control rig on an already characterized binding.
-
-        This wraps ``hikCreateControlRig()`` in the same transaction shape
-        ``enter_target_mode`` uses for TARGET preview -- restore_state, isolate MMD
-        writers that would otherwise feed a HIK-assigned joint, pre-cycle
-        gate, create, re-scan/re-isolate, post-cycle gate (see
-        ``humanik_control_rig.begin_humanik_control_rig``) -- so Control Rig
-        creation cannot introduce the ``HIKState2SK -> pairBlend -> joint``
-        DG cycle reported for an un-isolated ``hikCreateControlRig()`` call
-        (``HUMANIK-CONTROL-RIG-CYCLE-1``).
-
-        Fail-closed before any scene mutation:
-
-        * while a HumanIK TARGET preview is active for any model (mutation
-          guard shared with every other session operation);
-        * while ``model_root`` is the session's active SOURCE (Control Rig
-          creation would otherwise mutate the character another preview is
-          reading motion from);
-        * while ``model_root`` already has an active transactional control
-          rig (idempotent no-op instead of a duplicate ``hikCreateControlRig``
-          call);
-        * when scene-fact ownership classification finds a blocker
-          (``physics_blocker``/``feedback_blocker``/``manual``) for this
-          model's HIK joints.
-        """
+        """Create a HumanIK Control Rig on the target. Only needed for `bake_to_control_rig`; call it before the preview."""
         self._reject_active_preview_mutation("create_control_rig")
         key = self._require_model_root(model_root)
         binding = self._require_binding(key)
@@ -1223,14 +1172,9 @@ class HumanIkFrontendSession:
         return start, end
 
     def bake_to_mmd_rig(
-        self, start: Optional[int] = None, end: Optional[int] = None,
+        self, start_frame: Optional[int] = None, end_frame: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """Bake the active target preview into the target MMD rig.
-
-        Omitted/None endpoints use the playback minimum (rounded up) and
-        maximum (rounded down). Explicit endpoints retain integer conversion.
-        Empty integer ranges are rejected before sampling or authoring.
-        """
+        """Bake the preview onto the MMD rig and end the preview. The range defaults to the playback range."""
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")
@@ -1241,13 +1185,13 @@ class HumanIkFrontendSession:
         target = self._bindings.get(target_root)
         if target is None:
             raise RuntimeError(f"HumanIK target model binding is missing: {target_root}")
-        start, end = self._resolve_bake_frame_range(start, end)
+        start_frame, end_frame = self._resolve_bake_frame_range(start_frame, end_frame)
         try:
             result = bake_humanik_target_preview(
                 preview,
                 (assignment.joint for assignment in target.assignments),
-                start,
-                end,
+                start_frame,
+                end_frame,
                 cmds_module=self._cmds,
                 mel_module=self._mel,
             )
@@ -1276,21 +1220,9 @@ class HumanIkFrontendSession:
         return result
 
     def bake_to_control_rig(
-        self, start: Optional[int] = None, end: Optional[int] = None,
+        self, start_frame: Optional[int] = None, end_frame: Optional[int] = None,
     ) -> HumanIkControlRigBakeResult:
-        """Bake the active SOURCE/VMD retarget onto the target Control Rig.
-
-        The target preview and its Control Rig transaction are both required.
-        The native HumanIK bake switches the character input to the Control
-        Rig; this method therefore leaves ``_preview`` and the transaction in
-        place so the Control Rig remains active/editable until
-        :meth:`restore_mmd_rig` is explicitly requested.  Successful calls
-        persist the transaction's ``baked`` flag so a reopened scene keeps the
-        same non-destructive Keep path available.
-
-        Omitted/None endpoints use the integer playback range, as in
-        :meth:`bake_to_mmd_rig`.
-        """
+        """Bake the preview onto the HumanIK Control Rig and keep it editable."""
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")
@@ -1306,11 +1238,11 @@ class HumanIkFrontendSession:
                 "HumanIK target Control Rig character does not match the target binding: "
                 f"transaction={transaction.character}, binding={binding.character}"
             )
-        start, end = self._resolve_bake_frame_range(start, end)
+        start_frame, end_frame = self._resolve_bake_frame_range(start_frame, end_frame)
         result = bake_humanik_control_rig(
             transaction,
-            start,
-            end,
+            start_frame,
+            end_frame,
             cmds_module=self._cmds,
             mel_module=self._mel,
         )
@@ -1320,19 +1252,9 @@ class HumanIkFrontendSession:
         return result
 
     def bake_from_control_rig(
-        self, start: Optional[int] = None, end: Optional[int] = None,
+        self, start_frame: Optional[int] = None, end_frame: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """Bake edited Control Rig output back to the target MMD rig.
-
-        This is the terminal half of the Control Rig round trip.  It reuses
-        ``bake_to_mmd_rig``'s fail-safe sampling/route splice/rollback path,
-        then releases the target Control Rig transaction only after authoring
-        succeeds.  A failed authoring attempt leaves the transaction available
-        for the normal Restore MMD Rig recovery path.
-
-        Omitted/None endpoints use the integer playback range, as in
-        :meth:`bake_to_mmd_rig`.
-        """
+        """Bake the edited HumanIK Control Rig onto the MMD rig and release the rig."""
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")
@@ -1349,7 +1271,7 @@ class HumanIkFrontendSession:
                 f"transaction={transaction.character}, binding={binding.character}"
             )
 
-        result = self.bake_to_mmd_rig(start, end)
+        result = self.bake_to_mmd_rig(start_frame, end_frame)
         teardown_error = None
         try:
             stop_humanik_control_rig(
@@ -1384,17 +1306,7 @@ class HumanIkFrontendSession:
         )
 
     def restore_mmd_rig(self, delete_baked_control_rig: bool = False) -> bool:
-        """Restore tracked HumanIK state and recover eligible orphaned rigs.
-
-        Unbaked transactions are deleted through HumanIK and retried on a
-        later call if teardown fails. Orphaned Control Rigs are removed only
-        when their character resolves to an MMD model; recovery is fail-soft
-        and reports state that cannot be reconstructed without restore data.
-
-        Baked rigs use the non-destructive disconnect path by default so Bake
-        From remains available. Pass ``delete_baked_control_rig=True`` to
-        request destructive teardown.
-        """
+        """Undo the preview and return the model to its MMD rig. Return False when there is nothing to restore."""
         if not delete_baked_control_rig and self._has_active_baked_control_rig():
             return self.disconnect_retarget()
         preview = self._preview
@@ -1984,11 +1896,11 @@ class HumanIkFrontendSession:
             "setup_and_characterize": self._describe_setup_and_characterize_action(
                 key, preview_active
             ),
-            "enter_source_mode": self._describe_enter_source_mode_action(key, preview_active),
-            "enter_external_source_mode": self._describe_enter_external_source_mode_action(
+            "set_source": self._describe_set_source_action(key, preview_active),
+            "set_external_source": self._describe_set_external_source_action(
                 preview_active
             ),
-            "enter_target_mode": self._describe_enter_target_mode_action(key, preview_active),
+            "start_preview": self._describe_start_preview_action(key, preview_active),
             "create_control_rig": self._describe_create_control_rig_action(key, preview_active),
             "bake_to_mmd_rig": self._describe_bake_to_mmd_rig_action(),
             "bake_to_control_rig": self._describe_control_rig_bake_action(),
@@ -2080,22 +1992,22 @@ class HumanIkFrontendSession:
             return _action_blocked(REASON_MODEL_REQUIRED, "Select a model to characterize")
         return _action_allowed()
 
-    def _describe_enter_source_mode_action(
+    def _describe_set_source_action(
         self, key: Optional[str], preview_active: bool
     ) -> Dict[str, Any]:
-        """Mirror ``enter_source_mode``'s guards, in the order it checks them."""
+        """Mirror ``set_source``'s guards, in the order it checks them."""
         if preview_active:
-            return self._preview_active_block("enter_source_mode")
+            return self._preview_active_block("set_source")
         if key is None:
             return _action_blocked(REASON_MODEL_REQUIRED, "Select a model to enter SOURCE mode")
         if key not in self._bindings:
             return self._not_characterized_block(key)
         return _action_allowed()
 
-    def _describe_enter_external_source_mode_action(self, preview_active: bool) -> Dict[str, Any]:
-        """Mirror ``enter_external_source_mode``'s guards.
+    def _describe_set_external_source_action(self, preview_active: bool) -> Dict[str, Any]:
+        """Mirror ``set_external_source``'s guards.
 
-        Unlike ``enter_source_mode``/``enter_target_mode`` this action takes a
+        Unlike ``set_source``/``start_preview`` this action takes a
         scene character name, not a ``model_root`` -- this read-only snapshot
         has no character argument to check against the scene, so only the
         preview-active guard (identical for every mutating method) is
@@ -2103,13 +2015,13 @@ class HumanIkFrontendSession:
         live Maya scene scan and are exercised by the real call itself.
         """
         if preview_active:
-            return self._preview_active_block("enter_external_source_mode")
+            return self._preview_active_block("set_external_source")
         return _action_allowed()
 
-    def _describe_enter_target_mode_action(
+    def _describe_start_preview_action(
         self, key: Optional[str], preview_active: bool
     ) -> Dict[str, Any]:
-        """Mirror ``enter_target_mode``'s guards, in the order it checks them."""
+        """Mirror ``start_preview``'s guards, in the order it checks them."""
         if key is None:
             return _action_blocked(REASON_MODEL_REQUIRED, "Select a model to enter TARGET mode")
         has_source = self._source_model_root is not None or self._external_source_character is not None
@@ -2279,7 +2191,7 @@ class HumanIkFrontendSession:
             "hasControlRig": bool(lock.has_control_rig),
         }
 
-    def find_binding_by_character(self, character: str) -> Optional[HumanIkFrontendBinding]:
+    def find_binding_by_character(self, character: str) -> Optional[HumanIkBinding]:
         """Return the characterized binding for ``character``, if tracked.
 
         Used by ``humanik_control_rig_watch`` to map a HIK character name
@@ -2292,7 +2204,7 @@ class HumanIkFrontendSession:
                 return binding
         return None
 
-    def _require_binding(self, model_root: str) -> HumanIkFrontendBinding:
+    def _require_binding(self, model_root: str) -> HumanIkBinding:
         key = self._require_model_root(model_root)
         binding = self._bindings.get(key)
         if binding is None:
@@ -2327,6 +2239,3 @@ class HumanIkFrontendSession:
     def _character_name(model_root: str) -> str:
         leaf = model_root.replace("|", "_").replace(":", "_").strip("_") or "Model"
         return f"MMDFrontend_{leaf}"
-
-
-HumanIkFrontendController = HumanIkFrontendSession

@@ -6,7 +6,6 @@ payloads; those checks belong to the Maya-independent payload validators.
 """
 
 from dataclasses import dataclass
-import math
 from pathlib import Path
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
@@ -64,32 +63,6 @@ def _normalize_vmd_export_target(options: Mapping[str, Any]) -> Optional[str]:
     return value or None
 
 
-def _resolve_target(options: Mapping[str, Any], scene_service: Any) -> Optional[str]:
-    """Resolve an explicit target, then a live scene selection when available.
-
-    The legacy fallback is retained for headless/import callers that still use
-    ``target_model``.  The Export presenter always supplies an explicit
-    ``current_model_root`` and sets ``require_current_model`` so selection can
-    never become the export authority.
-    """
-    if "current_model_root" in options:
-        value = options.get("current_model_root")
-        return str(value) if value else None
-    if options.get("require_current_model"):
-        return None
-    for key in ("target_model", "model_root", "target_mesh", "mesh", "target"):
-        value = options.get(key)
-        if value:
-            return str(value)
-    if scene_service is not None:
-        get_selected_nodes = getattr(scene_service, "get_selected_nodes", None)
-        if callable(get_selected_nodes):
-            selected = get_selected_nodes() or []
-            if selected:
-                return str(selected[0])
-    return None
-
-
 def _namespace_for_target(target: Optional[str]) -> Optional[str]:
     """Extract the Maya namespace from a long DAG target name."""
     if not target or ":" not in target:
@@ -99,12 +72,8 @@ def _namespace_for_target(target: Optional[str]) -> Optional[str]:
 
 
 def _normalize_frame_range(options: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
-    """Read an explicit frame range from either supported option shape."""
+    """Read an explicit frame range."""
     value = options.get("frame_range")
-    if value is None and "frame_start" in options and "frame_end" in options:
-        value = (options.get("frame_start"), options.get("frame_end"))
-    if value is None and "start_frame" in options and "end_frame" in options:
-        value = (options.get("start_frame"), options.get("end_frame"))
     if value is None:
         return None
     try:
@@ -154,9 +123,8 @@ class ScenePreflight:
         export_strategy = _normalize_export_strategy(export_format, options)
         issues = []
         export_target = _normalize_vmd_export_target(options) if export_format == "vmd" else None
-        target = _resolve_target(options, self._scene_service)
-        require_current_model = bool(options.get("require_current_model", False))
-        require_target = bool(options.get("require_target", True)) or require_current_model
+        target = str(options.get("current_model_root") or "") or None
+        require_model = bool(options.get("require_model", True))
 
         if export_format not in SUPPORTED_FORMATS:
             issues.append(
@@ -205,17 +173,13 @@ class ScenePreflight:
                 )
             )
 
-        if require_target and not target:
+        if require_model and not target:
             issues.append(
                 blocking_issue(
                     "SCENE_INVALID",
                     "target",
-                    (
-                        "export requires a live Current Model"
-                        if require_current_model
-                        else "export requires a live Maya model, mesh, or animation target"
-                    ),
-                    details={"target": target, "require_current_model": require_current_model},
+                    "export requires a live Current Model",
+                    details={"target": target},
                 )
             )
         elif target and self._scene_service is not None:
@@ -236,7 +200,7 @@ class ScenePreflight:
                     )
 
         frame_range = _normalize_frame_range(options)
-        if any(key in options for key in ("frame_range", "frame_start", "frame_end", "start_frame", "end_frame")):
+        if "frame_range" in options:
             if frame_range is None or frame_range[0] < 0 or frame_range[1] < frame_range[0]:
                 issues.append(
                     blocking_issue(
@@ -256,21 +220,6 @@ class ScenePreflight:
                         "Preserve Keys does not support Frame Range",
                         "Disable Use Frame Range or use Bake Timeline.",
                         details={"frame_range": list(frame_range)},
-                    )
-                )
-
-        if "frame_step" in options:
-            try:
-                frame_step = float(options.get("frame_step"))
-            except (TypeError, ValueError, OverflowError):
-                frame_step = 0.0
-            if not math.isfinite(frame_step) or frame_step <= 0.0:
-                issues.append(
-                    blocking_issue(
-                        "EXPORT_OPTIONS_INVALID",
-                        "frame_step",
-                        "frame step must be a finite positive number",
-                        details={"actual_value": repr(options.get("frame_step"))},
                     )
                 )
 
@@ -404,7 +353,7 @@ class ScenePreflight:
             "source_scene": str(source_scene) if source_scene else None,
             "scene_revision": str(scene_revision) if scene_revision is not None else None,
             "frame_range": list(frame_range) if frame_range is not None else None,
-            "frame_step": options.get("frame_step", 1),
+            "frame_step": 1,
             "output_path": str(output_path) if str(options.get("file_path") or "").strip() else None,
         }
         return ScenePreflightResult(

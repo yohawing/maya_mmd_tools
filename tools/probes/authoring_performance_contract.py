@@ -857,7 +857,7 @@ def _add_scaling_bones(
     if count <= 0:
         return
     from mmd_tools.adapters.maya_bone_authoring import register_existing_joints
-    from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+    from mmd_tools.core.model_spec import MmdBoneSpec
 
     bones = []
     for index in range(first_index, first_index + count):
@@ -873,7 +873,7 @@ def _add_scaling_bones(
                 name=f"Authoring Performance Bone {index}",
                 name_english=f"Authoring Performance Bone {index}",
                 index=index,
-                binding_identity=identity,
+                maya_node=identity,
             )
         )
     register_existing_joints(root, bones, adapter)
@@ -1193,14 +1193,14 @@ def run_probe(
         registry = _full_node(cmds, model_registry.get_model_registry(root))
         common_targets = {root, registry}
         material = spec.materials[0]
-        material_targets = common_targets | {_full_node(cmds, material.binding_identity)}
+        material_targets = common_targets | {_full_node(cmds, material.maya_node)}
         material_created_targets = {f"mmdMaterial_{material.index}_File"}
         material_targets.update(material_created_targets)
         for node_type in ("file", "place2dTexture", "shadingEngine"):
-            for connected in cmds.listConnections(material.binding_identity, type=node_type) or []:
+            for connected in cmds.listConnections(material.maya_node, type=node_type) or []:
                 material_targets.add(_full_node(cmds, str(connected)))
         morph = spec.morphs[0]
-        morph_targets = common_targets | {_full_node(cmds, morph.binding_identity)}
+        morph_targets = common_targets | {_full_node(cmds, morph.maya_node)}
 
         material_presenter = window.material_presenter
         material_presenter.view.material_list.setCurrentRow(0)
@@ -1247,7 +1247,7 @@ def run_probe(
                 raise RuntimeError("Material value Apply failed")
 
         def material_value_oracle(_index: int) -> None:
-            observed = coordinator.read_material_value(root, material.index, material.binding_identity)
+            observed = coordinator.read_material_value(root, material.index, material.maya_node)
             if observed.name_english != material_value["expected"]:
                 raise AssertionError("Material value read-back mismatch")
 
@@ -1260,7 +1260,7 @@ def run_probe(
                 raise RuntimeError("Material texture Apply failed")
 
         def material_texture_oracle(_index: int) -> None:
-            observed = coordinator.read_material_value(root, material.index, material.binding_identity)
+            observed = coordinator.read_material_value(root, material.index, material.maya_node)
             actual = observed.resolved_texture_path
             if (str(Path(actual).resolve()) if actual else None) != texture_state["expected"]:
                 raise AssertionError(f"Material texture read-back mismatch: {actual!r}")
@@ -1273,7 +1273,7 @@ def run_probe(
             morph_presenter.apply_changes()
 
         def morph_name_oracle(_index: int) -> None:
-            observed = coordinator.read_morph_value(root, morph.index, morph.binding_identity)
+            observed = coordinator.read_morph_value(root, morph.index, morph.maya_node)
             if observed.name_english != morph_name["expected"]:
                 raise AssertionError("Morph name read-back mismatch")
 

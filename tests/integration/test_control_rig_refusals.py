@@ -262,7 +262,7 @@ class TestControlRigRefusals(MayaTestBase):
         root, _ = import_model()
         self.assertTrue(import_mmd_file(str(VMD), options=dict(VMD_OPTIONS, target_model=root, use_animation_layers=True)))
         build_mmd_control_rig(root)
-        metadata = motion.enter_mmd_control_rig_edit(root)
+        metadata = motion.activate_mmd_control_rig(root)
         _, channels, _ = motion._resolve_edit_journal(cmds, metadata)
         layered = {row["control"].split(".")[0] for row in channels if row.get("layerRoute")}
         sides = [side for side in ("right", "left") if any(
@@ -337,7 +337,7 @@ class TestControlRigRefusals(MayaTestBase):
                     build_mmd_control_rig(root)
                 before = scene_state(root)
                 nodes = set(cmds.ls(long=True))
-                with patch.object(motion, "enter_mmd_control_rig_edit",
+                with patch.object(motion, "activate_mmd_control_rig",
                                   side_effect=MmdControlRigBuildError("EDIT failed")) as enter:
                     message = manager_action(root, "setup")
                 enter.assert_called_once_with(root)
@@ -350,7 +350,7 @@ class TestControlRigRefusals(MayaTestBase):
             "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
         })
         build_mmd_control_rig(root)
-        motion.enter_mmd_control_rig_edit(root)
+        motion.activate_mmd_control_rig(root)
         state = secondary.build(root)
         wrist = enable_arm_ik(root, "right")["target"]
         add_layer(wrist, "translateX")

@@ -17,11 +17,11 @@ from mmd_tools.core.material_read_projection import (
     MaterialTextureSlot,
     normalize_material_list_projection,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec
 
 
 def _material(index=2, binding="shader"):
-    return MmdMaterialSpec("Material", index=index, binding_identity=binding)
+    return MmdMaterialSpec("Material", index=index, maya_node=binding)
 
 
 def _item(index=2, binding="shader"):
@@ -121,7 +121,7 @@ def test_detail_keeps_semantics_provenance_bindings_and_preview_separate():
         material=MmdMaterialSpec(
             "Material",
             index=2,
-            binding_identity="shader",
+            maya_node="shader",
             texture_path="textures/body.png",
             resolved_texture_path="C:/model/textures/body.png",
         ),
@@ -175,7 +175,7 @@ def test_exact_slot_lookup_does_not_fallback_to_another_texture():
         MmdMaterialSpec(
             "Material",
             index=2,
-            binding_identity="shader",
+            maya_node="shader",
             sphere_texture_path="env.spa",
         ),
         MaterialAssignmentSummary(MaterialAssignmentKind.EMPTY, 0, 0),

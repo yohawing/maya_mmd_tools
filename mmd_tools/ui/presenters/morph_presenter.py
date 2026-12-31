@@ -18,7 +18,6 @@ from ...core.morph_metadata_reader import (
 )
 from ...core.morph_authoring import (
     MorphReindexResult,
-    classify_morph_change,
     swap_adjacent_morphs,
 )
 from ...core.morph_read_projection import (
@@ -27,7 +26,7 @@ from ...core.morph_read_projection import (
     project_runtime_capabilities,
 )
 from ...core.morph_topology import MorphTopologyInspection
-from ...core.model_authoring_spec import MmdMorphSpec
+from ...core.model_spec import MmdMorphSpec
 from ..qt_compat import QApplication, Qt, QTimer, QListWidgetItem
 from .list_presenter_helpers import (
     apply_list_filter,
@@ -345,7 +344,8 @@ class MorphPresenter:
         required = (
             "read_morph_authoring_snapshot",
             "create_morph",
-            "replace_morph",
+            "read_morph_value",
+            "update_morph",
             "delete_morph",
             "move_morph",
             "reindex_morphs",
@@ -441,7 +441,7 @@ class MorphPresenter:
                 and data.get("mmd_morph_type") in {"bone", "material"}
             ):
                 expected_targets = (
-                    "{}.weight".format(projected.binding_identity),
+                    "{}.weight".format(projected.maya_node),
                 )
             else:
                 expected_targets = ()
@@ -584,9 +584,9 @@ class MorphPresenter:
                     "_pmx_type_raw": True,
                 }
             )
-            if morph.binding_identity:
-                data["binding_identity"] = morph.binding_identity
-                data.setdefault("morph_node", morph.binding_identity)
+            if morph.maya_node:
+                data["maya_node"] = morph.maya_node
+                data.setdefault("morph_node", morph.maya_node)
 
     def _morph_controls_supported(self, data):
         """Return the immutable capability projected for this refresh."""
@@ -959,47 +959,21 @@ class MorphPresenter:
             return
         if not current_model_root or morph is None:
             return
-        updated = replace(
-            morph,
-            name=self.view.morph_name_jp_edit.text(),
-            name_english=self.view.morph_name_en_edit.text(),
-            panel=self.view.panel_combo.currentIndex(),
-        )
-        selected_reader = getattr(self.authoring_coordinator, "read_morph_value", None)
-        selected_writer = getattr(self.authoring_coordinator, "apply_morph_value_patch", None)
         try:
-            if callable(selected_reader) and callable(selected_writer):
-                prior = selected_reader(current_model_root, morph.index, morph.binding_identity)
-                route = classify_morph_change(prior, updated)
-                if route in {"value", "noop"}:
-                    result = prior if route == "noop" else selected_writer(current_model_root, updated)
-                    self._update_selected_row_after_patch(result)
-                    self.load_morph_details(self.current_morph)
-                    self.app_state.emit_status("replace morph completed")
-                    logger.info("Applied narrow semantic changes to morph index %s", morph.index)
-                    return
-            # Structural/mixed edits retain the established full transaction.
-            if not callable(getattr(self.authoring_coordinator, "replace_morph", None)):
-                raise TypeError("authoring coordinator lacks replace_morph")
-            if callable(getattr(self.authoring_coordinator, "read_spec", None)):
-                current = self.authoring_coordinator.read_spec(current_model_root)
-                prior = next((item for item in current.morphs if item.index == morph.index), None)
-                if prior is None or prior.binding_identity != morph.binding_identity:
-                    raise ValueError("selected morph is not the current registered binding")
-                updated = replace(
-                    prior,
-                    name=self.view.morph_name_jp_edit.text(),
-                    name_english=self.view.morph_name_en_edit.text(),
-                    panel=self.view.panel_combo.currentIndex(),
-                )
-            if self._run_authoring(
-                "replace morph",
-                self.authoring_coordinator.replace_morph,
-                current_model_root,
-                updated,
-                select_index=morph.index,
-            ):
-                logger.info("Applied semantic changes to morph index %s", morph.index)
+            current = self.authoring_coordinator.read_morph_value(
+                current_model_root, morph.index, morph.maya_node
+            )
+            updated = replace(
+                current,
+                name=self.view.morph_name_jp_edit.text(),
+                name_english=self.view.morph_name_en_edit.text(),
+                panel=self.view.panel_combo.currentIndex(),
+            )
+            result = self.authoring_coordinator.update_morph(current_model_root, updated)
+            self._update_selected_row_after_patch(result)
+            self.load_morph_details(self.current_morph)
+            self.app_state.emit_status("replace morph completed")
+            logger.info("Applied semantic changes to morph index %s", morph.index)
         except Exception as exc:
             self._emit_authoring_error(f"replace morph failed: {exc}")
 
@@ -1053,7 +1027,7 @@ class MorphPresenter:
             "index": morph.index,
             "offsets": list(morph.to_mapping()["offsets"]),
             "mmd_morph_type": morph.morph_type,
-            "morph_node": morph.binding_identity,
+            "morph_node": morph.maya_node,
             "_pmx_type_raw": True,
         }
         morph_controller = getattr(self, "_morph_controller", None)
@@ -1062,12 +1036,12 @@ class MorphPresenter:
                 f"{morph_controller}.inputWeight[{morph.index}]",
             )
         self.morph_data[key] = data
-        capability = bool(morph.binding_identity) and project_runtime_capabilities(
+        capability = bool(morph.maya_node) and project_runtime_capabilities(
             (
                 MorphProjectionRequest(
                     morph.name,
                     morph.index,
-                    morph.binding_identity,
+                    morph.maya_node,
                     morph.morph_type,
                 ),
             ),
@@ -1197,16 +1171,16 @@ class MorphPresenter:
         self._update_morph_row_order(first_key, second_key)
 
         by_binding = {
-            morph.binding_identity: morph
+            morph.maya_node: morph
             for morph in self._authoring_morphs_by_index.values()
-            if morph.binding_identity
+            if morph.maya_node
         }
         old_binding = next(
-            (morph.binding_identity for morph in by_binding.values() if morph.index == old_index),
+            (morph.maya_node for morph in by_binding.values() if morph.index == old_index),
             None,
         )
         new_binding = next(
-            (morph.binding_identity for morph in by_binding.values() if morph.index == new_index),
+            (morph.maya_node for morph in by_binding.values() if morph.index == new_index),
             None,
         )
         expected_bindings = {

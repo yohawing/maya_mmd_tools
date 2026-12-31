@@ -121,7 +121,7 @@ class RuntimeBakeReductionRoutingTest(unittest.TestCase):
         integration=None,
         reducer_result=_UNSET,
         reduce_translate_tolerance=5.0e-4,
-        reduce_rotate_tolerance=1.0e-4,
+        reduce_rotate_tolerance_radians=1.0e-4,
         reduce_morph_tolerance=1.0e-3,
     ):
         _FakeModel.reduced_result = object() if reducer_result is _UNSET else reducer_result
@@ -153,7 +153,7 @@ class RuntimeBakeReductionRoutingTest(unittest.TestCase):
                 pmx_path="",
                 reduce_bake_keys=reduce_bake_keys,
                 reduce_translate_tolerance=reduce_translate_tolerance,
-                reduce_rotate_tolerance=reduce_rotate_tolerance,
+                reduce_rotate_tolerance_radians=reduce_rotate_tolerance_radians,
                 reduce_morph_tolerance=reduce_morph_tolerance,
                 profile=profile,
             )
@@ -186,7 +186,7 @@ class RuntimeBakeReductionRoutingTest(unittest.TestCase):
             reduce_bake_keys=True,
             integration=sparse,
             reduce_translate_tolerance=0.01,
-            reduce_rotate_tolerance=0.02,
+            reduce_rotate_tolerance_radians=0.02,
             reduce_morph_tolerance=0.03,
         )
 

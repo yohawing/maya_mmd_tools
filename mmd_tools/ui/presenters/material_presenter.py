@@ -11,7 +11,7 @@ from maya.api import OpenMaya as om
 
 from ...adapters.maya_cmds_adapter import MayaCmdsAdapter
 from ...core.logger import get_logger
-from ...core.model_authoring_spec import MmdMaterialSpec, MmdModelAuthoringSpec
+from ...core.model_spec import MmdMaterialSpec
 from ...core.material_read_projection import (
     MaterialDetailProjection,
     MaterialListProjection,
@@ -19,7 +19,6 @@ from ...core.material_read_projection import (
     normalize_material_detail_projection,
     normalize_material_list_projection,
 )
-from ...core.material_authoring import classify_material_change
 from ..qt_compat import QColorDialog, QFileDialog, QColor, Qt, QTimer
 from ..translations import UITranslator
 from .list_presenter_helpers import (
@@ -62,29 +61,21 @@ class MaterialAuthoringCoordinator(Protocol):
 
     def move_material_fast(self, model_root: str, index: int, new_position: int) -> object: ...
 
-    def read_spec(self, model_root: str) -> MmdModelAuthoringSpec: ...
-
     def read_material_list_projection(self, model_root: str) -> MaterialListProjection: ...
 
     def read_material_detail_projection(
         self, model_root: str, index: int, binding: str, assignment: object
     ) -> MaterialDetailProjection: ...
 
-    def replace_material(self, model_root: str, material: MmdMaterialSpec) -> MmdModelAuthoringSpec: ...
+    def read_material_value(self, model_root: str, index: int, binding: str) -> MmdMaterialSpec: ...
 
-    def apply_material_value_patch(
+    def update_material(
         self,
         model_root: str,
         material: MmdMaterialSpec,
+        *,
         outline_enabled: bool | None = None,
-    ) -> object: ...
-
-    def apply_material_binding_patch(
-        self,
-        model_root: str,
-        material: MmdMaterialSpec,
-        outline_enabled: bool | None = None,
-    ) -> object: ...
+    ) -> MmdMaterialSpec: ...
 
 
 class MaterialPresenter:
@@ -306,12 +297,12 @@ class MaterialPresenter:
                 display_text = format_indexed_node_label(
                     semantic.index + 1,
                     semantic.name,
-                    semantic.binding_identity,
+                    semantic.maya_node,
                     semantic.name_english,
                 )
 
                 item = QListWidgetItem(display_text)
-                item.setData(Qt.UserRole, semantic.binding_identity)
+                item.setData(Qt.UserRole, semantic.maya_node)
                 item.setData(MATERIAL_INDEX_ROLE, semantic.index)
                 item.setData(MATERIAL_ASSIGNMENT_ROLE, projected.assignment.label)
                 projected_items.append(item)
@@ -393,7 +384,7 @@ class MaterialPresenter:
             projected = projection.item_for_index(material_index)
         except (KeyError, TypeError, ValueError):
             projected = None
-        if projected is None or projected.binding_identity != material_name:
+        if projected is None or projected.maya_node != material_name:
             logger.error("Material list row does not match the current projection")
             self._clear_material_selection()
             return
@@ -522,7 +513,7 @@ class MaterialPresenter:
             result = getattr(self.authoring_coordinator, operation)(root, *args)
             if not isinstance(result, MmdMaterialSpec):
                 raise TypeError("material creation returned an invalid material")
-            binding = result.binding_identity
+            binding = result.maya_node
             if not isinstance(binding, str) or not binding:
                 raise TypeError("created material has no Maya binding identity")
             self.load_materials()
@@ -665,7 +656,7 @@ class MaterialPresenter:
             ):
                 raise RuntimeError("selected material detail routing is unavailable")
             projected = projection.item_for_index(index)
-            if projected.binding_identity != material_name:
+            if projected.maya_node != material_name:
                 raise RuntimeError("selected material detail binding is stale")
             coordinator = self.authoring_coordinator
             if coordinator is None:
@@ -906,90 +897,25 @@ class MaterialPresenter:
             return None
 
     def _apply_authoring_changes(self):
-        """Build and replace one complete semantic material specification.
+        """Send the current controls to the coordinator as one material.
 
         The coordinator owns the scene transaction and binding writes.  This
         presenter only translates the current controls into an immutable
-        :class:`MmdMaterialSpec`, then performs a strict read-back.
+        :class:`MmdMaterialSpec`.
         """
         root = self.app_state.current_model_root
         if not isinstance(root, str) or not root.strip():
             raise ValueError("authoring material apply requires an explicit model root")
         coordinator = self.authoring_coordinator
-        read_spec = getattr(coordinator, "read_spec", None)
-        replace_material = getattr(coordinator, "replace_material", None)
         index = self.current_material_index
         if type(index) is not int or index < 0:
             raise ValueError("an indexed material must be selected before Apply")
-        read_material_value = getattr(coordinator, "read_material_value", None)
-        narrow_patch = getattr(coordinator, "apply_material_value_patch", None)
-        binding_patch = getattr(coordinator, "apply_material_binding_patch", None)
-        if callable(read_material_value):
-            if not callable(narrow_patch):
-                raise TypeError("authoring coordinator lacks apply_material_value_patch")
-            prior = read_material_value(root, index, self.current_material)
-            if not isinstance(prior, MmdMaterialSpec):
-                raise TypeError("selected-material reader returned an invalid material")
-            replacement = self._material_from_authoring_controls(prior)
-            self._validate_changed_authoring_texture_files(prior, replacement)
-            route = classify_material_change(prior, replacement)
-            outline_intent = self._viewport_outline_intent(prior, replacement)
-            if route in {"value", "noop"}:
-                # A failed narrow transaction is surfaced to the user; it must
-                # not silently fall back to the full binding transaction.
-                result = (
-                    prior
-                    if route == "noop" and outline_intent is None
-                    else (
-                        narrow_patch(root, replacement)
-                        if outline_intent is None
-                        else narrow_patch(root, replacement, outline_enabled=outline_intent)
-                    )
-                )
-                if not isinstance(result, MmdMaterialSpec):
-                    raise TypeError("material value patch returned an invalid material")
-                reloaded = result
-                self.material_data["_authoring_material"] = reloaded.to_mapping()
-            else:
-                if not callable(binding_patch):
-                    raise TypeError("authoring coordinator lacks apply_material_binding_patch")
-                result = (
-                    binding_patch(root, replacement)
-                    if outline_intent is None
-                    else binding_patch(root, replacement, outline_enabled=outline_intent)
-                )
-                if not isinstance(result, MmdMaterialSpec):
-                    raise TypeError("material binding patch returned an invalid material")
-                reloaded = result
-                self.material_data["_authoring_material"] = reloaded.to_mapping()
-        else:
-            if not callable(read_spec) or not callable(replace_material):
-                raise TypeError("authoring coordinator must expose read_spec and replace_material")
-            current = read_spec(root)
-            if not isinstance(current, MmdModelAuthoringSpec):
-                raise TypeError("authoring coordinator read_spec returned an invalid spec")
-            prior = next(
-                (material for material in current.materials if material.index == index),
-                None,
-            )
-            if prior is None:
-                raise ValueError(f"material index {index} is not present in the current spec")
-            replacement = self._material_from_authoring_controls(prior)
-            self._validate_changed_authoring_texture_files(prior, replacement)
-            route = classify_material_change(prior, replacement)
-            outline_intent = self._viewport_outline_intent(prior, replacement)
-            if outline_intent is not None:
-                raise TypeError("viewport outline edits require the narrow material coordinator")
-            if route == "noop":
-                reloaded = current
-            else:
-                result = replace_material(root, replacement)
-                if not isinstance(result, MmdModelAuthoringSpec):
-                    raise TypeError("material binding transaction returned an invalid spec")
-                reloaded = read_spec(root)
-                if not isinstance(reloaded, MmdModelAuthoringSpec):
-                    raise TypeError("authoring coordinator strict reload returned an invalid spec")
-            self.material_data["_authoring_fingerprint"] = reloaded.fingerprint()
+        prior = coordinator.read_material_value(root, index, self.current_material)
+        replacement = self._material_from_authoring_controls(prior)
+        self._validate_changed_authoring_texture_files(prior, replacement)
+        outline_intent = self._viewport_outline_intent(prior, replacement)
+        result = coordinator.update_material(root, replacement, outline_enabled=outline_intent)
+        self.material_data["_authoring_material"] = result.to_mapping()
         if outline_intent is not None:
             self.material_data["shader_outline_enabled"] = outline_intent
         # Precision preservation must compare against the last successful
@@ -997,11 +923,11 @@ class MaterialPresenter:
         for field in ("transparency", "specular_coefficient", "edge_size"):
             self.material_data[f"{field}_view"] = getattr(self.view, f"{field}_spin").value()
         self.has_unsaved_changes = False
-        self._update_selected_material_row(reloaded, replacement.binding_identity)
+        self._update_selected_material_row(result)
         self.app_state.emit_status(
             tr_message_format("material_changes_applied", material=self.current_material)
         )
-        return reloaded
+        return result
 
     def _viewport_outline_intent(
         self,
@@ -1018,37 +944,23 @@ class MaterialPresenter:
             return None
         return enabled
 
-    def _update_selected_material_row(
-        self,
-        spec: MmdModelAuthoringSpec | MmdMaterialSpec,
-        binding_identity: str | None,
-    ) -> None:
+    def _update_selected_material_row(self, material: MmdMaterialSpec) -> None:
         """Update only the selected material row after a successful Apply."""
-        if not isinstance(binding_identity, str) or not binding_identity:
-            return
-        if isinstance(spec, MmdMaterialSpec):
-            material = spec if spec.binding_identity == binding_identity else None
-        else:
-            material = next(
-                (item for item in spec.materials if item.binding_identity == binding_identity),
-                None,
-            )
-        if material is None:
-            return
+        maya_node = material.maya_node
         material_list = self.view.material_list
         count = material_list.count()
         if type(count) is not int:
             return
         for row in range(count):
             item = material_list.item(row)
-            if item is None or item.data(Qt.UserRole) != binding_identity:
+            if item is None or item.data(Qt.UserRole) != maya_node:
                 continue
             item.setData(MATERIAL_INDEX_ROLE, material.index)
             item.setText(
                 format_indexed_node_label(
                     material.index + 1,
                     material.name,
-                    binding_identity,
+                    maya_node,
                     material.name_english,
                 )
             )

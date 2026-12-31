@@ -5,7 +5,7 @@ from maya import cmds
 
 from ..core import mmd_time_editor as editor
 from ..core.vmd_data import VmdData
-from ..services.scene_model_service import SceneModelService
+from ..scene import SceneModels
 from .presenters.list_presenter_helpers import tr_message as tr
 
 _AUTO = "mmdToolsAutoClipSingleTarget"
@@ -54,10 +54,10 @@ def route_vmd(path, options):
     """Return normal, clip or cancel. Only interactive callers opt into this route."""
     if not cmds.ls(type="timeEditorInterpolator"):
         return "normal"
-    root = options.get("target_model")
+    root = options.get("model_root")
     data = VmdData().parse_file(str(path))
     if data.bone_frames or data.morph_frames:
-        targets = list(SceneModelService(cmds_module=cmds).list_mmd_models())
+        targets = list(SceneModels(cmds_module=cmds).list_model_roots())
         if not any(editor.is_time_editor_driven(t) for t in targets):
             return "normal"
         if root:
@@ -80,9 +80,9 @@ def route_vmd(path, options):
         if not accepted:
             return "cancel"
     if root:
-        if root != options.get("target_model"):
+        if root != options.get("model_root"):
             options.pop("pmx_path", None)
-        options.update(target_model=root, scene_animation_only=False)
+        options["model_root"] = root
     if not editor.is_time_editor_driven(root):
         return "normal"
     editor.import_vmd_clip(root, data, str(path), options)

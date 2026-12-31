@@ -59,6 +59,14 @@ class VmdExportPreparationBoundary(Protocol):
 
 
 @dataclass(frozen=True)
+class ExportVmdRequest:
+    """Output path and resolved options for one VMD action."""
+
+    file_path: str
+    options: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
 class VmdExportDiscovery:
     """Stable route facts needed only for the current export stack frame."""
 

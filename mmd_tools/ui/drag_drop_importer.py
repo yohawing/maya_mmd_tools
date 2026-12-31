@@ -15,13 +15,12 @@ from urllib.parse import unquote, urlparse
 from maya import cmds
 import maya.api.OpenMaya as om
 
-from mmd_tools.actions.import_result import warnings_from_options
 from mmd_tools.core.constants import ATTR_MMD_MODEL_NAME, ATTR_MMD_MODEL_NAME_EN
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.mmd_parser import parse_mmd_file
-from mmd_tools.io.mmd_importer import import_mmd_file
+from mmd_tools.io.mmd_importer import ImportResult, import_model, import_vmd
 from mmd_tools.io.vpd_importer import import_vpd_file
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.ui.model_readme_dialog import ModelReadmeDialogAdapter, read_model_readme
 
@@ -92,8 +91,8 @@ def supported_mmd_files(paths: Iterable[str]) -> List[str]:
     return result
 
 
-def _selected_model_root(scene_model_service: Optional[SceneModelService] = None) -> Optional[str]:
-    service = scene_model_service or SceneModelService()
+def _selected_model_root(scene_model_service: Optional[SceneModels] = None) -> Optional[str]:
+    service = scene_model_service or SceneModels()
     for node in cmds.ls(selection=True, long=True) or []:
         root = service.get_parent_mmd_root(node) or node
         if (
@@ -104,12 +103,12 @@ def _selected_model_root(scene_model_service: Optional[SceneModelService] = None
             )
         ):
             return root
-    models = service.list_mmd_models()
+    models = service.list_model_roots()
     return models[0] if len(models) == 1 else None
 
 
-def _missing_target_warning(scene_model_service: SceneModelService, asset_label: str) -> str:
-    models = scene_model_service.list_mmd_models()
+def _missing_target_warning(scene_model_service: SceneModels, asset_label: str) -> str:
+    models = scene_model_service.list_model_roots()
     if len(models) > 1:
         return (
             f"Maya MMD Tools: select one MMD model before dropping {asset_label} files; "
@@ -137,11 +136,12 @@ def _partial_import_warning(asset_label: str, file_path: str, warnings: Iterable
 def import_dropped_files(
     paths: Iterable[str],
     *,
-    importer: Optional[Callable[..., object]] = None,
+    import_model: Callable[..., ImportResult] = import_model,
+    import_vmd: Callable[..., ImportResult] = import_vmd,
     pose_importer: Optional[Callable[..., object]] = None,
     parser: Optional[Callable[[str], object]] = None,
     settings_service: Optional[SettingsService] = None,
-    scene_model_service: Optional[SceneModelService] = None,
+    scene_model_service: Optional[SceneModels] = None,
     model_readme_adapter: Optional[ModelReadmeDialogAdapter] = None,
 ) -> bool:
     """Import dropped PMX/PMD/VMD files and apply dropped VPD pose files.
@@ -157,11 +157,10 @@ def import_dropped_files(
     if not files:
         return False
 
-    importer = importer or import_mmd_file
     pose_importer = pose_importer or import_vpd_file
     parser = parser or parse_mmd_file
     settings_service = settings_service or SettingsService()
-    scene_model_service = scene_model_service or SceneModelService()
+    scene_model_service = scene_model_service or SceneModels()
     model_readme_adapter = model_readme_adapter or ModelReadmeDialogAdapter(
         development_mode_getter=getattr(settings_service, "is_development_mode", lambda: False),
     )
@@ -177,10 +176,8 @@ def import_dropped_files(
 
     for model_path in model_files:
         options = settings_service.build_pmx_import_options(custom_namespace=None)
-        profile = {}
-        options["profile"] = profile
         try:
-            root = importer(model_path, options=options)
+            result = import_model(model_path, **options)
         except Exception as exc:
             # Native VP2 ownership is an explicit display contract.  The
             # importer fails closed when that route is unavailable; surface
@@ -190,27 +187,23 @@ def import_dropped_files(
             _display_error(f"Maya MMD Tools: model import failed: {Path(model_path).name} ({exc})")
             model_import_failed = True
             break
-        if root:
-            last_model_root = str(root)
-            last_model_path = model_path
-            imported_any = True
-            try:
-                cmds.select(root, replace=True)
-            except Exception:
-                pass
-            warnings = warnings_from_options(options)
-            if warnings:
-                _display_warning(_partial_import_warning("model", model_path, warnings))
-            else:
-                _display_info(f"Maya MMD Tools: imported model {Path(model_path).name}")
-            readme = read_model_readme(scene_model_service, root)
-            if readme is not None:
-                try:
-                    model_readme_adapter.show(readme, model_path=model_path)
-                except Exception as exc:
-                    logger.error("Failed to show model readme for dropped model: %s", exc, exc_info=True)
+        last_model_root = result.model_root
+        last_model_path = model_path
+        imported_any = True
+        try:
+            cmds.select(result.model_root, replace=True)
+        except Exception:
+            pass
+        if result.warnings:
+            _display_warning(_partial_import_warning("model", model_path, result.warnings))
         else:
-            _display_warning(f"Maya MMD Tools: model import failed: {model_path}")
+            _display_info(f"Maya MMD Tools: imported model {Path(model_path).name}")
+        readme = read_model_readme(scene_model_service, result.model_root)
+        if readme is not None:
+            try:
+                model_readme_adapter.show(readme, model_path=model_path)
+            except Exception as exc:
+                logger.error("Failed to show model readme for dropped model: %s", exc, exc_info=True)
 
     # Never apply a motion or pose to a pre-existing selected model after a
     # model in this drop batch failed.  Returning False also prevents a prior
@@ -228,19 +221,15 @@ def import_dropped_files(
         route = route_vmd(motion_path, options)
         if route == "cancel":
             continue
-        if route == "normal" and not (target_model or options.get("target_model")):
+        if route == "normal" and not (target_model or options.get("model_root")):
             _display_warning(_missing_target_warning(scene_model_service, "VMD motion"))
             continue
-        success = route == "clip" or importer(motion_path, options=options)
-        if success:
-            imported_any = True
-            warnings = warnings_from_options(options)
-            if warnings:
-                _display_warning(_partial_import_warning("motion", motion_path, warnings))
-            else:
-                _display_info(f"Maya MMD Tools: imported motion {Path(motion_path).name}")
+        warnings = import_vmd(motion_path, **options).warnings if route == "normal" else []
+        imported_any = True
+        if warnings:
+            _display_warning(_partial_import_warning("motion", motion_path, warnings))
         else:
-            _display_warning(f"Maya MMD Tools: VMD import failed: {motion_path}")
+            _display_info(f"Maya MMD Tools: imported motion {Path(motion_path).name}")
 
     for pose_path in pose_files:
         target_model = last_model_root or _selected_model_root(scene_model_service)

@@ -15,9 +15,9 @@ from mmd_tools.adapters.maya_morph_authoring import (  # noqa: E402
     apply_morph_spec_change,
     apply_morph_value_patch,
 )
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
-    MmdModelAuthoringSpec,
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.constants import (  # noqa: E402
@@ -217,16 +217,16 @@ def _morph(name: str, index: int, kind: str, node: str, offsets: tuple[dict[str,
         panel=4,
         morph_type=kind,
         offsets=offsets,
-        binding_identity=node,
+        maya_node=node,
     )
 
 
-def _spec(*morphs: MmdMorphSpec) -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(model=MmdModelSpec(name="モデル"), morphs=morphs)
+def _spec(*morphs: MmdMorphSpec) -> MmdModelSpec:
+    return MmdModelSpec(model=MmdModelInfo(name="モデル"), morphs=morphs)
 
 
 def _install_morph(adapter: FakeAdapter, morph: MmdMorphSpec) -> None:
-    node = str(morph.binding_identity)
+    node = str(morph.maya_node)
     adapter.types[node] = "network"
     adapter.attrs[(node, "mmd_morph_index")] = morph.index
     adapter.attrs[(node, "mmd_morph_type")] = morph.morph_type
@@ -279,11 +279,11 @@ def test_create_unicode_uv_morph_uses_ascii_node_and_binds_controller() -> None:
         "placeholder",
         ({"vertex_index": 2, "uv_offset": (0.1, 0.2, 0.3, 0.4)},),
     )
-    new = _spec(replace(new_morph, binding_identity=None))
+    new = _spec(replace(new_morph, maya_node=None))
 
     bound = apply_morph_spec_change("|Model", old, new, adapter, registry)
 
-    created = bound.morphs[0].binding_identity
+    created = bound.morphs[0].maya_node
     assert created == "mmdMorph_0"
     assert adapter.attrs[(created, "mmd_morph_name")] == "UV_日本語"
     assert adapter.attrs[(created, "mmd_morph_index")] == 0
@@ -299,8 +299,8 @@ def test_duplicate_new_morph_names_receive_unique_controller_aliases() -> None:
     adapter = FakeAdapter()
     registry = FakeRegistry([])
     new = _spec(
-        replace(_morph("New Morph", 0, "bone", "unused0"), binding_identity=None),
-        replace(_morph("New Morph", 1, "material", "unused1"), binding_identity=None),
+        replace(_morph("New Morph", 0, "bone", "unused0"), maya_node=None),
+        replace(_morph("New Morph", 1, "material", "unused1"), maya_node=None),
     )
 
     apply_morph_spec_change("|Model", _spec(), new, adapter, registry)
@@ -337,7 +337,7 @@ def test_reindex_rewrites_raw_runtime_attrs_connections_and_group_topology() -> 
         },
     )
 
-    assert [morph.binding_identity for morph in bound.morphs] == ["materialNode", "boneNode", "groupNode"]
+    assert [morph.maya_node for morph in bound.morphs] == ["materialNode", "boneNode", "groupNode"]
     assert adapter.attrs[("materialNode", "mmd_morph_index")] == 0
     assert adapter.attrs[("boneNode", "mmd_morph_index")] == 1
     assert adapter.connections["controller.outputWeight[0]"] == ["materialNode.weight"]
@@ -535,7 +535,7 @@ def test_empty_vertex_create_builds_exportable_target_and_controller_binding() -
 
     bound = apply_morph_spec_change("|Model", _spec(), _spec(new), adapter, FakeRegistry([]))
 
-    assert bound.morphs[0].binding_identity == "mmdMorph_0"
+    assert bound.morphs[0].maya_node == "mmdMorph_0"
     assert adapter.types["mmdVertexMorph_0_blendShape"] == "blendShape"
     assert adapter.aliases["mmdVertexMorph_0_blendShape.weight[0]"] == "Empty"
     mapping = json.loads(
@@ -646,7 +646,7 @@ def test_vertex_reindex_keeps_physical_slot_and_updates_global_mapping() -> None
 )
 def test_fail_closed_edits_validate_before_any_write(old_morph: Any, new_morph: MmdMorphSpec, message: str) -> None:
     adapter = FakeAdapter()
-    registry = FakeRegistry([] if old_morph is None else [old_morph.binding_identity])
+    registry = FakeRegistry([] if old_morph is None else [old_morph.maya_node])
     if old_morph is not None:
         _install_morph(adapter, old_morph)
     calls_before = list(adapter.calls)
@@ -714,6 +714,6 @@ def test_first_morph_creates_controller_when_template_has_none() -> None:
 
     bound = apply_morph_spec_change("|Model", _spec(), _spec(created), adapter, registry)
 
-    assert bound.morphs[0].binding_identity == "mmdMorph_0"
+    assert bound.morphs[0].maya_node == "mmdMorph_0"
     assert adapter.types["mmdMorphController"] == "mmdMorphController"
     assert adapter.connections["mmdMorphController.message"] == ["|Model.mmd_morph_controller"]

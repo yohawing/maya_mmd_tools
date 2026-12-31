@@ -3,48 +3,9 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
-
-@dataclass(frozen=True)
-class RigidBodyFormValues:
-    name: str
-    name_english: str
-    shape_type: int
-    physics_mode: int
-    related_bone_index: int
-    shape_size: tuple[float, float, float]
-    pmx_position: tuple[float, float, float]
-    pmx_rotation_degrees: tuple[float, float, float]
-    collision_group: int
-    collision_mask: int
-    mass: float
-    linear_damping: float
-    angular_damping: float
-    restitution: float
-    friction: float
-
-
-@dataclass(frozen=True)
-class JointFormValues:
-    name: str
-    name_english: str
-    joint_type: int
-    rigid_body_a_index: int
-    rigid_body_b_index: int
-    pmx_position: tuple[float, float, float]
-    pmx_rotation_degrees: tuple[float, float, float]
-    linear_constraint_states: tuple[int, int, int]
-    angular_constraint_states: tuple[int, int, int]
-    translation_limit_min: tuple[float, float, float]
-    translation_limit_max: tuple[float, float, float]
-    rotation_limit_min_degrees: tuple[float, float, float]
-    rotation_limit_max_degrees: tuple[float, float, float]
-    spring_translation: tuple[float, float, float]
-    spring_rotation: tuple[float, float, float]
-    spring_translation_enabled: tuple[bool, bool, bool]
-    spring_rotation_enabled: tuple[bool, bool, bool]
+from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
 
 
 class PhysicsFormValidationError(ValueError):
@@ -57,14 +18,14 @@ class PhysicsFormValidationError(ValueError):
         self.params = params
 
 
-def parse_rigid_body_form(values: Mapping[str, Any]) -> RigidBodyFormValues:
+def parse_rigid_body_form(values: Mapping[str, Any]) -> MmdRigidBodySpec:
     """Return typed rigid-body values or raise a structured validation error."""
-    return RigidBodyFormValues(
+    return MmdRigidBodySpec(
         name=_text(values, "name"),
         name_english=_text(values, "name_english"),
-        shape_type=_integer(values, "shape", minimum=0, maximum=2),
+        shape=_integer(values, "shape", minimum=0, maximum=2),
         physics_mode=_integer(values, "physics_mode", minimum=0, maximum=2),
-        related_bone_index=_integer(values, "related_bone", minimum=-1),
+        related_bone_node=_text(values, "related_bone_node"),
         shape_size=_number_vector(values, "shape_size", minimum=0.0),
         pmx_position=_number_vector(values, "pmx_position"),
         pmx_rotation_degrees=_number_vector(values, "pmx_rotation_degrees"),
@@ -76,10 +37,12 @@ def parse_rigid_body_form(values: Mapping[str, Any]) -> RigidBodyFormValues:
         angular_damping=_number(values, "angular_damping"),
         restitution=_number(values, "restitution"),
         friction=_number(values, "friction"),
+        index=values.get("index", -1),
+        maya_node=values.get("maya_node", ""),
     )
 
 
-def parse_joint_form(values: Mapping[str, Any]) -> JointFormValues:
+def parse_joint_form(values: Mapping[str, Any]) -> MmdPhysicsJointSpec:
     """Return typed joint values or raise a structured validation error."""
     translation_limit_min = _number_vector(values, "translation_limit_min")
     translation_limit_max = _number_vector(values, "translation_limit_max")
@@ -95,34 +58,22 @@ def parse_joint_form(values: Mapping[str, Any]) -> JointFormValues:
         rotation_limit_max_degrees,
         "rotation_limit_min_degrees",
     )
-    return JointFormValues(
+    return MmdPhysicsJointSpec(
         name=_text(values, "name"),
         name_english=_text(values, "name_english"),
         joint_type=_integer(values, "joint_type", minimum=0, maximum=6),
-        rigid_body_a_index=_integer(values, "rigid_body_a", minimum=-1),
-        rigid_body_b_index=_integer(values, "rigid_body_b", minimum=-1),
+        rigid_body_a_node=_text(values, "rigid_body_a_node"),
+        rigid_body_b_node=_text(values, "rigid_body_b_node"),
         pmx_position=_number_vector(values, "pmx_position"),
         pmx_rotation_degrees=_number_vector(values, "pmx_rotation_degrees"),
-        linear_constraint_states=_integer_vector(
-            values,
-            "linear_constraint_states",
-            minimum=0,
-            maximum=2,
-        ),
-        angular_constraint_states=_integer_vector(
-            values,
-            "angular_constraint_states",
-            minimum=0,
-            maximum=2,
-        ),
         translation_limit_min=translation_limit_min,
         translation_limit_max=translation_limit_max,
         rotation_limit_min_degrees=rotation_limit_min_degrees,
         rotation_limit_max_degrees=rotation_limit_max_degrees,
         spring_translation=_number_vector(values, "spring_translation"),
         spring_rotation=_number_vector(values, "spring_rotation"),
-        spring_translation_enabled=_bool_vector(values, "spring_translation_enabled"),
-        spring_rotation_enabled=_bool_vector(values, "spring_rotation_enabled"),
+        index=values.get("index", -1),
+        maya_node=values.get("maya_node", ""),
     )
 
 
@@ -186,22 +137,9 @@ def _parse_number(value, field_key: str, *, minimum=None) -> float:
     return parsed
 
 
-def _integer_vector(values, field_key, *, minimum=None, maximum=None):
-    parts = _vector_parts(_raw(values, field_key), field_key)
-    return tuple(
-        _parse_integer(part, field_key, minimum=minimum, maximum=maximum)
-        for part in parts
-    )
-
-
 def _number_vector(values, field_key, *, minimum=None):
     parts = _vector_parts(_raw(values, field_key), field_key)
     return tuple(_parse_number(part, field_key, minimum=minimum) for part in parts)
-
-
-def _bool_vector(values, field_key):
-    parts = _vector_parts(_raw(values, field_key), field_key)
-    return tuple(_parse_bool(part, field_key) for part in parts)
 
 
 def _validate_componentwise_lower_limits(lower, upper, field_key: str) -> None:
@@ -233,16 +171,6 @@ def _vector_parts(value, field_key):
             count=3,
         )
     return parts
-
-
-def _parse_bool(value, field_key):
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, int) and value in (0, 1):
-        return bool(value)
-    if isinstance(value, str) and value.strip() in {"0", "1"}:
-        return value.strip() == "1"
-    raise PhysicsFormValidationError(field_key, "physics_validation_bool")
 
 
 def _validate_range(value, field_key, minimum, maximum):

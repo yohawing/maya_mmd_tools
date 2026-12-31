@@ -14,11 +14,11 @@ from tools.probes.vmd_clear_performance_probe import (
     ProbeConfigurationError,
     SCHEMA_VERSION,
     _Instrumentation,
-    _action_diagnostics,
     _apply_git_provenance,
     _apply_mayapy_returncode,
     _apply_mayapy_warnings,
     _git_worktree_provenance,
+    _import_diagnostics,
     _stream_git_status,
     _mayapy_warning_entry,
     load_config,
@@ -132,7 +132,7 @@ def test_scope_plug_inventory_overhead_covers_curve_key_counts(monkeypatch):
     assert instrumentation._in_clear_inventory_overhead_ns == 150
 
 
-def test_action_diagnostics_excludes_nested_or_large_profile_payloads():
+def test_import_diagnostics_excludes_nested_or_large_profile_payloads():
     huge_marker = "profile-frame-payload-" + ("x" * 100_000)
     profile = {
         "vmd_converter": {
@@ -144,14 +144,12 @@ def test_action_diagnostics_excludes_nested_or_large_profile_payloads():
         "arbitrary_nested": {"payload": huge_marker},
     }
     result = SimpleNamespace(
-        succeeded=True,
-        outcome="success",
-        root_node="|model",
-        error=None,
+        model_root="|model",
         warnings=[{"code": "partial", "details": [huge_marker]}],
+        diagnostics=profile,
     )
 
-    diagnostics = _action_diagnostics(result, {"profile": profile})
+    diagnostics = _import_diagnostics(result)
     encoded = json.dumps(diagnostics)
 
     assert diagnostics["profile_status"] == {

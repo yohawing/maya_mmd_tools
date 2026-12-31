@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping
 import copy
 from typing import Any, Protocol
 
-from mmd_tools.core import model_authoring_spec as _authoring_spec
+from mmd_tools.core import model_spec as _authoring_spec
 from mmd_tools.adapters.transaction_runner import TransactionFailure, TransactionRunner
 
 
@@ -258,7 +258,7 @@ class SceneMetadataAdapter:
     def write_spec(
         self,
         model_root: str,
-        spec: _authoring_spec.MmdModelAuthoringSpec,
+        spec: _authoring_spec.MmdModelSpec,
     ) -> None:
         """Persist one immutable authoring spec through a backend transaction.
 
@@ -276,8 +276,8 @@ class SceneMetadataAdapter:
                 commit, or rollback fails.
         """
         self._validate_root(model_root)
-        if not isinstance(spec, _authoring_spec.MmdModelAuthoringSpec):
-            raise SceneMetadataError("spec must be an MmdModelAuthoringSpec")
+        if not isinstance(spec, _authoring_spec.MmdModelSpec):
+            raise SceneMetadataError("spec must be an MmdModelSpec")
         try:
             payload = spec.to_mapping()
         except Exception as exc:
@@ -609,7 +609,7 @@ class SceneMetadataAdapter:
                 f"failed to commit morph value patch for root {model_root!r}: {exc}"
             ) from exc
 
-    def read_spec(self, model_root: str) -> _authoring_spec.MmdModelAuthoringSpec:
+    def read_spec(self, model_root: str) -> _authoring_spec.MmdModelSpec:
         """Read and strictly validate one model root's semantic metadata.
 
         Backend iteration order is not semantic order.  Parsed collections are
@@ -648,7 +648,7 @@ class SceneMetadataAdapter:
             _authoring_spec.MmdMorphSpec.from_mapping,
         )
         try:
-            return _authoring_spec.MmdModelAuthoringSpec(
+            return _authoring_spec.MmdModelSpec(
                 schema_version=_authoring_spec.SCHEMA_VERSION,
                 model=model,
                 bones=tuple(sorted(bones, key=lambda item: item.index)),
@@ -658,7 +658,7 @@ class SceneMetadataAdapter:
         except Exception as exc:
             raise SceneMetadataError(f"invalid semantic metadata for model root {model_root!r}: {exc}") from exc
 
-    def _read_model(self, model_root: str) -> _authoring_spec.MmdModelSpec:
+    def _read_model(self, model_root: str) -> _authoring_spec.MmdModelInfo:
         try:
             reader = getattr(self._backend, "read_model_metadata")
             raw = reader(model_root)
@@ -667,7 +667,7 @@ class SceneMetadataAdapter:
         if not isinstance(raw, Mapping):
             raise SceneMetadataError(f"model metadata for root {model_root!r} must be a mapping")
         try:
-            return _authoring_spec.MmdModelSpec.from_mapping(raw)
+            return _authoring_spec.MmdModelInfo.from_mapping(raw)
         except Exception as exc:
             raise SceneMetadataError(f"invalid model metadata for root {model_root!r}: {exc}") from exc
 

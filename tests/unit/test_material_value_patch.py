@@ -29,7 +29,7 @@ from mmd_tools.core.constants import (  # noqa: E402
     ATTR_MMD_TEXTURE_INDEX,
 )
 from mmd_tools.core.material_authoring import classify_material_change  # noqa: E402
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdMaterialSpec,
 )
 from mmd_tools.converters.mesh_converter import expected_shader_outline_preview  # noqa: E402
@@ -114,7 +114,7 @@ def test_failed_material_redo_cannot_revive_writes_or_consume_prior_undo(
 
 
 def test_classifier_routes_noop_value_binding_and_mixed_changes() -> None:
-    prior = MmdMaterialSpec("A", index=0, binding_identity="shader")
+    prior = MmdMaterialSpec("A", index=0, maya_node="shader")
     assert classify_material_change(prior, prior) == "noop"
     assert classify_material_change(prior, replace(prior, name="B")) == "value"
     assert classify_material_change(prior, replace(prior, resolved_texture_path="C:/a.png")) == "binding"
@@ -433,7 +433,7 @@ def test_adapter_binding_patch_updates_only_selected_texture_graph() -> None:
         for call in cmds.calls
     )
     assert rebuilds == ["|Model_root", "|Model_root"]
-    assert shader == updated.binding_identity
+    assert shader == updated.maya_node
 
 
 def test_binding_patch_reuses_file_behind_owned_standard_preview_multiplier() -> None:
@@ -899,9 +899,9 @@ def test_adapter_narrow_create_skips_runtime_rebuild_but_clones_local_texture() 
         registry,
         runtime_rebuilders={"material": lambda _root: (_ for _ in ()).throw(AssertionError("runtime rebuild"))},
     )
-    source = replace(_material(), index=0, binding_identity=None)
+    source = replace(_material(), index=0, maya_node=None)
     bound, shader, _ = adapter.create_material("|Model_root", source, narrow=True)
-    assert bound.binding_identity == shader
+    assert bound.maya_node == shader
     assert any(call[0] == "shading_node" and call[1][0] == "file" for call in cmds.calls)
     # The narrow create is not allowed to rebuild the model-wide Material Morph graph.
     assert not any("material_morph" in str(call) for call in cmds.calls)
@@ -1009,7 +1009,7 @@ def test_coordinator_narrow_path_does_not_call_full_read_or_metadata_hooks() -> 
     coordinator._metadata.commit_material_value_patch = commit_value
     materials.apply_material_value_patch = patch_value
 
-    result = coordinator.apply_material_value_patch("|root", target)
+    result = coordinator.update_material("|root", target)
 
     assert isinstance(result, MmdMaterialSpec)
     assert result.name == "edited"
@@ -1041,8 +1041,8 @@ def test_coordinator_narrow_failure_rolls_back_without_full_hooks() -> None:
     backend.rollback_write = rollback
     materials.apply_material_value_patch = patch_value
 
-    with pytest.raises(Exception, match="apply_material_value_patch failed"):
-        coordinator.apply_material_value_patch("|root", replace(prior, name="edited"))
+    with pytest.raises(Exception, match="update_material failed"):
+        coordinator.update_material("|root", replace(prior, name="edited"))
     assert backend.events == ["begin:value", "rollback:value"]
 
 
@@ -1060,7 +1060,7 @@ def test_coordinator_binding_patch_does_not_read_unrelated_materials() -> None:
     )
     materials.apply_material_binding_patch = lambda _root, _old, new: new
 
-    result = coordinator.apply_material_binding_patch("|root", target)
+    result = coordinator.update_material("|root", target)
 
     assert result == target
     assert backend.events == ["begin:binding", "commit:binding"]
@@ -1097,7 +1097,7 @@ def test_coordinator_binding_and_outline_failure_share_one_rollback() -> None:
     materials.apply_material_outline = outline
 
     with pytest.raises(Exception, match="injected outline failure"):
-        coordinator.apply_material_binding_patch("|root", target, outline_enabled=True)
+        coordinator.update_material("|root", target, outline_enabled=True)
 
     assert backend.events == [
         "begin:binding+outline",
@@ -1113,7 +1113,7 @@ def test_coordinator_noop_does_not_open_a_narrow_transaction() -> None:
     coordinator._metadata.read_material_value = lambda _root, _binding, _index: prior  # noqa: E731
     backend.begin_material_value_patch = lambda *_args: backend.events.append("begin:value")  # noqa: E731
     coordinator._metadata.commit_material_value_patch = lambda *_args: backend.events.append("commit:value")  # noqa: E731
-    result = coordinator.apply_material_value_patch("|root", prior)
+    result = coordinator.update_material("|root", prior)
     assert result == prior
     assert backend.events == []
 
@@ -1129,7 +1129,7 @@ def test_coordinator_outline_only_edit_opens_one_narrow_transaction() -> None:
 
     def outline(binding, enabled, edge_size):
         assert (binding, enabled, edge_size) == (
-            prior.binding_identity,
+            prior.maya_node,
             True,
             prior.edge_size,
         )
@@ -1148,7 +1148,7 @@ def test_coordinator_outline_only_edit_opens_one_narrow_transaction() -> None:
     )
     materials.apply_material_outline = outline
 
-    result = coordinator.apply_material_value_patch("|root", prior, outline_enabled=True)
+    result = coordinator.update_material("|root", prior, outline_enabled=True)
 
     assert result == prior
     assert backend.events == ["begin:outline", "apply:outline", "commit:outline"]
@@ -1185,7 +1185,7 @@ def test_selected_reader_requires_registry_ownership_and_matching_index() -> Non
         return [shader]
 
     backend._registry_material_members = members  # type: ignore[method-assign]
-    material = MmdMaterialSpec("A", index=3, binding_identity=shader)
+    material = MmdMaterialSpec("A", index=3, maya_node=shader)
     from mmd_tools.core.constants import ATTR_MMD_MATERIAL_INDEX
 
     cmds.attrs[(shader, ATTR_MMD_MATERIAL_INDEX)] = 3
@@ -1419,18 +1419,19 @@ def test_presenter_value_apply_uses_selected_row_without_full_reload() -> None:
     fixture = TestMaterialPresenter()
     fixture.setUp()
     presenter = fixture.presenter
-    prior = MmdMaterialSpec("A", name_english="A", index=0, binding_identity="shader")
+    prior = MmdMaterialSpec("A", name_english="A", index=0, maya_node="shader")
     coordinator = Mock()
     def selected_read(_root: str, _index: int, _binding: str) -> MmdMaterialSpec:
         return prior
 
-    def apply_value(_root: str, material: MmdMaterialSpec) -> MmdMaterialSpec:
+    def apply_value(
+        _root: str, material: MmdMaterialSpec, *, outline_enabled: bool | None = None
+    ) -> MmdMaterialSpec:
         return material
 
     coordinator.read_material_value.side_effect = selected_read
-    coordinator.apply_material_value_patch.side_effect = apply_value
+    coordinator.update_material.side_effect = apply_value
     coordinator.read_spec.side_effect = AssertionError("full read is forbidden")
-    coordinator.replace_material.side_effect = AssertionError("full replace is forbidden")
     presenter.load_materials = Mock(side_effect=AssertionError("full list reload is forbidden"))
     presenter.authoring_coordinator = coordinator
     presenter.current_material = "shader"
@@ -1475,7 +1476,6 @@ def test_presenter_value_apply_uses_selected_row_without_full_reload() -> None:
 
     assert isinstance(result, MmdMaterialSpec)
     coordinator.read_spec.assert_not_called()
-    coordinator.replace_material.assert_not_called()
     presenter.load_materials.assert_not_called()
     row.setText.assert_called_once()
     assert presenter.has_unsaved_changes is False
@@ -1490,13 +1490,12 @@ def test_presenter_texture_edit_uses_selected_binding_route() -> None:
         name_english="A",
         index=0,
         sphere_texture_path="sphere.png",
-        binding_identity="shader",
+        maya_node="shader",
     )
     coordinator = Mock()
     coordinator.read_material_value.side_effect = lambda _root, _index, _binding: prior  # noqa: E731
-    coordinator.apply_material_binding_patch.side_effect = lambda _root, material: material  # noqa: E731
+    coordinator.update_material.side_effect = lambda _root, material, **_kwargs: material  # noqa: E731
     coordinator.read_spec.side_effect = AssertionError("full read is forbidden")
-    coordinator.replace_material.side_effect = AssertionError("full replace is forbidden")
     presenter.authoring_coordinator = coordinator
     presenter.current_material = "shader"
     presenter.current_material_index = 0
@@ -1533,13 +1532,11 @@ def test_presenter_texture_edit_uses_selected_binding_route() -> None:
 
     presenter._apply_authoring_changes()
 
-    coordinator.apply_material_binding_patch.assert_called_once()
-    replacement = coordinator.apply_material_binding_patch.call_args.args[1]
+    coordinator.update_material.assert_called_once()
+    replacement = coordinator.update_material.call_args.args[1]
     assert replacement.sphere_texture_path is None
     assert replacement.resolved_sphere_texture_path is None
-    coordinator.replace_material.assert_not_called()
     coordinator.read_spec.assert_not_called()
-    coordinator.apply_material_value_patch.assert_not_called()
 
 
 def test_presenter_absolute_aux_texture_path_is_also_resolved() -> None:

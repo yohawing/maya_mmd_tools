@@ -21,7 +21,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_SOURCE_VERTEX_INDICES,
 )
 from mmd_tools.core import maya_attribute_utils
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMorphSpec
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
 from tests.common.maya_plugin_setup import load_mmd_tools_plugin
 
@@ -89,7 +89,7 @@ def main() -> int:
             index=0,
             morph_type="vertex",
             offsets=({"vertex_index": 4, "position_offset": (0.1, 0.0, 0.0)},),
-            binding_identity="vertexNode",
+            maya_node="vertexNode",
         )
         new = replace(
             old,
@@ -220,7 +220,7 @@ def main() -> int:
         delete_plans = _vertex_target_plan(
             adapter,
             cmds.ls(root, long=True)[0],
-            {"emptyNode": replace(empty, binding_identity="emptyNode")},
+            {"emptyNode": replace(empty, maya_node="emptyNode")},
             {},
             [],
             {

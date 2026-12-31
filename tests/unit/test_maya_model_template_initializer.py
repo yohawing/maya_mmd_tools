@@ -188,7 +188,7 @@ class FakeMaterialAuthoring:
             f"{shader}.message",
             f"{registry}.{ATTR_MMD_REGISTRY_MATERIAL_MEMBERS}[0]",
         )
-        return replace(material, binding_identity=shader), shader, shading_group
+        return replace(material, maya_node=shader), shader, shading_group
 
     def _set(self, node: str, attr: str, value: Any, *, string: bool = False) -> None:
         if not self._adapter.attribute_exists(attr, node):
@@ -215,8 +215,8 @@ def test_create_model_initializes_root_registry_bindings_and_display_frames() ->
     assert result.registry.isascii() and not result.registry.startswith("|")
     assert result.spec.model.name == "モデル名"
     assert result.spec.model.name_english == "Model Name"
-    assert result.spec.bones[0].binding_identity.startswith(result.root + "|")
-    assert result.spec.materials[0].binding_identity == "mmdMaterial_0"
+    assert result.spec.bones[0].maya_node.startswith(result.root + "|")
+    assert result.spec.materials[0].maya_node == "mmdMaterial_0"
     assert result.spec.fingerprint() == result.fingerprint
     frames = json.loads(adapter.attrs[(result.root, ATTR_MMD_DISPLAY_FRAMES_JSON)])
     assert frames[0]["elements"] == [{"type": 0, "index": 0}]
@@ -247,7 +247,7 @@ def test_create_semistandard_model_registers_full_rig_and_cube_intent() -> None:
     assert bones_by_name["左つま先ＩＫ"].ik_links[0]["bone"] == bones_by_name["左足首"].index
     assert result.spec.materials[0].name == "Default Material"
     assert len(adapter.list_relatives(result.root, allDescendents=True, type="joint")) == len(result.spec.bones)
-    assert adapter.mesh_calls == [(result.root, result.spec.bones[0].binding_identity, "mmdMaterial_0", "mmdMaterial_0_SG")]
+    assert adapter.mesh_calls == [(result.root, result.spec.bones[0].maya_node, "mmdMaterial_0", "mmdMaterial_0_SG")]
     assert adapter.undo_open_count == adapter.undo_close_count == 1
 
 
