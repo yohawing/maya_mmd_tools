@@ -11,7 +11,7 @@ from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector, _bake_ti
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_curve_fit import bezier_value, _slerp, _angle
 from mmd_tools.adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
-from mmd_tools.services.export_workflow_service import ExportWorkflowRequest
+from mmd_tools.actions.bake_timeline_vmd_export_action import ExportVmdRequest
 from mmd_tools.core.constants import (
     ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON,
     ATTR_MMD_BONE_NAME,
@@ -328,8 +328,6 @@ class TestVmdSceneCollector(MayaTestBase):
             output_path,
             {
                 "current_model_root": None,
-                "require_target": False,
-                "require_current_model": False,
                 "export_format": "vmd",
                 "export_strategy": "bake_timeline",
                 "export_target": "camera",
@@ -377,8 +375,6 @@ class TestVmdSceneCollector(MayaTestBase):
             output_path,
             {
                 "current_model_root": None,
-                "require_target": False,
-                "require_current_model": False,
                 "export_format": "vmd",
                 "export_strategy": "preserve_keys",
                 "export_target": "camera",
@@ -534,7 +530,7 @@ class TestVmdSceneCollector(MayaTestBase):
                 # Bake Timeline deliberately discards imported raw bone keys;
                 # this integration fixture explicitly accepts that loss.
                 "ack_warnings": True,
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
         )
 
@@ -583,7 +579,7 @@ class TestVmdSceneCollector(MayaTestBase):
                 "current_model_root": fresh_root,
                 "export_strategy": "bake_timeline",
                 "frame_range": frame_range,
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
         )
         collected_by_key = {
@@ -607,14 +603,14 @@ class TestVmdSceneCollector(MayaTestBase):
 
     def _export_bake_timeline(self, output_path, options):
         """Run the production Bake Timeline export in one operation."""
-        request = ExportWorkflowRequest(file_path=output_path, options=dict(options))
+        request = ExportVmdRequest(output_path, options)
         return create_maya_bake_timeline_vmd_action().execute_one_shot(
             request, acknowledge_warnings=True
         )
 
     def _export_bake_timeline_payload(self, output_path, options):
         """Parse the final one-shot output after direct atomic publication."""
-        request = ExportWorkflowRequest(file_path=output_path, options=dict(options))
+        request = ExportVmdRequest(output_path, options)
         result = create_maya_bake_timeline_vmd_action().execute_one_shot(
             request, acknowledge_warnings=True
         )

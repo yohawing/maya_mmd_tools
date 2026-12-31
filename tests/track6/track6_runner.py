@@ -1059,7 +1059,7 @@ def run_case(
                 options={
                     "target_model": model_root,
                     "pmx_path": model_path,
-                    "vmd_fps": 30,
+                    "scene_fps": 30,
                 },
             )
             if not ok:

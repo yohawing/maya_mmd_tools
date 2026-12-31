@@ -55,7 +55,7 @@ class TestVmdImporter(MayaTestBase):
         self.assertTrue(kwargs["clear_existing_motion"])
         self.assertEqual(kwargs["target_model"], target_model)
         self.assertEqual(kwargs["reduce_translate_tolerance"], 5.0e-4)
-        self.assertEqual(kwargs["reduce_rotate_tolerance"], 1.0e-4)
+        self.assertEqual(kwargs["reduce_rotate_tolerance_radians"], 1.0e-4)
         self.assertEqual(kwargs["reduce_morph_tolerance"], 1.0e-3)
 
     def test_route_detail_logs_are_debug_while_start_completion_remain_info(self):
@@ -397,7 +397,7 @@ class TestVmdImporter(MayaTestBase):
                     vmd_path,
                     {
                         "scene_animation_only": True,
-                        "create_mmd_control_rig": True,
+                        "use_mmd_control_rig": True,
                         "use_quaternion_interpolation": False,
                         "use_vmd_rotation_time_curve": True,
                     },

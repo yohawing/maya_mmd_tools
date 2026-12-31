@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MMD Control Rig setup is faster on models with many keys, with or without animation layers.
 - Select All, Mirror Pose, and picker selection in the Animator Toolset respond much faster on models that have an MMD Control Rig.
 - VMD export, range bakes between the Control Rig and MMD bones, and PMX import are faster. The exported and baked motion is unchanged.
+- Models and motions are now imported from Python with two plain functions, `mmd_tools.io.import_model()` and `import_vmd()`. Options are ordinary keyword arguments, their defaults no longer depend on the saved UI settings, and failures raise `MMDImportException`. They replace `ImportModelAction`, `ImportVmdAction` and their request and result classes.
+- Materials, bones and morphs can be edited from Python with `update_material()`, `update_bone()` and `update_morph()` of `mmd_tools.model_editor.ModelEditor`. The MMD Editor calls the same functions.
+- Rigid bodies and joints can be read, edited, created, duplicated and deleted from Python with the functions in `mmd_tools.core.physics`, and physics can be turned on and off with `set_physics_enabled()`. The Physics tab calls the same functions.
+- Export settings are now named, typed fields of `mmd_tools.io.ExportRequest` instead of an `options` dictionary. A misspelled name raises `TypeError`.
+- Public Python names now say what they do: models are passed as `model_root` everywhere, `import_vmd()` takes `bake_motion` and `bake_physics`, `ImportResult.profile` is `diagnostics`, and `SceneModelService` is `mmd_tools.scene.SceneModels`. The old names are gone; saved settings and scenes are not affected.
+- Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ### Fixed
 

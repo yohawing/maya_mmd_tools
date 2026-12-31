@@ -1573,7 +1573,7 @@ def native_physics_bake_capture(session: nox.Session) -> None:
     Requires a physics-feature-enabled mmd-anim-ffi via ``--ffi-path`` (sets
     ``MMD_ANIM_FFI_PATH``). Uses mayapy only — no Maya GUI.
 
-    The runner imports with ``bake_mode=True, use_native_physics_bake=True``,
+    The runner imports with ``bake_motion=True, bake_physics=True``,
     writes a non-empty PNG playblast and a JSON report with feature flags,
     physics routing outcome, joint matrix samples, and output paths.
 
@@ -1606,8 +1606,8 @@ def native_physics_bake_route_e2e(session: nox.Session) -> None:
     Requires a physics-feature-enabled mmd-anim-ffi via ``--ffi-path`` (sets
     ``MMD_ANIM_FFI_PATH``). Imports a real physics PMX twice in clean scenes:
 
-    1. baseline: ``bake_mode=True``, ``use_native_physics_bake=False``
-    2. native:   ``bake_mode=True``, ``use_native_physics_bake=True``
+    1. baseline: ``bake_motion=True``, ``bake_physics=False``
+    2. native:   ``bake_motion=True``, ``bake_physics=True``
 
     Fails unless native routing was used and at least one physics-controlled
     bone has a measurable local-transform delta vs baseline.
@@ -1728,7 +1728,7 @@ def humanik_vmd_parity_smoke(session: nox.Session) -> None:
 
     Diagnosis harness only: reproduces the reported divergence between a clean
     VMD import and VMD import ordered around HumanIK setup_and_characterize /
-    enter_source_mode.  Expected initial ``status`` is ``"stop"`` (a divergence
+    set_source.  Expected initial ``status`` is ``"stop"`` (a divergence
     was found), not ``"pass"``.  Pass ``--allow-stop`` to exit 0 on ``"stop"``
     so evidence can be captured without failing CI; omit it for a strict gate
     once the underlying bug is fixed.
@@ -1760,7 +1760,7 @@ def humanik_vmd_import_gate_smoke(session: nox.Session) -> None:
     on the second copy, and verifies VMD import onto the TARGET model is
     refused fail-closed (naming the blocking mode and ``Restore MMD Rig``)
     with scene topology/animCurves left untouched, then verifies the same
-    import succeeds once ``HumanIkFrontendSession.restore_mmd_rig()`` runs.
+    import succeeds once ``HumanIkSession.restore_mmd_rig()`` runs.
     Expected ``status`` is ``"pass"``.
 
     Examples:

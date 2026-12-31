@@ -20,7 +20,7 @@ from mmd_tools.adapters.maya_scene_metadata_backend import (
     MayaSceneMetadataError,
 )
 from mmd_tools.adapters.scene_metadata_adapter import SceneMetadataAdapter, SceneMetadataError
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec, MmdModelSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelInfo, MmdMorphSpec
 from mmd_tools.core.material_read_projection import (
     MaterialAssignmentKind,
     MaterialAssignmentSummary,
@@ -381,7 +381,7 @@ def test_material_list_projection_reads_only_narrow_semantics_with_bounded_calls
 
 def test_material_detail_projection_reuses_selected_semantic_reader() -> None:
     cmds, backend = _backend()
-    material = MmdMaterialSpec("Material", index=0, binding_identity="mat")
+    material = MmdMaterialSpec("Material", index=0, maya_node="mat")
     assignment = MaterialAssignmentSummary(MaterialAssignmentKind.EMPTY, 0, 0)
     expected = MaterialDetailProjection(
         "|root",
@@ -456,7 +456,7 @@ def test_material_value_rollback_skips_global_undo_when_native_failure_precedes_
     cmds.attrs[("mat", "baseColor")] = [(0.1, 0.2, 0.3)]
 
     backend.begin_material_value_patch(
-        "|root", material.binding_identity, material, material
+        "|root", material.maya_node, material, material
     )
     backend.rollback_write("|root")
 
@@ -473,7 +473,7 @@ def test_material_value_rollback_reads_back_partial_native_mutation_before_undo(
     cmds.attrs[("mat", "baseColor")] = [(0.1, 0.2, 0.3)]
 
     backend.begin_material_value_patch(
-        "|root", material.binding_identity, material, target
+        "|root", material.maya_node, material, target
     )
     # A registered native command may have changed one field before returning
     # a transport/protocol/domain failure.
@@ -502,7 +502,7 @@ def test_material_outline_rollback_reads_back_partial_native_mutation_before_und
     material = original.materials[0]
 
     backend.begin_material_value_patch(
-        "|root", material.binding_identity, material, material, False
+        "|root", material.maya_node, material, material, False
     )
     cmds.set_attr("mat.mmd_shader_outline_enabled", True)
     backend.rollback_write("|root")
@@ -722,7 +722,7 @@ def test_morph_authoring_snapshot_shares_binding_observations_once() -> None:
 
     snapshot = backend.read_morph_authoring_snapshot("|root")
 
-    assert snapshot.spec.morphs[0].binding_identity == "morph"
+    assert snapshot.spec.morphs[0].maya_node == "morph"
     assert snapshot.projection.root_identity == "|root"
     assert snapshot.projection.binding_for_index(0).bindings[0].blend_shape_identity == "bs"
     assert snapshot.topology_inspection.valid is True
@@ -746,7 +746,7 @@ def test_morph_authoring_snapshot_reentrant_read_fails_and_context_is_released()
 
     backend.read_model_metadata = original_read_model_metadata
     snapshot = backend.read_morph_authoring_snapshot("|root")
-    assert snapshot.spec.model == MmdModelSpec.from_mapping(original_read_model_metadata("|root"))
+    assert snapshot.spec.model == MmdModelInfo.from_mapping(original_read_model_metadata("|root"))
     assert snapshot.spec.bones == ()
     assert snapshot.spec.materials == ()
 
@@ -823,7 +823,7 @@ def test_unicode_model_and_ordinary_two_bone_metadata() -> None:
 
     assert backend.read_model_metadata("|root")["name"] == "モデル"
     bones = list(backend.iter_bone_metadata("|root"))
-    assert [(bone["index"], bone["binding_identity"]) for bone in bones] == [
+    assert [(bone["index"], bone["maya_node"]) for bone in bones] == [
         (0, "|root|Skeleton|root"),
         (1, "|root|Skeleton|child"),
     ]
@@ -1019,7 +1019,7 @@ def test_legacy_material_discovery_maps_unicode_semantics_and_deduplicates_bindi
             "toon_texture_path": None,
             "resolved_toon_texture_path": None,
             "memo": "memo",
-            "binding_identity": "mat",
+            "maya_node": "mat",
         }
     ]
 
@@ -1063,7 +1063,7 @@ def test_registry_root_comparison_canonicalizes_short_and_long_paths() -> None:
     cmds.connections[("root.mmd_model_registry", None)] = ["registry"]
 
     assert list(backend.iter_material_metadata("root"))[0]["index"] == 0
-    assert list(backend.iter_morph_metadata("root"))[0]["binding_identity"] == "registryMorph"
+    assert list(backend.iter_morph_metadata("root"))[0]["maya_node"] == "registryMorph"
 
 
 def test_valid_pre_material_registry_uses_bounded_legacy_fallback() -> None:
@@ -1369,9 +1369,9 @@ def test_registry_morphs_map_all_raw_offset_types(morph_type: str, offset: dict[
     spec = MmdMorphSpec.from_mapping(metadata)
     assert metadata["name"] == "モーフ0"
     assert metadata["morph_type"] == morph_type
-    assert metadata["binding_identity"] == "morph"
+    assert metadata["maya_node"] == "morph"
     assert metadata["offsets"][0].keys() == offset.keys()
-    assert spec.binding_identity == "morph"
+    assert spec.maya_node == "morph"
     if morph_type in {"flip", "impulse"}:
         assert metadata["runtime_capability"] == "unsupported"
         assert metadata["loss_policy"] == "reject"
@@ -1389,7 +1389,7 @@ def test_legacy_morph_discovery_is_limited_to_exact_root_ownership() -> None:
     cmds.nodes.add("|otherRoot")
     cmds.connections[("other.mmd_model_root", None)] = ["|otherRoot"]
 
-    assert [item["binding_identity"] for item in backend.iter_morph_metadata("|root")] == ["owned"]
+    assert [item["maya_node"] for item in backend.iter_morph_metadata("|root")] == ["owned"]
 
 
 def test_vertex_blendshape_source_mapping_falls_back_to_identity() -> None:
@@ -1778,7 +1778,7 @@ def test_bone_optional_payloads_clear_and_can_be_reenabled_transactionally() -> 
         external_parent_key=None,
         ik_target_index=None,
         ik_loop_count=0,
-        ik_limit_radian=None,
+        ik_limit_radians=None,
         ik_links=(),
     )
     cleared = replace(original, bones=(original.bones[0], cleared_bone))
@@ -1819,7 +1819,7 @@ def test_bone_optional_payloads_can_be_enabled_after_base_registration() -> None
         external_parent_key=37,
         ik_target_index=0,
         ik_loop_count=7,
-        ik_limit_radian=0.5,
+        ik_limit_radians=0.5,
         ik_links=({"bone": 0, "limit_enabled": False},),
     )
     for attr in (
@@ -2072,7 +2072,7 @@ def test_rebase_write_bindings_rejects_binding_or_index_mismatch_without_writes(
     original = adapter.read_spec("|root")
     mismatched = replace(
         original,
-        materials=(replace(original.materials[0], binding_identity="otherMaterial"),),
+        materials=(replace(original.materials[0], maya_node="otherMaterial"),),
     )
 
     backend.begin_write("|root")
@@ -2086,7 +2086,7 @@ def test_rebase_write_bindings_rejects_binding_or_index_mismatch_without_writes(
 @pytest.mark.parametrize("mismatch", [False, True])
 def test_selected_bone_structure_writes_only_one_joint_and_verifies_commit(monkeypatch, mismatch):
     from tests.unit.test_maya_model_authoring_coordinator import (
-        MayaModelAuthoringCoordinatorError,
+        ModelEditorError,
         _coordinator,
     )
 
@@ -2098,22 +2098,22 @@ def test_selected_bone_structure_writes_only_one_joint_and_verifies_commit(monke
     monkeypatch.setattr(adapter, "read_spec", lambda _: pytest.fail("full read"))
     monkeypatch.setattr(backend, "begin_write", lambda _: pytest.fail("full write"))
     original, refs = coordinator.read_bone_for_edit("|root", 1, "|root|child")
-    assert coordinator.replace_bone_semantic("|root", original) == original
+    assert coordinator.update_bone("|root", original) == original
     assert not cmds.write_history
     target = replace(
         original, flags=int(PmxBoneFlag.IK | PmxBoneFlag.GRANT_PARENT_ROTATE),
         grant_parent_index=0, grant_ratio=0.5, ik_target_index=0,
-        ik_loop_count=7, ik_limit_radian=0.5, ik_links=({"bone": 0, "limit_enabled": False},),
+        ik_loop_count=7, ik_limit_radians=0.5, ik_links=({"bone": 0, "limit_enabled": False},),
         transform_layer=2,
     )
     if mismatch:
         cmds.ignore_set_path = "|root|child.mmd_deform_layer"
-        with pytest.raises(MayaModelAuthoringCoordinatorError, match="fingerprint mismatch") as error:
-            coordinator.replace_bone_semantic("|root", target)
+        with pytest.raises(ModelEditorError, match="fingerprint mismatch") as error:
+            coordinator.update_bone("|root", target)
         assert "rollback failed" not in str(error.value)
         assert cmds.undo_count == 1
     else:
-        assert coordinator.replace_bone_semantic("|root", target) == target
+        assert coordinator.update_bone("|root", target) == target
     assert {path.split(".")[0] for path in cmds.write_history} == {"|root|child"}
     assert not cmds.undo_chunk_open
     assert backend.read_bone_strict("|root", "|root|child", 1, refs) == (original if mismatch else target)

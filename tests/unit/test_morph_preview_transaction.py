@@ -6,9 +6,9 @@ import json
 
 import pytest
 
-from mmd_tools.adapters.maya_model_authoring_coordinator import (
-    MayaModelAuthoringCoordinator,
-    MayaModelAuthoringCoordinatorError,
+from mmd_tools.model_editor import (
+    ModelEditor,
+    ModelEditorError,
 )
 from mmd_tools.adapters.maya_scene_metadata_backend import (
     MayaSceneMetadataBackend,
@@ -215,11 +215,11 @@ def test_session_identity_rejects_retargeting():
 def test_coordinator_update_failure_rolls_back_once_and_never_commits():
     backend = Mock()
     backend.apply_morph_preview.side_effect = RuntimeError("write failed")
-    coordinator = object.__new__(MayaModelAuthoringCoordinator)
+    coordinator = object.__new__(ModelEditor)
     coordinator._backend = backend
     session = SimpleNamespace(root="|root", targets=("|controller.inputWeight[0]",))
 
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="write failed"):
+    with pytest.raises(ModelEditorError, match="write failed"):
         coordinator.update_morph_preview(session, 0.4)
 
     backend.rollback_morph_preview.assert_called_once_with("|root", session)
@@ -233,7 +233,7 @@ def test_synchronous_reset_orders_begin_apply_commit_without_full_read():
     )
     backend.begin_morph_preview.return_value = session
     backend.apply_morph_preview.return_value = 1
-    coordinator = object.__new__(MayaModelAuthoringCoordinator)
+    coordinator = object.__new__(ModelEditor)
     coordinator._backend = backend
 
     assert coordinator.reset_morph_preview(

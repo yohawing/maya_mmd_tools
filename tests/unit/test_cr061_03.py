@@ -90,19 +90,19 @@ class TestControlRigImportPreflight(unittest.TestCase):
 
     def test_default_off_is_forwarded_by_converter_context(self):
         context = self.converter._import_context(_fake_vmd_data(), target_model="|model")
-        self.assertFalse(context.create_mmd_control_rig)
+        self.assertFalse(context.use_mmd_control_rig)
 
     def test_sparse_quaternion_policy_defaults_to_control_rig_only(self):
         self.assertFalse(_resolve_quaternion_interpolation({}))
-        self.assertTrue(_resolve_quaternion_interpolation({"create_mmd_control_rig": True}))
+        self.assertTrue(_resolve_quaternion_interpolation({"use_mmd_control_rig": True}))
         self.assertFalse(
             _resolve_quaternion_interpolation(
-                {"create_mmd_control_rig": True, "use_quaternion_interpolation": False}
+                {"use_mmd_control_rig": True, "use_quaternion_interpolation": False}
             )
         )
         self.assertTrue(
             _resolve_quaternion_interpolation(
-                {"create_mmd_control_rig": False, "use_quaternion_interpolation": True}
+                {"use_mmd_control_rig": False, "use_quaternion_interpolation": True}
             )
         )
 
@@ -124,7 +124,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
             def save(self):
                 return None
 
-        self.assertFalse(SettingsService(Store()).build_vmd_import_options()["create_mmd_control_rig"])
+        self.assertFalse(SettingsService(Store()).build_vmd_import_options()["use_mmd_control_rig"])
 
     def test_bake_mode_and_control_rig_rejected_before_scene_mutation(self):
         profile = {}
@@ -136,8 +136,8 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 self.converter.convert(
                     _fake_vmd_data(),
                     target_model="|model",
-                    bake_mode=True,
-                    create_mmd_control_rig=True,
+                    bake_motion=True,
+                    use_mmd_control_rig=True,
                     profile=profile,
                 )
         self.assertEqual(raised.exception.reason_code, "control_rig_bake_mode_conflict")
@@ -165,7 +165,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 self.converter.convert(
                     _fake_vmd_data(),
                     target_model="|model",
-                    create_mmd_control_rig=True,
+                    use_mmd_control_rig=True,
                 )
             )
         anim_layer.assert_not_called()
@@ -212,7 +212,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 self.converter.convert(
                     _fake_vmd_data([frame]),
                     target_model="|model",
-                    create_mmd_control_rig=True,
+                    use_mmd_control_rig=True,
                     clear_existing_motion=False,
                     profile=profile,
                 )
@@ -510,7 +510,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
             )
             build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
             enter = stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit")
+                patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig")
             )
             self.converter._prepare_mmd_control_rig_import("|model", vmd_data=_fake_vmd_data())
         build.assert_not_called()
@@ -537,7 +537,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
             stack.enter_context(
                 patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig", side_effect=build_rig)
             )
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit"))
+            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
                 patch.object(self.converter, "_capture_mmd_control_rig_scene_snapshot", return_value={})
@@ -812,7 +812,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
             )
             build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
             enter = stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit")
+                patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig")
             )
             remove = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
@@ -869,7 +869,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
             )
             stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit"))
+            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
             stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
@@ -926,7 +926,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
             )
             stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit"))
+            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
             stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
@@ -966,7 +966,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
             )
             build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit"))
+            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
             stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.restore_mmd_control_rig_attached"))
             remove = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
@@ -1000,7 +1000,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
             )
             build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            enter = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit"))
+            enter = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             self.converter.bone_name_mapping = {}
             self.converter._prepare_mmd_control_rig_import(

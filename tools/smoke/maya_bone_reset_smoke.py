@@ -40,9 +40,9 @@ def run(output: Path | None = None) -> dict[str, Any]:
         )
         root = created.root
         original = composition.metadata_adapter.read_spec(root)
-        if len(original.bones) != 1 or original.bones[0].binding_identity is None:
+        if len(original.bones) != 1 or original.bones[0].maya_node is None:
             raise AssertionError("basic template did not create one bound root bone")
-        root_joint = original.bones[0].binding_identity
+        root_joint = original.bones[0].maya_node
 
         child = cmds.createNode("joint", name="boneResetSmokeChild", parent=root_joint)
         child = (cmds.ls(child, long=True) or [child])[0]
@@ -69,20 +69,20 @@ def run(output: Path | None = None) -> dict[str, Any]:
         if indices != [0, 1]:
             raise AssertionError(f"bone indices are not contiguous: {indices}")
         child_bone = next(
-            (bone for bone in observed.bones if bone.binding_identity == child),
+            (bone for bone in observed.bones if bone.maya_node == child),
             None,
         )
         if child_bone is None:
             raise AssertionError("added child metadata is missing after reset")
-        if not _close(child_bone.rest_position, (1.0, 2.0, -3.0)):
-            raise AssertionError(f"child rest position did not apply Z conversion: {child_bone.rest_position}")
+        if not _close(child_bone.pmx_rest_position, (1.0, 2.0, -3.0)):
+            raise AssertionError(f"child rest position did not apply Z conversion: {child_bone.pmx_rest_position}")
         if child_bone.connect_bone_index is not None or not _close(child_bone.tail_offset, (0.0, -1.0, 0.0)):
             raise AssertionError(f"new leaf tail derivation mismatch: {child_bone}")
         root_bone = observed.bones[0]
         if root_bone.tail_offset != original.bones[0].tail_offset or root_bone.connect_bone_index != original.bones[0].connect_bone_index:
             raise AssertionError("existing root tail semantics changed during reset")
-        if not _close(root_bone.rest_position, (0.25, 0.0, 0.0)):
-            raise AssertionError(f"animated current-frame root rest mismatch: {root_bone.rest_position}")
+        if not _close(root_bone.pmx_rest_position, (0.25, 0.0, 0.0)):
+            raise AssertionError(f"animated current-frame root rest mismatch: {root_bone.pmx_rest_position}")
 
         # The reset coordinator owns one undo chunk, so a single undo restores
         # the preflight fingerprint and leaves the newly-created child unbound.
@@ -90,7 +90,7 @@ def run(output: Path | None = None) -> dict[str, Any]:
         restored = composition.metadata_adapter.read_spec(root)
         if restored.fingerprint() != original.fingerprint():
             raise AssertionError("undo did not restore the original metadata fingerprint")
-        if any(bone.binding_identity == child for bone in restored.bones):
+        if any(bone.maya_node == child for bone in restored.bones):
             raise AssertionError("undo left the added child registered")
 
         report = {
@@ -101,8 +101,8 @@ def run(output: Path | None = None) -> dict[str, Any]:
             "warnings": list(plan.warnings),
             "addedBindings": list(plan.added_bindings),
             "indicesAfterReset": indices,
-            "childRest": list(child_bone.rest_position),
-            "rootRest": list(root_bone.rest_position),
+            "childRest": list(child_bone.pmx_rest_position),
+            "rootRest": list(root_bone.pmx_rest_position),
             "undoRestoredFingerprint": True,
             "childUnregisteredAfterUndo": True,
         }

@@ -12,7 +12,7 @@ description: インストール、インポート、表示、物理で問題が�
 | モデルのインポートが`PMX import requires C++ Fast Load`で失敗する | Mayaのバージョン、インストール先の`maya_mmd_tools`フォルダ | Maya 2024〜2027か確かめ、リリースZIPから再インストールする |
 | `MMD Render`を選んでも標準表示のままになる | スクリプトエディタの`This model has no MMD render data` | DirectX 11で、新しいシーンにモデルを読み込み直す |
 | `MMD Render`が`Could not use MMD rendering`と警告して標準表示に戻る | 警告に続く`Reason:` | 理由を確認し、DirectX 11で動いているか確かめる |
-| テクスチャが表示されない、モデルが透明になる | テクスチャパスの非ASCII文字、テクスチャファイルの有無 | [テクスチャパスを修復する](/guides/import-model#非asciiのテクスチャパスを修復する)の手順で参照先を直す |
+| テクスチャが表示されない、モデルが透明になる | テクスチャパスの非ASCII文字、テクスチャファイルの有無 | [テクスチャパスを修復する](/guides/import-model#非asciiのテクスチャパスを修復する)の手順で参照先を直す。参照先にファイルがない場合は元の場所に戻して読み込み直すか、MMD Editorの`Material`（材質）タブの[`Texture Path`](/guides/editing#マテリアルを編集する)で選び直す |
 | `Repair Texture Paths`で対象モデルの選択を求められる | MMD Editorの`Current Model`（現在のモデル） | 対象モデルを`Current Model`にしてから再実行する |
 | VMDが`VMD model motion requires a current model`で読み込めない | MMD Editorの`Current Model` | 適用先のモデルを`Current Model`に選んでから読み込む |
 | ドロップしたVMD・VPDが`select one MMD model before dropping`で適用されない | シーン内のMMDモデルの数と選択状態 | 適用先のモデルをMayaで1体だけ選んでからドロップし直す |

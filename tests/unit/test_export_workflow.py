@@ -14,6 +14,7 @@ install_maya_stub(profile="headless")
 
 from mmd_tools.actions.bake_timeline_vmd_export_action import (  # noqa: E402
     BakeTimelineVmdExportAction,
+    ExportVmdRequest,
     VmdExportDiscovery,
     _vmd_model_name_with_fallback,
 )
@@ -21,9 +22,9 @@ from mmd_tools.actions.export_vpd_action import (  # noqa: E402
     ExportVpdAction,
 )
 from mmd_tools.core.vmd_data import VmdData  # noqa: E402
-from mmd_tools.services.export_workflow_service import (  # noqa: E402
-    ExportWorkflowRequest,
-    ExportWorkflowService,
+from mmd_tools.io.exporter import (  # noqa: E402
+    ExportRequest,
+    Exporter,
     STATE_BLOCKED,
     STATE_CANCELLED,
     STATE_FAILED,
@@ -230,11 +231,11 @@ class ExportWorkflowTests(unittest.TestCase):
         boundary = _VmdBoundary()
         action = BakeTimelineVmdExportAction(boundary)
         with mock.patch(
-            "mmd_tools.services.export_workflow_service.create_maya_bake_timeline_vmd_action",
+            "mmd_tools.io.exporter.create_maya_bake_timeline_vmd_action",
             return_value=action,
         ), tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "motion.vmd"
-            result = self._service().execute(self._vmd_request(target))
+            result = self._service().export(self._vmd_request(target))
             self.assertTrue(result.succeeded, result.error)
             self.assertEqual(boundary.collect_calls, 1)
             self.assertGreaterEqual(boundary.close_calls, 1)
@@ -245,7 +246,7 @@ class ExportWorkflowTests(unittest.TestCase):
         action = mock.MagicMock()
         action.__bool__.return_value = False
         with mock.patch(
-            "mmd_tools.services.export_workflow_service.create_maya_bake_timeline_vmd_action",
+            "mmd_tools.io.exporter.create_maya_bake_timeline_vmd_action",
         ) as factory:
             self.assertIs(self._service(vmd_action=action).vmd_action, action)
         factory.assert_not_called()
@@ -255,8 +256,8 @@ class ExportWorkflowTests(unittest.TestCase):
             [sys.executable, "-c", (
                 "import sys; "
                 "sys.modules['maya'] = None; "
-                "from mmd_tools.services import ExportWorkflowService; "
-                "service = ExportWorkflowService(vpd_action=object()); "
+                "from mmd_tools.io import Exporter; "
+                "service = Exporter(vpd_action=object()); "
                 "assert callable(service.vmd_action.execute_one_shot); "
                 "assert sys.modules['maya'] is None; "
                 "assert not any(n.startswith('maya.') for n in sys.modules)"
@@ -269,7 +270,7 @@ class ExportWorkflowTests(unittest.TestCase):
     def _service(
         self, *, model_action=None, vmd_action=None, vpd_action=None, scene_preflight=None
     ):
-        return ExportWorkflowService(
+        return Exporter(
             scene_preflight=scene_preflight
             or ScenePreflight(scene_service=_SceneService(), ownership_checker=lambda _target: {}),
             model_action=model_action,
@@ -278,9 +279,13 @@ class ExportWorkflowTests(unittest.TestCase):
         )
 
     def _vmd_request(self, target, **extra_options):
-        options = {"export_format": "vmd", "target_model": "model_ROOT"}
-        options.update(extra_options)
-        return ExportWorkflowRequest(str(target), options)
+        return ExportRequest(
+            str(target), export_format="vmd", model_root="model_ROOT", **extra_options
+        )
+
+    def _action_request(self, target, **extra_options):
+        options = {"export_format": "vmd", "target_model": "model_ROOT", **extra_options}
+        return ExportVmdRequest(str(target), options)
 
     def _assert_vmd_boundary_failure(self, result, boundary, target):
         self.assertEqual(result.state, STATE_FAILED)
@@ -297,9 +302,9 @@ class ExportWorkflowTests(unittest.TestCase):
 
     def test_pmx_collects_once_and_delegates_one_action(self):
         action = _ModelAction()
-        result = self._service(model_action=action).execute(
-            ExportWorkflowRequest(
-                "model.pmx", {"export_format": "pmx", "target_model": "model_ROOT"}
+        result = self._service(model_action=action).export(
+            ExportRequest(
+                "model.pmx", export_format="pmx", model_root="model_ROOT"
             )
         )
 
@@ -314,15 +319,12 @@ class ExportWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "motion.vmd"
             target.write_bytes(b"old target")
-            result = service.execute(
-                ExportWorkflowRequest(
+            result = service.export(
+                ExportRequest(
                     str(target),
-                    {
-                        "export_format": "vmd",
-                        "current_model_root": "model_ROOT",
-                        "require_current_model": True,
-                        "require_target": True,
-                    },
+                    export_format="vmd",
+                    model_root="model_ROOT",
+                    require_model=True,
                 )
             )
 
@@ -341,15 +343,12 @@ class ExportWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "pose.vpd"
             target.write_bytes(b"old target")
-            result = self._service(vpd_action=action).execute(
-                ExportWorkflowRequest(
+            result = self._service(vpd_action=action).export(
+                ExportRequest(
                     str(target),
-                    {
-                        "export_format": "vpd",
-                        "current_model_root": "model_ROOT",
-                        "require_current_model": True,
-                        "require_target": True,
-                    },
+                    export_format="vpd",
+                    model_root="model_ROOT",
+                    require_model=True,
                 )
             )
 
@@ -371,16 +370,13 @@ class ExportWorkflowTests(unittest.TestCase):
             ),
         )
         with tempfile.TemporaryDirectory() as directory:
-            result = service.execute(
-                ExportWorkflowRequest(
+            result = service.export(
+                ExportRequest(
                     str(Path(directory) / "pose.vpd"),
-                    {
-                        "export_format": "vpd",
-                        "export_strategy": "current_pose",
-                        "current_model_root": "model_ROOT",
-                        "require_current_model": True,
-                        "require_target": True,
-                    },
+                    export_format="vpd",
+                    export_strategy="current_pose",
+                    model_root="model_ROOT",
+                    require_model=True,
                 )
             )
 
@@ -399,16 +395,13 @@ class ExportWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "pose.vpd"
             target.write_bytes(b"old target")
-            result = self._service(vpd_action=_VpdAction()).execute(
-                ExportWorkflowRequest(
+            result = self._service(vpd_action=_VpdAction()).export(
+                ExportRequest(
                     str(target),
-                    {
-                        "export_format": "vpd",
-                        "current_model_root": "model_ROOT",
-                        "require_current_model": True,
-                        "_cancel_requested": cancel_requested,
-                    },
-                )
+                    export_format="vpd",
+                    model_root="model_ROOT",
+                ),
+                cancel_requested=cancel_requested,
             )
 
             self.assertEqual(result.state, STATE_CANCELLED)
@@ -433,7 +426,7 @@ class ExportWorkflowTests(unittest.TestCase):
             result = BakeTimelineVmdExportAction(
                 UnicodeModelBoundary()
             ).execute_one_shot(
-                self._vmd_request(target),
+                self._action_request(target),
                 acknowledge_warnings=True,
                 write_report=False,
             )
@@ -470,8 +463,8 @@ class ExportWorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "motion.vmd"
             result = service.prepare_vmd(
-                ExportWorkflowRequest(
-                    str(target), {"export_format": "vmd", "target_model": "model_ROOT"}
+                ExportRequest(
+                    str(target), export_format="vmd", model_root="model_ROOT"
                 )
             )
 
@@ -494,16 +487,13 @@ class ExportWorkflowTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "motion.vmd"
-            result = service.execute(
-                ExportWorkflowRequest(
+            result = service.export(
+                ExportRequest(
                     str(target),
-                    {
-                        "export_format": "vmd",
-                        "export_strategy": "bake_timeline",
-                        "current_model_root": "model_ROOT",
-                        "require_current_model": True,
-                        "require_target": True,
-                    },
+                    export_format="vmd",
+                    export_strategy="bake_timeline",
+                    model_root="model_ROOT",
+                    require_model=True,
                 )
             )
 
@@ -524,7 +514,7 @@ class ExportWorkflowTests(unittest.TestCase):
             target.write_bytes(b"original")
             result = self._service(
                 vmd_action=BakeTimelineVmdExportAction(boundary)
-            ).execute(
+            ).export(
                 self._vmd_request(target)
             )
 
@@ -544,7 +534,7 @@ class ExportWorkflowTests(unittest.TestCase):
             {
                 "export_format": "vmd",
                 "export_target": "camera",
-                "target_model": "model_ROOT",
+                "current_model_root": "model_ROOT",
                 "file_path": "scene.vmd",
             }
         )
@@ -553,16 +543,14 @@ class ExportWorkflowTests(unittest.TestCase):
         self.assertEqual(result.metadata["export_target"], "camera")
 
     def test_camera_preserve_keys_strategy_survives_workflow_normalization(self):
-        request = ExportWorkflowRequest(
+        request = ExportRequest(
             "camera.vmd",
-            {
-                "export_format": "vmd",
-                "export_target": "camera",
-                "export_strategy": "preserve_keys",
-            },
+            export_format="vmd",
+            export_target="camera",
+            export_strategy="preserve_keys",
         )
 
-        options = ExportWorkflowService._options(request)
+        options = Exporter._options(request)
 
         self.assertEqual(options["export_strategy"], "preserve_keys")
 
@@ -572,7 +560,7 @@ class ExportWorkflowTests(unittest.TestCase):
                 "export_format": "vmd",
                 "export_target": "character",
                 "export_strategy": "preserve_keys",
-                "target_model": "model_ROOT",
+                "current_model_root": "model_ROOT",
                 "file_path": "motion.vmd",
             }
         )
@@ -587,7 +575,7 @@ class ExportWorkflowTests(unittest.TestCase):
                 "export_target": "camera",
                 "export_strategy": "preserve_keys",
                 "frame_range": (2, 8),
-                "target_model": "model_ROOT",
+                "current_model_root": "model_ROOT",
                 "file_path": "camera.vmd",
             }
         )
@@ -602,7 +590,7 @@ class ExportWorkflowTests(unittest.TestCase):
             {
                 "export_format": "vmd",
                 "export_target": "light",
-                "target_model": "model_ROOT",
+                "current_model_root": "model_ROOT",
                 "file_path": "light.vmd",
             }
         )
@@ -621,7 +609,7 @@ class ExportWorkflowTests(unittest.TestCase):
             ):
                 result = self._service(
                     vmd_action=BakeTimelineVmdExportAction(boundary)
-                ).execute(self._vmd_request(target))
+                ).export(self._vmd_request(target))
 
             self._assert_vmd_boundary_failure(result, boundary, target)
             self.assertIn("collect", result.completed_phases)
@@ -638,7 +626,7 @@ class ExportWorkflowTests(unittest.TestCase):
             ):
                 result = self._service(
                     vmd_action=BakeTimelineVmdExportAction(boundary)
-                ).execute(self._vmd_request(target))
+                ).export(self._vmd_request(target))
 
             self._assert_vmd_boundary_failure(result, boundary, target)
             self.assertIn("encode", result.completed_phases)
@@ -667,7 +655,7 @@ class ExportWorkflowTests(unittest.TestCase):
             ):
                 result = self._service(
                     vmd_action=BakeTimelineVmdExportAction(boundary)
-                ).execute(self._vmd_request(target))
+                ).export(self._vmd_request(target))
 
             self._assert_vmd_boundary_failure(result, boundary, target)
             self.assertIn("flush", result.completed_phases)
@@ -684,7 +672,7 @@ class ExportWorkflowTests(unittest.TestCase):
             ):
                 result = self._service(
                     vmd_action=BakeTimelineVmdExportAction(boundary)
-                ).execute(self._vmd_request(target))
+                ).export(self._vmd_request(target))
 
             self._assert_vmd_boundary_failure(result, boundary, target)
             self.assertIn("output_verify", result.completed_phases)
@@ -724,12 +712,12 @@ class ExportWorkflowTests(unittest.TestCase):
                 if patcher is None:
                     result = self._service(
                         vmd_action=BakeTimelineVmdExportAction(boundary)
-                    ).execute(request)
+                    ).export(request)
                 else:
                     with patcher:
                         result = self._service(
                             vmd_action=BakeTimelineVmdExportAction(boundary)
-                        ).execute(request)
+                        ).export(request)
 
                 self._assert_vmd_boundary_failure(result, boundary, target)
                 self.assertIsInstance(result.error, error_type)
@@ -760,7 +748,7 @@ class ExportWorkflowTests(unittest.TestCase):
                 action_module.os, "replace", side_effect=replace
             ):
                 result = action.execute_one_shot(
-                    self._vmd_request(target, validation_report_dir=str(report_directory))
+                    self._action_request(target, validation_report_dir=str(report_directory))
                 )
 
             self.assertTrue(result.succeeded, result.error)
@@ -779,7 +767,7 @@ class ExportWorkflowTests(unittest.TestCase):
                 side_effect=OSError("report directory denied"),
             ):
                 result = BakeTimelineVmdExportAction(boundary).execute_one_shot(
-                    self._vmd_request(
+                    self._action_request(
                         target,
                         validation_report_dir=str(Path(directory) / "report"),
                     )
@@ -814,7 +802,7 @@ class ExportWorkflowTests(unittest.TestCase):
             ):
                 result = self._service(
                     vmd_action=BakeTimelineVmdExportAction(boundary)
-                ).execute(
+                ).export(
                     self._vmd_request(target, validation_report_dir=str(report_directory)),
                     warning_callback=lambda _report: False,
                 )
@@ -856,7 +844,7 @@ class ExportWorkflowTests(unittest.TestCase):
             result = self._service(
                 vmd_action=BakeTimelineVmdExportAction(boundary),
                 scene_preflight=_WarningScenePreflight(warning),
-            ).execute(self._vmd_request(target), warning_callback=lambda _report: False)
+            ).export(self._vmd_request(target), warning_callback=lambda _report: False)
 
             self.assertEqual(result.state, STATE_BLOCKED)
             self.assertEqual(target.read_bytes(), b"original")
@@ -878,7 +866,7 @@ class ExportWorkflowTests(unittest.TestCase):
             success_boundary = _VmdBoundary()
             success = self._service(
                 vmd_action=BakeTimelineVmdExportAction(success_boundary)
-            ).execute(
+            ).export(
                 self._vmd_request(
                     success_target,
                     validation_report_dir=str(success_report_directory),
@@ -906,7 +894,7 @@ class ExportWorkflowTests(unittest.TestCase):
             ):
                 failure = self._service(
                     vmd_action=BakeTimelineVmdExportAction(_VmdBoundary())
-                ).execute(
+                ).export(
                     self._vmd_request(
                         failure_target,
                         validation_report_dir=str(failure_report_directory),
@@ -932,7 +920,7 @@ class ExportWorkflowTests(unittest.TestCase):
             target = Path(directory) / "direct.vmd"
             report_directory = Path(directory) / "direct-report"
             result = BakeTimelineVmdExportAction(_VmdBoundary()).execute_one_shot(
-                self._vmd_request(
+                self._action_request(
                     target,
                     validation_report_dir=str(report_directory),
                     validation_report_evidence={"fixture": "direct-one-shot"},
@@ -950,12 +938,12 @@ class ExportWorkflowTests(unittest.TestCase):
 
     def test_scene_block_stops_before_action(self):
         boundary = _VmdBoundary()
-        service = ExportWorkflowService(
+        service = Exporter(
             scene_preflight=ScenePreflight(scene_service=_SceneService()),
             vmd_action=BakeTimelineVmdExportAction(boundary),
         )
-        result = service.execute(
-            ExportWorkflowRequest("motion.vmd", {"export_format": "vmd"})
+        result = service.export(
+            ExportRequest("motion.vmd", export_format="vmd")
         )
         self.assertEqual(result.state, STATE_BLOCKED)
         self.assertEqual(boundary.collect_calls, 0)
@@ -973,9 +961,9 @@ class ExportWorkflowTests(unittest.TestCase):
                     },
                 )()
 
-        result = self._service(model_action=FailingModelAction()).execute(
-            ExportWorkflowRequest(
-                "model.pmx", {"export_format": "pmx", "target_model": "model_ROOT"}
+        result = self._service(model_action=FailingModelAction()).export(
+            ExportRequest(
+                "model.pmx", export_format="pmx", model_root="model_ROOT"
             )
         )
         self.assertEqual(result.state, STATE_FAILED)

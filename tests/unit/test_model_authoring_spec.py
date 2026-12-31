@@ -4,18 +4,18 @@ from copy import deepcopy
 
 import pytest
 
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo(
             name="モデル_日本語",
             name_english="Model",
             comment="コメント",
@@ -28,7 +28,7 @@ def _spec() -> MmdModelAuthoringSpec:
                 index=1,
                 parent_index=0,
                 external_parent_key=-1,
-                binding_identity="|root|child",
+                maya_node="|root|child",
             ),
         ),
         materials=(
@@ -53,7 +53,7 @@ def _spec() -> MmdModelAuthoringSpec:
 def test_unicode_round_trip_and_stable_fingerprint() -> None:
     spec = _spec()
     payload = spec.to_mapping()
-    restored = MmdModelAuthoringSpec.from_mapping(deepcopy(payload))
+    restored = MmdModelSpec.from_mapping(deepcopy(payload))
 
     assert restored == spec
     assert restored.to_mapping() == payload
@@ -63,13 +63,13 @@ def test_unicode_round_trip_and_stable_fingerprint() -> None:
 
 
 def test_collection_order_is_canonicalized_by_explicit_index() -> None:
-    first = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    first = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=(MmdBoneSpec("child", index=2), MmdBoneSpec("root", index=0)),
         materials=(MmdMaterialSpec("second", index=3), MmdMaterialSpec("first", index=1)),
     )
-    second = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    second = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=tuple(reversed(first.bones)),
         materials=tuple(reversed(first.materials)),
     )
@@ -108,36 +108,36 @@ def test_parser_fails_closed(mutator, error) -> None:
     payload = _spec().to_mapping()
     mutator(payload)
     with pytest.raises(error):
-        MmdModelAuthoringSpec.from_mapping(payload)
+        MmdModelSpec.from_mapping(payload)
 
 
 def test_material_and_morph_indices_must_be_unique() -> None:
     first = MmdMaterialSpec(name="one", index=0)
     second = MmdMaterialSpec(name="two", index=0)
     with pytest.raises(ValueError, match="duplicate"):
-        MmdModelAuthoringSpec(MmdModelSpec("model"), materials=(first, second))
+        MmdModelSpec(MmdModelInfo("model"), materials=(first, second))
 
 
 def test_material_binding_identity_round_trip_and_legacy_mapping_normalization() -> None:
-    material = MmdMaterialSpec(name="材質", binding_identity="|modelRoot|materialSG")
+    material = MmdMaterialSpec(name="材質", maya_node="|modelRoot|materialSG")
     payload = material.to_mapping()
     restored = MmdMaterialSpec.from_mapping(payload)
 
-    assert payload["binding_identity"] == "|modelRoot|materialSG"
+    assert payload["maya_node"] == "|modelRoot|materialSG"
     assert restored == material
     assert restored.to_mapping() == payload
 
     legacy_payload = dict(payload)
-    legacy_payload.pop("binding_identity")
+    legacy_payload.pop("maya_node")
     legacy_restored = MmdMaterialSpec.from_mapping(legacy_payload)
-    assert legacy_restored.binding_identity is None
-    assert legacy_restored.to_mapping()["binding_identity"] is None
+    assert legacy_restored.maya_node is None
+    assert legacy_restored.to_mapping()["maya_node"] is None
 
 
 @pytest.mark.parametrize("value", ["", 1, False, [], {}])
 def test_material_binding_identity_rejects_empty_or_non_string(value) -> None:
     with pytest.raises((TypeError, ValueError)):
-        MmdMaterialSpec(name="材質", binding_identity=value)
+        MmdMaterialSpec(name="材質", maya_node=value)
 
 
 def test_loss_policy_uses_validation_vocabulary() -> None:

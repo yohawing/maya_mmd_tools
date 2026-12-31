@@ -50,11 +50,11 @@ def _choose_model(cmds, targets, default, info, action, blocker):
 def _ask_target(cmds, info, action, with_camera):
     """Let the user pick the clip target; the selected model is the default."""
     from mmd_tools.core import mmd_time_editor
-    from mmd_tools.services.scene_model_service import SceneModelService
+    from mmd_tools.scene import SceneModels
 
-    service = SceneModelService(cmds_module=cmds)
-    targets = list(service.list_mmd_models())
-    selected = service.resolve_model_from_selection(targets)
+    service = SceneModels(cmds_module=cmds)
+    targets = list(service.list_model_roots())
+    selected = service.get_selected_model_root(targets)
     if with_camera and cmds.ls("*.mmd_camera", objectsOnly=True):
         targets.append(None)
     if not targets:

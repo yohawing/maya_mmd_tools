@@ -21,9 +21,9 @@ from mmd_tools.core.constants import (
     ATTR_MMD_TOON_TEXTURE_INDEX,
 )
 from mmd_tools.core.pmx_data import PmxData
-from mmd_tools.services.export_workflow_service import (
-    ExportWorkflowRequest,
-    ExportWorkflowService,
+from mmd_tools.io.exporter import (
+    ExportRequest,
+    Exporter,
 )
 
 
@@ -200,22 +200,19 @@ class TestMaterialExportRoundtripGUI(GuiTestBase):
                     "texture_table",
                 )
             }
-            result = ExportWorkflowService().execute(
-                ExportWorkflowRequest(
+            result = Exporter().export(
+                ExportRequest(
                     str(output),
-                    {
-                        "export_format": "pmx",
-                        "require_target": True,
-                        "target_model": source_root,
-                        "target_identity": source_root,
-                        "validation_report_dir": str(report_dir),
-                        "validation_report_evidence": {
-                            "gate": "V070-MATERIAL-EXPORT-COLLECTOR-1",
-                            "fixture": FIXTURE_PATH.name,
-                            "material_edit": material_evidence,
-                            "fresh_import": True,
-                            "oracles": ["materials", "mesh", "pose", "metadata"],
-                        },
+                    export_format="pmx",
+                    require_model=True,
+                    model_root=source_root,
+                    validation_report_dir=str(report_dir),
+                    validation_report_evidence={
+                        "gate": "V070-MATERIAL-EXPORT-COLLECTOR-1",
+                        "fixture": FIXTURE_PATH.name,
+                        "material_edit": material_evidence,
+                        "fresh_import": True,
+                        "oracles": ["materials", "mesh", "pose", "metadata"],
                     },
                 )
             )

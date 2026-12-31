@@ -59,7 +59,7 @@ class TestMotionLinearUnits(MayaTestBase):
 
     def _measure_vmd(self, control_rig):
         root = import_mmd_file(MODEL, options={"setup_rig": True, "create_mmd_control_rig": control_rig})
-        options = {"target_model": root, "pmx_path": MODEL, "create_mmd_control_rig": control_rig}
+        options = {"target_model": root, "pmx_path": MODEL, "use_mmd_control_rig": control_rig}
         import_mmd_file(MOTION, options=options)
         output = self.get_temp_filename("out.vmd")
         result = create_maya_bake_timeline_vmd_action().execute_one_shot(

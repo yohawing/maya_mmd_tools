@@ -166,12 +166,12 @@ class RigBakeDialog(QDialog):
 
 def ask_bake_options(parent, current, cmds, inspect):
     from maya import mel
-    from ..services.scene_model_service import SceneModelService
+    from ..scene import SceneModels
     from .translations import UITranslator
 
-    service = SceneModelService(cmds_module=cmds)
+    service = SceneModels(cmds_module=cmds)
     language = UITranslator.instance().get_language()
-    roots = service.list_mmd_models() or []
+    roots = service.list_model_roots() or []
     identities = {root: cmds.ls(root, uuid=True) for root in roots}
     labels = [service.get_model_display_name(root, language=language) or root for root in roots]
     models = [(label if labels.count(label) == 1 else f"{label} ({root})", root)

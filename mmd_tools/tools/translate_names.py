@@ -330,10 +330,10 @@ class NameTranslationDialog:
         self.original_checkbox.stateChanged.connect(self._render_preview)
 
         try:
-            from mmd_tools.services.scene_model_service import SceneModelService
+            from mmd_tools.scene import SceneModels
 
             self._model_root = resolve_model_root(cmds_module=self._cmds)
-            display_name = SceneModelService(cmds_module=self._cmds).get_model_display_name(
+            display_name = SceneModels(cmds_module=self._cmds).get_model_display_name(
                 self._model_root,
                 language="en",
             )

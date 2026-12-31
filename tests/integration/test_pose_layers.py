@@ -47,10 +47,10 @@ def create_pose_case(kind, mode):
             from mmd_tools.core.mmd_control_rig_builder import (
                 build_mmd_control_rig, read_mmd_control_rig_metadata, resolve_mmd_control_rig_binding_joint,
             )
-            from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+            from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 
             build_mmd_control_rig(root)
-            enter_mmd_control_rig_edit(root)
+            activate_mmd_control_rig(root)
             metadata = read_mmd_control_rig_metadata(root)
             role = "upper_body" if kind == "control_rotation" else "center"
             target = cmds.ls(metadata["controls"][role], long=True)[0]

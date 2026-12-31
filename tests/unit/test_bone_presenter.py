@@ -8,7 +8,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
 )
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from tests.common.mock_ui import attach_mocks
 from tests.common.maya_test_base import MayaTestBase
@@ -422,11 +422,11 @@ class TestBonePresenter(MayaTestBase):
             "テストボーン1",
             name_english="test_bone1",
             index=0,
-            binding_identity=self.test_bone1,
+            maya_node=self.test_bone1,
         )
         coordinator = Mock()
         coordinator.read_bone_value.return_value = existing
-        coordinator.apply_bone_value_patch.side_effect = lambda _root, bone: bone
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
         self.presenter.authoring_coordinator = coordinator
         self.presenter.bone_data = {
             "structural": self.presenter._structural_ui_state(existing.flags)
@@ -441,7 +441,7 @@ class TestBonePresenter(MayaTestBase):
         coordinator.read_bone_value.assert_called_once_with(
             self.test_model, 0, self.test_bone1
         )
-        root, replacement = coordinator.apply_bone_value_patch.call_args[0]
+        root, replacement = coordinator.update_bone.call_args[0]
         self.assertEqual(root, self.test_model)
         self.assertEqual(replacement.name, "新しい名前")
         self.assertEqual(replacement.name_english, "new_name")

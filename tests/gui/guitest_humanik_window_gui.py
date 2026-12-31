@@ -155,8 +155,8 @@ class TestHumanIkViewGUI(GuiTestBase):
                 "restoreHint": {"orphanedControlRigs": []},
                 "actions": {
                     "setup_and_characterize": {"allowed": True, "reasonCode": None},
-                    "enter_source_mode": {"allowed": True, "reasonCode": None},
-                    "enter_target_mode": {
+                    "set_source": {"allowed": True, "reasonCode": None},
+                    "start_preview": {
                         "allowed": False,
                         "reasonCode": "no_source",
                     },

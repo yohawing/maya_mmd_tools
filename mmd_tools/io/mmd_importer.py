@@ -3,8 +3,9 @@ MMDファイル（PMX、PMD、VMD）を解析し、Mayaシーンにインポー�
 """
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from mmd_tools.core import settings, settings_keys
 from mmd_tools.core import maya_viewport_utils
@@ -13,9 +14,14 @@ from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.core.import_strategy import resolve_model_import_strategy
 from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.converters import vmd_profile
+from mmd_tools.converters.material_morph_runtime import (
+    VP2_API_OPENGL,
+    VP2_API_OPENGL_CORE,
+    detect_effective_vp2_draw_api,
+)
 from mmd_tools.converters.vmd_motion_kind import detect_vmd_motion_kind
 from mmd_tools.io import pmx_importer, vmd_importer
 from mmd_tools.io.cpp_fast_importer import fast_import
@@ -164,8 +170,8 @@ def _post_model_import_control_rig(root: Optional[Any], options: Dict[str, Any])
     C++ fast loading and the Python PMX/PMD importer both return the model
     root from :func:`import_mmd_file`.  Keeping this follow-up in one helper
     prevents the two routes from drifting and, importantly, keeps a rig build
-    failure partial: the imported model remains usable and the action layer
-    can surface the structured profile warning.
+    failure partial: the imported model remains usable and the caller can
+    surface the structured profile warning.
     """
     if not root:
         return root
@@ -191,8 +197,8 @@ def _post_model_import_control_rig(root: Optional[Any], options: Dict[str, Any])
         )
         rig_profile["succeeded"] = False
         rig_profile["error"] = str(exc)
-        # ImportModelAction consumes this top-level list when classifying a
-        # successful model import with non-fatal follow-up failures.
+        # import_model() returns this top-level list for a successful model
+        # import with non-fatal follow-up failures.
         profile.setdefault("warnings", []).append(warning)
         logger.warning(
             "MMD Control Rig build failed after model import (%s): %s",
@@ -210,7 +216,7 @@ def _post_model_import_control_rig(root: Optional[Any], options: Dict[str, Any])
     rig_profile["control_count"] = len(result.controls)
 
     try:
-        metadata = enter_mmd_control_rig_edit(model_root)
+        metadata = activate_mmd_control_rig(model_root)
     except Exception as exc:
         warning = _control_rig_warning(
             model_root, "control_rig_bind_failed", "model_imported_with_attached_control_rig", exc
@@ -438,7 +444,7 @@ def import_mmd_file(
             raise MMDImportException(f"Unsupported data type returned from parser: {type(parsed_data)}")
 
     except Exception as e:
-        if suffix == ".vmd" and options.get("bake_mode", False) and not parse_completed:
+        if suffix == ".vmd" and options.get("bake_motion", False) and not parse_completed:
             logger.warning(
                 "VMD parser failed in bake mode; attempting runtime bake from raw bytes: %s",
                 e,
@@ -455,3 +461,161 @@ def import_mmd_file(
             raise
         logger.error(f"Failed to import {filepath}: {e}", exc_info=True)
         raise MMDImportException(f"Failed to import {filepath}: {e}") from e
+
+
+@dataclass(frozen=True)
+class ImportResult:
+    """Result of a model or motion import."""
+
+    model_root: Optional[str]  # full DAG path of the model; None for camera/light-only motion
+    warnings: List[Any]
+    diagnostics: Dict[str, Any]  # keys are not guaranteed
+
+
+def _collect_warnings(profile: Dict[str, Any]) -> List[Any]:
+    """Collect structured warnings accumulated in an import profile."""
+    warnings = list(profile.get("warnings") or [])
+    warnings.extend(profile.get("vmd_converter", {}).get("warnings") or [])
+    warnings.extend(profile.get("bone_converter", {}).get("warnings") or [])
+    warnings.extend(profile.get("bone_converter", {}).get("rig_converter", {}).get("warnings") or [])
+    warnings.extend(profile.get("bone_morph_runtime", {}).get("warnings") or [])
+    warnings.extend(profile.get("texture_issues") or [])
+    warnings.extend(profile.get("mesh_converter", {}).get("unresolved_textures") or [])
+    return warnings
+
+
+def _run_import(
+    path: str,
+    options: Dict[str, Any],
+    progress_callback: Optional[Callable[[int], None]],
+) -> Any:
+    """Run :func:`import_mmd_file` and report every failure as MMDImportException."""
+    try:
+        imported = import_mmd_file(path, options=options, progress_callback=progress_callback)
+    except MMDImportException:
+        raise
+    except Exception as exc:
+        raise MMDImportException(str(exc)) from exc
+    if not imported:
+        raise MMDImportException(f"Failed to import {path}")
+    return imported
+
+
+def _full_path(node: Any) -> str:
+    """Return the full DAG path of an existing node."""
+    from maya import cmds
+
+    return cmds.ls(node, long=True)[0]
+
+
+def import_model(
+    path: str,
+    *,
+    scale: float = 1.0,
+    use_namespace: bool = False,
+    custom_namespace: Optional[str] = None,
+    setup_rig: bool = True,
+    setup_bone_orientation: bool = True,
+    import_physics: bool = True,
+    import_morphs: bool = True,
+    create_mmd_control_rig: bool = False,
+    separate_meshes_by_material: bool = False,
+    auto_resolve_textures: bool = True,
+    disable_backface_culling: bool = True,
+    use_mmd_renderer: Optional[bool] = None,
+    progress_callback: Optional[Callable[[int], None]] = None,
+) -> ImportResult:
+    """Import a PMX or PMD model into the current scene.
+
+    ``use_mmd_renderer`` lets the MMD renderer draw the meshes; None enables it unless the viewport uses OpenGL.
+
+    Raises:
+        MMDImportException: The model could not be imported.
+    """
+    if Path(path).suffix.lower() == ".vmd":
+        raise MMDImportException(f"Not a PMX or PMD model: {path}")
+    if use_mmd_renderer is None:
+        use_mmd_renderer = detect_effective_vp2_draw_api() not in {VP2_API_OPENGL, VP2_API_OPENGL_CORE}
+    profile: Dict[str, Any] = {}
+    options = {
+        "scale": scale,
+        "use_namespace": use_namespace,
+        "custom_namespace": custom_namespace,
+        "setup_rig": setup_rig,
+        "setup_bone_orientation": setup_bone_orientation,
+        "import_physics": import_physics,
+        "import_morphs": import_morphs,
+        "create_mmd_control_rig": create_mmd_control_rig,
+        "separate_meshes_by_material": separate_meshes_by_material,
+        "auto_resolve_textures": auto_resolve_textures,
+        "disable_backface_culling": disable_backface_culling,
+        "use_cpp_vp2_ownership": use_mmd_renderer,
+        # PMD only: always the Python parser, whatever the saved settings say.
+        "use_native_pmx_parse": False,
+        "require_native_pmx_parse": False,
+        "profile": profile,
+    }
+    root = _run_import(path, options, progress_callback)
+    return ImportResult(_full_path(root), _collect_warnings(profile), profile)
+
+
+def import_vmd(
+    path: str,
+    model_root: Optional[str] = None,
+    *,
+    pmx_bytes: Optional[bytes] = None,
+    pmx_path: Optional[str] = None,
+    scene_fps: int = 30,
+    motion_scale: float = 1.0,
+    use_animation_layers: bool = True,
+    import_camera_animation: bool = True,
+    import_light_animation: bool = True,
+    clear_existing_motion: bool = False,
+    use_mmd_control_rig: bool = False,
+    use_quaternion_interpolation: Optional[bool] = None,
+    use_vmd_rotation_time_curve: bool = False,
+    bake_motion: bool = False,
+    bake_physics: bool = False,
+    reduce_bake_keys: bool = False,
+    reduce_translate_tolerance: float = 5.0e-4,
+    reduce_rotate_tolerance_radians: float = 1.0e-4,
+    reduce_morph_tolerance: float = 1.0e-3,
+    progress_callback: Optional[Callable[[int], None]] = None,
+) -> ImportResult:
+    """Apply a VMD motion to a model, or to the scene camera and light.
+
+    ``model_root`` is required for bone, morph or IK motion and ignored for camera/light-only files.
+    ``pmx_bytes`` or ``pmx_path`` is the bake source; without one, the file the model was imported from is used.
+    ``scene_fps`` (24, 30 or 60) sets the scene frame rate; frame numbers are kept.
+
+    Raises:
+        MMDImportException: The motion could not be imported.
+    """
+    if Path(path).suffix.lower() != ".vmd":
+        raise MMDImportException(f"Not a VMD motion: {path}")
+    profile: Dict[str, Any] = {}
+    options = {
+        "target_model": model_root,
+        "pmx_bytes": pmx_bytes,
+        "pmx_path": pmx_path,
+        "scene_fps": scene_fps,
+        "motion_scale": motion_scale,
+        "use_animation_layers": use_animation_layers,
+        "import_camera_animation": import_camera_animation,
+        "import_light_animation": import_light_animation,
+        "clear_existing_motion": clear_existing_motion,
+        "use_mmd_control_rig": use_mmd_control_rig,
+        "use_quaternion_interpolation": use_quaternion_interpolation,
+        "use_vmd_rotation_time_curve": use_vmd_rotation_time_curve,
+        "bake_motion": bake_motion,
+        "bake_physics": bake_physics,
+        "reduce_bake_keys": reduce_bake_keys,
+        "reduce_translate_tolerance": reduce_translate_tolerance,
+        "reduce_rotate_tolerance_radians": reduce_rotate_tolerance_radians,
+        "reduce_morph_tolerance": reduce_morph_tolerance,
+        "profile": profile,
+    }
+    _run_import(path, options, progress_callback)
+    # The importer drops target_model from the options for camera/light-only files.
+    root = options.get("target_model")
+    return ImportResult(_full_path(root) if root else None, _collect_warnings(profile), profile)

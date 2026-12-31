@@ -53,7 +53,7 @@ from mmd_tools.core.bone_authoring import (
     classify_bone_change,
     make_bone_reset_plan,
 )
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdBoneSpec, MmdModelSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
@@ -279,11 +279,11 @@ def _mapping_list(value: Any, *, field: str) -> list[dict[str, Any]]:
     return result
 
 
-def _validate_reindex_specs(old_spec: MmdModelAuthoringSpec, new_spec: MmdModelAuthoringSpec) -> dict[int, int]:
-    if not isinstance(old_spec, MmdModelAuthoringSpec) or not isinstance(new_spec, MmdModelAuthoringSpec):
-        _fail("old_spec and new_spec must be MmdModelAuthoringSpec values")
-    old_by_binding = {bone.binding_identity: bone for bone in old_spec.bones}
-    new_by_binding = {bone.binding_identity: bone for bone in new_spec.bones}
+def _validate_reindex_specs(old_spec: MmdModelSpec, new_spec: MmdModelSpec) -> dict[int, int]:
+    if not isinstance(old_spec, MmdModelSpec) or not isinstance(new_spec, MmdModelSpec):
+        _fail("old_spec and new_spec must be MmdModelSpec values")
+    old_by_binding = {bone.maya_node: bone for bone in old_spec.bones}
+    new_by_binding = {bone.maya_node: bone for bone in new_spec.bones}
     if None in old_by_binding or None in new_by_binding or set(old_by_binding) != set(new_by_binding):
         _fail("bone binding identities must match exactly")
     mapping = {old.index: new_by_binding[binding].index for binding, old in old_by_binding.items()}
@@ -317,7 +317,7 @@ def _validate_reindex_specs(old_spec: MmdModelAuthoringSpec, new_spec: MmdModelA
                 if new_link.get(key) != expected:
                     _fail(f"bone {old_bone.index} changes IK link payload")
     for morph in old_spec.morphs:
-        new_morph = next((item for item in new_spec.morphs if item.binding_identity == morph.binding_identity), None)
+        new_morph = next((item for item in new_spec.morphs if item.maya_node == morph.maya_node), None)
         if new_morph is None or morph.morph_type != new_morph.morph_type:
             continue
         if morph.morph_type != "bone":
@@ -373,8 +373,8 @@ def apply_bone_value_patch(
     """
     if not isinstance(old_bone, MmdBoneSpec) or not isinstance(new_bone, MmdBoneSpec):
         _fail("old_bone and new_bone must be MmdBoneSpec values")
-    binding = old_bone.binding_identity
-    if not isinstance(binding, str) or not binding or new_bone.binding_identity != binding:
+    binding = old_bone.maya_node
+    if not isinstance(binding, str) or not binding or new_bone.maya_node != binding:
         _fail("bone binding identity cannot change in a value patch")
     if old_bone.index != new_bone.index:
         _fail("bone index cannot change in a value patch")
@@ -402,8 +402,8 @@ def apply_bone_value_patch(
         _set_attr(adapter, binding, ATTR_MMD_BONE_NAME_EN, "string", new_bone.name_english)
     if "transform_layer" in changed:
         _set_attr(adapter, binding, ATTR_MMD_DEFORM_LAYER, "long", new_bone.transform_layer)
-    if "rest_position" in changed:
-        _set_attr(adapter, binding, ATTR_MMD_PMX_REST_POSITION, "vector", new_bone.rest_position)
+    if "pmx_rest_position" in changed:
+        _set_attr(adapter, binding, ATTR_MMD_PMX_REST_POSITION, "vector", new_bone.pmx_rest_position)
     if "fixed_axis" in changed:
         value = new_bone.fixed_axis or (0.0, 0.0, 1.0)
         _set_attr(adapter, binding, ATTR_MMD_FIXED_AXIS, "vector", value)
@@ -432,7 +432,7 @@ def register_existing_joint(root: str, bone: MmdBoneSpec, adapter: Any) -> None:
     """Register one existing descendant joint using only canonical Spec data."""
     if not isinstance(bone, MmdBoneSpec):
         _fail("bone must be an MmdBoneSpec")
-    joint = _require_string(bone.binding_identity, field="bone.binding_identity")
+    joint = _require_string(bone.maya_node, field="bone.maya_node")
     _require_root_joint(adapter, root, joint)
     if _exists(adapter, joint, ATTR_MMD_BONE_INDEX):
         _fail(f"joint {joint!r} is already registered")
@@ -486,7 +486,7 @@ def register_existing_joint(root: str, bone: MmdBoneSpec, adapter: Any) -> None:
     _set_attr(adapter, joint, ATTR_MMD_BONE_NAME_EN, "string", bone.name_english)
     _set_attr(adapter, joint, ATTR_MMD_BONE_INDEX, "long", bone.index)
     _set_attr(adapter, joint, ATTR_MMD_BONE_PARENT_INDEX, "long", bone.parent_index)
-    _set_attr(adapter, joint, ATTR_MMD_PMX_REST_POSITION, "vector", bone.rest_position)
+    _set_attr(adapter, joint, ATTR_MMD_PMX_REST_POSITION, "vector", bone.pmx_rest_position)
     _set_attr(adapter, joint, ATTR_MMD_DEFORM_LAYER, "long", bone.transform_layer)
     _set_attr(adapter, joint, ATTR_MMD_BONE_FLAGS, "long", bone.flags)
     tail = bone.tail_offset or ((0.0, -1.0, 0.0) if flags & PmxBoneFlag.CONNECT_BONE else (0.0, 0.0, 0.0))
@@ -532,7 +532,7 @@ def register_existing_joint(root: str, bone: MmdBoneSpec, adapter: Any) -> None:
             reference_name(bone.ik_target_index, "ik_target_index"),
         )
         _set_attr(adapter, joint, ATTR_MMD_IK_LOOP, "long", bone.ik_loop_count)
-        _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", bone.ik_limit_radian or 0.0)
+        _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", bone.ik_limit_radians or 0.0)
         _set_attr(adapter, joint, ATTR_MMD_IK_LINKS, "string", json.dumps([dict(link) for link in bone.ik_links], ensure_ascii=False))
 
 
@@ -571,8 +571,8 @@ def prepare_selected_joint_registration(root: str, joint: str, adapter: Any) -> 
         index=max(indices, default=-1) + 1,
         parent_index=parent_index,
         tail_offset=(0.0, 0.0, 0.0),
-        rest_position=capture_rest_position(root, joint, adapter),
-        binding_identity=joint,
+        pmx_rest_position=capture_rest_position(root, joint, adapter),
+        maya_node=joint,
     )
 
 
@@ -580,7 +580,7 @@ def register_selected_joint(root: str, bone: MmdBoneSpec, adapter: Any) -> MmdBo
     """Add only the base metadata required to register one selected joint."""
     if not isinstance(bone, MmdBoneSpec):
         _fail("bone must be an MmdBoneSpec")
-    joint = _require_string(bone.binding_identity, field="bone.binding_identity")
+    joint = _require_string(bone.maya_node, field="bone.maya_node")
     _require_selected_joint(adapter, root, joint)
     if _exists(adapter, joint, ATTR_MMD_BONE_INDEX):
         _fail(f"joint {joint!r} is already registered")
@@ -592,7 +592,7 @@ def register_selected_joint(root: str, bone: MmdBoneSpec, adapter: Any) -> MmdBo
     _set_attr(adapter, joint, ATTR_MMD_BONE_NAME_EN, "string", bone.name_english)
     _set_attr(adapter, joint, ATTR_MMD_BONE_INDEX, "long", bone.index)
     _set_attr(adapter, joint, ATTR_MMD_BONE_PARENT_INDEX, "long", bone.parent_index)
-    _set_attr(adapter, joint, ATTR_MMD_PMX_REST_POSITION, "vector", bone.rest_position)
+    _set_attr(adapter, joint, ATTR_MMD_PMX_REST_POSITION, "vector", bone.pmx_rest_position)
     _set_attr(adapter, joint, ATTR_MMD_DEFORM_LAYER, "long", bone.transform_layer)
     _set_attr(adapter, joint, ATTR_MMD_BONE_FLAGS, "long", bone.flags)
     _set_attr(adapter, joint, ATTR_MMD_BONE_OFFSET, "vector", bone.tail_offset or (0.0, 0.0, 0.0))
@@ -622,7 +622,7 @@ def register_existing_joints(root: str, bones: Sequence[MmdBoneSpec], adapter: A
 
     descendants = _descendant_joints(adapter, root)
     bindings = [
-        _require_string(item.binding_identity, field=f"bone[{item.index}].binding_identity")
+        _require_string(item.maya_node, field=f"bone[{item.index}].maya_node")
         for item in items
     ]
     if len(set(bindings)) != len(bindings):
@@ -691,14 +691,14 @@ def register_existing_joints(root: str, bones: Sequence[MmdBoneSpec], adapter: A
     # register_existing_joint(), whose one-at-a-time validation rejects forward
     # references by design.
     for item in items:
-        joint = item.binding_identity
+        joint = item.maya_node
         assert joint is not None
         flags = int(item.flags)
         _set_attr(adapter, joint, ATTR_MMD_BONE_NAME, "string", item.name)
         _set_attr(adapter, joint, ATTR_MMD_BONE_NAME_EN, "string", item.name_english)
         _set_attr(adapter, joint, ATTR_MMD_BONE_INDEX, "long", item.index)
         _set_attr(adapter, joint, ATTR_MMD_BONE_PARENT_INDEX, "long", item.parent_index)
-        _set_attr(adapter, joint, ATTR_MMD_PMX_REST_POSITION, "vector", item.rest_position)
+        _set_attr(adapter, joint, ATTR_MMD_PMX_REST_POSITION, "vector", item.pmx_rest_position)
         _set_attr(adapter, joint, ATTR_MMD_DEFORM_LAYER, "long", item.transform_layer)
         _set_attr(adapter, joint, ATTR_MMD_BONE_FLAGS, "long", item.flags)
         tail = item.tail_offset or ((0.0, -1.0, 0.0) if flags & PmxBoneFlag.CONNECT_BONE else (0.0, 0.0, 0.0))
@@ -717,13 +717,13 @@ def register_existing_joints(root: str, bones: Sequence[MmdBoneSpec], adapter: A
             _set_attr(adapter, joint, ATTR_MMD_EXTERNAL_PARENT_KEY, "long", item.external_parent_key)
         if flags & PmxBoneFlag.IK:
             _set_attr(adapter, joint, ATTR_MMD_IK_LOOP, "long", item.ik_loop_count)
-            _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", item.ik_limit_radian or 0.0)
+            _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", item.ik_limit_radians or 0.0)
             _set_attr(adapter, joint, ATTR_MMD_IK_LINKS, "string", json.dumps([dict(link) for link in item.ik_links], ensure_ascii=False))
 
     # Phase 2: index/name aliases.  Every target is guaranteed to exist in the
     # complete set above, so references are deterministic even when forward.
     for item in items:
-        joint = item.binding_identity
+        joint = item.maya_node
         assert joint is not None
 
         def reference_name(index: int, field: str) -> str:
@@ -918,8 +918,8 @@ def _remap_bone_morph_json(adapter: Any, node: str, attr: str, mapping: Mapping[
 
 def apply_bone_reindex(
     root: str,
-    old_spec: MmdModelAuthoringSpec,
-    new_spec: MmdModelAuthoringSpec,
+    old_spec: MmdModelSpec,
+    new_spec: MmdModelSpec,
     adapter: Any,
     deleted: Container[int] = (),
 ) -> None:
@@ -931,7 +931,7 @@ def apply_bone_reindex(
     mapping = _validate_reindex_specs(old_spec, new_spec)
     _require_string(root, field="root")
     joints = _descendant_joints(adapter, root)
-    by_binding = {bone.binding_identity: bone for bone in old_spec.bones}
+    by_binding = {bone.maya_node: bone for bone in old_spec.bones}
     scene_joints: dict[str, str] = {}
     for joint in joints:
         if _exists(adapter, joint, ATTR_MMD_BONE_INDEX):
@@ -945,7 +945,7 @@ def apply_bone_reindex(
     for joint, old_bone in ((binding, by_binding[binding]) for binding in scene_joints):
         if _read_int(adapter, joint, ATTR_MMD_BONE_INDEX) != old_bone.index:
             _fail(f"scene bone index mismatch for {joint}")
-        new_bone = next(item for item in new_spec.bones if item.binding_identity == joint)
+        new_bone = next(item for item in new_spec.bones if item.maya_node == joint)
         for field, attrs in _BONE_REFERENCE_FIELDS:
             old_value = getattr(old_bone, field)
             new_value = getattr(new_bone, field)
@@ -1021,7 +1021,7 @@ def apply_bone_reindex(
     for joint, attr, value in direct_updates:
         _set_attr(adapter, joint, attr, "string" if isinstance(value, str) else "long", value)
     for joint in scene_joints:
-        new_bone = next(item for item in new_spec.bones if item.binding_identity == joint)
+        new_bone = next(item for item in new_spec.bones if item.maya_node == joint)
         _set_attr(adapter, joint, ATTR_MMD_BONE_INDEX, "long", new_bone.index)
     if display_json is not None:
         _set_attr(adapter, root, ATTR_MMD_DISPLAY_FRAMES_JSON, "string", display_json)
@@ -1190,7 +1190,7 @@ def _matches_reference(actual: int, expected: int, deleted: Container[int]) -> b
     return actual == expected or (expected == -1 and actual in deleted)
 
 
-def _deleted_bone_indices(root: str, spec: MmdModelAuthoringSpec, adapter: Any) -> set[int]:
+def _deleted_bone_indices(root: str, spec: MmdModelSpec, adapter: Any) -> set[int]:
     """Return indices whose joint is gone but which the scene still implies.
 
     The spec is read from surviving joints, so deleted bones only show up as
@@ -1238,13 +1238,13 @@ def _validate_removed_scene_references(
 
 def _validate_scene_binding_payload(
     root: str,
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     adapter: Any,
     deleted: Container[int],
 ) -> list[str]:
     """Check registered joint reference metadata before structural writes."""
     blockers: list[str] = []
-    by_binding = {bone.binding_identity: bone for bone in spec.bones if bone.binding_identity is not None}
+    by_binding = {bone.maya_node: bone for bone in spec.bones if bone.maya_node is not None}
     descendants = {
         _canonical_identity(adapter, item)
         for item in _descendant_joints(adapter, root)
@@ -1291,7 +1291,7 @@ def _validate_scene_binding_payload(
 
 def plan_bone_reset(
     root: str,
-    current_spec: MmdModelAuthoringSpec,
+    current_spec: MmdModelSpec,
     adapter: Any,
     *,
     requested_order: Sequence[str] | None = None,
@@ -1307,9 +1307,9 @@ def plan_bone_reset(
         # Existing persisted bindings must resolve to one descendant.  Missing
         # or ambiguous nodes become removals/blockers before any writes.
         by_binding = {
-            bone.binding_identity: bone
+            bone.maya_node: bone
             for bone in current_spec.bones
-            if bone.binding_identity is not None
+            if bone.maya_node is not None
         }
         blockers: list[str] = []
         root_read_only = _read_only_reason(root, adapter)
@@ -1358,7 +1358,7 @@ def plan_bone_reset(
             position = _read_rest_position(joint, adapter)
             existing = by_binding.get(joint)
             if existing is not None:
-                descriptors.append(replace(existing, rest_position=position, binding_identity=joint))
+                descriptors.append(replace(existing, pmx_rest_position=position, maya_node=joint))
             else:
                 leaf = joint.rsplit("|", 1)[-1].rsplit(":", 1)[-1]
                 parents = _call(
@@ -1399,11 +1399,11 @@ def plan_bone_reset(
                         name=leaf,
                         name_english=leaf,
                         parent_index=parent_index,
-                        rest_position=position,
+                        pmx_rest_position=position,
                         flags=flags,
                         connect_bone_index=connect_bone_index,
                         tail_offset=tail_offset,
-                        binding_identity=joint,
+                        maya_node=joint,
                     )
                 )
         warning = _animation_warning(root, descendants, adapter)
@@ -1423,9 +1423,9 @@ def plan_bone_reset(
         # Maya's allDescendents order is not a semantic ordering (it is
         # commonly child-first). Keep persisted bindings stable, then
         # append newly discovered descendants before contiguous reindex.
-        surviving = {item.binding_identity for item in descriptors}
+        surviving = {item.maya_node for item in descriptors}
         persisted_order = tuple(
-            bone.binding_identity for bone in current_spec.bones if bone.binding_identity in surviving
+            bone.maya_node for bone in current_spec.bones if bone.maya_node in surviving
         )
         effective_order = persisted_order
         if requested_order is not None:
@@ -1461,13 +1461,13 @@ def apply_bone_reset_structure(
     root: str,
     plan: BoneResetPlan,
     adapter: Any,
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Apply one already validated structural reset inside an open transaction."""
     if not isinstance(plan, BoneResetPlan) or not plan.is_valid or plan.target_spec is None:
         _fail("bone reset plan is blocked or malformed")
     current = plan.current_spec
     target = plan.target_spec
-    by_binding = {bone.binding_identity: bone for bone in current.bones if bone.binding_identity is not None}
+    by_binding = {bone.maya_node: bone for bone in current.bones if bone.maya_node is not None}
     descendants = {
         _canonical_identity(adapter, item)
         for item in _descendant_joints(adapter, root)
@@ -1478,7 +1478,7 @@ def apply_bone_reset_structure(
         if binding in descendants and _exists(adapter, binding, ATTR_MMD_BONE_INDEX):
             unregister_existing_joint(root, binding, adapter)
 
-    additions = [bone for bone in target.bones if bone.binding_identity not in by_binding]
+    additions = [bone for bone in target.bones if bone.maya_node not in by_binding]
     # Skip deleted indices so leftover references never land on a new bone.
     deleted = _deleted_bone_indices(root, current, adapter)
     next_index = max({bone.index for bone in current.bones} | deleted, default=-1) + 1
@@ -1488,13 +1488,13 @@ def apply_bone_reset_structure(
         if binding is not None and binding in descendants
     }
     for bone in additions:
-        if bone.binding_identity is None:
+        if bone.maya_node is None:
             _fail("added bone is missing binding identity")
-        intermediate_indices[bone.binding_identity] = next_index
+        intermediate_indices[bone.maya_node] = next_index
         next_index += 1
     target_to_intermediate = {}
     for bone in target.bones:
-        binding = bone.binding_identity
+        binding = bone.maya_node
         if binding in intermediate_indices:
             target_to_intermediate[bone.index] = intermediate_indices[binding]
 
@@ -1512,7 +1512,7 @@ def apply_bone_reset_structure(
         temporary_additions.append(
             replace(
                 bone,
-                index=intermediate_indices[bone.binding_identity],
+                index=intermediate_indices[bone.maya_node],
                 parent_index=remap_intermediate(bone.parent_index),
                 connect_bone_index=remap_intermediate(bone.connect_bone_index),
                 grant_parent_index=remap_intermediate(bone.grant_parent_index),
@@ -1525,8 +1525,8 @@ def apply_bone_reset_structure(
         )
     if temporary_additions:
         register_existing_joints(root, tuple(temporary_additions), adapter)
-    survivors = [bone for bone in current.bones if bone.binding_identity in descendants and bone.binding_identity in {item.binding_identity for item in target.bones}]
-    intermediate = MmdModelAuthoringSpec(
+    survivors = [bone for bone in current.bones if bone.maya_node in descendants and bone.maya_node in {item.maya_node for item in target.bones}]
+    intermediate = MmdModelSpec(
         model=current.model,
         bones=tuple([*survivors, *temporary_additions]),
         materials=current.materials,

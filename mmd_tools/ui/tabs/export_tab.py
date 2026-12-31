@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from ..base_tab import BaseTab
 from ..components.category_stack import CategoryStack
@@ -28,9 +28,9 @@ from ..qt_compat import (
 )
 from ..validation_console import ValidationConsole
 from ...core import settings_keys
-from ...services.export_workflow_service import (
-    ExportWorkflowRequest,
-    ExportWorkflowResult,
+from ...io.exporter import (
+    ExportRequest,
+    ExportResult,
     STATE_CANCELLED,
     STATE_EDITING,
 )
@@ -287,28 +287,26 @@ class _ExportPage(QWidget):
             return value
         return str(current.with_suffix(target))
 
-    def build_request(self, current_model_root: Optional[str]) -> ExportWorkflowRequest:
+    def build_request(self, current_model_root: Optional[str]) -> ExportRequest:
         # Coerce the extension only in the request.  The line edit remains an
         # exact record of what the user typed, including a non-native suffix.
         output_path = self.normalize_output_path()
         requires_model = self.pane != self.owner.CAMERA_PANE
-        options: Dict[str, Any] = {
-            "export_format": self.export_format,
-            "require_target": requires_model,
-            "require_current_model": requires_model,
-            "current_model_root": str(current_model_root or "") or None,
-        }
-        if self.export_format == "vpd":
-            options["export_strategy"] = "current_pose"
-        elif self.pane in {self.owner.MOTION_PANE, self.owner.CAMERA_PANE}:
-            options["export_strategy"] = self._export_strategy()
-            options["export_target"] = self.export_target()
+        request = ExportRequest(
+            output_path,
+            model_root=str(current_model_root or "") or None,
+            export_format=self.export_format,
+            require_model=requires_model,
+        )
+        if self.export_format == "vmd":
+            request.export_strategy = self._export_strategy()
+            request.export_target = self.export_target()
             if self.frame_range_check.isChecked():
-                options["frame_range"] = (
+                request.frame_range = (
                     self.frame_start_spin.value(),
                     self.frame_end_spin.value(),
                 )
-        return ExportWorkflowRequest(file_path=output_path, options=options)
+        return request
 
     def normalize_output_path(self) -> str:
         """Return a format-safe request path without mutating the line edit."""
@@ -369,7 +367,7 @@ class _ExportPage(QWidget):
             self.cancel_button.setEnabled(is_vpd and self._operation_active)
             self.export_button.setText(self._button_text("export"))
 
-    def set_result(self, result: ExportWorkflowResult) -> None:
+    def set_result(self, result: ExportResult) -> None:
         self._state = result.state
         self._set_status_key(self._STATE_STATUS_KEYS.get(result.state, "blocked"))
         metadata = dict(result.metadata or {})
@@ -754,7 +752,7 @@ class ExportTab(BaseTab):
         setter(settings_keys.EXPORT_CAMERA_END_FRAME, camera.frame_end_spin.value())
         setter(settings_keys.EXPORT_CAMERA_RANGE_INITIALIZED, True)
 
-    def build_request(self, current_model_root: Optional[str] = None) -> ExportWorkflowRequest:
+    def build_request(self, current_model_root: Optional[str] = None) -> ExportRequest:
         # Once an export starts, the page that owned the button click remains
         # authoritative even if progress/UI callbacks switch the visible tab.
         # In particular, a Model request must never become VMD merely because
@@ -762,7 +760,7 @@ class ExportTab(BaseTab):
         owner_page = self._operation_owner_page or self._active_page()
         return owner_page.build_request(current_model_root)
 
-    def set_result(self, result: ExportWorkflowResult) -> None:
+    def set_result(self, result: ExportResult) -> None:
         owner_page = self._result_owner_page
         self._result_owner_page = None
         if owner_page is not None:

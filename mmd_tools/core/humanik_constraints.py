@@ -327,7 +327,7 @@ def collect_hik_ownership_report(
     """Collect and classify constraint facts for a set of HIK joints in one call.
 
     This is the ``collect_humanik_constraint_facts`` + ``classify_humanik_constraints``
-    pair that ``humanik_control_rig``, ``humanik_frontend``, and
+    pair that ``humanik_control_rig``, ``humanik_session``, and
     ``humanik_stance`` each performed inline before this consolidation.
 
     Args:

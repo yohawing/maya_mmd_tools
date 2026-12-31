@@ -175,12 +175,12 @@ def test_collects_multi_mesh_and_duplicate_raw_names_by_global_index():
     assert projection.controller_identity == "controller"
     assert projection.owned_mesh_identities == ("|root|meshA", "|root|meshB")
     assert projection.owned_blend_shape_identities == ("faceA", "faceB")
-    assert projection.binding_for_index(2).binding_identity == "morphA"
+    assert projection.binding_for_index(2).maya_node == "morphA"
     assert projection.binding_for_index(2).preview_plugs == (
         "faceA.weight[2]",
         "faceB.weight[2]",
     )
-    assert projection.binding_for_index(3).binding_identity == "morphB"
+    assert projection.binding_for_index(3).maya_node == "morphB"
     assert projection.binding_for_index(3).preview_plugs == ("faceA.weight[3]",)
 
 
@@ -343,7 +343,7 @@ def test_registry_membership_is_authoritative_when_present(monkeypatch):
     maya.connections.pop("morphA.mmd_model_root")
 
     projection = _read(maya, (_request(2, "morphA"),))
-    assert projection.morphs[0].binding_identity == "morphA"
+    assert projection.morphs[0].maya_node == "morphA"
 
     monkeypatch.setattr(
         projection_module,

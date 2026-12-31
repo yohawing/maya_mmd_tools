@@ -367,7 +367,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
                 bake_samples=samples,
                 physics_world=PhysicsWorld(),
                 fps=60.0,
-                use_native_physics_bake=True,
+                bake_physics=True,
             )
 
         self.assertTrue(cache.batch_mode)
@@ -419,7 +419,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
                 bake_samples=[(1.0, 0.0), (2.0, 1.0)],
                 physics_world=PhysicsWorld(),
                 fps=30.0,
-                use_native_physics_bake=True,
+                bake_physics=True,
             )
 
         self.assertTrue(cache.batch_mode)
@@ -465,7 +465,7 @@ class TestVmdRuntimeBakeInfrastructure(unittest.TestCase):
                 bake_samples=[(1.0, 0.0), (2.0, 1.0)],
                 physics_world=PhysicsWorld(),
                 fps=30.0,
-                use_native_physics_bake=False,
+                bake_physics=False,
             )
 
         self.assertTrue(cache.batch_mode)

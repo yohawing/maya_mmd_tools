@@ -287,7 +287,7 @@ def dump_maya_bake_oracle(
 
     vmd_data = VmdData()
     vmd_data.parse_file(str(vmd_path))
-    if not import_vmd_file(vmd_data, str(vmd_path), options={"target_model": target_model, "pmx_path": str(pmx_path), "bake_mode": True}):
+    if not import_vmd_file(vmd_data, str(vmd_path), options={"target_model": target_model, "pmx_path": str(pmx_path), "bake_motion": True}):
         raise RuntimeError(f"failed to import VMD into Maya: {vmd_path}")
 
     with output_path.open("w", encoding="utf-8", newline="\n") as f:

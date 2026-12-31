@@ -1,7 +1,7 @@
 """Fail-closed parity harness for the two VMD model-import routes.
 
 The same PMX/VMD fixture is imported into two fresh Maya standalone scenes:
-the legacy bone-owned route and ``create_mmd_control_rig=True``.  The report
+the legacy bone-owned route and ``use_mmd_control_rig=True``.  The report
 keeps route parity independent from the external ``mmd-anim`` oracle; this
 script does not change fixtures or numeric thresholds.
 
@@ -780,10 +780,10 @@ def _run_route(
     options = {
         "target_model": root,
         "pmx_path": str(model),
-        "bake_mode": False,
+        "bake_motion": False,
         "clear_existing_motion": True,
         "profile": profile,
-        "create_mmd_control_rig": bool(create_control_rig),
+        "use_mmd_control_rig": bool(create_control_rig),
     }
     options.update(dict(route_options or {}))
     try:
@@ -1213,9 +1213,9 @@ def _run_export_fresh_import(
             options={
                 "target_model": str(fresh_root),
                 "pmx_path": str(model),
-                "bake_mode": False,
+                "bake_motion": False,
                 "clear_existing_motion": True,
-                "create_mmd_control_rig": False,
+                "use_mmd_control_rig": False,
             },
         )
         if not imported:

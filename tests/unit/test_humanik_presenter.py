@@ -1,7 +1,7 @@
 """Unit tests for the HumanIK view presenter and its static display maps.
 
 The HumanIK view is a thin status display over
-``HumanIkFrontendSession.describe_frontend_state()`` plus a Character/Source
+``HumanIkSession.describe_frontend_state()`` plus a Character/Source
 combo pair (HUMANIK-FRONTEND-1 Phase B4) and the remaining action
 buttons, all dispatching to the already-tested ``humanik_menu_actions``
 functions (see ``tests/unit/test_humanik_menu_actions.py``); this suite does
@@ -83,11 +83,11 @@ class _FakeActionsModule:
     def dispatch_action(self, action_name):
         self.dispatch_calls.append(action_name)
 
-    def bake_to_mmd_rig(self, start=None, end=None):
-        self.bake_calls.append((start, end))
+    def bake_to_mmd_rig(self, start_frame=None, end_frame=None):
+        self.bake_calls.append((start_frame, end_frame))
 
-    def bake_to_control_rig(self, start=None, end=None):
-        self.bake_control_rig_calls.append((start, end))
+    def bake_to_control_rig(self, start_frame=None, end_frame=None):
+        self.bake_control_rig_calls.append((start_frame, end_frame))
 
     def resolve_selected_model_root_for_display(self, *, cmds_module=None):
         self.resolve_calls += 1

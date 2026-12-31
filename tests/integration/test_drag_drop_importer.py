@@ -7,7 +7,7 @@ from maya import cmds
 
 from mmd_tools.core import settings
 from mmd_tools.io.mmd_importer import import_mmd_file
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 from mmd_tools.ui.drag_drop_importer import import_dropped_files
 from tests.common.maya_test_base import MayaTestBase
 
@@ -59,14 +59,14 @@ class TestDragDropImporter(MayaTestBase):
         root_a = self._import_model("model_a")
         root_b = self._import_model("model_b")
         cmds.select(clear=True)
-        scene_models = SceneModelService().list_mmd_models()
+        scene_models = SceneModels().list_model_roots()
         self.assertEqual(set(scene_models), {root_a, root_b})
 
         with mock.patch("mmd_tools.ui.drag_drop_importer._display_warning") as warning:
             self.assertFalse(
                 import_dropped_files(
                     [str(VMD_PATH)],
-                    scene_model_service=SceneModelService(),
+                    scene_model_service=SceneModels(),
                 )
             )
         self.assertIn("select one MMD model", warning.call_args.args[0])

@@ -7,7 +7,7 @@ from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik, enable_arm_
 from mmd_tools.core.mmd_control_rig_builder import (
     build_mmd_control_rig, read_mmd_control_rig_metadata, MmdControlRigBuildError,
 )
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_pose_layers import curve_snapshot
 
@@ -26,7 +26,7 @@ def create_arm_case(side='right', *, straight=False):
         start, mid = [cmds.xform(j, query=True, worldSpace=True, translation=True) for j in (arm, elbow)]
         cmds.xform(wrist, worldSpace=True, translation=[b + 0.85 * (b - a) for a, b in zip(start, mid)])
     build_mmd_control_rig(root)
-    enter_mmd_control_rig_edit(root)
+    activate_mmd_control_rig(root)
     metadata = read_mmd_control_rig_metadata(root)
     roles = [side+suffix for suffix in ('_arm', '_elbow', '_wrist')]
     controls = [cmds.ls(metadata['controls'][role], long=True)[0] for role in roles]
@@ -342,7 +342,7 @@ class TestControlRigArmIk(MayaTestBase):
             'target_model': root, 'use_animation_layers': False,
         })
         build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         metadata = read_mmd_control_rig_metadata(root)
         self.assertEqual(metadata['bindings']['right_arm']['inputKind'], 'bone_morph_base')
 
@@ -633,7 +633,7 @@ class TestControlRigArmIk(MayaTestBase):
         else:
             cmds.connectAttr(outer + ".outputRotate", joints[0] + ".rotate", force=True)
         build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         cmds.currentTime(5, update=True)
         before = arm_pose(joints + twists)
         row = enable_arm_ik(root, "right")
@@ -694,7 +694,7 @@ class TestControlRigArmIk(MayaTestBase):
             cmds.connectAttr(by_name["右腕"] + ".rotate", append + ".sourceRotate")
             cmds.connectAttr(append + ".outputRotate", by_name["右腕捩"] + ".rotate", force=True)
             build_mmd_control_rig(root)
-            enter_mmd_control_rig_edit(root)
+            activate_mmd_control_rig(root)
             metadata = read_mmd_control_rig_metadata(root)
             if custom_name:
                 self.assertNotIn("right_arm_twist", metadata["bindings"])
@@ -735,7 +735,7 @@ class TestControlRigArmIk(MayaTestBase):
         twist = by_name["右腕捩"]
         cmds.setAttr(twist + ".mmd_bone_name", "custom_twist", type="string")
         build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         self.assertNotIn("right_arm_twist", read_mmd_control_rig_metadata(root)["bindings"])
         enable_arm_ik(root, "right")
         disable_arm_ik(root, "right")
@@ -1045,7 +1045,7 @@ class TestControlRigArmIk(MayaTestBase):
     def test_export_keeps_active_arm_ik_motion(self):
         from mmd_tools.adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
         from mmd_tools.io.mmd_importer import import_mmd_file
-        from mmd_tools.services.export_workflow_service import ExportWorkflowRequest, ExportWorkflowService
+        from mmd_tools.io.exporter import ExportRequest, Exporter
 
         for keyed in (False, True):
             with self.subTest(keyed=keyed):
@@ -1065,11 +1065,8 @@ class TestControlRigArmIk(MayaTestBase):
                     expected[frame] = arm_pose(joints)
                 names = [cmds.getAttr(joint + ".mmd_bone_name") for joint in joints]
                 output = self.get_temp_filename("arm_ik_live_%d.vmd" % keyed)
-                result = ExportWorkflowService(vmd_action=create_maya_bake_timeline_vmd_action()).execute(
-                    ExportWorkflowRequest(output, {
-                        "export_format": "vmd", "export_strategy": "bake_timeline", "current_model_root": root,
-                        "target_model": root, "frame_range": (1, 10), "frame_step": 1.0,
-                    }),
+                result = Exporter(vmd_action=create_maya_bake_timeline_vmd_action()).export(
+                    ExportRequest(output, model_root=root, frame_range=(1, 10)),
                     warning_callback=lambda _report: True,
                 )
                 self.assertTrue(result.succeeded, result.error)
@@ -1118,7 +1115,7 @@ class TestControlRigArmIk(MayaTestBase):
 
         with mock.patch.object(motion, '_commit_control_input', side_effect=fail_after_commit):
             with self.assertRaises(RuntimeError):
-                motion.bake_mmd_control_rig(root, frame_range=(1, 10))
+                motion.bake_mmd_control_rig(root, dense_frame_range=(1, 10))
         self.assertEqual(read_mmd_control_rig_metadata(root), before_metadata)
         self.assertEqual(curve_snapshot(), before_curves)
         self.assertEqual(set(cmds.ls(uuid=True)), before_nodes)
@@ -1142,7 +1139,7 @@ class TestControlRigArmIk(MayaTestBase):
         nodes = set(cmds.ls(uuid=True))
         pose = arm_pose(joints)
         with self.assertRaises(MmdControlRigBuildError):
-            bake_mmd_control_rig(root, frame_range=(3, 7))
+            bake_mmd_control_rig(root, dense_frame_range=(3, 7))
         self.assertEqual(read_mmd_control_rig_metadata(root), metadata)
         self.assertEqual(curve_snapshot(), curves)
         self.assertEqual(set(cmds.ls(uuid=True)), nodes)

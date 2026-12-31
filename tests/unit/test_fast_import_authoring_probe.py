@@ -107,15 +107,15 @@ class TestAuthoringSamples(unittest.TestCase):
         self.assertFalse(check["pass"])
         self.assertEqual(check["status"], "fail")
 
-    def test_partial_action_result_cannot_be_reported_as_clean_ui_success(self):
+    def test_partial_result_cannot_be_reported_as_clean_ui_success(self):
         observations = [{
             "request": {"filePath": "fixture.pmx"},
-            "result": {"outcome": "partial", "succeeded": True, "warnings": [{"code": "warning"}]},
+            "result": {"outcome": "partial", "warnings": [{"code": "warning"}]},
         }]
         with self.assertRaises(RuntimeError):
             _require_import_success(observations, "fixture.pmx")
 
-    def test_missing_vmd_action_observation_cannot_be_reported_as_success(self):
+    def test_missing_vmd_observation_cannot_be_reported_as_success(self):
         with self.assertRaises(RuntimeError):
             _require_vmd_success([], "fixture.vmd")
 

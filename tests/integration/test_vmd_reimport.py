@@ -42,7 +42,7 @@ class TestVmdReimport(MayaTestBase):
                     options = {
                         "target_model": root,
                         "pmx_path": MODEL,
-                        "create_mmd_control_rig": control_rig,
+                        "use_mmd_control_rig": control_rig,
                         "use_animation_layers": False,
                         "clear_existing_motion": clear,
                     }

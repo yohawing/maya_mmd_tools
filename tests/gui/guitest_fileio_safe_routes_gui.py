@@ -173,7 +173,7 @@ class TestFileIOSafeRoutesGUI(GuiTestBase):
             description="Current Model after PMX import button",
         )
         self._stop_modal_watchdog()
-        self._import_model_action_spies = (path_spy, button_spy)
+        self._model_import_spies = (path_spy, button_spy)
         return self.window.app_state.current_model_root
 
     def _assert_imported_scene_contract(self, root):
@@ -250,7 +250,7 @@ class TestFileIOSafeRoutesGUI(GuiTestBase):
         root = self._import_model_from_button()
         self._assert_imported_scene_contract(root)
         self.assertEqual(self.window.app_state.current_model_root, root)
-        path_spy, button_spy = self._import_model_action_spies
+        path_spy, button_spy = self._model_import_spies
         _emit_witness(
             "import_export.import_path",
             "import_path_edit",
@@ -545,7 +545,7 @@ class TestFileIOSafeRoutesGUI(GuiTestBase):
             self.window.import_export_presenter.settings_service,
         )
         self.assertTrue(
-            self.window.import_export_presenter._build_vmd_import_options(root)[
+            self.window.import_export_presenter.settings_service.build_vmd_import_options(root)[
                 "clear_existing_motion"
             ]
         )

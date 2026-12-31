@@ -188,7 +188,7 @@ def _run_once(pmx_path: Path, vmd_path: Path) -> dict[str, Any]:
         options={
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": True,
+            "bake_motion": True,
         },
     )
     motion_elapsed = time.perf_counter() - motion_start

@@ -334,11 +334,11 @@ def resolve_model_root(model_root: Optional[str] = None, *, cmds_module=None) ->
             return root
         raise NameTranslationError(f"model root does not resolve: {model_root!r}")
 
-    from mmd_tools.services.scene_model_service import SceneModelService
+    from mmd_tools.scene import SceneModels
 
-    service = SceneModelService(cmds_module=cmds)
-    models = service.list_mmd_models()
-    selected = service.resolve_model_from_selection(models)
+    service = SceneModels(cmds_module=cmds)
+    models = service.list_model_roots()
+    selected = service.get_selected_model_root(models)
     if selected:
         return selected
     if len(models) == 1:

@@ -609,7 +609,7 @@ def _run_child(args: argparse.Namespace) -> int:
             read_mmd_control_rig_metadata,
             resolve_mmd_control_rig_binding_joint,
         )
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig, enter_mmd_control_rig_edit
+        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig, activate_mmd_control_rig
         from mmd_tools.core.vmd_data import VmdData
         from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
         from mmd_tools.io.mmd_importer import import_mmd_file
@@ -646,7 +646,7 @@ def _run_child(args: argparse.Namespace) -> int:
         root = str(root)
         if not import_mmd_file(
             str(Path(args.vmd).resolve()),
-            options={"target_model": root, "pmx_path": str(Path(args.pmx).resolve()), "bake_mode": False},
+            options={"target_model": root, "pmx_path": str(Path(args.pmx).resolve()), "bake_motion": False},
         ):
             raise RuntimeError("pre-imported VMD route returned no result")
         baseline = _capture_worlds(cmds, root, frames)
@@ -670,7 +670,7 @@ def _run_child(args: argparse.Namespace) -> int:
                 )
                 if not root or not import_mmd_file(
                     str(Path(args.vmd).resolve()),
-                    options={"target_model": str(root), "pmx_path": str(Path(args.pmx).resolve()), "bake_mode": False},
+                    options={"target_model": str(root), "pmx_path": str(Path(args.pmx).resolve()), "bake_motion": False},
                 ):
                     raise RuntimeError(f"re-import failed for setup frame {setup_frame}")
                 root = str(root)
@@ -682,7 +682,7 @@ def _run_child(args: argparse.Namespace) -> int:
             after_build = _capture_worlds(cmds, root, frames)
             build_error = _world_delta(baseline, after_build)
             metadata_before = read_mmd_control_rig_metadata(root)
-            edited = enter_mmd_control_rig_edit(root)
+            edited = activate_mmd_control_rig(root)
             if edited.get("state") != CONTROL_RIG_EDIT:
                 raise RuntimeError(f"Control Rig setup did not produce EDIT at {setup_frame}: {edited.get('state')}")
             after_setup = _capture_worlds(cmds, root, frames)
@@ -883,7 +883,7 @@ def _run_child(args: argparse.Namespace) -> int:
             raise RuntimeError("VMD export produced no bone frames")
         cmds.file(new=True, force=True)
         fresh_root = import_mmd_file(str(Path(args.pmx).resolve()), options={"setup_rig": True, "setup_bone_orientation": True, "import_physics": False, "create_mmd_shaders": False})
-        if not fresh_root or not import_mmd_file(str(exported_path), options={"target_model": str(fresh_root), "pmx_path": str(Path(args.pmx).resolve()), "bake_mode": False}):
+        if not fresh_root or not import_mmd_file(str(exported_path), options={"target_model": str(fresh_root), "pmx_path": str(Path(args.pmx).resolve()), "bake_motion": False}):
             raise RuntimeError("fresh PMX/VMD import failed")
         fresh_world = _capture_worlds(cmds, str(fresh_root), frames)
         fresh_error = _world_delta(saved_world, fresh_world)

@@ -224,7 +224,7 @@ def _full_root(cmds: Any, root: str) -> str:
 def _selection_root(cmds: Any, service: Any, available: Iterable[str]) -> Optional[str]:
     """Resolve the current selection through the existing model service."""
 
-    resolved = service.resolve_model_from_selection(list(available))
+    resolved = service.get_selected_model_root(list(available))
     if not resolved:
         return None
     try:
@@ -305,7 +305,7 @@ def _measure_case(
             # This is an explicit readback of the existing selection-to-model
             # API.  It is kept in the sample so model-resolution and model-
             # summary cost is not confused with the presenter callbacks.
-            available = service.list_mmd_models()
+            available = service.list_model_roots()
             resolved = _selection_root(cmds, service, available)
             info = service.get_model_info(resolved or target)
             _safe_process_events()
@@ -361,7 +361,7 @@ def _measure_case(
         "distributions_ns": distributions,
         "sample_count": len(measured_rows),
         "correctness_checked_after_every_sample": True,
-        "selection_reconciliation": "explicit SceneModelService readback after actual Qt event processing",
+        "selection_reconciliation": "explicit SceneModels readback after actual Qt event processing",
         "errors": errors,
         "samples": sample_rows,
     }
@@ -421,12 +421,12 @@ def run_probe(
         if len(set(imported)) != 2 or any(":" not in root for root in imported):
             raise RuntimeError(f"expected two distinct namespaced roots, got {imported!r}")
 
-        from mmd_tools.services.scene_model_service import SceneModelService
+        from mmd_tools.scene import SceneModels
         from mmd_tools.plugin_main import close_animator_toolset, open_animator_toolset
         from mmd_tools.ui.humanik_window import close_humanik_window, show_humanik_window
 
-        service = SceneModelService(cmds_module=cmds)
-        discovered = [_full_root(cmds, str(root)) for root in service.list_mmd_models()]
+        service = SceneModels(cmds_module=cmds)
+        discovered = [_full_root(cmds, str(root)) for root in service.list_model_roots()]
         if set(discovered) != set(imported) or len(discovered) != 2:
             raise RuntimeError(f"scene model discovery mismatch: imported={imported!r} discovered={discovered!r}")
         imported = sorted(imported)
@@ -455,8 +455,8 @@ def run_probe(
         recorder.wrap(humanik_presenter, "refresh", "humanik_refresh")
         recorder.wrap(humanik_presenter, "_resolve_display_model_root", "humanik_display_model_resolution")
         service_type = type(service)
-        recorder.wrap_class_method(service_type, "list_mmd_models", "model_list")
-        recorder.wrap_class_method(service_type, "resolve_model_from_selection", "model_resolution")
+        recorder.wrap_class_method(service_type, "list_model_roots", "model_list")
+        recorder.wrap_class_method(service_type, "get_selected_model_root", "model_resolution")
         recorder.wrap_class_method(service_type, "get_model_info", "model_summary")
 
         # Re-register the Animator callback immediately.  HumanIK is kept

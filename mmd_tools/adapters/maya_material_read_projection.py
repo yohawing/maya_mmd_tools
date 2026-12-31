@@ -27,7 +27,7 @@ from mmd_tools.core.material_read_projection import (
 )
 from mmd_tools.adapters.maya_material_shader_route import material_shader_route
 from mmd_tools.core.maya_identity import canonical_node_identity
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec
 from mmd_tools.core.model_registry import REGISTRY_SCHEMA_VERSION
 
 
@@ -62,12 +62,12 @@ class MayaMaterialReadProjectionAdapter:
             raise TypeError("assignment must be a MaterialAssignmentSummary")
         root = self._canonical_dag_identity(model_root, "model root")
         shader = self._canonical_identity(
-            material.binding_identity,
+            material.maya_node,
             "material binding",
         )
-        if material.binding_identity != shader:
+        if material.maya_node != shader:
             raise MayaMaterialReadProjectionError(
-                "material binding_identity must already be canonical"
+                "material maya_node must already be canonical"
             )
         shader_type = self._adapter.node_type(shader)
         if not isinstance(shader_type, str) or not shader_type:
@@ -264,12 +264,12 @@ class MayaMaterialReadProjectionAdapter:
         seen_indices: Dict[int, str] = {}
         for material in semantic_materials:
             binding = self._canonical_identity(
-                material.binding_identity,
+                material.maya_node,
                 "semantic material binding",
             )
-            if material.binding_identity != binding:
+            if material.maya_node != binding:
                 raise MayaMaterialReadProjectionError(
-                    "semantic material binding_identity must already be canonical"
+                    "semantic material maya_node must already be canonical"
                 )
             if binding in material_by_binding:
                 raise MayaMaterialReadProjectionError(

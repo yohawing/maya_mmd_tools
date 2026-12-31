@@ -198,7 +198,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                 base_converter,
                 motion_a,
                 target_model=target_root,
-                create_mmd_control_rig=True,
+                use_mmd_control_rig=True,
             )
         )
         center_control, metadata_a = _control_for_role(target_root, "center")
@@ -228,7 +228,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                 motion_b,
                 target_model=target_root,
                 clear_existing_motion=True,
-                create_mmd_control_rig=True,
+                use_mmd_control_rig=True,
             )
         )
 
@@ -270,7 +270,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                 converter,
                 motion,
                 target_model=target_root,
-                create_mmd_control_rig=True,
+                use_mmd_control_rig=True,
             )
         )
 
@@ -303,7 +303,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                 base_converter,
                 motion_a,
                 target_model=target_root,
-                create_mmd_control_rig=True,
+                use_mmd_control_rig=True,
             )
         )
         center_control, metadata = _control_for_role(target_root, "center")
@@ -365,7 +365,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                     motion_b,
                     target_model=target_root,
                     clear_existing_motion=True,
-                    create_mmd_control_rig=True,
+                    use_mmd_control_rig=True,
                 )
         self.assertIn("forced late B morph failure", str(raised.exception))
 
@@ -431,7 +431,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                     motion_b,
                     target_model=target_root,
                     clear_existing_motion=True,
-                    create_mmd_control_rig=True,
+                    use_mmd_control_rig=True,
                 )
             )
 
@@ -472,7 +472,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
                     motion_b,
                     target_model=target_root,
                     clear_existing_motion=True,
-                    create_mmd_control_rig=True,
+                    use_mmd_control_rig=True,
                 )
 
         self.assertIn("forced basis rollback", str(raised.exception))

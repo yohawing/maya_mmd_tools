@@ -36,7 +36,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_X_AXIS_DIRECTION,
     ATTR_MMD_Z_AXIS_DIRECTION,
 )
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
@@ -71,7 +71,6 @@ class MayaBoneMetadataRepository:
                 minimum=-1,
                 required=False,
             )
-            data["tail_offset"] = (0.0, -1.0, 0.0)
         else:
             data["tail_offset"] = self._read.required_vector(joint, ATTR_MMD_BONE_OFFSET)
         grant_flags = PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.GRANT_PARENT_MOVE
@@ -100,7 +99,7 @@ class MayaBoneMetadataRepository:
                 joint, (ATTR_MMD_IK_TARGET_INDEX,), minimum=0, required=False
             )
             data["ik_loop_count"] = self._read.required_int(joint, ATTR_MMD_IK_LOOP, minimum=0)
-            data["ik_limit_radian"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
+            data["ik_limit_radians"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
             raw_links = self._read.required(joint, ATTR_MMD_IK_LINKS)
             if isinstance(raw_links, str):
                 try:
@@ -120,7 +119,7 @@ class MayaBoneMetadataRepository:
         aliases = self._build_references(references)
         indices = {ref.index for ref in references}
         for ref in references:
-            yield self._read_strict(self._read_bone(ref.binding_identity, ref), aliases, indices)
+            yield self._read_strict(self._read_bone(ref.maya_node, ref), aliases, indices)
 
     def _tagged_joints(self, root: str) -> Iterable[tuple[str, int]]:
         self._read.require_root(root)
@@ -174,7 +173,7 @@ class MayaBoneMetadataRepository:
     def _read_strict(
         self, metadata: dict[str, Any], references: Mapping[str, set[int]], indices: set[int]
     ) -> dict[str, Any]:
-        joint = metadata["binding_identity"]
+        joint = metadata["maya_node"]
         flags = metadata["flags"]
         self._read_connect(joint, flags, metadata, references, indices)
         self._read_grant(joint, flags, metadata, references)
@@ -192,7 +191,7 @@ class MayaBoneMetadataRepository:
             "parent_index": self._read.required_int(
                 joint, ATTR_MMD_BONE_PARENT_INDEX, minimum=-1
             ),
-            "rest_position": self._read.required_vector(joint, ATTR_MMD_PMX_REST_POSITION),
+            "pmx_rest_position": self._read.required_vector(joint, ATTR_MMD_PMX_REST_POSITION),
             "transform_layer": self._read.required_int(joint, ATTR_MMD_DEFORM_LAYER, minimum=0),
             "flags": flags,
             "connect_bone_index": None,
@@ -206,9 +205,9 @@ class MayaBoneMetadataRepository:
             "external_parent_key": None,
             "ik_target_index": None,
             "ik_loop_count": 0,
-            "ik_limit_radian": None,
+            "ik_limit_radians": None,
             "ik_links": [],
-            "binding_identity": joint,
+            "maya_node": joint,
         }
 
     def _read_connect(
@@ -299,7 +298,7 @@ class MayaBoneMetadataRepository:
             joint, (ATTR_MMD_IK_TARGET_INDEX,), ATTR_MMD_IK_TARGET, references
         )
         data["ik_loop_count"] = self._read.required_int(joint, ATTR_MMD_IK_LOOP, minimum=0)
-        data["ik_limit_radian"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
+        data["ik_limit_radians"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
         raw_links = self._read.required(joint, ATTR_MMD_IK_LINKS)
         if isinstance(raw_links, str):
             try:
@@ -319,7 +318,7 @@ class MayaBoneMetadataRepository:
         references: dict[str, set[int]] = {}
         for item in metadata:
             index = item.index
-            binding = item.binding_identity
+            binding = item.maya_node
             for alias in (binding, binding.rsplit("|", 1)[-1], item.name, item.name_english):
                 if alias:
                     references.setdefault(alias, set()).add(index)

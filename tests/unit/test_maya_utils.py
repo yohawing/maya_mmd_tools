@@ -16,7 +16,7 @@ from mmd_tools.core import (
     utils,
 )
 from mmd_tools.core.constants import ATTR_MMD_MODEL_NAME_EN, ATTR_MMD_MODEL_NAME
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 from tests.common.maya_test_base import MayaTestBase
 
 
@@ -488,7 +488,7 @@ class TestMayaUtils(MayaTestBase):
         not_mmd = cmds.group(empty=True, name="NotMMD_root")
 
         # 検索
-        mmd_models = SceneModelService(cmds_module=cmds).list_mmd_models()
+        mmd_models = SceneModels(cmds_module=cmds).list_model_roots()
         model1_long = (cmds.ls(model1, long=True) or [model1])[0]
         model2_long = (cmds.ls(model2, long=True) or [model2])[0]
 
@@ -509,7 +509,7 @@ class TestMayaUtils(MayaTestBase):
         joint = cmds.joint(name="test_joint")
 
         # ジョイントから親のMMDルートを取得
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
         parent_root = service.get_parent_mmd_root(joint)
         # 完全パスの場合も考慮して比較
         self.assertTrue(parent_root == root or parent_root == f"|{root}")
@@ -530,7 +530,7 @@ class TestMayaUtils(MayaTestBase):
         cmds.addAttr(model1, longName=ATTR_MMD_MODEL_NAME, dataType="string")
         cmds.setAttr(f"{model1}.{ATTR_MMD_MODEL_NAME}", "初音ミク", type="string")
 
-        service = SceneModelService(cmds_module=cmds)
+        service = SceneModels(cmds_module=cmds)
         display_name1 = service.get_model_display_name(model1)
         self.assertEqual(display_name1, "初音ミク")
 

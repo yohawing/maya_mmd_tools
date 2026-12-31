@@ -1322,7 +1322,7 @@ class TestVmdSceneCollector(unittest.TestCase):
         collector = VmdSceneCollector(bone_channel_sampler=self._timeline_sampler())
         with mock.patch.object(collector, "_bake_timeline_protected_ik_frames") as protected:
             dense = collector.collect_to_sink(
-                {**base_options, "bake_timeline_exact_run_reduction": False}, dense_sink
+                {**base_options, "reduce_constant_keys": False}, dense_sink
             )
             protected.assert_not_called()
 
@@ -1479,7 +1479,7 @@ class TestVmdSceneCollector(unittest.TestCase):
                 ).collect_to_sink(
                     {
                         **options,
-                        "bake_timeline_exact_run_reduction": reduction_enabled,
+                        "reduce_constant_keys": reduction_enabled,
                     },
                     sink,
                 )
@@ -1588,7 +1588,7 @@ class TestVmdSceneCollector(unittest.TestCase):
                 "target_model": "model_root",
                 "export_strategy": "bake_timeline",
                 "frame_range": (0, 2),
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
             self._timeline_sampler(),
         )
@@ -1678,7 +1678,7 @@ class TestVmdSceneCollector(unittest.TestCase):
                     "joints": ["center_joint"],
                     "export_strategy": "bake_timeline",
                     "frame_range": (0, 2),
-                    "bake_timeline_exact_run_reduction": False,
+                    "reduce_constant_keys": False,
                 },
                 sampler,
             )
@@ -2541,7 +2541,7 @@ class TestVmdSceneCollector(unittest.TestCase):
                     "target_model": "model_root",
                     "export_strategy": "bake_timeline",
                     "frame_range": (0, 2),
-                    "bake_timeline_exact_run_reduction": False,
+                    "reduce_constant_keys": False,
                 },
                 sampler,
             )
@@ -3614,7 +3614,7 @@ class TestVmdSceneCollector(unittest.TestCase):
                 "target_model": "model_root",
                 "export_strategy": "bake_timeline",
                 "frame_range": (0, 2),
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
             self._timeline_sampler(),
         )
@@ -4174,7 +4174,7 @@ class TestVmdSceneCollector(unittest.TestCase):
                 "blend_shapes": ["face_bs"],
                 "export_strategy": "bake_timeline",
                 "frame_range": (0, 2),
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
             self._timeline_sampler(),
         )

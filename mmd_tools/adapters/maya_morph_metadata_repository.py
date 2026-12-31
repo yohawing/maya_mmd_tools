@@ -40,9 +40,9 @@ from mmd_tools.core.morph_read_projection import (
     MorphAuthoringReadSnapshot,
     MorphProjectionRequest,
 )
-from mmd_tools.core.model_authoring_spec import (
-    MmdModelAuthoringSpec,
+from mmd_tools.core.model_spec import (
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_topology import (
@@ -146,8 +146,8 @@ class MayaMorphMetadataRepository:
         )
         self._snapshot_read_context = context
         try:
-            spec = MmdModelAuthoringSpec(
-                model=MmdModelSpec.from_mapping(model_reader(root)),
+            spec = MmdModelSpec(
+                model=MmdModelInfo.from_mapping(model_reader(root)),
                 morphs=tuple(
                     MmdMorphSpec.from_mapping(metadata)
                     for metadata in morph_reader(root)
@@ -166,8 +166,8 @@ class MayaMorphMetadataRepository:
                 MorphProjectionRequest(
                     raw_pmx_name=morph.name,
                     global_morph_index=morph.index,
-                    binding_identity=self._required_snapshot_binding(
-                        morph.binding_identity
+                    maya_node=self._required_snapshot_binding(
+                        morph.maya_node
                     ),
                     morph_type=morph.morph_type,
                 )
@@ -402,7 +402,7 @@ class MayaMorphMetadataRepository:
             "panel": self._required_int(node, "mmd_morph_panel", minimum=0, maximum=4),
             "morph_type": morph_type,
             "offsets": offsets,
-            "binding_identity": node,
+            "maya_node": node,
             "runtime_capability": "unsupported" if unsupported else "supported",
             "loss_policy": "reject" if unsupported else "none",
         }

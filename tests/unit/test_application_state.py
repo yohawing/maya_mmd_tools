@@ -31,12 +31,12 @@ class _FakeSceneModelService:
     def object_exists(self, node):
         return node in self.existing
 
-    def list_mmd_models(self):
+    def list_model_roots(self):
         if self.raise_on_list:
             raise RuntimeError("list failed")
         return list(self.models)
 
-    def resolve_model_from_selection(self, available_models):
+    def get_selected_model_root(self, available_models):
         if self.selection_model in available_models:
             return self.selection_model
         return None

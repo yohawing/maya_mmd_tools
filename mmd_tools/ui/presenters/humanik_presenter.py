@@ -42,7 +42,7 @@ class HumanIkPresenter:
     # ``humanik_menu_actions.dispatch_action``. ``bake_to_mmd_rig`` is handled
     # separately (see ``_on_bake_clicked``) because it passes the frame-range
     # SpinBox values to the action explicitly. ``setup_and_characterize``/
-    # ``enter_source_mode``/``enter_target_mode`` have no button anymore --
+    # ``set_source``/``start_preview`` have no button anymore --
     # the Character/Source combos replace them. Setup remains explicit so an
     # uncharacterized scene has a clear entry point.
     _DISPATCH_ATTR_TO_ACTION = {
@@ -322,7 +322,7 @@ class HumanIkPresenter:
         mmd_tools), labeled ``"<character> (HIK)"``. An unlocked external
         character is still listed (rather than hidden or pre-disabled) --
         picking one dispatches to ``connect_retarget`` exactly like any other
-        item, and ``enter_external_source_mode``'s existing not-locked
+        item, and ``set_external_source``'s existing not-locked
         RuntimeError surfaces through the same error-reporting path every
         other connect failure already uses; the combo then re-syncs to
         backend truth (still "None") on the next refresh. Item data is a

@@ -53,7 +53,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             target_namespace="model_ns",
             target_model="|model_root",
             layer_name="Layer_A",
-            bake_mode=True,
+            bake_motion=True,
             clear_existing_motion=True,
             vmd_bytes=b"vmd",
             pmx_bytes=b"pmx",
@@ -67,7 +67,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
         self.assertEqual(context.target_namespace, "model_ns")
         self.assertEqual(context.target_model, "|model_root")
         self.assertEqual(context.layer_name, "Layer_A")
-        self.assertTrue(context.bake_mode)
+        self.assertTrue(context.bake_motion)
         self.assertTrue(context.clear_existing_motion)
         self.assertEqual(context.vmd_bytes, b"vmd")
         self.assertEqual(context.pmx_bytes, b"pmx")
@@ -77,7 +77,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
         self.assertFalse(context.import_camera_animation)
         self.assertTrue(context.import_light_animation)
         self.assertEqual(context.reduce_translate_tolerance, 5.0e-4)
-        self.assertEqual(context.reduce_rotate_tolerance, 1.0e-4)
+        self.assertEqual(context.reduce_rotate_tolerance_radians, 1.0e-4)
         self.assertEqual(context.reduce_morph_tolerance, 1.0e-3)
 
     def test_split_helper_context_factories_bind_current_converter_state(self):
@@ -175,7 +175,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             apply_ik = stack.enter_context(patch.object(self.converter, "_apply_ik_enabled_animation"))
             result = self.converter.convert(
                 vmd_data,
-                bake_mode=True,
+                bake_motion=True,
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
                 profile=profile,
@@ -189,7 +189,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
         self.assertEqual(warning["code"], "runtime_bake_failed_fallback")
         self.assertEqual(warning["severity"], "warning")
         self.assertEqual(warning["fallback"], "legacy")
-        self.assertTrue(warning["bake_mode"])
+        self.assertTrue(warning["bake_motion"])
         self.assertTrue(warning["has_vmd_bytes"])
         self.assertTrue(warning["has_pmx_bytes"])
 
@@ -202,7 +202,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             clear_motion = stack.enter_context(patch.object(self.converter, "_clear_existing_motion"))
             result = self.converter.convert(
                 vmd_data,
-                bake_mode=False,
+                bake_motion=False,
                 reduce_bake_keys=True,
                 target_model="model_root",
             )
@@ -222,7 +222,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             clear_motion = stack.enter_context(patch.object(self.converter, "_clear_existing_motion"))
             result = self.converter.convert(
                 vmd_data,
-                bake_mode=True,
+                bake_motion=True,
                 reduce_bake_keys=True,
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
@@ -244,7 +244,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             clear_motion = stack.enter_context(patch.object(self.converter, "_clear_existing_motion"))
             result = self.converter.convert(
                 vmd_data,
-                bake_mode=True,
+                bake_motion=True,
                 reduce_bake_keys=True,
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
@@ -264,7 +264,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             result = self.converter.convert(
                 vmd_data,
                 scene_animation_only=True,
-                bake_mode=True,
+                bake_motion=True,
                 reduce_bake_keys=True,
             )
 
@@ -290,7 +290,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
             convert_light = stack.enter_context(patch.object(self.converter, "_convert_light_animation", return_value=True))
             result = self.converter.convert(
                 vmd_data,
-                bake_mode=True,
+                bake_motion=True,
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
                 target_model="model_root",

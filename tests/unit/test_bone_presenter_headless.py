@@ -22,10 +22,10 @@ from mmd_tools.core.constants import (  # noqa: E402
     ATTR_MMD_IK_TARGET_INDEX,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag  # noqa: E402
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdBoneSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
 )
 from mmd_tools.core.bone_authoring import BoneReference, BoneResetPlan  # noqa: E402
 from mmd_tools.ui.presenters import bone_presenter as bone_presenter_module  # noqa: E402
@@ -431,7 +431,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             "new_joint",
             name_english="new_joint",
             index=2,
-            binding_identity="|model|new_joint",
+            maya_node="|model|new_joint",
         )
         adapter = _FakeMayaAdapter(selection=["|model|new_joint"])
         presenter, view, app_state, _ = _make_presenter(adapter, coordinator)
@@ -512,7 +512,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_animation_warning_is_visible_but_reset_remains_enabled(self):
         coordinator = Mock()
-        spec = MmdModelAuthoringSpec(model=MmdModelSpec("Model"))
+        spec = MmdModelSpec(model=MmdModelInfo("Model"))
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
             current_spec=spec,
             target_spec=spec,
@@ -534,9 +534,9 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_without_diff_refreshes_without_confirmation_or_mutation(self):
         coordinator = Mock()
-        spec = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
-            bones=(MmdBoneSpec("center", index=0, binding_identity=TEST_BONE),),
+        spec = MmdModelSpec(
+            model=MmdModelInfo("Model"),
+            bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
             current_spec=spec,
@@ -558,18 +558,18 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_diff_cancel_is_fail_closed(self):
         coordinator = Mock()
-        current = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
-            bones=(MmdBoneSpec("center", index=0, binding_identity=TEST_BONE),),
+        current = MmdModelSpec(
+            model=MmdModelInfo("Model"),
+            bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
-        target = MmdModelAuthoringSpec(
+        target = MmdModelSpec(
             model=current.model,
             bones=(
                 MmdBoneSpec(
                     "center",
                     index=0,
-                    rest_position=(1.0, 2.0, 3.0),
-                    binding_identity=TEST_BONE,
+                    pmx_rest_position=(1.0, 2.0, 3.0),
+                    maya_node=TEST_BONE,
                 ),
             ),
         )
@@ -596,18 +596,18 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_diff_confirmation_runs_one_atomic_reset(self):
         coordinator = Mock()
-        current = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
-            bones=(MmdBoneSpec("center", index=0, binding_identity=TEST_BONE),),
+        current = MmdModelSpec(
+            model=MmdModelInfo("Model"),
+            bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
-        target = MmdModelAuthoringSpec(
+        target = MmdModelSpec(
             model=current.model,
             bones=(
                 MmdBoneSpec(
                     "center",
                     index=0,
-                    rest_position=(1.0, 2.0, 3.0),
-                    binding_identity=TEST_BONE,
+                    pmx_rest_position=(1.0, 2.0, 3.0),
+                    maya_node=TEST_BONE,
                 ),
             ),
         )
@@ -636,7 +636,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_blocker_does_not_prompt_or_mutate(self):
         coordinator = Mock()
-        spec = MmdModelAuthoringSpec(model=MmdModelSpec("Model"))
+        spec = MmdModelSpec(model=MmdModelInfo("Model"))
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
             current_spec=spec,
             target_spec=None,
@@ -925,7 +925,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             (first, second),
             "same_name:同名",
             "IK target",
-            second.binding_identity,
+            second.maya_node,
         )
 
         self.assertEqual(resolved, 2)
@@ -939,8 +939,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
             flags=int(PmxBoneFlag.CONNECT_BONE),
             connect_bone_index=4,
             tail_offset=(0.0, 2.0, 0.0),
-            rest_position=(9.0, 8.0, 7.0),
-            binding_identity=TEST_BONE,
+            pmx_rest_position=(9.0, 8.0, 7.0),
+            maya_node=TEST_BONE,
         )
         coordinator.read_bone_value.return_value = existing
         coordinator.read_bone_for_edit.return_value = (
@@ -952,7 +952,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         presenter.current_bone = TEST_BONE
         presenter.current_bone_index = 3
 
-        coordinator.replace_bone_semantic.side_effect = lambda _root, bone: bone
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
         with patch.object(presenter, "load_bones") as reload_all, patch.object(
             presenter, "load_bone_properties"
         ) as details:
@@ -964,7 +964,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
         coordinator.read_spec.assert_not_called()
         coordinator.read_bone_for_edit.assert_called_once_with(TEST_MODEL, 3, TEST_BONE)
-        root, replacement = coordinator.replace_bone_semantic.call_args.args
+        root, replacement = coordinator.update_bone.call_args.args
         self.assertEqual(root, TEST_MODEL)
         self.assertEqual(replacement.name, "センター")
         self.assertEqual(replacement.name_english, "Center")
@@ -972,7 +972,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         self.assertEqual(replacement.tail_offset, (0.0, 2.0, 0.0))
         self.assertEqual(replacement.connect_bone_index, 4)
         self.assertTrue(replacement.flags & PmxBoneFlag.CONNECT_BONE)
-        self.assertEqual(replacement.rest_position, (9.0, 8.0, 7.0))
+        self.assertEqual(replacement.pmx_rest_position, (9.0, 8.0, 7.0))
         self.assertIsNone(replacement.grant_parent_index)
         self.assertIsNone(replacement.ik_target_index)
         self.assertEqual(
@@ -983,9 +983,9 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_apply_changes_value_patch_updates_selected_row_without_full_reload(self):
         coordinator = Mock()
-        existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
+        existing = MmdBoneSpec("center", index=3, maya_node=TEST_BONE)
         coordinator.read_bone_value.return_value = existing
-        coordinator.apply_bone_value_patch.side_effect = lambda _root, bone: bone
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
         presenter, view, app_state, _adapter = _make_presenter(
             adapter=_FakeMayaAdapter(), coordinator=coordinator
         )
@@ -1002,7 +1002,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
         reload.assert_not_called()
         coordinator.read_spec.assert_not_called()
-        coordinator.apply_bone_value_patch.assert_called_once()
+        coordinator.update_bone.assert_called_once()
         self.assertIn("3:Center", item.text())
 
     def test_untouched_axis_keeps_stored_precision(self):
@@ -1032,8 +1032,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
             grant_parent_index=1,
             grant_ratio=0.3333,
             ik_target_index=1,
-            ik_limit_radian=1.0,
-            binding_identity=TEST_BONE,
+            ik_limit_radians=1.0,
+            maya_node=TEST_BONE,
         )
         coordinator.read_bone_value.return_value = existing
         coordinator.read_bone_for_edit.return_value = (
@@ -1057,21 +1057,21 @@ class TestBonePresenterHeadless(unittest.TestCase):
                 presenter, "_resolve_bone_reference", return_value=1
             ):
                 presenter.apply_changes()
-            return coordinator.replace_bone_semantic.call_args.args[1]
+            return coordinator.update_bone.call_args.args[1]
 
         view.ik_loop_spin.setValue(view.ik_loop_spin.value() + 1)
         result = apply()
-        self.assertEqual((result.grant_ratio, result.ik_limit_radian), (0.3333, 1.0))
+        self.assertEqual((result.grant_ratio, result.ik_limit_radians), (0.3333, 1.0))
 
         view.grant_rate_spin.setValue(0.3)
         view.ik_limit_angle_spin.setValue(33.3)
         result = apply()
         self.assertEqual(result.grant_ratio, 0.30000001192092896)
-        self.assertEqual(result.ik_limit_radian, 0.5811946392059326)
+        self.assertEqual(result.ik_limit_radians, 0.5811946392059326)
 
     def test_apply_changes_structural_edit_keeps_selection(self):
         coordinator = Mock()
-        existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
+        existing = MmdBoneSpec("center", index=3, maya_node=TEST_BONE)
         coordinator.read_bone_value.return_value = existing
         coordinator.read_bone_for_edit.return_value = (
             existing, (BoneReference(existing.index, existing.name, existing.name_english, TEST_BONE),)
@@ -1088,7 +1088,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         row = Mock()
         presenter.bone_list_items[TEST_BONE] = row
 
-        coordinator.replace_bone_semantic.side_effect = lambda _root, bone: bone
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
         with patch.object(presenter, "load_bones") as reload_all, patch.object(
             presenter, "load_bone_properties"
         ) as details:
@@ -1101,8 +1101,38 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
         coordinator.read_spec.assert_not_called()
         coordinator.read_bone_for_edit.assert_called_once_with(TEST_MODEL, 3, TEST_BONE)
-        coordinator.replace_bone_semantic.assert_called_once()
-        coordinator.apply_bone_value_patch.assert_not_called()
+        coordinator.update_bone.assert_called_once()
+
+    def test_untouched_structural_fields_keep_the_current_scene_values(self):
+        coordinator = Mock()
+        presenter, view, app_state, _adapter = _make_presenter(
+            adapter=_FakeMayaAdapter(), coordinator=coordinator
+        )
+        app_state.current_model_root = TEST_MODEL
+        presenter._model_root_valid = True
+        presenter.current_bone = TEST_BONE
+        presenter.current_bone_index = 3
+        presenter.bone_data = {"structural": presenter._structural_ui_state(0)}
+        # The scene gained an external parent and a connected tail after loading.
+        structural_flags = int(PmxBoneFlag.EXTERNAL_PARENT_DEFORM | PmxBoneFlag.CONNECT_BONE)
+        coordinator.read_bone_value.return_value = MmdBoneSpec(
+            "center",
+            index=3,
+            flags=structural_flags,
+            connect_bone_index=4,
+            external_parent_key=7,
+            maya_node=TEST_BONE,
+        )
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
+
+        presenter.apply_changes()
+
+        coordinator.read_spec.assert_not_called()
+        replacement = coordinator.update_bone.call_args.args[1]
+        self.assertEqual(replacement.name_english, "Center")
+        self.assertEqual(replacement.flags & structural_flags, structural_flags)
+        self.assertEqual(replacement.external_parent_key, 7)
+        self.assertEqual(replacement.connect_bone_index, 4)
 
 
 if __name__ == "__main__":

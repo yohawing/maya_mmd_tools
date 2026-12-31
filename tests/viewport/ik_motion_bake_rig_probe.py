@@ -60,7 +60,7 @@ def _import_scene(pmx_path: Path, vmd_path: Path, mode: str) -> str:
         options={
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": mode == "bake",
+            "bake_motion": mode == "bake",
         },
     ):
         raise RuntimeError(f"VMD import failed: {vmd_path}")

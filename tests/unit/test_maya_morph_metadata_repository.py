@@ -38,7 +38,7 @@ def test_reads_selected_registry_owned_morph_without_collection_scan() -> None:
     morph = _repository(cmds).read_morph_value("|root", "morph", 0)
 
     assert morph.index == 0
-    assert morph.binding_identity == "morph"
+    assert morph.maya_node == "morph"
     assert morph.offsets == ({"morph_index": 0, "morph_rate": 0.5},)
 
 
@@ -51,7 +51,7 @@ def test_iterates_legacy_morphs_only_with_explicit_root_ownership() -> None:
 
     morphs = list(_repository(cmds).iter_morph_metadata("|root"))
 
-    assert [morph["binding_identity"] for morph in morphs] == ["owned"]
+    assert [morph["maya_node"] for morph in morphs] == ["owned"]
 
 
 def test_snapshot_reads_only_model_header_and_morph_repository() -> None:
@@ -71,7 +71,7 @@ def test_snapshot_reads_only_model_header_and_morph_repository() -> None:
     assert morph_reader.call_count == 1
     assert snapshot.spec.bones == ()
     assert snapshot.spec.materials == ()
-    assert snapshot.spec.morphs[0].binding_identity == "morph"
+    assert snapshot.spec.morphs[0].maya_node == "morph"
     assert snapshot.projection.binding_for_index(0).bindings[0].blend_shape_identity == "bs"
     assert snapshot.topology_inspection.valid is True
 

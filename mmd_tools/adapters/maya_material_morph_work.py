@@ -6,7 +6,7 @@ import math
 from typing import Any, Mapping, Sequence
 
 from mmd_tools.core import model_registry
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdMorphSpec
 from mmd_tools.core.model_registry import REGISTRY_CATEGORY_MATERIAL_MORPH_WORK
 
 

@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 from mmd_tools.core.humanik_builder import ensure_humanik_mel_loaded, get_humanik_definition_lock_state
 from mmd_tools.core.humanik_resolver import HumanIkBoneAssignment, HumanIkResolveResult
 from mmd_tools.core.humanik_utils import maya_cmds, maya_mel, mel_string
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
 
 HUMANIK_DIRECT_INPUT_TYPE = 3
@@ -100,7 +100,7 @@ def find_humanik_character_for_model(model_root: str, cmds_module=None) -> Optio
     """Return the ``HIKCharacterNode`` characterizing a model, from scene facts alone.
 
     This intentionally does not consult any in-memory session/binding state
-    (``HumanIkFrontendSession`` instances are UI-layer and may not exist, for
+    (``HumanIkSession`` instances are UI-layer and may not exist, for
     example after a fresh Python session or plain Maya UI use).  It walks
     ``model_root`` and its joint descendants and returns the first
     ``HIKCharacterNode`` Maya reports as connected to any of them.
@@ -212,14 +212,14 @@ def list_scene_hik_characters(
 ) -> List[Dict[str, Any]]:
     """Enumerate every ``HIKCharacterNode`` in the scene as scene facts.
 
-    Used by ``HumanIkFrontendSession.enter_external_source_mode`` (and any UI
+    Used by ``HumanIkSession.set_external_source`` (and any UI
     that needs to offer a SOURCE picker) to distinguish MMD-characterized
-    characters -- which already have a dedicated ``enter_source_mode`` path
+    characters -- which already have a dedicated ``set_source`` path
     keyed by model root -- from external/mocap characters characterized
     outside mmd_tools, and to report whether each character's definition is
     locked (the external-source precondition).
 
-    This intentionally never consults ``HumanIkFrontendSession`` state: it is
+    This intentionally never consults ``HumanIkSession`` state: it is
     a pure scene-fact scan, so it keeps working after a fresh Python session
     or plain Maya HumanIK UI use, matching ``find_humanik_character_for_model``.
 
@@ -241,7 +241,7 @@ def list_scene_hik_characters(
         return []
     mmd_character_to_model: Dict[str, str] = {}
     try:
-        model_roots = SceneModelService(cmds_module=cmds).list_mmd_models()
+        model_roots = SceneModels(cmds_module=cmds).list_model_roots()
     except Exception:
         model_roots = []
     for model_root in model_roots:

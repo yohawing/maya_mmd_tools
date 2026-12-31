@@ -5,7 +5,7 @@ from maya import cmds
 
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_motion import (
-    enter_mmd_control_rig_edit, restore_mmd_control_rig_attached, bake_mmd_control_rig,
+    activate_mmd_control_rig, restore_mmd_control_rig_attached, bake_mmd_control_rig,
 )
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
@@ -61,7 +61,7 @@ class TestControlRigEye(MayaTestBase):
         self.assertNotIn("right_eye", metadata["controls"])
         cmds.currentTime(5)
         expected = pose(joints)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         self.assert_pose(pose(joints), expected)
         restore_mmd_control_rig_attached(root)
         self.assert_pose(pose(joints), expected)
@@ -88,7 +88,7 @@ class TestControlRigEye(MayaTestBase):
                                 value=value * (index * 2 - 1))
         edges = append_edges(joints[1:])
         build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         metadata = read_mmd_control_rig_metadata(root)
         control = cmds.ls(metadata["controls"]["both_eyes"], long=True)[0]
         for axis in "XYZ":
@@ -152,7 +152,7 @@ class TestControlRigEye(MayaTestBase):
 
         control_frame = rotation(cmds.xform(control, query=True, worldSpace=True, matrix=True))
         self.assertTrue(control_frame.isEquivalent(rotation(bind[0]), 1e-4))
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         cmds.setAttr(control + ".rotate", 10, 20, 0, type="double3")
         moved = rotation(cmds.xform(control, query=True, worldSpace=True, matrix=True))
         joint = rotation(pose(joints[:1])[0])
@@ -166,7 +166,7 @@ class TestControlRigEye(MayaTestBase):
         build_mmd_control_rig(root)
         metadata = read_mmd_control_rig_metadata(root)
         self.assertNotIn("both_eyes", metadata["controls"])
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         restore_mmd_control_rig_attached(root)
 
     def test_foreign_combined_eye_writer_is_not_claimed(self):
