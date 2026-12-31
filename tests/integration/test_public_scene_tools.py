@@ -4,8 +4,11 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.converters.light_converter import find_mmd_light, set_mmd_light_direction
+from mmd_tools.core.humanik_session import HumanIkSession
 from mmd_tools.core.model_template import list_model_templates
 from mmd_tools.core.name_translation import translate_names
+from mmd_tools.core.physics import is_physics_enabled, set_physics_enabled
+from mmd_tools.io import import_model
 from mmd_tools.model_editor import ModelEditor
 from mmd_tools.scene import SceneModels
 from tests.common.maya_test_base import MayaTestBase
@@ -56,3 +59,21 @@ class TestPublicSceneTools(MayaTestBase):
             self.assertAlmostEqual(actual, expected, places=5)
         self.assertEqual(cmds.getAttr(f"{light}.mmd_light_color")[0], (0.5, 0.25, 1.0))
         self.assertEqual(set_mmd_light_direction((0.0, -1.0, 0.0)), light)
+
+    def test_physics_state_follows_the_switch(self):
+        root = import_model(str(ROOT / "tests/data/physics/test_hair_physics.pmx"), import_physics=True).model_root
+        for enabled in (False, True):
+            set_physics_enabled(root, enabled)
+            self.assertIs(is_physics_enabled(root), enabled)
+        self.assertIs(is_physics_enabled(ModelEditor().create_model("pmx20-basic-v1", "モデル")), False)
+
+    def test_characterized_model_is_a_humanik_source(self):
+        root = ModelEditor().create_model("pmx20-semistandard-v1", "モデル")
+        session = HumanIkSession()
+        self.assertEqual(session.list_source_candidates(), [])
+        self.assertIsNone(session.active_preview)
+        binding = session.setup_and_characterize(root)
+        self.assertEqual(
+            session.list_source_candidates(),
+            [{"character": binding.character, "isMmd": True, "modelRoot": root, "locked": True}],
+        )

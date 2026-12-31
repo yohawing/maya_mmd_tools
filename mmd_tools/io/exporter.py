@@ -99,7 +99,7 @@ class ExportResult:
         return self.state == STATE_SUCCEEDED
 
     @property
-    def issues(self) -> List[Any]:
+    def issues(self) -> List[ExportValidationIssue]:
         """Return every reported issue as a list, blocking ones included."""
 
         return list(self.report.issues)

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VPD poses can be applied from Python with `mmd_tools.io.import_vpd()`. Dropping a VPD on a model that the MMD Control Rig drives is now refused instead of posing only a few bones.
 - Bones can be registered and unregistered, materials, bones and morphs reordered, and display frames edited from Python with `ModelEditor`.
 - Textures that Maya cannot load can be repaired from Python, one model at a time, with `mmd_tools.core.maya_material_utils.repair_texture_paths()`.
+- Scripts can check whether physics is on with `is_physics_enabled()` and list the characters HumanIK can copy motion from with `HumanIkSession.list_source_candidates()`.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ### Fixed

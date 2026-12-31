@@ -926,14 +926,11 @@ class HumanIkSession:
         return binding
 
     def list_source_candidates(self) -> List[Dict[str, Any]]:
-        """Return every scene ``HIKCharacterNode``, MMD-bound or external.
+        """List the HumanIK characters in the scene.
 
-        Thin, read-only wrapper around
-        ``humanik_retarget.list_scene_hik_characters`` for a future SOURCE
-        picker (HUMANIK-EXTERNAL-SOURCE-1 ES-3): each row is
-        ``{"character", "isMmd", "modelRoot", "locked"}``. Fails soft to an
-        empty list on any Maya query error, matching every other scene-fact
-        helper this session's read-only methods use.
+        Each has ``character`` (its name), ``isMmd``, ``modelRoot`` (``None`` unless ``isMmd``) and ``locked``.
+        Pass the ``modelRoot`` of an MMD model to `set_source`, and any other locked ``character`` to
+        `set_external_source`.
         """
         return list_scene_hik_characters(cmds_module=self._cmds, mel_module=self._mel)
 

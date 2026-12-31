@@ -140,8 +140,9 @@ def _physics_world(cmds, root):
 def inspect_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
     """Return the state of a model's physics controls.
 
-    ``exists`` tells whether they were created. When they were, ``controls`` lists the ``joint`` and
-    ``control`` node of each bone.
+    ``exists`` tells whether they were created and ``physics_enabled`` whether physics is on. When they
+    exist, ``controls`` lists the ``joint``, ``control`` and ``group_id`` of each bone, and ``groups`` the
+    ``id``, ``label``, ``count`` and ``visible`` of each group. ``can_build`` is only given when they do not.
     """
     cmds = _cmds(cmds_module)
     root = model_root

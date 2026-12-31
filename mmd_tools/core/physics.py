@@ -235,6 +235,12 @@ def delete_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> None:
 # -- Physics world and solvers --
 
 
+def is_physics_enabled(model_root: str) -> bool:
+    """Return whether the model's physics world is on, or ``False`` when it has none."""
+    world = find_physics_world_shape(model_root)
+    return bool(world and cmds.getAttr(f"{world}.enable"))
+
+
 def set_physics_enabled(model_root: str, enabled: bool) -> None:
     """Turn the model's physics world on or off.
 

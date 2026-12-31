@@ -20,6 +20,7 @@ PUBLIC = [
         "Exporter": "validate export",
         "ExportResult": "state succeeded report issues metadata error",
     }),
+    ("validation.export_validator", {"ExportValidationIssue": "code severity blocking path reason action"}),
     ("core.mmd_parser", {"parse_mmd_file": ""}),
     ("core.pmx_data", {
         "PmxData": "header vertices faces materials bones morphs display_frames rigid_bodies joints textures",
@@ -106,6 +107,7 @@ PUBLIC = [
         "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
         "delete_rigid_body": "", "delete_physics_joint": "", "set_physics_enabled": "",
+        "is_physics_enabled": "",
     }),
     ("core.mmd_control_rig_motion", {
         "setup_mmd_control_rig": "", "bake_mmd_control_rig": "", "restore_mmd_control_rig": "",
@@ -126,8 +128,8 @@ PUBLIC = [
         "TimeEditorClip": "clip_id name source track target_count",
     }),
     ("core.humanik_session", {
-        "HumanIkSession": "setup_and_characterize set_source set_external_source "
-        "create_control_rig start_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
+        "HumanIkSession": "setup_and_characterize list_source_candidates set_source set_external_source "
+        "create_control_rig start_preview active_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
         "HumanIkBinding": "model_root character profile control_rig_created",
     }),
     ("core.humanik_preview", {"HumanIkTargetPreview": "source_character target_character active"}),
