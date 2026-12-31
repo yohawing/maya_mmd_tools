@@ -2239,6 +2239,3 @@ class HumanIkSession:
     def _character_name(model_root: str) -> str:
         leaf = model_root.replace("|", "_").replace(":", "_").strip("_") or "Model"
         return f"MMDFrontend_{leaf}"
-
-
-HumanIkFrontendController = HumanIkSession
