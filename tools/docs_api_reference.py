@@ -99,6 +99,7 @@ PUBLIC = [
         "translate_names": "", "NameChange": "entry translated_name english_name maya_name",
         "NameEntry": "kind node source_name english_name index",
     }),
+    ("core.maya_material_utils", {"repair_texture_paths": "", "TextureRepairResult": "resolved unresolved"}),
     ("converters.light_converter", {"get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
     ("converters.vmd_camera_animation", {"get_or_create_mmd_camera": ""}),
     ("core.physics", {
