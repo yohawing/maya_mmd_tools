@@ -45,7 +45,7 @@ class FakeAdapter:
     def object_exists(self, node: str) -> bool:
         return node in self.types
 
-    def ls(self, node: Any, long: bool = False, **kwargs: Any) -> list[str]:
+    def ls(self, node: Any = (), long: bool = False, **kwargs: Any) -> list[str]:
         if isinstance(node, (list, tuple)):
             return [
                 item

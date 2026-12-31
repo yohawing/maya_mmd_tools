@@ -18,7 +18,7 @@ from mmd_tools.adapters.maya_morph_read_projection import (
     CachedMorphBindingQueryAdapter,
     MayaMorphReadProjectionAdapter,
 )
-from mmd_tools.core.utils import edited_mesh_vertex_base, unique_json_object
+from mmd_tools.core.utils import unmapped_mesh_vertex_base, unique_json_object
 from mmd_tools.core.constants import (
     ATTR_MMD_FLIP_MORPH_OFFSETS_JSON,
     ATTR_MMD_IMPULSE_MORPH_OFFSETS_JSON,
@@ -632,26 +632,19 @@ class MayaMorphMetadataRepository:
             or vertex_count < 0
         ):
             raise self._error(f"geometry {geometry!r} returned an invalid vertex count")
-        if not self._has_attr(owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
-            return list(range(vertex_count))
-
-        raw = self._call_adapter("get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
+        raw = None
+        if self._has_attr(owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
+            raw = self._call_adapter("get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
         if isinstance(raw, tuple) and len(raw) == 1 and isinstance(raw[0], (list, tuple)):
             raw = raw[0]
-        if isinstance(raw, (str, bytes, bytearray)) or not isinstance(raw, (list, tuple)):
+        if raw is not None and not isinstance(raw, (list, tuple)):
             raise self._error(
                 f"geometry {geometry!r} has invalid source vertex mapping"
             )
-        if len(raw) != vertex_count:
-            # Editing the mesh after import makes the saved map stale.
-            mapped = self._call_adapter(
-                "ls",
-                f"*.{ATTR_MMD_SOURCE_VERTEX_INDICES}",
-                recursive=True,
-                objectsOnly=True,
-                long=True,
-            )
-            base = edited_mesh_vertex_base(owner, mapped or ())
+        if raw is None or len(raw) != vertex_count:
+            # Made in Maya, or edited after import, which makes the saved map stale.
+            shapes = self._call_adapter("ls", type="mesh", noIntermediate=True, long=True)
+            base = unmapped_mesh_vertex_base(owner, shapes or ())
             return list(range(base, base + vertex_count))
         source_indices: list[int] = []
         seen: set[int] = set()

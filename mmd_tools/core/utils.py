@@ -407,19 +407,20 @@ def normalize_vector(vector):
     return [vector[0] / length, vector[1] / length, vector[2] / length]
 
 
-def edited_mesh_vertex_base(node, mapped_nodes):
-    """Return the first vertex number for a mesh edited after import.
+def unmapped_mesh_vertex_base(node, shapes):
+    """Return the first vertex number for a mesh without a valid PMX vertex map.
 
-    Its saved PMX vertex map no longer applies, so its vertices use their Maya
-    numbers. In a model split into several meshes those numbers would overlap,
-    so each mesh gets a separate range.
+    A mesh made in Maya has no map, and the map of a mesh edited after import
+    no longer applies, so their vertices use their Maya numbers. In a model with
+    several meshes those numbers would overlap, so each mesh gets a separate range.
 
     Args:
-        node: Long name of the edited mesh.
-        mapped_nodes: Long names of the nodes with a saved PMX vertex map.
+        node: Long name of the mesh shape or its transform.
+        shapes: Long names of the mesh shapes in the scene.
     """
     model = node.split("|")[1:2]
-    meshes = sorted(name for name in mapped_nodes if name.split("|")[1:2] == model)
-    if len(meshes) < 2 or node not in meshes:
+    shapes = sorted(name for name in shapes if name.split("|")[1:2] == model)
+    if len(shapes) < 2:
         return 0
-    return 10_000_000 * (meshes.index(node) + 1)
+    position = next(i for i, name in enumerate(shapes) if name == node or name.startswith(f"{node}|"))
+    return 10_000_000 * (position + 1)

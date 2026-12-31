@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Restoring or deleting the MMD Control Rig from Python is refused while Time Editor clips drive the model, as in the Control Rig window. Before, it reported success and the motion stopped.
 - Resetting the whole pose in the Animator works on models imported with physics. Joints that physics moves are left out.
+- Vertex morphs work on models with several meshes made in Maya. Before, a morph sculpted on two of them could make the export fail, and one created from Python moved vertices on every mesh.
 - A refused Mirror Pose no longer undoes the action before it.
 - Switching leg IK that has keys is visible right away instead of after the next time change.
 

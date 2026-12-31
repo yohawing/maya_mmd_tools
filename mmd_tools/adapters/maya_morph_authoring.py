@@ -45,7 +45,7 @@ from mmd_tools.core.morph_binding_resolver import (
 )
 from mmd_tools.core.morph_authoring import MorphReindexResult, classify_morph_change
 from mmd_tools.core.morph_metadata_reader import PMX_MORPH_TYPE_NAMES
-from mmd_tools.core.utils import edited_mesh_vertex_base
+from mmd_tools.core.utils import unmapped_mesh_vertex_base
 from mmd_tools.core.morph_topology import (
     TOPOLOGY_VERSION,
     compute_group_topology,
@@ -1281,6 +1281,14 @@ def _read_vertex_name_mapping(adapter: Any, blend_shape: str) -> dict[str, Any]:
     return parsed
 
 
+def mesh_vertex_indices(mesh: str, adapter: Any) -> tuple[int, ...]:
+    """Return the ``vertex_index`` of each vertex of a mesh transform or shape."""
+    shapes = _call(adapter, "ls", mesh, dagObjects=True, type="mesh", noIntermediate=True, long=True) or ()
+    if len(shapes) != 1:
+        _fail(f"mesh not found: {mesh}")
+    return tuple(_source_vertex_map(adapter, str(shapes[0])))
+
+
 def _source_vertex_map(adapter: Any, geometry: str) -> dict[int, int]:
     owner = geometry
     if not _has_attr(adapter, owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
@@ -1292,19 +1300,17 @@ def _source_vertex_map(adapter: Any, geometry: str) -> dict[int, int]:
     vertex_count = int(_call(adapter, "poly_evaluate", geometry, vertex=True))
     if vertex_count < 0:
         _fail(f"geometry {geometry!r} returned an invalid vertex count")
-    if not _has_attr(adapter, owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
-        return {index: index for index in range(vertex_count)}
-    raw = _call(adapter, "get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
+    raw = None
+    if _has_attr(adapter, owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
+        raw = _call(adapter, "get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
     if isinstance(raw, tuple) and len(raw) == 1 and isinstance(raw[0], (list, tuple)):
         raw = raw[0]
-    if not isinstance(raw, (list, tuple)):
+    if raw is not None and not isinstance(raw, (list, tuple)):
         _fail(f"geometry {geometry!r} has invalid source vertex mapping")
-    if len(raw) != vertex_count:
-        # Edited after import: the same numbering as the metadata reader.
-        mapped = _call(
-            adapter, "ls", f"*.{ATTR_MMD_SOURCE_VERTEX_INDICES}", recursive=True, objectsOnly=True, long=True
-        )
-        base = edited_mesh_vertex_base(owner, mapped or ())
+    if raw is None or len(raw) != vertex_count:
+        # Made in Maya or edited after import: the same numbering as the metadata reader.
+        shapes = _call(adapter, "ls", type="mesh", noIntermediate=True, long=True)
+        base = unmapped_mesh_vertex_base(owner, shapes or ())
         return {base + index: index for index in range(vertex_count)}
     result: dict[int, int] = {}
     for local_index, source_index in enumerate(raw):

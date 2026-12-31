@@ -6,6 +6,7 @@ from maya import cmds
 
 from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.core.model_spec import MmdMorphSpec
+from mmd_tools.core.morph_weights import get_morph_weight_plugs
 from mmd_tools.core.pmx_data.display_frame import PmxDisplayFrame
 from mmd_tools.io import Exporter, ExportRequest, import_model
 from mmd_tools.model_editor import ModelEditor, ModelEditorError
@@ -101,6 +102,54 @@ class TestPublicModelEditing(MayaTestBase):
             self.editor.reset_bones(self.root, plan)
         cmds.delete(joint)
         self.assertNotIn("ribbon", [bone.name for bone in self.editor.reset_bones(self.root).bones])
+
+    def test_new_model_with_two_meshes_keeps_their_morphs_apart(self):
+        editor = self.editor
+        root = editor.create_model("pmx20-semistandard-v1", "新規")
+        joint = editor.read_spec(root).bones[0].maya_node
+        meshes = []
+        for x in (10, 20):
+            mesh = cmds.parent(cmds.polyCube(constructionHistory=False)[0], root)[0]
+            cmds.move(x, 0, 0, mesh)
+            cmds.makeIdentity(mesh, apply=True, translate=True)
+            cmds.skinCluster(joint, mesh, toSelectedBones=True)
+            material = editor.create_material(root)
+            cmds.sets(mesh, edit=True, forceElement=cmds.listConnections(material.maya_node, type="shadingEngine")[0])
+            meshes.append(mesh)
+        first, second = (editor.read_vertex_indices(mesh) for mesh in meshes)
+        self.assertEqual((len(first), len({*first, *second})), (8, 16))
+        with self.assertRaises(ModelEditorError):
+            editor.read_vertex_indices(root)
+
+        # Sculpt vertex 0 of both meshes differently, as in the Shape Editor.
+        sculpted = editor.create_morph(root, MmdMorphSpec("笑い", morph_type="vertex", panel=2))
+        for plug in get_morph_weight_plugs(root, "笑い"):
+            cmds.setAttr(plug, 1)
+        for mesh, height in zip(meshes, (1, 2)):
+            blend_shape = cmds.ls(cmds.listHistory(mesh), type="blendShape")[0]
+            cmds.sculptTarget(blend_shape, edit=True, target=0)
+            cmds.move(0, height, 0, f"{mesh}.vtx[0]", relative=True)
+            cmds.sculptTarget(blend_shape, edit=True, target=-1)
+        for plug in get_morph_weight_plugs(root, "笑い"):
+            cmds.setAttr(plug, 0)
+        for morph_type, value in (("vertex", {"position_offset": (0, 3, 0)}), ("uv", {"uv_offset": (0.5, 0, 0, 0)})):
+            morph = editor.create_morph(root, MmdMorphSpec(f"モーフ {morph_type}", morph_type=morph_type, panel=4))
+            editor.replace_morph_offsets(root, morph.index, [{"vertex_index": second[0], **value}])
+        self.assertEqual(
+            {item["vertex_index"]: item["position_offset"][1] for item in editor.read_spec(root).morphs[sculpted.index].offsets},
+            {first[0]: 1.0, second[0]: 2.0},
+        )
+
+        path = self.get_temp_filename("new.pmx")
+        result = Exporter().export(ExportRequest(file_path=path, model_root=root))
+        self.assertTrue(result.succeeded, result.issues)
+        exported = parse_mmd_file(path)
+
+        def moved(morph):
+            return {(round(exported.vertices[item["vertex_index"]].position[0]), item.get("position_offset", (0, 0))[1])
+                    for item in morph.offsets}
+
+        self.assertEqual([moved(morph) for morph in exported.morphs], [{(10, 1.0), (20, 2.0)}, {(20, 3.0)}, {(20, 0)}])
 
     def test_group_morph_data_is_repaired(self):
         self.assertTrue(self.editor.inspect_morph_topology(self.root).valid)

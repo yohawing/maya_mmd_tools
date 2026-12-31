@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass, replace
 import math
-from typing import Any, Callable, List
+from typing import Any, Callable, List, Tuple
 
 from mmd_tools.adapters import maya_bone_authoring
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
@@ -1229,6 +1229,21 @@ class ModelEditor:
         if narrow is not None:
             return narrow
         return self._execute_morph_change(model_root, "replace_morph_offsets", current, target)
+
+    def read_vertex_indices(self, mesh: str) -> Tuple[int, ...]:
+        """Return the ``vertex_index`` that morph offsets use for each vertex of a mesh, in Maya vertex order.
+
+        The numbers change when meshes are added, removed or edited.
+
+        Raises:
+            ModelEditorError: ``mesh`` is not one mesh.
+        """
+        from mmd_tools.adapters.maya_morph_authoring import MayaMorphAuthoringError, mesh_vertex_indices
+
+        try:
+            return mesh_vertex_indices(mesh, self._cmds)
+        except MayaMorphAuthoringError as exc:
+            raise ModelEditorError(str(exc)) from exc
 
     def delete_morph(self, model_root: str, index: int) -> MmdModelSpec:
         """Delete a morph and renumber the ones after it."""
