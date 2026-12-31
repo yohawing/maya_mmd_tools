@@ -1,9 +1,9 @@
 ---
 title: Python APIの使用例
-description: モデルとVMDの読み込み、ボーンの取得、マテリアル・ボーン・モーフ・物理の編集、コントロールリグ、書き出し、HumanIKのベイクをPythonで実行します。
+description: モデルとVMDの読み込みと書き出し、モデルの作成と編集、物理、ライト、コントロールリグ、Time Editor、HumanIKをPythonで実行します。
 ---
 
-先に[使う前に](/api#使う前に)の準備を済ませてください。各例は個別に実行できます。最初の例はファイルのパスを書き換え、2つ目からはシーンにMMDモデルを読み込んでから実行します。
+先に[使う前に](/api#使う前に)の準備を済ませてください。各例は個別に実行できます。ファイルのパスは書き換えてください。`SceneModels`を使う例は、シーンにMMDモデルを読み込んでから実行します。
 
 ## PMXを読み込み、VMDを適用して書き出す
 
@@ -27,6 +27,39 @@ print(result.state)
 ```
 
 警告があると書き出さずに止まり、`result.state`が`Blocked`になります。内容を確認して続けるときは、`export`に`acknowledge_warnings=True`を渡します。エラーがあるときは続けられません。
+
+## 読み込まずにファイルの中身を調べる
+
+シーンを変えずに、モデルとモーションのボーン名を比べます。PMX・PMD・VMD・VPDを読めます。
+
+```python
+from mmd_tools.core.mmd_parser import parse_mmd_file
+
+pmx_path = "C:/work/model.pmx"
+vmd_path = "C:/work/motion.vmd"
+
+model = parse_mmd_file(pmx_path)
+motion = parse_mmd_file(vmd_path)
+print(model.header.model_name, len(model.vertices), len(model.materials))
+missing = {key.bone_name for key in motion.bone_frames} - {bone.name for bone in model.bones}
+print("モデルにないボーン:", sorted(missing))
+```
+
+座標と回転はファイルに書かれた値のままで、Mayaの座標系には変換しません。
+
+## テンプレートからモデルを作る
+
+テンプレートの一覧を表示し、準標準ボーンのモデルを作ります。
+
+```python
+from mmd_tools.core.model_template import list_model_templates
+from mmd_tools.model_editor import ModelEditor
+
+for template in list_model_templates():
+    print(template.template_id, template.label)
+root = ModelEditor().create_model("pmx20-semistandard-v1", "新しいモデル", "new model")
+print(root)
+```
 
 ## 選択したモデルのボーンを取得する
 
@@ -65,6 +98,33 @@ print(material.diffuse, bone.name_english, morph.name_english)
 ```
 
 `read_spec`はモデル全体を読むので、大きなモデルでは1秒以上かかります。続けてほかの項目を変えるときは`read_spec`の戻り値を使い回し、同じ項目をもう一度変えるときは`update_*`の戻り値を使います。同じ名前のボーンやモーフがあるモデルでは、`index`で選びます。
+
+## 英語名を辞書でまとめて付ける
+
+シーンの最初のモデルで、空いている英語名を同梱の辞書で埋めます。`dry_run=True`で変更の内容を確かめてから実行します。
+
+```python
+from mmd_tools.core.name_translation import translate_names
+from mmd_tools.scene import SceneModels
+
+root = SceneModels().list_model_roots()[0]
+for change in translate_names(root, dry_run=True):
+    print(change.entry.kind, change.entry.source_name, "→", change.english_name)
+translate_names(root)
+```
+
+自分の辞書を使うときは、2つ目の引数にCSVのパスを渡します。
+
+## ライトの向きと色を変える
+
+MMDのライトがなければ作ります。向きは、光が進む方向をMayaの座標で指定します。
+
+```python
+from mmd_tools.converters.light_converter import set_mmd_light_direction
+
+light = set_mmd_light_direction((0.5, -1.0, -0.5), color=(0.6, 0.6, 0.6))
+print(light)
+```
 
 ## 剛体の値を変えて物理を動かす
 
@@ -109,6 +169,70 @@ print(rig.control_group, len(rig.controls))
 bake_mmd_control_rig(root)
 restore_and_remove_mmd_control_rig(root)
 ```
+
+## 両腕をIKに切り替える
+
+シーンの最初のモデルで、再生範囲の両腕を、ポーズを保ったままFKからIKへ切り替えます。
+
+```python
+from maya import cmds
+
+from mmd_tools.core.mmd_control_rig_arm_ik import inspect_arm_ik
+from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_range import bake_limbs
+from mmd_tools.scene import SceneModels
+
+root = SceneModels().list_model_roots()[0]
+build_mmd_control_rig(root)
+activate_mmd_control_rig(root)
+frame_range = (
+    int(cmds.playbackOptions(query=True, minTime=True)),
+    int(cmds.playbackOptions(query=True, maxTime=True)),
+)
+bake_limbs(root, ["left_arm", "right_arm"], to_ik=True, frame_range=frame_range)
+print(inspect_arm_ik(root, "left")["target"])
+```
+
+`to_ik=False`でFKへ戻します。脚は`left_leg`と`right_leg`で指定します。
+
+## 髪やスカートの物理をコントローラーにベイクする
+
+シーンの最初のモデルに、物理で動くボーンのコントローラーを作り、1〜30フレームの揺れをキーにします。ベイクが終わると物理は止まります。
+
+```python
+from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.core.physics import set_physics_enabled
+from mmd_tools.core.physics_controls import bake_physics_controls, build_physics_controls
+from mmd_tools.scene import SceneModels
+
+root = SceneModels().list_model_roots()[0]
+build_mmd_control_rig(root)
+activate_mmd_control_rig(root)
+state = build_physics_controls(root)
+print(len(state["controls"]))
+set_physics_enabled(root, True)
+bake_physics_controls(root, frame_range=(1, 30))
+```
+
+## VMDをTime Editorのクリップにする
+
+シーンの最初のモデルに、VMDをクリップとして2回続けて追加します。`start`を省くと、前のクリップの後ろに並びます。
+
+```python
+from mmd_tools.core.mmd_time_editor import import_vmd_clip
+from mmd_tools.scene import SceneModels
+
+vmd_path = "C:/work/motion.vmd"
+
+root = SceneModels().list_model_roots()[0]
+for name in ("first", "second"):
+    clip = import_vmd_clip(vmd_path, root, name=name, motion_scale=0.1)
+    print(clip.clip_id, clip.name, clip.track)
+```
+
+シーンに付いている動きは、`convert_scene_animation_to_clip`でクリップに変えられます。
 
 ## HumanIKで動きを移す
 
