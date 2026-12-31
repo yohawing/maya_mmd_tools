@@ -261,6 +261,7 @@ class MayaMorphMetadataRepository:
 
         seen_bindings: set[str] = set()
         seen_indices: dict[int, str] = {}
+        source_cache: dict[str, list[int]] = {}
         for member in members:
             identity = self._material_identity(member)
             if identity in seen_bindings:
@@ -272,7 +273,7 @@ class MayaMorphMetadataRepository:
                 raise self._error(
                     f"{identity!r}: morph binding must be a network node"
                 )
-            metadata = self.read_morph_mapping(identity, root=root)
+            metadata = self.read_morph_mapping(identity, root=root, source_cache=source_cache)
             index = metadata["index"]
             previous = seen_indices.get(index)
             if previous is not None:
@@ -355,7 +356,9 @@ class MayaMorphMetadataRepository:
                 members.append(identity)
         return members
 
-    def read_morph_mapping(self, node: str, *, root: str | None = None) -> dict[str, Any]:
+    def read_morph_mapping(
+        self, node: str, *, root: str | None = None, source_cache: dict[str, list[int]] | None = None
+    ) -> dict[str, Any]:
         """Read one strict Morph mapping for semantic or transaction readback."""
 
         morph_type = self._required_string(node, "mmd_morph_type")
@@ -378,7 +381,7 @@ class MayaMorphMetadataRepository:
                 )
             raw_name = self._required_string(node, "mmd_morph_name")
             index = self._required_int(node, "mmd_morph_index", minimum=0)
-            offsets = self._read_vertex_blendshape_offsets(root, node, raw_name, index)
+            offsets = self._read_vertex_blendshape_offsets(root, node, raw_name, index, source_cache)
         else:
             try:
                 offsets_attr = attr_by_type[morph_type]
@@ -451,6 +454,7 @@ class MayaMorphMetadataRepository:
         binding: str,
         raw_name: str,
         morph_index: int,
+        source_cache: dict[str, list[int]] | None = None,
     ) -> list[dict[str, Any]]:
         """Read sparse PMX deltas from exact controller-owned blendShapes."""
 
@@ -522,7 +526,11 @@ class MayaMorphMetadataRepository:
                 )
             for geometry, geometry_index in zip(geometries, geometry_indices):
                 geometry = self._material_identity(str(geometry))
-                source_indices = self._read_vertex_source_indices(geometry)
+                source_indices = source_cache.get(geometry) if source_cache is not None else None
+                if source_indices is None:
+                    source_indices = self._read_vertex_source_indices(geometry)
+                    if source_cache is not None:
+                        source_cache[geometry] = source_indices
                 group = (
                     f"{blend_shape}.inputTarget[{int(geometry_index)}]."
                     f"inputTargetGroup[{target_index}]"
