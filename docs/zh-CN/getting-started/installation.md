@@ -2,19 +2,17 @@
 title: 安装
 description: 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更新和卸载的操作步骤。
 ---
-获取发布版 ZIP，通过拖放方式安装到 Maya 中，然后启用插件。本页还汇总了使用 MMD 着色器显示所需的 DirectX 11 设置，以及更新和卸载的步骤。
-
 ## 系统要求 [#システム要件]
 
 - Maya：2024～2027
 - 操作系统：Windows 11 / macOS
 - Python：3.10 及以上（Maya 2024～2027 已自带）
 
-发布版包含适用于 Maya 2024～2027 的 Windows 二进制文件以及支持 Apple Silicon 和 Intel 的 macOS 通用二进制文件。macOS 版 Maya 中的实机验证尚未完成。详情请参阅[兼容性](/reference/compatibility)。
+macOS 版支持 Apple Silicon 和 Intel，但实机验证尚未完成。详情请参阅[兼容性](/reference/compatibility)。
 
 ## 下载文件 [#ファイルをダウンロードする]
 
-1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 `maya_mmd_tools-*.zip`。通过仓库页面的 `Code > Download ZIP` 获得的 ZIP 不包含插件二进制文件，无法安装。
+1. 从 [GitHub 发布页面](https://github.com/yohawing/maya_mmd_tools/releases)下载最新版本的 `maya_mmd_tools-*.zip`。通过仓库的 `Code > Download ZIP` 获得的 ZIP 不包含插件本体，无法安装。
 2. 将 ZIP 文件解压到一个临时文件夹。
 
 ## 通过拖放安装 [#ドラッグドロップでインストールする]
@@ -24,20 +22,19 @@ description: 从下载发布版 ZIP、启用插件、设置 DirectX 11，到更�
 3. 在安装完成对话框中确认复制目标文件夹和模块文件，然后点击 `OK`。
 4. 重启 Maya。
 
-安装程序会将 Maya MMD Tools 的全部文件复制到 Maya 用户 `modules` 文件夹下的 `maya_mmd_tools` 文件夹中，并在同一 `modules` 文件夹中创建 `maya_mmd_tools.mod`。安装程序会尝试在安装后的当前会话中直接加载插件，但如果没有出现 `MMD` 菜单，请重启 Maya。
+Maya 用户 `modules` 文件夹中会创建 `maya_mmd_tools` 文件夹和 `maya_mmd_tools.mod`。
 
 ## 启用插件 [#プラグインを有効にする]
 
 1. 启动 Maya。如果 Maya 已在运行，请重启。
-2. 打开 `Windows > Settings/Preferences > Plug-in Manager`（“插件管理器”）。
-3. 找到 `mmd_tools_plugin.py`。
-4. 勾选 `Loaded`（已加载）。如果希望 Maya 启动时自动加载，请同时勾选 `Auto load`（自动加载）。
+2. 打开 `Windows > Settings/Preferences > Plug-in Manager`（窗口 > 设置/首选项 > 插件管理器）。
+3. 勾选 `mmd_tools_plugin.py` 的 `Loaded`（加载）。如果希望 Maya 启动时自动加载，请同时勾选 `Auto load`（自动加载）。
 
 ## 确认安装 [#インストールを確かめる]
 
-如果 Maya 菜单栏中新增了 `MMD` 菜单，并且其中包含 `MMD Editor`，则说明安装已完成。选择 `MMD > MMD Editor` 即可打开 MMD Editor 窗口。
+如果菜单栏中有 `MMD` 菜单，并且可以通过 `MMD > MMD Editor` 打开 MMD Editor，则说明安装已完成。如果没有出现该菜单，请重启 Maya。
 
-MMD Editor 的显示语言可以在 `Settings`（设置）选项卡（图中 1）的 `Language`（语言）（图中 2）中切换。默认语言为日语。
+显示语言可以在 `Settings`（设置）选项卡（图中 1）的 `Language`（语言）（图中 2）中切换。默认语言为日语。
 
 ![MMD Editor 设置选项卡中的语言切换。图中 1 为 Settings 选项卡，图中 2 为 Language](../../assets/screenshots/ui/installation-language.png)
 
@@ -53,13 +50,13 @@ MMD Editor 的显示语言可以在 `Settings`（设置）选项卡（图中 1�
 
 ## 更新 [#更新する]
 
-解压新版本的 ZIP，按照相同步骤将 `drag_drop_install.py` 拖放到 Maya 的视口中，然后重启 Maya。安装程序会先删除 `modules` 文件夹中现有 `maya_mmd_tools` 文件夹的内容，再复制新文件，并重新写入 `maya_mmd_tools.mod`。
+解压新版本的 ZIP，按照相同步骤将 `drag_drop_install.py` 拖放到视口中，然后重启 Maya。现有 `maya_mmd_tools` 文件夹的内容会被删除并替换为新文件，`maya_mmd_tools.mod` 也会重新写入。
 
 ## 卸载 [#アンインストールする]
 
-没有专用的卸载程序。请按照以下步骤删除。
+没有专用的卸载程序。
 
-1. 在插件管理器中取消勾选 `mmd_tools_plugin.py` 的 `Loaded`（已加载）和 `Auto load`（自动加载）。
+1. 在插件管理器中取消勾选 `mmd_tools_plugin.py` 的 `Loaded`（加载）和 `Auto load`（自动加载）。
 2. 退出 Maya。
 3. 从 Maya 用户 `modules` 文件夹中删除 `maya_mmd_tools` 文件夹和 `maya_mmd_tools.mod`。
 
