@@ -1,4 +1,5 @@
 """Time Editor tool registration and Maya menu command contracts."""
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -28,15 +29,16 @@ class TestTimeEditorMenu(unittest.TestCase):
     @patch("mmd_tools.services.settings_service.SettingsService.build_vmd_import_options")
     def test_import_model_vmd_asks_for_the_model(self, options, parse, add, ask):
         ask.return_value = (True, "|a")
+        options.return_value = {"model_root": "|a", "use_animation_layers": True, "scene_fps": 60}
         parse.return_value.bone_frames = [object()]
         path = "表情.vmd"
         self.cmds.fileDialog2.return_value = [path]
-        add.return_value = {"clip": "motion"}
+        add.return_value = SimpleNamespace(name="motion")
         self.assertEqual(self.import_command(), add.return_value)
         self.assertEqual(ask.call_args.args[1:], ("VMD: 表情.vmd", "Import", False))
         options.assert_called_once_with("|a")
         parse.assert_called_once_with(path)
-        add.assert_called_once_with("|a", parse.return_value, path, options.return_value)
+        add.assert_called_once_with(path, "|a", vmd_data=parse.return_value, scene_fps=60)
 
         add.reset_mock()
         ask.return_value = (False, None)  # Cancel
@@ -44,21 +46,22 @@ class TestTimeEditorMenu(unittest.TestCase):
         add.assert_not_called()
 
     @patch("mmd_tools.tools.time_editor_clips._ask_target")
-    @patch("mmd_tools.core.mmd_time_editor.import_vmd_clip", return_value={"clip": "camera"})
+    @patch("mmd_tools.core.mmd_time_editor.import_vmd_clip", return_value=SimpleNamespace(name="camera"))
     @patch("mmd_tools.core.vmd_data.VmdData.parse_file")
     @patch("mmd_tools.services.settings_service.SettingsService.build_vmd_import_options")
     def test_camera_vmd_goes_to_camera_without_dialog(self, options, parse, add, ask):
+        options.return_value = {"model_root": None, "scene_fps": 60}
         self.cmds.fileDialog2.return_value = ["cam.vmd"]
         parse.return_value.bone_frames = []
         parse.return_value.morph_frames = []
         self.assertEqual(self.import_command(), add.return_value)
         ask.assert_not_called()
-        add.assert_called_once_with(None, parse.return_value, "cam.vmd", options.return_value)
+        add.assert_called_once_with("cam.vmd", None, vmd_data=parse.return_value, scene_fps=60)
 
     @patch("mmd_tools.tools.time_editor_clips._ask_target")
     @patch("mmd_tools.core.mmd_time_editor.convert_scene_animation_to_clip")
     def test_convert_asks_for_model_or_camera(self, convert, ask):
-        convert.return_value = {"clip": "take"}
+        convert.return_value = SimpleNamespace(name="take")
         for target in ("|model", None):
             ask.return_value = (True, target)
             self.assertEqual(self.convert_command(), convert.return_value)

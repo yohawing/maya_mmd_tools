@@ -58,6 +58,10 @@ PUBLIC = [
         "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
         "inspect_physics_controls": "",
     }),
+    ("core.mmd_time_editor", {
+        "import_vmd_clip": "", "convert_scene_animation_to_clip": "",
+        "TimeEditorClip": "clip_id name source track target_count",
+    }),
     ("core.humanik_session", {
         "HumanIkSession": "setup_and_characterize set_source set_external_source "
         "create_control_rig start_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
@@ -73,7 +77,7 @@ EXPERIMENTAL = {
     "core.humanik_bake", "core.humanik_control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
-HIDDEN = {"self", "cmds_module", "registry_api", "spec"}
+HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data"}
 # Shorter package path to import from, where the package re-exports the names.
 PACKAGE = {"io.mmd_importer": "io", "io.exporter": "io"}
 ROOT = Path(__file__).resolve().parents[1]

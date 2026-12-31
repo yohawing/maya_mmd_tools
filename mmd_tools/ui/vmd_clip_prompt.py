@@ -85,7 +85,7 @@ def route_vmd(path, options):
         options["model_root"] = root
     if not editor.is_time_editor_driven(root):
         return "normal"
-    editor.import_vmd_clip(root, data, str(path), options)
+    editor.import_vmd_clip(str(path), root, vmd_data=data, **editor.clip_options(options))
     if remember:
         cmds.optionVar(intValue=(_AUTO, 1))
     return "clip"

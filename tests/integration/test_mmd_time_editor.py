@@ -44,7 +44,7 @@ def import_scene_vmd(root):
 
 
 def add_clip(root, **kwargs):
-    return te.import_vmd_clip(root, VmdData().parse_file(str(VMD)), str(VMD), dict(VMD_OPTIONS), **kwargs)
+    return te.import_vmd_clip(str(VMD), root, **VMD_OPTIONS, **kwargs)
 
 
 def bone_and_morph_vmd():
@@ -70,7 +70,7 @@ def import_morph_model():
 
 
 def add_morph_clip(root, **kwargs):
-    return te.import_vmd_clip(root, bone_and_morph_vmd(), MORPH_VMD, dict(MORPH_VMD_OPTIONS), **kwargs)
+    return te.import_vmd_clip(MORPH_VMD, root, vmd_data=bone_and_morph_vmd(), **MORPH_VMD_OPTIONS, **kwargs)
 
 
 def morph_only_vmd():
@@ -87,7 +87,7 @@ def import_camera(path, **options):
 
 def add_camera_clip(path):
     cmds.currentUnit(time="ntsc")
-    return te.import_vmd_clip(None, VmdData().parse_file(str(path)), str(path), CAMERA_OPTIONS)
+    return te.import_vmd_clip(str(path), None, scene_fps=30)
 
 
 def camera_samples(frames=CAMERA_FRAMES):
@@ -402,25 +402,25 @@ class TestMmdTimeEditor(MayaTestBase):
         driver = cmds.ls(type="mmdPhysicsBoneDriver")[0]
         cmds.setKeyframe(driver + ".inPreRotateX", time=0, value=5)
         result = add_clip(root)
-        plugs = cmds.timeEditorAnimSource(result["source"], query=True, targets=True)
+        plugs = cmds.timeEditorAnimSource(result.source, query=True, targets=True)
         pre = driver + ".inPreRotateX"
         upstream = cmds.connectionInfo(pre, sourceFromDestination=True)
         self.assertTrue(upstream)
         self.assertTrue(pre in plugs or upstream in plugs, upstream)
-        self.assertGreater(result["targets"], 0)
+        self.assertGreater(result.target_count, 0)
         self.assertTrue(te.is_time_editor_driven(root))
 
     def test_first_clip_moves_all_targets_into_source(self):
         self.baseline()
         root, joints = import_model()
         result = add_clip(root)
-        self.assertEqual(result["targets"], 684)
-        self.assertEqual(result["clip"], "mmt_test_model_test_motion")
+        self.assertEqual(result.target_count, 684)
+        self.assertEqual(result.name, "mmt_test_model_test_motion")
         self.assertEqual(curve_payload(), {})
         self.assertEqual(cmds.ls(type="animCurveTT"), [])
         self.assertTrue(te.is_time_editor_driven(root))
         self.assert_matches(joints)
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=result["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=result.clip_id)
         self.assert_matches(joints, 20)
 
     def test_convert_model_animation(self):
@@ -429,24 +429,24 @@ class TestMmdTimeEditor(MayaTestBase):
         import_scene_vmd(root)
         first = te.convert_scene_animation_to_clip(root)
         self.assertEqual(curve_payload(), {})
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=first["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=first.clip_id)
         self.assert_matches(joints, 20)
         # Muting releases the target channels for an ordinary scene import.
         cmds.timeEditor(mute=True)
         import_scene_vmd(root)
         second = te.convert_scene_animation_to_clip(root)
         cmds.timeEditor(mute=False)
-        self.assertEqual(first["track"], second["track"])
-        self.assertEqual(cmds.timeEditorClip(second["clipId"], query=True, startTime=True), 25)
+        self.assertEqual(first.track, second.track)
+        self.assertEqual(cmds.timeEditorClip(second.clip_id, query=True, startTime=True), 25)
         self.assert_matches(joints, 25)
 
     def test_convert_camera_animation(self):
         self.camera_baseline(CAMERA_VMD)
         import_camera(CAMERA_VMD)
         clip = te.convert_scene_animation_to_clip()
-        self.assertEqual(clip["clip"], "MMD_Camera")
+        self.assertEqual(clip.name, "MMD_Camera")
         self.assertEqual(curve_payload(), {})
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=clip["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=clip.clip_id)
         self.assert_camera_matches(CAMERA_VMD, 20)
 
     def test_clip_preserves_baked_rotation_at_integer_frame(self):
@@ -477,7 +477,7 @@ class TestMmdTimeEditor(MayaTestBase):
         expected = camera_samples(range(3))
         cmds.file(new=True, force=True)
         cmds.currentUnit(time="ntsc")
-        te.import_vmd_clip(None, data, "camera_wrap.vmd", dict(CAMERA_OPTIONS))
+        te.import_vmd_clip("camera_wrap.vmd", None, vmd_data=data, scene_fps=30)
         actual = camera_samples(range(3))
         for frame in expected:
             self.assertLess(pose_error(actual[frame], expected[frame]), 1e-6)
@@ -488,11 +488,11 @@ class TestMmdTimeEditor(MayaTestBase):
         first = add_clip(root)
         cmds.currentTime(3)
         second = add_clip(root, name="second take!", start=20)
-        self.assertEqual(second["clip"], "second_take")
-        self.assertEqual(first["track"], second["track"])
+        self.assertEqual(second.name, "second_take")
+        self.assertEqual(first.track, second.track)
         self.assert_matches(joints)
         self.assert_matches(joints, 20)
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first.clip_id)
         self.assert_matches(joints, 20)
 
     def test_clip_sharing_channels_follows_previous_clip(self):
@@ -501,11 +501,11 @@ class TestMmdTimeEditor(MayaTestBase):
         root, joints = import_model()
         first = add_clip(root)
         second = add_clip(root)
-        self.assertEqual(first["track"], second["track"])
-        self.assertEqual(cmds.timeEditorClip(second["clipId"], query=True, startTime=True), 5.0)
+        self.assertEqual(first.track, second.track)
+        self.assertEqual(cmds.timeEditorClip(second.clip_id, query=True, startTime=True), 5.0)
         self.assert_matches(joints, 5)
         morph_root, _ = import_morph_model()
-        self.assertNotEqual(add_morph_clip(morph_root)["track"], first["track"])
+        self.assertNotEqual(add_morph_clip(morph_root).track, first.track)
 
     def test_clip_includes_hand_keyed_channel(self):
         root, joints = import_model()
@@ -515,7 +515,7 @@ class TestMmdTimeEditor(MayaTestBase):
         clip = add_clip(root, start=10)
         cmds.currentTime(15)
         self.assertAlmostEqual(cmds.getAttr(plug), 2)
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip.clip_id)
         self.assertFalse(cmds.listConnections(plug, source=True, destination=False, type="animCurve"))
 
     def assert_route_matches(self, **route):
@@ -525,9 +525,9 @@ class TestMmdTimeEditor(MayaTestBase):
         expected = poses(joints)
         cmds.file(new=True, force=True)
         root, joints = import_model()
-        result = te.import_vmd_clip(root, VmdData().parse_file(str(VMD)), VMD, dict(VMD_OPTIONS, **route))
+        result = te.import_vmd_clip(str(VMD), root, **dict(VMD_OPTIONS, **route))
         # Moving the clip proves every curve left the scene: a stray scene curve would stay at frame 0.
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=result["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=result.clip_id)
         actual = poses(joints, [frame + 20 for frame in FRAMES])
         for frame in FRAMES:
             self.assertLess(pose_error(expected[frame], actual[frame + 20]), 1e-6)
@@ -546,8 +546,8 @@ class TestMmdTimeEditor(MayaTestBase):
         options = dict(VMD_OPTIONS, use_mmd_control_rig=True, use_vmd_rotation_time_curve=True,
                        use_quaternion_interpolation=True)
         vmd = VmdData().parse_file(str(VMD))
-        te.import_vmd_clip(root, vmd, VMD, dict(options))
-        te.import_vmd_clip(root, vmd, VMD, dict(options), name="second", start=40)
+        te.import_vmd_clip(str(VMD), root, vmd_data=vmd, **options)
+        te.import_vmd_clip(str(VMD), root, vmd_data=vmd, **options, name="second", start=40)
         self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
         from mmd_tools.core.mmd_control_rig_range import bake_limbs, bake_rig_range
 
@@ -570,7 +570,7 @@ class TestMmdTimeEditor(MayaTestBase):
 
         def load(index):
             options = dict(VMD_OPTIONS, pmx_path=str(paths[index]), use_mmd_control_rig=True)
-            te.import_vmd_clip(roots[index], VmdData().parse_file(str(motion)), str(motion), options)
+            te.import_vmd_clip(str(motion), roots[index], **options)
 
         load(0)
         first = writers()
@@ -625,14 +625,14 @@ class TestMmdTimeEditor(MayaTestBase):
         first = te.convert_scene_animation_to_clip(root)
         # Maya crashes when removing a clip that drives a locked attribute, so they stay unlocked.
         self.assertFalse(any(cmds.getAttr(plug, lock=True) for plug in warped))
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=first["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=first.clip_id)
         self.assert_matches(joints, 20)
         # A second clip disconnects the existing interpolators, including the locked plugs.
         second = add_clip(root, name="second", start=40)
-        self.assertEqual(second["track"], first["track"])
+        self.assertEqual(second.track, first.track)
         self.assert_matches(joints, 40)
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=second["clipId"])
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=second.clip_id)
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first.clip_id)
         self.assertFalse(cmds.ls(type="timeEditorClip"))
 
     def test_failed_second_clip_restores_locked_interpolator_connection(self):
@@ -694,12 +694,12 @@ class TestMmdTimeEditor(MayaTestBase):
         root, joints = import_morph_model()
         clip = add_morph_clip(root)
         controller = cmds.listConnections(root + ".mmd_morph_controller", source=True, destination=False)[0]
-        targets = cmds.timeEditorAnimSource(clip["source"], query=True, targets=True)
+        targets = cmds.timeEditorAnimSource(clip.source, query=True, targets=True)
         self.assertTrue(any(plug.startswith(controller + ".") for plug in targets), targets)
         self.assertTrue(any(plug.endswith(".translateX") for plug in targets), targets)
         self.assertTrue(te.is_time_editor_driven(root))
         self.assert_morph_matches(root, joints)
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=clip["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=clip.clip_id)
         self.assert_morph_matches(root, joints, 20)
 
     def test_second_clip_added_while_clip_drives_morphs(self):
@@ -718,7 +718,7 @@ class TestMmdTimeEditor(MayaTestBase):
         cmds.setKeyframe(controller, attribute="inputWeight[0]", time=30, value=0.75)
         clip = add_morph_clip(root, start=10)
         self.assert_morph_matches(root, joints, 10)
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip.clip_id)
         self.assertFalse(cmds.listConnections(controller, source=True, destination=False, type="animCurve"))
 
     def test_morph_only_vmd_makes_clip(self):
@@ -728,8 +728,8 @@ class TestMmdTimeEditor(MayaTestBase):
         base = morph_samples(root, joints)
         cmds.file(new=True, force=True)
         root, joints = import_morph_model()
-        clip = te.import_vmd_clip(root, morph_only_vmd(), MORPH_VMD, dict(MORPH_VMD_OPTIONS))
-        targets = cmds.timeEditorAnimSource(clip["source"], query=True, targets=True)
+        clip = te.import_vmd_clip(MORPH_VMD, root, vmd_data=morph_only_vmd(), **MORPH_VMD_OPTIONS)
+        targets = cmds.timeEditorAnimSource(clip.source, query=True, targets=True)
         self.assertFalse(any(plug.endswith(".translateX") for plug in targets), targets)
         self.assertTrue(te.is_time_editor_driven(root))
         actual = morph_samples(root, joints)
@@ -740,19 +740,19 @@ class TestMmdTimeEditor(MayaTestBase):
         """A facial VMD gets its own track at its first key instead of queuing after the dance."""
         root, _joints = import_morph_model()
         body = add_morph_clip(root)
-        face = te.import_vmd_clip(root, morph_only_vmd(), MORPH_VMD, dict(MORPH_VMD_OPTIONS), name="face")
-        self.assertNotEqual(face["track"], body["track"])
-        self.assertEqual(cmds.timeEditorClip(face["clipId"], query=True, startTime=True), 0)
+        face = te.import_vmd_clip(MORPH_VMD, root, vmd_data=morph_only_vmd(), **MORPH_VMD_OPTIONS, name="face")
+        self.assertNotEqual(face.track, body.track)
+        self.assertEqual(cmds.timeEditorClip(face.clip_id, query=True, startTime=True), 0)
         # A later dance still follows the body clip, not the morph track.
         dance = add_morph_clip(root, name="dance")
-        self.assertEqual(dance["track"], body["track"])
+        self.assertEqual(dance.track, body.track)
 
     def test_follow_track_checks_shared_source_once_but_uses_latest_clip_end(self):
         root, _joints = import_morph_model()
         body = add_morph_clip(root)
-        source = body["source"]
-        track = body["track"]
-        duration = cmds.timeEditorClip(body["clipId"], query=True, duration=True)
+        source = body.source
+        track = body.track
+        duration = cmds.timeEditorClip(body.clip_id, query=True, duration=True)
         repeat = cmds.timeEditorClip("repeat", animSource=source, track=track, startTime=duration + 10)
         plugs = cmds.timeEditorAnimSource(source, query=True, targets=True)
         with patch.object(cmds, "timeEditorAnimSource", wraps=cmds.timeEditorAnimSource) as query:
@@ -766,32 +766,32 @@ class TestMmdTimeEditor(MayaTestBase):
     def test_follow_track_matches_short_and_long_names_by_uuid(self):
         root, _joints = import_model()
         clip = add_clip(root)
-        tracks = clip["track"].rsplit(":", 1)[0]
-        targets = cmds.timeEditorAnimSource(clip["source"], query=True, targets=True)
+        tracks = clip.track.rsplit(":", 1)[0]
+        targets = cmds.timeEditorAnimSource(clip.source, query=True, targets=True)
         plug = next(plug for plug in cmds.ls(targets, long=True) if plug not in targets)
         follow, _end = te._follow_track(tracks, [plug])
-        self.assertEqual(follow, clip["track"])
+        self.assertEqual(follow, clip.track)
 
     def test_clip_skips_muted_track(self):
         root, _joints = import_morph_model()
         body = add_morph_clip(root)
-        tracks, index = body["track"].rsplit(":", 1)
+        tracks, index = body.track.rsplit(":", 1)
         cmds.timeEditorTracks(tracks, edit=True, trackIndex=int(index), trackMuted=True)
         second = add_morph_clip(root, name="second")
-        self.assertNotEqual(second["track"], body["track"])
+        self.assertNotEqual(second.track, body.track)
         # Still after the muted clip, so unmuting does not average the two.
-        self.assertEqual(cmds.timeEditorClip(second["clipId"], query=True, startTime=True),
-                         cmds.timeEditorClip(body["clipId"], query=True, startTime=True)
-                         + cmds.timeEditorClip(body["clipId"], query=True, duration=True))
+        self.assertEqual(cmds.timeEditorClip(second.clip_id, query=True, startTime=True),
+                         cmds.timeEditorClip(body.clip_id, query=True, startTime=True)
+                         + cmds.timeEditorClip(body.clip_id, query=True, duration=True))
 
     def test_camera_vmd_becomes_camera_clip(self):
         self.camera_baseline(CAMERA_VMD)
         result = add_camera_clip(CAMERA_VMD)
-        self.assertEqual(result["clip"], "camera_edge_generated")
+        self.assertEqual(result.name, "camera_edge_generated")
         self.assertEqual(curve_payload(), {})
         self.assertTrue(te.is_time_editor_driven(None))
         self.assert_camera_matches(CAMERA_VMD)
-        cmds.timeEditorClip(edit=True, moveClip=20, clipId=result["clipId"])
+        cmds.timeEditorClip(edit=True, moveClip=20, clipId=result.clip_id)
         self.assert_camera_matches(CAMERA_VMD, 20)
         # Ordinary camera keys would be hidden under the clip.
         with self.assertRaises(MMDImportException) as raised:
@@ -804,17 +804,16 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertTrue(import_camera(OTHER_CAMERA_VMD))
         clip = add_camera_clip(CAMERA_VMD)
         self.assert_camera_matches(CAMERA_VMD)
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=clip.clip_id)
         self.assertEqual(curve_payload(), {})
         self.assertFalse(te.is_time_editor_driven(None))
 
     def test_second_camera_clip_and_removal(self):
         self.camera_baseline(CAMERA_VMD)
         first = add_camera_clip(CAMERA_VMD)
-        second = te.import_vmd_clip(None, VmdData().parse_file(str(CAMERA_VMD)), str(CAMERA_VMD),
-                                    dict(CAMERA_OPTIONS), name="second", start=100)
-        self.assertEqual(first["track"], second["track"])
+        second = te.import_vmd_clip(str(CAMERA_VMD), None, scene_fps=30, name="second", start=100)
+        self.assertEqual(first.track, second.track)
         self.assert_camera_matches(CAMERA_VMD)
         self.assert_camera_matches(CAMERA_VMD, 100)
-        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first["clipId"])
+        cmds.timeEditorClip(edit=True, removeClip=True, clipId=first.clip_id)
         self.assert_camera_matches(CAMERA_VMD, 100)
