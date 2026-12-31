@@ -7,7 +7,7 @@ from maya import cmds
 from mmd_tools.core.leg_ik import inspect_leg_ik, resolve_leg_ik_switches, set_leg_ik_enabled
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
-from mmd_tools.core.morph_weights import get_morph_weight_plugs
+from mmd_tools.core.morph_weights import get_morph_weight_plugs, reset_morph_weights
 from mmd_tools.core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
 from mmd_tools.io import import_model, import_vmd
 from tests.common.maya_test_base import MayaTestBase
@@ -60,6 +60,7 @@ class TestPublicPose(MayaTestBase):
         self.assertIn(".inputWeight[", plug)
         cmds.setAttr(plug, 0.5)
         self.assertAlmostEqual(cmds.getAttr(f"{blend_shape}.weight[{weight}]"), 0.5)
+        self.assertEqual((reset_morph_weights(self.root), cmds.getAttr(plug)), (1, 0.0))
 
         # Without a controller the morph's own targets hold the weight.
         cmds.delete(plug.split(".")[0])

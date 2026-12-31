@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Poses can be copied, pasted, reset and mirrored from Python with `mmd_tools.core.pose`, morphs keyed through `get_morph_weight_plugs()`, and leg IK switched with `set_leg_ik_enabled()`. The Animator calls the same functions.
 - Textures that Maya cannot load can be repaired from Python, one model at a time, with `mmd_tools.core.maya_material_utils.repair_texture_paths()`.
 - More of the MMD Editor and the Control Rig, HumanIK and Time Editor windows can be used from Python: editing the model name and comments (`ModelEditor.update_model_info()`), syncing bones with the joints in the scene (`reset_bones()`), repairing group morph data, finding the joint of each controller (`read_control_joints()`), renaming and hiding groups of physics controllers, checking a model before a HumanIK preview, and checking whether clips drive a model.
-- Scripts can check whether physics is on with `is_physics_enabled()` and list the characters HumanIK can copy motion from with `HumanIkSession.list_source_candidates()`.
+- Scripts can check whether physics is on with `is_physics_enabled()`, set all morphs back to 0 with `reset_morph_weights()`, and list the characters HumanIK can copy motion from with `HumanIkSession.list_source_candidates()`.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ### Fixed

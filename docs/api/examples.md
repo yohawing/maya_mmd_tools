@@ -244,7 +244,7 @@ set_physics_enabled(root, True)
 
 ## 表情の値を変えてキーを打つ
 
-シーンの最初のモデルで、最初のモーフに値を入れてキーを打ちます。1つのモーフが複数のアトリビュートに分かれていることがあるので、すべてに同じ値を入れます。
+シーンの最初のモデルで、最初の頂点モーフに値を入れてキーを打ちます。1つのモーフが複数のアトリビュートに分かれていることがあるので、すべてに同じ値を入れます。
 
 ```python
 from maya import cmds
@@ -254,7 +254,7 @@ from mmd_tools.model_editor import ModelEditor
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
-morph = ModelEditor().read_spec(root).morphs[0]
+morph = next(morph for morph in ModelEditor().read_spec(root).morphs if morph.morph_type == "vertex")
 plugs = get_morph_weight_plugs(root, morph.name)
 for plug in plugs:
     cmds.setAttr(plug, 0.5)

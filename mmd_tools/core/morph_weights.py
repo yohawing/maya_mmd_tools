@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 from .constants import ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON
 from .maya_identity import same_node_identity
+from .maya_undo import undo_chunk_or_revert
 from .model_registry import REGISTRY_CATEGORY_MORPH, list_model_registry_members_from_adapter
 from .morph_metadata_reader import (
     MorphInfo,
@@ -38,6 +39,24 @@ def get_morph_weight_plugs(model_root: str, name: str, *, cmds_module: Any = Non
     if not plugs.get(name):
         raise ValueError(f"Morph not found in {model_root}: {name}")
     return plugs[name]
+
+
+def reset_morph_weights(model_root: str, *, cmds_module: Any = None) -> int:
+    """Set every morph weight of the model to 0 without setting keys and return the number of weights that changed.
+
+    Weights with keys follow their animation again when the time changes.
+    """
+    from ..adapters.maya_cmds_adapter import MayaCmdsAdapter
+
+    if cmds_module is None:
+        from maya import cmds as cmds_module
+    adapter = MayaCmdsAdapter(cmds_module)
+    _infos, plugs = resolve_morph_weights(adapter, model_root, read_morph_infos(adapter, model_root))
+    changed = [plug for plug in dict.fromkeys(sum(plugs.values(), ())) if cmds_module.getAttr(plug)]
+    with undo_chunk_or_revert(cmds_module, "Reset MMD Morphs"):
+        for plug in changed:
+            cmds_module.setAttr(plug, 0.0)
+    return len(changed)
 
 
 def read_morph_infos(adapter: Any, model_root: str) -> Dict[int, MorphInfo]:

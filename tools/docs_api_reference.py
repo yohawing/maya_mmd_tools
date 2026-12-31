@@ -112,7 +112,7 @@ PUBLIC = [
         "NameEntry": "kind node source_name english_name index",
     }),
     ("core.maya_material_utils", {"repair_texture_paths": "", "TextureRepairResult": "resolved unresolved"}),
-    ("core.morph_weights", {"get_morph_weight_plugs": ""}),
+    ("core.morph_weights", {"get_morph_weight_plugs": "", "reset_morph_weights": ""}),
     ("core.pose", {
         "copy_pose": "", "paste_pose": "", "reset_pose": "", "mirror_pose": "",
         "PoseTransform": "translation rotation",
@@ -150,7 +150,7 @@ PUBLIC = [
     ("core.humanik_session", {
         "HumanIkSession": "inspect_model inspect_target_ownership setup_and_characterize list_source_candidates set_source set_external_source "
         "create_control_rig start_preview active_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig "
-        "disconnect_retarget restore_mmd_rig",
+        "disconnect_retarget restore_mmd_rig diagnostics",
         "HumanIkBinding": "model_root character profile control_rig_created",
     }),
     ("core.humanik_preview", {"HumanIkTargetPreview": "source_character target_character active"}),
