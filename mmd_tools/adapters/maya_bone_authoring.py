@@ -334,11 +334,16 @@ def _validate_reindex_specs(old_spec: MmdModelAuthoringSpec, new_spec: MmdModelA
 
 
 def capture_rest_position(root: str, joint: str, adapter: Any) -> tuple[float, float, float]:
-    """Capture world translation as PMX absolute rest coordinates.
+    """Capture the rest coordinates of one joint after checking its model."""
+    _require_root_joint(adapter, root, joint)
+    return _read_rest_position(joint, adapter)
+
+
+def _read_rest_position(joint: str, adapter: Any) -> tuple[float, float, float]:
+    """Read world translation as PMX absolute rest coordinates.
 
     Matrices keep internal units, like the exported mesh, in any scene unit.
     """
-    _require_root_joint(adapter, root, joint)
     if hasattr(adapter, "xform"):
         raw = _call(adapter, "xform", joint, query=True, worldSpace=True, matrix=True)[12:15]
     else:
@@ -1350,7 +1355,7 @@ def plan_bone_reset(
             )
         }
         for joint in descendants:
-            position = capture_rest_position(root, joint, adapter)
+            position = _read_rest_position(joint, adapter)
             existing = by_binding.get(joint)
             if existing is not None:
                 descriptors.append(replace(existing, rest_position=position, binding_identity=joint))
