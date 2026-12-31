@@ -244,15 +244,9 @@ class ExportReleaseGateTests(unittest.TestCase):
             and isinstance(node.func, ast.Name)
             and node.func.id == "ExportWorkflowRequest"
         )
-        options = request.args[1]
-        self.assertIn(
-            "bake_timeline",
-            [
-                ast.literal_eval(value)
-                for key, value in zip(options.keys, options.values)
-                if isinstance(key, ast.Constant) and key.value == "export_strategy"
-            ],
-        )
+        options = {keyword.arg: keyword.value for keyword in request.keywords}
+        self.assertEqual(ast.literal_eval(options["export_strategy"]), "bake_timeline")
+        self.assertIn("current_model_root", options)
         self.assertFalse(
             any(
                 isinstance(node, ast.Call)
@@ -261,12 +255,6 @@ class ExportReleaseGateTests(unittest.TestCase):
                 for node in ast.walk(function)
             )
         )
-        option_names = {
-            key.value
-            for key in options.keys
-            if isinstance(key, ast.Constant) and isinstance(key.value, str)
-        }
-        self.assertTrue({"current_model_root", "target_model"}.issubset(option_names))
 
     def test_require_build_path_rejects_paths_outside_build(self):
         with self.assertRaises(ValueError):

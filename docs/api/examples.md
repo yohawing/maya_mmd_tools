@@ -19,9 +19,9 @@ output_path = "C:/work/export.vmd"
 
 model = import_model(pmx_path, scale=0.1)
 import_vmd(vmd_path, model.root, motion_scale=0.1)
-result = ExportWorkflowService().execute(ExportWorkflowRequest(output_path, {
-    "current_model_root": model.root, "export_target": "character", "motion_scale": 0.1,
-}))
+result = ExportWorkflowService().execute(ExportWorkflowRequest(
+    output_path, current_model_root=model.root, export_target="character", motion_scale=0.1,
+))
 for issue in result.report.issues:
     print(issue.severity, issue.code, issue.reason)
 print(result.state)

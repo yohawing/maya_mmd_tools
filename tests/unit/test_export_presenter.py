@@ -48,7 +48,7 @@ class _View:
     def build_request(self, root):
         return ExportWorkflowRequest(
             "motion.vmd",
-            {"export_format": "vmd", "current_model_root": root},
+            export_format="vmd", current_model_root=root,
         )
 
     def set_state(self, state):
@@ -70,7 +70,7 @@ class _PmxView(_View):
     def build_request(self, root):
         return ExportWorkflowRequest(
             "model.pmx",
-            {"export_format": "pmx", "current_model_root": root},
+            export_format="pmx", current_model_root=root,
         )
 
 
@@ -84,7 +84,7 @@ class _VpdView(_View):
     def build_request(self, root):
         return ExportWorkflowRequest(
             "pose.vpd",
-            {"export_format": "vpd", "current_model_root": root},
+            export_format="vpd", current_model_root=root,
         )
 
 
@@ -154,11 +154,11 @@ class _WarningWorkflow(_Workflow):
 
 
 class _CancelWorkflow(_Workflow):
-    def execute(self, request, *, progress_callback=None, **_kwargs):
+    def execute(self, request, *, progress_callback=None, cancel_requested=None, **_kwargs):
         self.requests.append(request)
         if callable(progress_callback):
             progress_callback("writer")
-        self.cancel_seen = bool(request.options["_cancel_requested"]())
+        self.cancel_seen = bool(cancel_requested())
         return ExportWorkflowResult(
             STATE_CANCELLED,
             ExportValidationReport("vpd", (), mode="current_pose"),

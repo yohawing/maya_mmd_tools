@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Optional
 
 from ..base_tab import BaseTab
 from ..components.category_stack import CategoryStack
@@ -292,23 +292,21 @@ class _ExportPage(QWidget):
         # exact record of what the user typed, including a non-native suffix.
         output_path = self.normalize_output_path()
         requires_model = self.pane != self.owner.CAMERA_PANE
-        options: Dict[str, Any] = {
-            "export_format": self.export_format,
-            "require_target": requires_model,
-            "require_current_model": requires_model,
-            "current_model_root": str(current_model_root or "") or None,
-        }
-        if self.export_format == "vpd":
-            options["export_strategy"] = "current_pose"
-        elif self.pane in {self.owner.MOTION_PANE, self.owner.CAMERA_PANE}:
-            options["export_strategy"] = self._export_strategy()
-            options["export_target"] = self.export_target()
+        request = ExportWorkflowRequest(
+            output_path,
+            current_model_root=str(current_model_root or "") or None,
+            export_format=self.export_format,
+            require_target=requires_model,
+        )
+        if self.export_format == "vmd":
+            request.export_strategy = self._export_strategy()
+            request.export_target = self.export_target()
             if self.frame_range_check.isChecked():
-                options["frame_range"] = (
+                request.frame_range = (
                     self.frame_start_spin.value(),
                     self.frame_end_spin.value(),
                 )
-        return ExportWorkflowRequest(file_path=output_path, options=options)
+        return request
 
     def normalize_output_path(self) -> str:
         """Return a format-safe request path without mutating the line edit."""

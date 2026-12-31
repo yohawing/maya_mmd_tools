@@ -694,16 +694,11 @@ def _run_eye_ctrl_oracle_at_30fps(
         ).execute(
             ExportWorkflowRequest(
                 str(output_path),
-                {
-                    "export_format": "vmd",
-                    "export_strategy": "bake_timeline",
-                    "current_model_root": root,
-                    "target_model": root,
-                    "require_current_model": True,
-                    "require_target": True,
-                    "frame_range": (0.0, 10.0),
-                    "frame_step": 1.0,
-                },
+                export_format="vmd",
+                export_strategy="bake_timeline",
+                current_model_root=root,
+                require_target=True,
+                frame_range=(0.0, 10.0),
             ),
             warning_callback=approve_warnings,
             progress_callback=progress.append,

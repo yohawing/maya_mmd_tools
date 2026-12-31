@@ -294,12 +294,12 @@ def test_export_range_defaults_to_timeline_but_full_timeline_request(qapp):
     assert not tab.frame_start_spin.isEnabled()
     assert not tab.frame_end_spin.isEnabled()
     assert (tab.frame_start_spin.value(), tab.frame_end_spin.value()) == (7, 83)
-    assert "frame_range" not in tab.build_request("model_ROOT").options
+    assert tab.build_request("model_ROOT").frame_range is None
 
     tab.frame_range_check.setChecked(True)
     assert tab.frame_start_spin.isEnabled()
     assert tab.frame_end_spin.isEnabled()
-    assert tab.build_request("model_ROOT").options["frame_range"] == (7, 83)
+    assert tab.build_request("model_ROOT").frame_range == (7, 83)
 
 
 @pytest.mark.skipif(not _HAS_REAL_QT_WIDGETS, reason="real Qt widgets unavailable")

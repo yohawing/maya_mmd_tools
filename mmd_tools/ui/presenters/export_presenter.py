@@ -62,8 +62,6 @@ class ExportPresenter(QObject):
             )
             export_format = self._request_export_format(request, export_format)
             self._active_export_format = export_format
-            if export_format == "vpd":
-                request.options["_cancel_requested"] = lambda: self._cancel_requested
             operation_active = True
             self.view.set_operation_active(True)
             self.view.set_state(STATE_EXPORTING)
@@ -85,6 +83,7 @@ class ExportPresenter(QObject):
                 # was painted by begin_progress() before the watch was armed;
                 # update it again only after execute() has closed the watch.
                 progress_callback=progress_callback,
+                cancel_requested=lambda: self._cancel_requested,
             )
         except Exception as exc:
             logger.error("Export workflow failed before result creation: %s", exc, exc_info=True)
@@ -143,12 +142,10 @@ class ExportPresenter(QObject):
 
     @staticmethod
     def _request_export_format(request, fallback: str) -> str:
-        options = getattr(request, "options", None) or {}
-        return str(options.get("export_format") or fallback or "pmx").lower()
+        return str(getattr(request, "export_format", None) or fallback or "pmx").lower()
 
     def _publish_failure(self, status_prefix, error, request, export_format):
-        options = dict(getattr(request, "options", None) or {})
-        export_format = str(options.get("export_format") or export_format or "").lower() or None
+        export_format = str(getattr(request, "export_format", None) or export_format or "").lower() or None
         strategy = {
             "vmd": VMD_EXPORT_BAKE_TIMELINE,
             "vpd": "current_pose",

@@ -2204,18 +2204,15 @@ def _run_model_case(
         oracle_names.append("morphs")
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_format": export_format,
-            "require_target": True,
-            "target_model": source_root,
-            "target_identity": source_root,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_model.name,
-                "fresh_import": True,
-                "oracles": oracle_names,
-            },
+        export_format=export_format,
+        require_target=True,
+        current_model_root=source_root,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_model.name,
+            "fresh_import": True,
+            "oracles": oracle_names,
         },
     )
     workflow = ExportWorkflowService()
@@ -2366,18 +2363,15 @@ def _run_bone_semantics_case(source_model: Path, out_dir: Path) -> dict[str, Any
     report_dir = out_dir / "report"
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_format": "pmx",
-            "require_target": True,
-            "target_model": source_root,
-            "target_identity": source_root,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": probe_model.name,
-                "fresh_import": True,
-                "oracles": ["bone_semantics", "source_import", "exported_pmx", "fresh_import"],
-            },
+        export_format="pmx",
+        require_target=True,
+        current_model_root=source_root,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": probe_model.name,
+            "fresh_import": True,
+            "oracles": ["bone_semantics", "source_import", "exported_pmx", "fresh_import"],
         },
     )
     result = ExportWorkflowService().execute(request)
@@ -2459,18 +2453,15 @@ def _run_soft_body_policy_case(out_dir: Path) -> dict[str, Any]:
     )
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_format": "pmx",
-            "require_target": True,
-            "target_model": source_root,
-            "target_identity": source_root,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_model.name,
-                "fresh_import": True,
-                "oracles": ["soft_body_provenance", "policy_reject"],
-            },
+        export_format="pmx",
+        require_target=True,
+        current_model_root=source_root,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_model.name,
+            "fresh_import": True,
+            "oracles": ["soft_body_provenance", "policy_reject"],
         },
     )
     validation = ExportWorkflowService().validate(request)
@@ -2486,7 +2477,7 @@ def _run_soft_body_policy_case(out_dir: Path) -> dict[str, Any]:
             f"got state={validation.state!r}, issues={policy_codes!r}"
         )
     report_dir.mkdir(parents=True, exist_ok=True)
-    evidence = request.options["validation_report_evidence"]
+    evidence = request.validation_report_evidence
     validation.report.write_canonical_json(
         report_dir / "report.json",
         target_identity=source_root,
@@ -2548,18 +2539,15 @@ def _run_sdef_policy_case(out_dir: Path) -> dict[str, Any]:
     output.parent.mkdir(parents=True, exist_ok=True)
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_format": "pmx",
-            "require_target": True,
-            "target_model": source_root,
-            "target_identity": source_root,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_model.name,
-                "fresh_import": True,
-                "oracles": ["sdef_downgrade"],
-            },
+        export_format="pmx",
+        require_target=True,
+        current_model_root=source_root,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_model.name,
+            "fresh_import": True,
+            "oracles": ["sdef_downgrade"],
         },
     )
     result = ExportWorkflowService().execute(request)
@@ -2635,18 +2623,15 @@ def _run_impulse_policy_case(out_dir: Path) -> dict[str, Any]:
     before = output.read_bytes()
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_format": "pmx",
-            "require_target": True,
-            "target_model": source_root,
-            "target_identity": source_root,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_model.name,
-                "fresh_import": True,
-                "oracles": ["impulse_provenance", "policy_reject"],
-            },
+        export_format="pmx",
+        require_target=True,
+        current_model_root=source_root,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_model.name,
+            "fresh_import": True,
+            "oracles": ["impulse_provenance", "policy_reject"],
         },
     )
     validation = ExportWorkflowService().validate(request)
@@ -2671,7 +2656,7 @@ def _run_impulse_policy_case(out_dir: Path) -> dict[str, Any]:
     import_oracles["collected_impulse_morph_count"] = collected_impulse_count
 
     report_dir.mkdir(parents=True, exist_ok=True)
-    evidence = request.options["validation_report_evidence"]
+    evidence = request.validation_report_evidence
     validation.report.write_canonical_json(
         report_dir / "report.json",
         target_identity=source_root,
@@ -2748,18 +2733,15 @@ def _run_flip_policy_case(out_dir: Path) -> dict[str, Any]:
     before = output.read_bytes()
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_format": "pmx",
-            "require_target": True,
-            "target_model": source_root,
-            "target_identity": source_root,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_model.name,
-                "fresh_import": True,
-                "oracles": ["flip_provenance", "policy_reject"],
-            },
+        export_format="pmx",
+        require_target=True,
+        current_model_root=source_root,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_model.name,
+            "fresh_import": True,
+            "oracles": ["flip_provenance", "policy_reject"],
         },
     )
     validation = ExportWorkflowService().validate(request)
@@ -2784,7 +2766,7 @@ def _run_flip_policy_case(out_dir: Path) -> dict[str, Any]:
     import_oracles["collected_flip_morph_count"] = collected_flip_count
 
     report_dir.mkdir(parents=True, exist_ok=True)
-    evidence = request.options["validation_report_evidence"]
+    evidence = request.validation_report_evidence
     validation.report.write_canonical_json(
         report_dir / "report.json",
         target_identity=source_root,
@@ -3296,22 +3278,19 @@ def _run_vmd_case(source_pmx: Path, source_vmd: Path, out_dir: Path) -> dict[str
     workflow = ExportWorkflowService()
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_strategy": "bake_timeline",
-            "export_format": "vmd",
-            "require_target": True,
-            "current_model_root": source_root,
-            "target_model": source_root,
-            "start_frame": min(ORACLE_FRAMES),
-            "end_frame": max(ORACLE_FRAMES),
-            "model_name": VmdData().parse_file(str(source_vmd)).header.model_name,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_vmd.name,
-                "fresh_import": True,
-                "oracles": ["pose", "metadata"],
-            },
+        export_strategy="bake_timeline",
+        export_format="vmd",
+        require_target=True,
+        current_model_root=source_root,
+        start_frame=min(ORACLE_FRAMES),
+        end_frame=max(ORACLE_FRAMES),
+        model_name=VmdData().parse_file(str(source_vmd)).header.model_name,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_vmd.name,
+            "fresh_import": True,
+            "oracles": ["pose", "metadata"],
         },
     )
     result = workflow.execute(
@@ -3392,22 +3371,19 @@ def _run_vmd_bake_timeline_model_tracks_case(out_dir: Path) -> dict[str, Any]:
     )
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_strategy": "bake_timeline",
-            "export_format": "vmd",
-            "require_target": True,
-            "current_model_root": source_root,
-            "target_model": source_root,
-            "start_frame": min(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES),
-            "end_frame": max(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES),
-            "model_name": source_data.header.model_name,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": VMD_BAKE_TIMELINE_MODEL_TRACK_VMD.name,
-                "fresh_import": True,
-                "oracles": ["bone_tracks", "morph_tracks", "ik_show_hide_tracks"],
-            },
+        export_strategy="bake_timeline",
+        export_format="vmd",
+        require_target=True,
+        current_model_root=source_root,
+        start_frame=min(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES),
+        end_frame=max(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES),
+        model_name=source_data.header.model_name,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": VMD_BAKE_TIMELINE_MODEL_TRACK_VMD.name,
+            "fresh_import": True,
+            "oracles": ["bone_tracks", "morph_tracks", "ik_show_hide_tracks"],
         },
     )
     result = workflow.execute(
@@ -3739,24 +3715,21 @@ def _run_vmd_bake_timeline_camera_light_case(out_dir: Path) -> dict[str, Any]:
     )
     request = ExportWorkflowRequest(
         str(output),
-        {
-            "export_strategy": "bake_timeline",
-            "export_format": "vmd",
-            "export_target": "camera+light",
-            "require_target": False,
-            "current_model_root": source_root,
-            "target_model": source_root,
-            "start_frame": min(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES),
-            "end_frame": max(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES),
-            "model_name": source_data.header.model_name,
-            "validation_report_dir": str(report_dir),
-            "validation_report_evidence": {
-                "gate": "V070-EXPORT-RELEASE-GATE-1",
-                "fixture": source_fixture.name,
-                "fresh_import": True,
-                "oracles": ["camera_tracks", "light_tracks"],
-                "shadow_excluded": True,
-            },
+        export_strategy="bake_timeline",
+        export_format="vmd",
+        export_target="camera+light",
+        require_target=False,
+        current_model_root=source_root,
+        start_frame=min(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES),
+        end_frame=max(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES),
+        model_name=source_data.header.model_name,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
+            "gate": "V070-EXPORT-RELEASE-GATE-1",
+            "fixture": source_fixture.name,
+            "fresh_import": True,
+            "oracles": ["camera_tracks", "light_tracks"],
+            "shadow_excluded": True,
         },
     )
     result = workflow.execute(

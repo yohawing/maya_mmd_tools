@@ -1768,16 +1768,6 @@ def run_e2e_check(
                 _before: Mapping[str, Any], _after: Mapping[str, Any]
             ) -> dict[str, Any]:
                 return {"pass": True, "maxValueError": 0.0, "mismatches": []}
-        auto_options = {
-            "export_format": "vmd",
-            "export_strategy": "bake_timeline",
-            "current_model_root": root,
-            "target_model": root,
-            "require_current_model": True,
-            "require_target": True,
-            "frame_range": timeline_range,
-            "frame_step": 1.0,
-        }
         auto_action = None
         auto_gate = {
             "status": "running",
@@ -1899,7 +1889,9 @@ def run_e2e_check(
             published = auto_service.execute(
                 ExportWorkflowRequest(
                     str(auto_output),
-                    dict(auto_options),
+                    export_format="vmd",
+                    current_model_root=root,
+                    frame_range=timeline_range,
                 ),
                 warning_callback=lambda warning_report: _approve_one_shot_export_warnings(
                     warning_report, auto_gate

@@ -2057,17 +2057,15 @@ def _export_request(
 
     from mmd_tools.services.export_workflow_service import ExportWorkflowRequest
 
-    options: dict[str, Any] = {
-        "export_format": export_format,
-        # Keep this request shape aligned with ExportTab.build_request().
-        # Current Model is authoritative; the service projects it into the
-        # model-track target while camera/light remain scene-level.
-        "authoring_semantics": "auto",
-        "require_target": True,
-        "require_current_model": True,
-        "current_model_root": target_model,
-        "validation_report_dir": str(report_dir),
-        "validation_report_evidence": {
+    return ExportWorkflowRequest(
+        str(output),
+        current_model_root=target_model,
+        export_format=export_format,
+        start_frame=start_frame,
+        end_frame=end_frame,
+        model_name=model_name,
+        validation_report_dir=str(report_dir),
+        validation_report_evidence={
             "gate": "LOCAL-ASSET-REPRESENTATIVE-ROUNDTRIP-HANG-1",
             "case": str(case["name"]),
             "fresh_import": True,
@@ -2075,16 +2073,7 @@ def _export_request(
             "metrics": case.get("metrics", {}),
             "oracles": ["parser", "scene", "fresh_scene"],
         },
-    }
-    if start_frame is not None:
-        options["start_frame"] = int(start_frame)
-    if end_frame is not None:
-        options["end_frame"] = int(end_frame)
-    if model_name is not None:
-        options["model_name"] = model_name
-    if export_format == "vmd":
-        options["export_strategy"] = "bake_timeline"
-    return ExportWorkflowRequest(str(output), options)
+    )
 
 
 def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContext) -> dict[str, Any]:

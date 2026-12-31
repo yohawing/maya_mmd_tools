@@ -141,9 +141,8 @@ class TestExportTabOutputPathResolution(unittest.TestCase):
 
         request = page.build_request(None)
 
-        self.assertEqual(request.options["export_target"], "camera+light")
-        self.assertFalse(request.options["require_target"])
-        self.assertFalse(request.options["require_current_model"])
+        self.assertEqual(request.export_target, "camera+light")
+        self.assertFalse(request.require_target)
 
     def test_relative_model_and_motion_requests_use_set_project_root(self):
         with TemporaryDirectory() as directory:
@@ -156,7 +155,6 @@ class TestExportTabOutputPathResolution(unittest.TestCase):
             motion_request = motion_page.build_request("model_ROOT")
 
             self.assertEqual(model_request.file_path, str(root / "typed-motion.pmx"))
-            self.assertNotIn("apply_scale", model_request.options)
             self.assertEqual(
                 motion_request.file_path,
                 str(root / "sub" / "typed-model.vmd"),

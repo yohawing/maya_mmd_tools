@@ -1066,10 +1066,7 @@ class TestControlRigArmIk(MayaTestBase):
                 names = [cmds.getAttr(joint + ".mmd_bone_name") for joint in joints]
                 output = self.get_temp_filename("arm_ik_live_%d.vmd" % keyed)
                 result = ExportWorkflowService(vmd_action=create_maya_bake_timeline_vmd_action()).execute(
-                    ExportWorkflowRequest(output, {
-                        "export_format": "vmd", "export_strategy": "bake_timeline", "current_model_root": root,
-                        "target_model": root, "frame_range": (1, 10), "frame_step": 1.0,
-                    }),
+                    ExportWorkflowRequest(output, current_model_root=root, frame_range=(1, 10)),
                     warning_callback=lambda _report: True,
                 )
                 self.assertTrue(result.succeeded, result.error)

@@ -962,7 +962,7 @@ def test_import_contract_explicitly_allows_only_missing_texture_warnings():
         _require_clean_import(mixed, "model", allow_missing_texture_warnings=True)
 
 
-def test_export_request_matches_export_tab_shape_and_disables_raw_mode(tmp_path):
+def test_export_request_matches_export_tab_shape(tmp_path):
     request = _export_request(
         tmp_path / "motion.vmd",
         tmp_path / "report",
@@ -972,13 +972,10 @@ def test_export_request_matches_export_tab_shape_and_disables_raw_mode(tmp_path)
         end_frame=10,
         case={"name": "motion"},
     )
-    options = request.options
-    assert options["require_target"] is True
-    assert options["require_current_model"] is True
-    assert options["current_model_root"] == "|mmd_root"
-    assert options["authoring_semantics"] == "auto"
-    assert options["export_strategy"] == "bake_timeline"
-    assert "preserve_raw_bone_transforms" not in options
+    assert request.require_target is True
+    assert request.current_model_root == "|mmd_root"
+    assert request.authoring_semantics == "auto"
+    assert (request.start_frame, request.end_frame) == (0, 10)
 
 
 def test_manifest_requires_schema_hashes_oracle_frames_and_adjustment(tmp_path):

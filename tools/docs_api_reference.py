@@ -50,7 +50,10 @@ PUBLIC = [
         "restore_and_remove_mmd_control_rig": "",
     }),
     ("Export (experimental)", "services.export_workflow_service", {
-        "ExportWorkflowRequest": "file_path options",
+        "ExportWorkflowRequest": "file_path current_model_root export_format require_target source_path "
+        "validation_report_dir validation_report_evidence authoring_semantics export_target export_strategy "
+        "frame_range start_frame end_frame motion_scale model_name cameras lights "
+        "bake_timeline_exact_run_reduction model_file",
         "ExportWorkflowService": "validate execute",
         "ExportWorkflowResult": "state succeeded report warnings metadata error",
     }),
@@ -119,11 +122,14 @@ def class_lines(cls, members, where):
     missing = [name for name in members if name not in fields and name not in funcs]
     if missing:
         raise ValueError(f"{where}: {missing} not found")
-    attributes = [
-        f"{name}: {ast.unparse(fields[name].annotation if name in fields else funcs[name].returns)}"
-        for name in members
-        if name in fields or funcs[name].decorator_list
-    ]
+    attributes = []
+    for name in members:
+        if name in fields:
+            default = fields[name].value
+            suffix = f" = {ast.unparse(default)}" if isinstance(default, ast.Constant) else ""
+            attributes.append(f"{name}: {ast.unparse(fields[name].annotation)}{suffix}")
+        elif funcs[name].decorator_list:
+            attributes.append(f"{name}: {ast.unparse(funcs[name].returns)}")
     lines = summary(cls, where)
     if attributes:
         lines += code(*attributes)

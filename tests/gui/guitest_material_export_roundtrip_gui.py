@@ -203,19 +203,16 @@ class TestMaterialExportRoundtripGUI(GuiTestBase):
             result = ExportWorkflowService().execute(
                 ExportWorkflowRequest(
                     str(output),
-                    {
-                        "export_format": "pmx",
-                        "require_target": True,
-                        "target_model": source_root,
-                        "target_identity": source_root,
-                        "validation_report_dir": str(report_dir),
-                        "validation_report_evidence": {
-                            "gate": "V070-MATERIAL-EXPORT-COLLECTOR-1",
-                            "fixture": FIXTURE_PATH.name,
-                            "material_edit": material_evidence,
-                            "fresh_import": True,
-                            "oracles": ["materials", "mesh", "pose", "metadata"],
-                        },
+                    export_format="pmx",
+                    require_target=True,
+                    current_model_root=source_root,
+                    validation_report_dir=str(report_dir),
+                    validation_report_evidence={
+                        "gate": "V070-MATERIAL-EXPORT-COLLECTOR-1",
+                        "fixture": FIXTURE_PATH.name,
+                        "material_edit": material_evidence,
+                        "fresh_import": True,
+                        "oracles": ["materials", "mesh", "pose", "metadata"],
                     },
                 )
             )

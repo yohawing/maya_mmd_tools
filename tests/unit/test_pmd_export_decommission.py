@@ -42,7 +42,7 @@ def test_pmd_workflow_rejects_before_collector_and_preserves_existing_output(tmp
     result = service.execute(
         ExportWorkflowRequest(
             str(output),
-            {"export_format": "pmd", "target_model": "model_ROOT"},
+            export_format="pmd", current_model_root="model_ROOT",
         )
     )
 

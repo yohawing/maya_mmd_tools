@@ -4,9 +4,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from ..validation.option_keys import unknown_option_error
+from ..actions.bake_timeline_vmd_export_action import ExportVmdRequest
 from ..actions.export_model_action import ExportModelAction, ExportModelRequest
 from ..actions.export_vpd_action import ExportVpdAction, ExportVpdRequest
 from ..adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
@@ -14,7 +14,6 @@ from ..validation.export_validator import (
     ExportValidationAcknowledgementRequired,
     ExportValidationIssue,
     ExportValidationReport,
-    blocking_issue,
     structured_export_failure_report,
 )
 from ..validation.scene_preflight import ScenePreflight
@@ -35,55 +34,51 @@ STATE_FAILED = "Failed"
 STATE_CANCELLED = "Cancelled"
 
 
-PUBLIC_OPTIONS = frozenset({
-    "export_format", "current_model_root", "require_target", "export_target", "export_strategy",
-    "frame_range", "start_frame", "end_frame", "motion_scale", "model_name", "cameras", "lights",
-    "bake_timeline_exact_run_reduction", "authoring_semantics", "model_file",
-    "validation_report_dir", "source_path",
-})
-INTERNAL_OPTIONS = frozenset({
-    "file_path", "require_current_model", "target_model", "model_root", "target_mesh",
-    "export_mesh", "mesh", "target", "_selected_target", "frame_start", "frame_end", "frame_step",
-    "joints", "blend_shapes", "bone_bind_poses", "model_data", "maya_data", "vpd_data",
-    "scene_revision", "source_scene", "target_identity", "scene_session_id", "session_id",
-    "target_uuid", "target_id", "uuid", "canonical_identity", "identity",
-    "dependency_closure_fingerprint", "closure_fingerprint", "vmd_model_name",
-    "validation_snapshot", "expected_payload_fingerprint", "validation_report_evidence",
-    "validation_report_provenance", "verify_mmd_anim", "mmd_anim_cli", "mmd_anim_timeout",
-    "verify_mmd_anim_binding", "mmd_anim_binding_expected_counts", "mmd_anim_binding_motion_path",
-    "mmd_anim_binding_root", "mmd_anim_binding_library", "mmd_anim_binding_frame", "ack_warnings",
-    "_warning_callback", "_phase_callback", "_cancel_requested",
-})
-
-
 @dataclass
 class ExportWorkflowRequest:
     """What to export. The extension of `file_path` picks the format: PMX, VMD or VPD.
 
     Options:
-        export_format (str): pmx, vmd or vpd. Must match the extension; can be left out.
-        current_model_root (str): Model root. Required for PMX and VPD.
-        require_target (bool): Default True. Set False to export cameras without a model.
-        export_target (str, VMD): character, camera or camera+light. By default tagged tracks are included too.
-        export_strategy (str, VMD): bake_timeline (default) or, for cameras, preserve_keys.
-        frame_range (tuple[int, int], VMD): First and last frame, inclusive. Not with preserve_keys.
-        start_frame (int, VMD): The same range as two values.
-        end_frame (int, VMD): The same range as two values.
-        motion_scale (float, VMD): Movement is divided by this. Default 1.0.
-        model_name (str, VMD): Model name in the header. Default: from the model.
-        cameras (list[str], VMD): Nodes to export. Default: the tagged ones.
-        lights (list[str], VMD): Nodes to export. Default: the tagged ones.
-        bake_timeline_exact_run_reduction (bool, VMD): Drop keys inside runs of equal values. Default True.
-        authoring_semantics (str, PMX): auto (default) uses the edited attributes; legacy does not.
-        model_file (str, VPD): Model file name in the header.
-        validation_report_dir (str, PMX, VMD): Folder for the check report.
-        source_path (str, all): Input file that must not be overwritten.
+        file_path (all): Output file. An existing one is replaced.
+        current_model_root (all): Model root. Only camera exports can leave it out.
+        export_format (all): pmx, vmd or vpd. Must match the extension; can be left out.
+        require_target (all): Set False to export cameras without a model.
+        source_path (all): Input file that must not be overwritten.
+        validation_report_dir (PMX, VMD): Folder for the check report.
+        validation_report_evidence (PMX, VMD): Extra facts to record in that report.
+        authoring_semantics (PMX): auto uses the edited attributes; legacy does not.
+        export_target (VMD): character, camera or camera+light. Default: character.
+        export_strategy (VMD): bake_timeline (default) or, for cameras, preserve_keys.
+        frame_range (VMD): First and last frame, inclusive. Not with preserve_keys.
+        start_frame (VMD): The same range as two values. Set both.
+        end_frame (VMD): The same range as two values. Set both.
+        motion_scale (VMD): Movement is divided by this.
+        model_name (VMD): Model name in the header. Default: from the model.
+        cameras (VMD): Nodes to export. Default: the tagged ones.
+        lights (VMD): Nodes to export. Default: the tagged ones.
+        bake_timeline_exact_run_reduction (VMD): Drop keys inside runs of equal values.
+        model_file (VPD): Model file name in the header.
     """
 
     file_path: str
-    options: Dict[str, Any]
-    model_data: Any = None
-    animation_data: Any = None
+    current_model_root: Optional[str] = None
+    export_format: Optional[str] = None
+    require_target: bool = True
+    source_path: Optional[str] = None
+    validation_report_dir: Optional[str] = None
+    validation_report_evidence: Optional[Mapping[str, Any]] = None
+    authoring_semantics: str = "auto"
+    export_target: Optional[str] = None
+    export_strategy: Optional[str] = None
+    frame_range: Optional[Tuple[int, int]] = None
+    start_frame: Optional[int] = None
+    end_frame: Optional[int] = None
+    motion_scale: float = 1.0
+    model_name: Optional[str] = None
+    cameras: Optional[Sequence[str]] = None
+    lights: Optional[Sequence[str]] = None
+    bake_timeline_exact_run_reduction: bool = True
+    model_file: Optional[str] = None
 
 
 @dataclass
@@ -287,19 +282,10 @@ class ExportWorkflowService:
         self.scene_preflight = scene_preflight or ScenePreflight(scene_service=scene_service)
 
     @staticmethod
-    def _invalid_options(request: ExportWorkflowRequest) -> Optional[ExportWorkflowResult]:
-        error = unknown_option_error(request.options, PUBLIC_OPTIONS, INTERNAL_OPTIONS)
-        if error is None:
-            return None
-        issue = blocking_issue("EXPORT_OPTIONS_INVALID", "options", str(error))
-        return ExportWorkflowResult(
-            STATE_BLOCKED, ExportValidationReport(None, (issue,)), {}, error=error
-        )
-
-    @staticmethod
     def _options(request: ExportWorkflowRequest) -> Dict[str, Any]:
-        options = dict(request.options or {})
-        options.setdefault("file_path", request.file_path)
+        """Return the settings passed to preflight and the actions, without the unset ones."""
+
+        options = {name: value for name, value in vars(request).items() if value is not None}
         export_format = str(
             options.get("export_format") or Path(request.file_path).suffix.lstrip(".")
         ).lower().lstrip(".")
@@ -318,12 +304,11 @@ class ExportWorkflowService:
     @staticmethod
     def _target_options(options: Mapping[str, Any], metadata: Mapping[str, Any]) -> Dict[str, Any]:
         enriched = dict(options)
-        if metadata.get("format") in {"pmx", "vmd", "vpd"} and enriched.get("current_model_root"):
+        if enriched.get("current_model_root"):
             enriched["target_model"] = str(enriched["current_model_root"])
-        if metadata.get("target_identity") is not None:
-            enriched.setdefault("target_identity", metadata["target_identity"])
-        if metadata.get("scene_revision") is not None:
-            enriched.setdefault("scene_revision", metadata["scene_revision"])
+        for name in ("target_identity", "scene_revision"):
+            if metadata.get(name) is not None:
+                enriched[name] = metadata[name]
         return enriched
 
     @staticmethod
@@ -376,15 +361,10 @@ class ExportWorkflowService:
         report = _scene_report_for_control_rig(scene.report, action_options, action)
         return options, metadata, report
 
-    def _collect_model(self, request: ExportWorkflowRequest, options: Mapping[str, Any]) -> Any:
-        if request.model_data is not None:
-            return request.model_data
-        for option_name in ("model_data", "maya_data"):
-            if options.get(option_name) is not None:
-                return options[option_name]
+    def _collect_model(self, options: Mapping[str, Any]) -> Any:
         collector = getattr(self.model_action, "_collector", None)
         if collector is None:
-            raise ValueError("model export requires model_data or a collector")
+            raise ValueError("model export requires a collector")
         return collector(dict(options))
 
     def validate(
@@ -395,9 +375,6 @@ class ExportWorkflowService:
     ) -> ExportWorkflowResult:
         """Check the scene without writing anything. The state is Ready or Blocked."""
 
-        invalid = self._invalid_options(request)
-        if invalid is not None:
-            return invalid
         self._emit_progress(progress_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
         export_format = metadata.get("format")
@@ -410,7 +387,7 @@ class ExportWorkflowService:
             return ExportWorkflowResult(STATE_READY, report, metadata)
         try:
             self._emit_progress(progress_callback, "payload_collection")
-            payload = self._collect_model(request, self._target_options(options, metadata))
+            payload = self._collect_model(self._target_options(options, metadata))
             validator = getattr(self.model_action, "_validator", None)
             if not callable(validator):
                 raise ValueError("model action does not expose a validator")
@@ -450,9 +427,6 @@ class ExportWorkflowService:
         and returns only after the one-shot action has published or cleaned up.
         """
 
-        invalid = self._invalid_options(request)
-        if invalid is not None:
-            return invalid
         tracker = _PhaseTracker()
         self._emit_progress(progress_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
@@ -505,11 +479,7 @@ class ExportWorkflowService:
                     self._emit_progress(progress_callback, "report_ready")
 
             action_result = execute_one_shot(
-                ExportWorkflowRequest(
-                    request.file_path,
-                    action_options,
-                    animation_data=request.animation_data,
-                ),
+                ExportVmdRequest(request.file_path, action_options),
                 acknowledge_warnings=acknowledge_warnings,
                 warning_callback=warning_callback,
                 phase_callback=phase_callback,
@@ -553,8 +523,12 @@ class ExportWorkflowService:
         acknowledge_warnings: bool = False,
         warning_callback: Optional[Callable[[ExportValidationReport], bool]] = None,
         progress_callback: Optional[Callable[[str], None]] = None,
+        cancel_requested: Optional[Callable[[], bool]] = None,
     ) -> ExportWorkflowResult:
-        """Write the file, replacing an existing one. Set `acknowledge_warnings` to continue past warnings."""
+        """Write the file, replacing an existing one. Set `acknowledge_warnings` to continue past warnings.
+
+        Only VPD exports check `cancel_requested`.
+        """
 
         if self._options(request).get("export_format") == "vmd":
             return self.prepare_vmd(
@@ -564,9 +538,6 @@ class ExportWorkflowService:
                 progress_callback=progress_callback,
             )
 
-        invalid = self._invalid_options(request)
-        if invalid is not None:
-            return invalid
         tracker = _PhaseTracker()
         self._emit_progress(progress_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
@@ -587,7 +558,7 @@ class ExportWorkflowService:
                 self._emit_progress(progress_callback, "payload_collection")
                 tracker.transition("collect", True)
                 try:
-                    action_options["model_data"] = self._collect_model(request, action_options)
+                    action_options["model_data"] = self._collect_model(action_options)
                 except Exception:
                     raise
                 else:
@@ -609,6 +580,7 @@ class ExportWorkflowService:
                         self._emit_progress(progress_callback, "report_ready")
 
                 action_options["_phase_callback"] = phase_callback
+                action_options["_cancel_requested"] = cancel_requested
                 action_result = self.vpd_action.execute(
                     ExportVpdRequest(request.file_path, action_options)
                 )
