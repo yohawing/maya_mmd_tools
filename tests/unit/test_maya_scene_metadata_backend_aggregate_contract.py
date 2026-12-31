@@ -56,7 +56,7 @@ def test_facade_keeps_repository_facing_public_parameter_names() -> None:
         "begin_display_frames_write": ("self", "model_root"),
         "apply_display_frames_write": ("self", "model_root", "payload"),
         "commit_display_frames_write": ("self", "model_root", "payload"),
-        "begin_write": ("self", "model_root"),
+        "begin_write": ("self", "model_root", "bones_only"),
         "rebase_write_bindings": ("self", "model_root", "target_spec"),
         "apply_model_metadata": ("self", "model_root", "metadata"),
         "apply_bone_metadata": ("self", "model_root", "metadata"),

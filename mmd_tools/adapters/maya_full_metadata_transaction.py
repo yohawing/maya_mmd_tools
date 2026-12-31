@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from mmd_tools.core.model_spec import MmdModelSpec
@@ -17,7 +18,7 @@ from mmd_tools.core.model_spec import MmdModelSpec
 ErrorFactory = Callable[[str], Exception]
 RequireRoot = Callable[[Any], None]
 CanonicalIdentity = Callable[[str], str]
-ReadSpec = Callable[[str], MmdModelSpec]
+ReadSpec = Callable[..., MmdModelSpec]
 CallAdapter = Callable[..., Any]
 Transaction = MutableMapping[str, Any]
 GetActiveTransaction = Callable[[], Transaction | None]
@@ -47,19 +48,25 @@ class MayaFullMetadataTransaction:
     def __init__(self, context: MayaFullMetadataTransactionContext) -> None:
         self._context = context
 
-    def begin_write(self, model_root: str) -> None:
-        """Capture the strict preimage and open the full metadata undo chunk."""
+    def begin_write(self, model_root: str, *, bones_only: bool = False) -> None:
+        """Capture the strict preimage and open the full metadata undo chunk.
+
+        With ``bones_only`` the whole transaction reads and checks only the
+        model and bone sections; the caller must not change the other two.
+        """
         context = self._context
         if context.get_active_transaction() is not None:
             raise context.error_factory("a metadata write transaction is already active")
         context.require_root(model_root)
-        original = context.read_spec(model_root)
+        read = partial(context.read_spec, bones_only=True) if bones_only else context.read_spec
+        original = read(model_root)
         canonical_root = context.canonical_identity(model_root)
         if not bool(context.call_adapter("undo_info", query=True, state=True)):
             raise context.error_factory("Maya undo must be enabled for metadata writes")
         transaction: Transaction = {
             "root": canonical_root,
             "kind": self._KIND,
+            "read_spec": read,
             "original_fingerprint": original.fingerprint(),
             "target": original.to_mapping(),
             "bone_bindings": {
@@ -118,7 +125,7 @@ class MayaFullMetadataTransaction:
         self.mark_mutation()
 
         try:
-            scene_spec = context.read_spec(model_root)
+            scene_spec = transaction["read_spec"](model_root)
         except Exception as exc:
             raise context.error_factory(
                 f"failed to read structurally updated bindings: {exc}"
@@ -160,7 +167,7 @@ class MayaFullMetadataTransaction:
             expected = MmdModelSpec.from_mapping(
                 transaction["target"]
             ).fingerprint()
-            actual = context.read_spec(model_root).fingerprint()
+            actual = transaction["read_spec"](model_root).fingerprint()
         except Exception as exc:
             # A writer may have changed Maya state before its final write or
             # readback failed.  Do not let an unreadable post-write scene
@@ -200,7 +207,7 @@ class MayaFullMetadataTransaction:
             # Keep the backend registry clear even when Maya's undo operation
             # itself fails, matching the existing full-transaction boundary.
             context.set_active_transaction(None)
-        actual = context.read_spec(model_root).fingerprint()
+        actual = transaction["read_spec"](model_root).fingerprint()
         if actual != transaction["original_fingerprint"]:
             raise context.error_factory("metadata rollback fingerprint mismatch")
 
@@ -209,7 +216,7 @@ class MayaFullMetadataTransaction:
         if transaction["mutated"]:
             return
         try:
-            actual = self._context.read_spec(transaction["root"]).fingerprint()
+            actual = transaction["read_spec"](transaction["root"]).fingerprint()
         except Exception:
             # A partially-written scene cannot prove that no owned mutation
             # occurred.  Fail closed so rollback consumes the owned Undo item.

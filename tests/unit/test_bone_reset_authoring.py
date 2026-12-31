@@ -14,6 +14,7 @@ from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
     MmdModelSpec,
     MmdModelInfo,
+    MmdMorphSpec,
 )
 from mmd_tools.adapters.maya_bone_authoring import plan_bone_reset
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -34,8 +35,8 @@ class _Backend:
         self.snapshot = scene
         self.fail_bones = False
 
-    def begin_write(self, _root):
-        self.events.append("begin")
+    def begin_write(self, _root, bones_only=False):
+        self.events.append("begin:bones" if bones_only else "begin")
         self.snapshot = self.scene
 
     def rebase_write_bindings(self, _root, target):
@@ -68,8 +69,9 @@ class _Metadata:
     def __init__(self, backend):
         self.backend = backend
 
-    def read_spec(self, _root):
-        return self.backend.scene
+    def read_spec(self, _root, bones_only=False):
+        scene = self.backend.scene
+        return replace(scene, materials=(), morphs=()) if bones_only else scene
 
 
 class _Materials:
@@ -238,9 +240,28 @@ def test_reset_uses_one_structural_transaction_and_one_rebase():
     result = _coordinator(backend, bones).reset_bones("|root", bones.plan_bone_reset("|root", backend.scene, _Cmds()))
     assert result.bones[0].pmx_rest_position == (1.0, 2.0, -3.0)
     assert bones.events == ["reset"]
-    assert backend.events.count("begin") == 1
-    assert backend.events.count("rebase") == 1
-    assert backend.events[-1] == "commit"
+    assert result.materials == backend.scene.materials
+    assert backend.events == ["begin:bones", "rebase", "model", "bones", "commit"]
+
+
+def test_reset_that_renumbers_a_bone_morph_writes_the_whole_model():
+    spec = replace(
+        _spec(),
+        morphs=(
+            MmdMorphSpec(
+                "Morph", index=0, morph_type="bone", maya_node="morph",
+                offsets=({"bone_index": 0, "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]},),
+            ),
+        ),
+    )
+    backend = _Backend(spec)
+    coordinator = _coordinator(backend, _Bones(backend))
+    plan = coordinator.plan_bone_reset("|root")
+    moved = replace(plan.target_spec.morphs[0], name="Renumbered")
+    coordinator.reset_bones(
+        "|root", replace(plan, target_spec=replace(plan.target_spec, morphs=(moved,)))
+    )
+    assert backend.events == ["begin", "rebase", "model", "bones", "materials", "morphs", "commit"]
 
 
 def test_reset_rejects_stale_plan_without_opening_transaction():

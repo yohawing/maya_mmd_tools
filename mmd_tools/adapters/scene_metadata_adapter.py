@@ -609,7 +609,9 @@ class SceneMetadataAdapter:
                 f"failed to commit morph value patch for root {model_root!r}: {exc}"
             ) from exc
 
-    def read_spec(self, model_root: str) -> _authoring_spec.MmdModelSpec:
+    def read_spec(
+        self, model_root: str, *, bones_only: bool = False
+    ) -> _authoring_spec.MmdModelSpec:
         """Read and strictly validate one model root's semantic metadata.
 
         Backend iteration order is not semantic order.  Parsed collections are
@@ -619,6 +621,8 @@ class SceneMetadataAdapter:
         Args:
             model_root: Non-empty Maya model-root identity.  It is passed to
                 every backend read unchanged.
+            bones_only: Leave ``materials`` and ``morphs`` empty instead of
+                reading them.
 
         Returns:
             An immutable schema-v1 authoring specification.
@@ -635,13 +639,13 @@ class SceneMetadataAdapter:
             "iter_bone_metadata",
             _authoring_spec.MmdBoneSpec.from_mapping,
         )
-        materials = self._read_collection(
+        materials = () if bones_only else self._read_collection(
             model_root,
             "materials",
             "iter_material_metadata",
             _authoring_spec.MmdMaterialSpec.from_mapping,
         )
-        morphs = self._read_collection(
+        morphs = () if bones_only else self._read_collection(
             model_root,
             "morphs",
             "iter_morph_metadata",
