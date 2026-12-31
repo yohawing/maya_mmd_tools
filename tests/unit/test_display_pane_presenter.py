@@ -223,12 +223,10 @@ class _Coordinator:
         self.calls = []
         self.failure = None
 
-    def write_display_frames(self, root, payload):
-        self.calls.append((root, payload))
+    def replace_display_frames(self, root, frames):
         if self.failure is not None:
             raise self.failure
-        self.adapter.attrs[f"{root}.mmd_display_frames_json"] = payload
-        return payload
+        self.calls.append((root, json.loads(json.dumps(frames))))
 
 
 class TestDisplayPanePresenter(unittest.TestCase):
@@ -367,9 +365,9 @@ class TestDisplayPanePresenter(unittest.TestCase):
         self.view.name_en_edit.setText("Props")
         self.assertTrue(self.presenter.apply())
         self.assertEqual(len(self.coordinator.calls), 1)
-        root, raw = self.coordinator.calls[0]
+        root, frames = self.coordinator.calls[0]
         self.assertEqual(root, "model_root")
-        self.assertEqual(json.loads(raw)[2]["name_english"], "Props")
+        self.assertEqual(frames[2]["name_english"], "Props")
         self.assertEqual(self.adapter.set_calls, [])
         self.assertEqual(self.adapter.undo_calls, [])
         self.assertEqual(self.presenter.frames, self.presenter._original_frames)
@@ -385,24 +383,6 @@ class TestDisplayPanePresenter(unittest.TestCase):
         self.assertEqual(self.presenter.frames[2]["name_english"], "Props")
         self.assertEqual(self.presenter._original_frames, original)
         self.assertIn("injected failure", self.view.status_label.value)
-
-    def test_apply_rejects_missing_special_frames(self):
-        for frame in self.presenter.frames:
-            frame["special_flag"] = 0
-        self.assertFalse(self.presenter.apply())
-        self.assertEqual(self.adapter.set_calls, [])
-        self.assertIn("special display frames", self.view.status_label.value)
-
-    def test_apply_rejects_renamed_required_special_frame(self):
-        self.presenter.frames[0]["name"] = "Custom"
-        self.presenter.frames[0]["name_english"] = "Custom"
-        self.assertFalse(self.presenter.apply())
-        self.assertIn("Root and facial", self.view.status_label.value)
-
-    def test_apply_rejects_missing_element_reference(self):
-        self.presenter.frames[2]["elements"].append({"type": 0, "index": 999})
-        self.assertFalse(self.presenter.apply())
-        self.assertIn("missing bone index: 999", self.view.status_label.value)
 
     def test_reset_discards_working_copy_changes(self):
         self.view.frame_list.setCurrentRow(2)

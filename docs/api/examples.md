@@ -99,6 +99,31 @@ print(material.diffuse, bone.name_english, morph.name_english)
 
 `read_spec`はモデル全体を読むので、大きなモデルでは1秒以上かかります。続けてほかの項目を変えるときは`read_spec`の戻り値を使い回し、同じ項目をもう一度変えるときは`update_*`の戻り値を使います。同じ名前のボーンやモーフがあるモデルでは、`index`で選びます。
 
+## ジョイントをボーンに登録し、表示枠に入れる
+
+シーンの最初のモデルに髪飾り用のジョイントを足し、MMDのボーンとして登録して、新しい表示枠に入れます。
+
+```python
+from maya import cmds
+
+from mmd_tools.core.pmx_data import PmxDisplayFrame
+from mmd_tools.model_editor import ModelEditor
+from mmd_tools.scene import SceneModels
+
+root = SceneModels().list_model_roots()[0]
+editor = ModelEditor()
+head = next(bone for bone in editor.read_spec(root).bones if bone.name == "頭")
+cmds.select(head.maya_node)
+joint = cmds.joint(name="ribbon", relative=True, position=(0, 1, 0))
+bone = editor.register_joint(root, cmds.ls(joint, long=True)[0])
+
+frame = PmxDisplayFrame()
+frame.name = "髪飾り"
+frame.elements = [{"type": 0, "index": bone.index}]
+editor.replace_display_frames(root, [*editor.read_display_frames(root), frame])
+print(bone.index, bone.name)
+```
+
 ## 英語名を辞書でまとめて付ける
 
 シーンの最初のモデルで、空いている英語名を同梱の辞書で埋めます。`dry_run=True`で変更の内容を確かめてから実行します。

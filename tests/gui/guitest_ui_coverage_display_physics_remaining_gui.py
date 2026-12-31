@@ -258,7 +258,7 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
             joint = cmds.createNode("joint", name=name, parent=self.root)
             cmds.xform(joint, translation=(0.0, y, 0.0), worldSpace=True)
             cmds.select(joint, replace=True)
-            coordinator.register_selected_joint(self.root, joint)
+            coordinator.register_joint(self.root, joint)
         self.window.bone_presenter.load_bones()
         self.presenter = self.window.display_pane_presenter
         self.presenter.refresh()

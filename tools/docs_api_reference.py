@@ -74,7 +74,9 @@ PUBLIC = [
     }),
     ("model_editor", {
         "ModelEditor": "create_model read_spec update_material update_bone update_morph "
-        "create_material duplicate_material delete_material create_morph replace_morph_offsets delete_morph",
+        "create_material duplicate_material delete_material reindex_materials register_joint unregister_bone "
+        "replace_bone capture_rest reindex_bones create_morph replace_morph_offsets delete_morph reindex_morphs "
+        "read_display_frames replace_display_frames",
     }),
     ("core.model_template", {"list_model_templates": "", "ModelTemplateOption": "template_id label"}),
     ("core.model_spec", {
