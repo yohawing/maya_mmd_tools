@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- MMD Control Rig setup now makes fewer Maya queries when working with keyed motion, with or without animation layers.
+- MMD Control Rig setup is faster on models with many keys, with or without animation layers.
+- VMD export, range bakes between the Control Rig and MMD bones, and PMX import are faster. The exported and baked motion is unchanged.
 
 ## [0.9.4] - 2026-12-30
 
