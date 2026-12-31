@@ -57,25 +57,13 @@ _FLIP_V = True
 class _AlphaStats:
     __slots__ = ("min_alpha", "max_alpha", "middle_total", "middle_count", "sample_count")
 
-    def __init__(self):
-        self.min_alpha = 255
-        self.max_alpha = 0
-        self.middle_total = 0
-        self.middle_count = 0
-        self.sample_count = 0
-
-
-def _record(stats, alpha):
-    if stats.sample_count >= _MAX_RASTER_SAMPLES:
-        return
-    stats.sample_count += 1
-    if alpha < stats.min_alpha:
-        stats.min_alpha = alpha
-    if alpha > stats.max_alpha:
-        stats.max_alpha = alpha
-    if 0 < alpha < 255:
-        stats.middle_total += alpha
-        stats.middle_count += 1
+    def __init__(self, samples):
+        self.min_alpha = min(samples)
+        self.max_alpha = max(samples)
+        self.sample_count = len(samples)
+        opaque = samples.count(255)
+        self.middle_count = len(samples) - opaque - samples.count(0)
+        self.middle_total = sum(samples) - 255 * opaque
 
 
 def _evaluate(stats, opaque_threshold=TEXTURE_OPAQUE_ALPHA_THRESHOLD) -> str:
@@ -104,40 +92,54 @@ def _sample_alpha(alpha, width, height, u, v):
     return alpha[y * width + x]
 
 
-def _record_triangle_tile(stats, alpha, width, height, ax, ay, bx, by, cx, cy, resolution):
-    if stats.sample_count >= _MAX_RASTER_SAMPLES:
-        return
-    rax = ax * resolution
-    ray = ay * resolution
-    rbx = bx * resolution
-    rby = by * resolution
-    rcx = cx * resolution
-    rcy = cy * resolution
-    min_x = max(0, math.floor(min(rax, rbx, rcx)))
-    max_x = min(resolution - 1, math.ceil(max(rax, rbx, rcx)))
-    min_y = max(0, math.floor(min(ray, rby, rcy)))
-    max_y = min(resolution - 1, math.ceil(max(ray, rby, rcy)))
-    if min_x > max_x or min_y > max_y:
-        return
+def _alpha_rows(alpha, width, height, resolution):
+    """Map grid centers to wrapped texels, building only the rows used."""
+    centers = [(i + 0.5) / resolution for i in range(resolution)]
+    columns = [_round_half_away_from_zero(u * width) % width for u in centers]
+    offsets = [(_round_half_away_from_zero(v * height) % height) * width for v in centers]
+    rows = {}
+
+    def row(y):
+        start = offsets[y]
+        if start not in rows:
+            rows[start] = bytes(map(alpha[start:start + width].__getitem__, columns))
+        return rows[start]
+
+    return row
+
+
+def _record_triangle_tile(samples, row, ax, ay, bx, by, cx, cy, resolution):
+    """Append the grid centers inside one triangle, a row span at a time."""
+    points = [(ax * resolution, ay * resolution), (bx * resolution, by * resolution),
+              (cx * resolution, cy * resolution)]
+    (rax, ray), (rbx, rby), (rcx, rcy) = points
     denominator = (rby - rcy) * (rax - rcx) + (rcx - rbx) * (ray - rcy)
     if abs(denominator) < 1e-9:
         return
-    inv = 1.0 / denominator
-    for y in range(min_y, max_y + 1):
-        py = y + 0.5
-        for x in range(min_x, max_x + 1):
-            px = x + 0.5
-            wa = ((rby - rcy) * (px - rcx) + (rcx - rbx) * (py - rcy)) * inv
-            wb = ((rcy - ray) * (px - rcx) + (rax - rcx) * (py - rcy)) * inv
-            wc = 1.0 - wa - wb
-            if wa >= 0 and wb >= 0 and wc >= 0:
-                _record(stats, _sample_alpha(alpha, width, height, px / resolution, py / resolution))
+    if denominator < 0:
+        points.reverse()
+    lefts, rights = [], []
+    for (x1, y1), (x2, y2) in zip(points, points[1:] + points[:1]):
+        dy = y2 - y1
+        # The row range already bounds the triangle along horizontal edges.
+        if abs(dy) > 1e-12:
+            (rights if dy > 0 else lefts).append((x1 - 0.5, y1 - 0.5, (x2 - x1) / dy))
+    first_y = max(0, math.ceil(min(ray, rby, rcy) - 0.5))
+    last_y = min(resolution - 1, math.floor(max(ray, rby, rcy) - 0.5))
+    for y in range(first_y, last_y + 1):
+        left = max(0, math.ceil(max(x + (y - y1) * slope for x, y1, slope in lefts)))
+        right = min(resolution - 1, math.floor(min(x + (y - y1) * slope for x, y1, slope in rights)))
+        if left <= right:
+            samples.extend(row(y)[left:right + 1])
+            if len(samples) >= _MAX_RASTER_SAMPLES:
+                del samples[_MAX_RASTER_SAMPLES:]
+                return
 
 
-def _record_triangle(stats, alpha, width, height, ax, ay, bx, by, cx, cy, resolution):
+def _record_triangle(samples, row, alpha, width, height, ax, ay, bx, by, cx, cy, resolution):
     # Tiling: replicate triangles whose UVs fall outside [0, 1] so wrapped texels
     # are sampled (matches the reference's shift loop).
-    before = stats.sample_count
+    before = len(samples)
     min_u = min(ax, bx, cx)
     max_u = max(ax, bx, cx)
     min_v = min(ay, by, cy)
@@ -152,10 +154,8 @@ def _record_triangle(stats, alpha, width, height, ax, ay, bx, by, cx, cy, resolu
         for shift_u in range(first_u, last_u + 1):
             for shift_v in range(first_v, last_v + 1):
                 _record_triangle_tile(
-                    stats,
-                    alpha,
-                    width,
-                    height,
+                    samples,
+                    row,
                     ax + shift_u,
                     ay + shift_v,
                     bx + shift_u,
@@ -164,14 +164,15 @@ def _record_triangle(stats, alpha, width, height, ax, ay, bx, by, cx, cy, resolu
                     cy + shift_v,
                     resolution,
                 )
-                if stats.sample_count >= _MAX_RASTER_SAMPLES:
+                if len(samples) >= _MAX_RASTER_SAMPLES:
                     return
     # Triangle fallback (spec §8.2 (B) step 4): a degenerate / sub-texel triangle
     # may cover no grid cell; sample its three vertices so it still contributes.
-    if stats.sample_count == before:
-        _record(stats, _sample_alpha(alpha, width, height, ax, ay))
-        _record(stats, _sample_alpha(alpha, width, height, bx, by))
-        _record(stats, _sample_alpha(alpha, width, height, cx, cy))
+    if len(samples) == before:
+        for u, v in ((ax, ay), (bx, by), (cx, cy)):
+            samples.append(_sample_alpha(alpha, width, height, u, v))
+            if len(samples) >= _MAX_RASTER_SAMPLES:
+                return
 
 
 def load_texture_alpha(path):
@@ -196,18 +197,6 @@ def load_texture_alpha(path):
         return alpha, width, height
     except Exception:
         return None
-
-
-def _scan_whole_texture(stats, alpha, stride=_WHOLE_SCAN_STRIDE):
-    """Material fallback (spec §8.2 (B) step 5): scan the whole alpha plane.
-
-    Loses atlas-padding resistance, so this is only used when the UV scan yielded
-    no samples at all.
-    """
-    for index in range(0, len(alpha), stride):
-        _record(stats, alpha[index])
-        if stats.sample_count >= _MAX_RASTER_SAMPLES:
-            return
 
 
 def classify_uv_triangles(
@@ -238,7 +227,8 @@ def classify_uv_triangles(
     ):
         return MODE_OPAQUE
     scan_resolution = min(requested_resolution, max(width, height), _SCAN_RESOLUTION)
-    stats = _AlphaStats()
+    samples = bytearray()
+    row = _alpha_rows(alpha, width, height, scan_resolution)
     try:
         triangles = iter(uv_triangles)
     except TypeError:
@@ -258,12 +248,12 @@ def classify_uv_triangles(
             for value in (ax, ay, bx, by, cx, cy)
         ):
             continue
-        _record_triangle(stats, alpha, width, height, ax, ay, bx, by, cx, cy, scan_resolution)
-        if stats.sample_count >= _MAX_RASTER_SAMPLES:
+        _record_triangle(samples, row, alpha, width, height, ax, ay, bx, by, cx, cy, scan_resolution)
+        if len(samples) >= _MAX_RASTER_SAMPLES:
             break
-    if stats.sample_count == 0:
-        _scan_whole_texture(stats, alpha)
-    return _evaluate(stats, opaque_threshold=opaque_threshold)
+    if not samples:
+        samples = alpha[:_MAX_RASTER_SAMPLES * _WHOLE_SCAN_STRIDE:_WHOLE_SCAN_STRIDE]
+    return _evaluate(_AlphaStats(samples), opaque_threshold=opaque_threshold)
 
 
 _ALPHA_CAPABLE_EXTENSIONS = {".png", ".tga", ".tif", ".tiff", ".dds"}
