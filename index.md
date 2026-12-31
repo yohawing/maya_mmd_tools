@@ -3,7 +3,7 @@ title: Maya MMD Tools
 description: MayaでMMDのPMD・PMX・VMDを読み込み、編集、書き出しするためのツールです。
 ---
 
-MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モーフ・物理などの構造を保ったままMayaのシーンに取り込めます。取り込んだモデルはMMD Editorで編集し、PMXやVMDとして書き出せます。ビューポートではMMDシェーダーによる表示も確認できます。
+MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モーフ・物理などの構造を保ったままMayaに取り込めます。
 
 ![Maya MMD Toolsのスクリーンショット](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
@@ -22,7 +22,7 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 
 - PMX・PMDモデルのインポート（メッシュ、マテリアル・テクスチャ、ボーン・IK・付与、モーフ、表示枠、剛体・ジョイント）
 - VMDモーションとVPDポーズのインポート（ボーン、モーフ、カメラ、ライト、IKオン／オフ）
-- RenderOverrideによるMMDシェーダーでのビューポート描画（DirectX 11専用）
+- MMDシェーダーでのビューポート描画（DirectX 11専用）
 - Bulletによる物理演算（リアルタイム／ベイク）
 - MMD Editorでのモデル編集と、PMX・VMD・VPDの書き出し（試験的）
 - HumanIKによるリターゲットとコントロールリグの生成（試験的）
@@ -31,9 +31,9 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 
 | やりたいこと | 入口 |
 | --- | --- |
-| インストールして最初のモデルとモーションを読み込む | [はじめに](/maya_mmd_tools/getting-started) |
+| インストールしてモデルとモーションを読み込む | [はじめに](/maya_mmd_tools/getting-started) |
 | モーションやポーズ、カメラを読み込む | [アニメーション](/maya_mmd_tools/guides/animation) |
-| ピッカーでポーズや表情、表示状態を手早く調整する | [アニメーターツールセット](/maya_mmd_tools/guides/animator-toolset) |
+| ピッカーでポーズや表情、表示状態を調整する | [アニメーターツールセット](/maya_mmd_tools/guides/animator-toolset) |
 | 髪や衣装を物理演算で動かす | [物理](/maya_mmd_tools/guides/physics) |
 | MMDに近い見た目でビューポートに表示する | [レンダリング](/maya_mmd_tools/guides/rendering) |
 | マテリアル、ボーン、モーフ、表示枠を編集する | [モデルの編集](/maya_mmd_tools/guides/editing) |
@@ -43,4 +43,4 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 
 ## 関連プロジェクト
 
-VMDのベイク書き出しなどには[mmd-anim](https://github.com/yohawing/mmd-anim)を使用しています。開発にあたり、[mmdpaimaya](https://github.com/phyblas/mmdpaimaya)と[blender_mmd_tools](https://github.com/MMD-Blender/blender_mmd_tools)を参考にしています。
+VMDのベイク書き出しなどに[mmd-anim](https://github.com/yohawing/mmd-anim)を使っています。開発では[mmdpaimaya](https://github.com/phyblas/mmdpaimaya)と[blender_mmd_tools](https://github.com/MMD-Blender/blender_mmd_tools)を参考にしています。
