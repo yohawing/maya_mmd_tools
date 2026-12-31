@@ -1248,7 +1248,8 @@ class ModelEditor:
     def read_vertex_indices(self, mesh: str) -> Tuple[int, ...]:
         """Return the ``vertex_index`` that morph offsets use for each vertex of a mesh, in Maya vertex order.
 
-        The numbers change when meshes are added, removed or edited.
+        The numbers of meshes made in Maya change when a mesh is added before them, removed or edited, and when the
+        model gets its second mesh. Renaming keeps them.
 
         Raises:
             ModelEditorError: ``mesh`` is not one mesh.

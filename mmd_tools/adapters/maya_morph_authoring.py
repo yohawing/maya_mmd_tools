@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 import json
 import math
 import re
@@ -1239,7 +1240,7 @@ def _new_vertex_target_plans(
             target_index = morph.index
             while target_index in used_indices:
                 target_index += 1
-            source_to_local = _source_vertex_map(adapter, shape)
+            source_to_local = _source_vertex_map(adapter, shape) if morph.offsets else {}
             components = []
             points = []
             for offset in morph.offsets:
@@ -1309,8 +1310,7 @@ def _source_vertex_map(adapter: Any, geometry: str) -> dict[int, int]:
         _fail(f"geometry {geometry!r} has invalid source vertex mapping")
     if raw is None or len(raw) != vertex_count:
         # Made in Maya or edited after import: the same numbering as the metadata reader.
-        shapes = _call(adapter, "ls", type="mesh", noIntermediate=True, long=True)
-        base = unmapped_mesh_vertex_base(owner, shapes or ())
+        base = unmapped_mesh_vertex_base(owner, partial(_call, adapter, "list_relatives"))
         return {base + index: index for index in range(vertex_count)}
     result: dict[int, int] = {}
     for local_index, source_index in enumerate(raw):

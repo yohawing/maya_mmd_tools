@@ -118,6 +118,10 @@ class TestPublicModelEditing(MayaTestBase):
             meshes.append(mesh)
         first, second = (editor.read_vertex_indices(mesh) for mesh in meshes)
         self.assertEqual((len(first), len({*first, *second})), (8, 16))
+        # Saved offsets must not move to another mesh when the name order changes.
+        cmds.rename(meshes[0], "zz")
+        meshes[0] = f"{root}|zz"
+        self.assertEqual([editor.read_vertex_indices(mesh) for mesh in meshes], [first, second])
         with self.assertRaises(ModelEditorError):
             editor.read_vertex_indices(root)
 

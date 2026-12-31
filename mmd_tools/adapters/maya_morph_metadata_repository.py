@@ -7,6 +7,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from mmd_tools.adapters.maya_metadata_read_support import MayaMetadataReadSupport
@@ -522,7 +523,6 @@ class MayaMorphMetadataRepository:
                 )
             for geometry, geometry_index in zip(geometries, geometry_indices):
                 geometry = self._material_identity(str(geometry))
-                source_indices = self._read_vertex_source_indices(geometry)
                 group = (
                     f"{blend_shape}.inputTarget[{int(geometry_index)}]."
                     f"inputTargetGroup[{target_index}]"
@@ -533,6 +533,7 @@ class MayaMorphMetadataRepository:
                 if 6000 not in {int(value) for value in item_indices}:
                     continue
                 target_seen = True
+                source_indices = self._read_vertex_source_indices(geometry)
                 item = f"{group}.inputTargetItem[6000]"
                 points = self._call_adapter("get_attr", f"{item}.inputPointsTarget") or ()
                 components = self._call_adapter(
@@ -643,8 +644,7 @@ class MayaMorphMetadataRepository:
             )
         if raw is None or len(raw) != vertex_count:
             # Made in Maya, or edited after import, which makes the saved map stale.
-            shapes = self._call_adapter("ls", type="mesh", noIntermediate=True, long=True)
-            base = unmapped_mesh_vertex_base(owner, shapes or ())
+            base = unmapped_mesh_vertex_base(owner, partial(self._call_adapter, "list_relatives"))
             return list(range(base, base + vertex_count))
         source_indices: list[int] = []
         seen: set[int] = set()

@@ -154,7 +154,7 @@ def _mesh_source_vertex_indices(
                 )
             result.append(value)
         return result
-    base = unmapped_mesh_vertex_base(shape, cmds.ls(type="mesh", noIntermediate=True, long=True) or [])
+    base = unmapped_mesh_vertex_base(shape, cmds.listRelatives)
     return list(range(base, base + vertex_count))
 
 
