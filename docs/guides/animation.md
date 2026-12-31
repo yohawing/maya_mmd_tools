@@ -35,11 +35,11 @@ VMDファイルをMayaのウィンドウへドラッグ＆ドロップしても�
 | 番号 | 設定 | 内容 |
 | --- | --- | --- |
 | 1 | `Frame Rate`（フレームレート） | 24・30・60fpsから選びます（MMDの標準は30fps）。 |
+| — | `Use Animation Layers`（アニメーションレイヤーを使う） | モーションをアニメーションレイヤーに読み込みます。既定で有効です。 |
 | 2 | `Bake Motion`（モーションをベイク） | 全フレームをキーフレームにベイクします。IKや付与のリグは作りません。 |
 | 3 | `Bake Physics`（物理をベイク） | 物理演算の結果もキーにベイクします。`Bake Motion`が有効なときに使えます。詳しくは[物理](/guides/physics)を参照してください。 |
 | 4 | `Reduce Bake Keys`（ベイクキーを削減） | ベイクしたキーを許容誤差の範囲で間引きます。`Bake Motion`が有効なときに使えます。 |
 | — | `Reduce Quality`（削減品質） | 削減の強さです（1.0が最高精度、0.0が最大削減）。`Bake Motion`と`Reduce Bake Keys`が有効なときに表示されます。 |
-| — | `Use Animation Layers`（アニメーションレイヤーを使う） | モーションをアニメーションレイヤーに読み込みます。既定で有効です。 |
 | 5 | `Clear Existing Motion`（既存モーションをクリア） | 読み込み前に、対象モデルの既存のVMDキーと`VMD_Motion`レイヤーを削除します。 |
 
 ![Bake Motionを有効にするとBake PhysicsとReduce Bake Keysが選べるようになり、Reduce Bake Keysを有効にするとReduce Qualityが表示される操作の様子](../assets/screenshots/ui/animation-bake-options.gif)
@@ -64,7 +64,7 @@ v0.9.0以降の機能です。複数のモーションをつなげたり、体�
 
 ### 既存のキーをクリップへ変換する
 
-アニメーションレイヤーにある動きは変換できません。`Use Animation Layers`は既定で有効なので、変換するVMDは無効にして読み込んでおきます。
+アニメーションレイヤーにある動きは変換できません。変換したいVMDは、既定で有効な`Use Animation Layers`を無効にして読み込んでおきます。
 
 1. `MMD > Tools > Time Editor > Convert Animation to Clip`を選びます。
 2. `Target`で対象モデルまたは`MMD Camera`を選びます。
@@ -84,7 +84,7 @@ v0.9.0以降の機能です。複数のモーションをつなげたり、体�
 
 ### クリップを追加できないとき
 
-VMDをアニメーションレイヤーに読み込み済みの場合は、元のシーンを残したまま別のシーンにモデルを読み込み、`Import VMD as Clip...`からVMDを追加します。
+アニメーションレイヤーで動いているモデルには、クリップを追加できません。元のシーンを残したまま別のシーンにモデルを読み込み、`Import VMD as Clip...`からVMDを追加します。
 
 スクリプトなどからの通常読み込みは、クリップで動いているモデルやMMDカメラには使えません。メニューの`Import VMD as Clip...`またはUIから読み込みます。
 
