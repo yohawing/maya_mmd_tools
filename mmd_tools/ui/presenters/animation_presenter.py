@@ -11,7 +11,6 @@ from ..translations.translator import rig_error_message
 from ...converters.vmd_import_state import resolve_bind_translate
 from ...core.constants import (
     ATTR_MMD_PMX_REST_POSITION,
-    ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON,
     ATTR_MMD_BONE_INDEX,
     ATTR_MMD_BONE_NAME,
     ATTR_MMD_BONE_NAME_EN,
@@ -19,7 +18,6 @@ from ...core.constants import (
 )
 from ...core.display_frame_resolver import PickerGroup, resolve_display_frames
 from ...core.logger import get_logger
-from ...core.maya_identity import same_node_identity
 from ...core.mmd_bone_names import normalize_mmd_bone_name
 from ...core.name_display import morph_name_fallback, preferred_pmx_display_name
 from ...core.mmd_control_rig_builder import inspect_mmd_control_rig
@@ -27,14 +25,8 @@ from ...core.morph_metadata_reader import (
     CategorizedMorphs,
     MorphInfo,
     categorize_morphs,
-    parse_blendshape_morph_entries,
-    morph_info_from_presenter_entry,
-    read_morph_entries,
 )
-from ...core.model_registry import (
-    REGISTRY_CATEGORY_MORPH,
-    list_model_registry_members_from_adapter,
-)
+from ...core.morph_weights import read_morph_infos, resolve_morph_weights
 from ...core.visibility_state import (
     VisibilityState,
     get_visibility_state,
@@ -148,10 +140,7 @@ class AnimationPresenter:
         self._morph_selection_anchor: str | None = None
         self._morph_selection_anchor_row = None
         self._morph_selected_names: list[str] = []
-        self._morph_targets: dict[str, list[tuple[str, int]]] = {}
-        self._network_morph_targets: dict[str, list[str]] = {}
-        self._morph_indices: dict[str, int] = {}
-        self._morph_controller: str | None = None
+        self._morph_plugs: dict[str, tuple[str, ...]] = {}
         self._morph_edit_open = False
         self._morph_refresh_timer = None
         self._last_morph_refresh_time: float | None = None
@@ -1668,8 +1657,7 @@ class AnimationPresenter:
         self._build_picker_english_tooltips()
         self._retranslate_picker_bone_tooltips()
         bone_display_names = self._build_bone_display_name_map(bone_map)
-        morph_metadata = self._read_morph_metadata(model_root)
-        self._morph_controller = self._find_morph_controller(model_root)
+        morph_metadata = read_morph_infos(self.maya_adapter, model_root)
         language = UITranslator.instance().get_language()
         morph_display_names = {
             index: preferred_pmx_display_name(
@@ -2224,45 +2212,6 @@ class AnimationPresenter:
                 continue
         return names
 
-    def _read_morph_metadata(self, model_root: str) -> dict[int, MorphInfo]:
-        """Read authoritative PMX morph names/panels keyed by global index."""
-
-        try:
-            parsed = read_morph_entries(self.maya_adapter, model_root)
-        except (TypeError, ValueError, OSError):
-            return {}
-
-        entries = []
-        if isinstance(parsed, list):
-            entries = [(str(position), entry, True) for position, entry in enumerate(parsed)]
-        elif isinstance(parsed, dict):
-            entries = [(str(key), entry, False) for key, entry in parsed.items()]
-
-        result = {}
-        for fallback_key, raw_entry, is_raw_pmx in entries:
-            if not isinstance(raw_entry, dict):
-                continue
-            entry = dict(raw_entry)
-            if is_raw_pmx:
-                entry["_pmx_type_raw"] = True
-            name = str(entry.get("name_jp") or entry.get("name") or fallback_key)
-            info = morph_info_from_presenter_entry(name, entry)
-            index = info.index
-            if index < 0:
-                try:
-                    index = int(fallback_key)
-                except (TypeError, ValueError):
-                    continue
-                info = MorphInfo(
-                    name=info.name,
-                    name_english=info.name_english,
-                    panel=info.panel,
-                    morph_type=info.morph_type,
-                    index=index,
-                )
-            result[index] = info
-        return result
-
     def _read_display_frames_json(self, model_root: str) -> str | None:
         try:
             if not self.maya_adapter.attribute_exists(ATTR_MMD_DISPLAY_FRAMES_JSON, model_root):
@@ -2316,7 +2265,9 @@ class AnimationPresenter:
         if self._morph_model_root != model_root:
             self._morph_group_expanded.clear()
         self._clear_morph_tab()
-        morph_infos = self._collect_morph_infos(model_root, morph_metadata or {})
+        morph_infos, self._morph_plugs = resolve_morph_weights(
+            self.maya_adapter, model_root, morph_metadata or {}
+        )
         self._morph_model_root = model_root
         self._morph_categorized = categorize_morphs(morph_infos)
         self._populate_morph_groups(self._morph_categorized)
@@ -2344,9 +2295,7 @@ class AnimationPresenter:
         self._clear_morph_widgets()
         self._morph_categorized = None
         self._morph_model_root = None
-        self._morph_targets.clear()
-        self._network_morph_targets.clear()
-        self._morph_indices.clear()
+        self._morph_plugs.clear()
 
     def _rebuild_morph_view(self, *_args):
         """Switch grouping without changing weights or resolving model targets again."""
@@ -2376,8 +2325,7 @@ class AnimationPresenter:
             return [(key, self.view.tr(key, "animation_toolset"), morphs)
                     for key, morphs in categories if morphs]
         morphs = [morph for _, members in categories for morph in members]
-        by_index = {self._morph_indices.get(m.name, m.index): m for m in morphs
-                    if self._morph_indices.get(m.name, m.index) >= 0}
+        by_index = {m.index: m for m in morphs if m.index >= 0}
         assigned = set()
         groups = []
         language = UITranslator.instance().get_language()
@@ -2396,134 +2344,6 @@ class AnimationPresenter:
         if unassigned:
             groups.append(("unassigned", self.view.tr("morph_unassigned", "animation_toolset"), unassigned))
         return groups
-
-    def _collect_morph_infos(
-        self,
-        model_root: str,
-        morph_metadata: dict[int, MorphInfo] | None = None,
-    ) -> list[MorphInfo]:
-        metadata = morph_metadata or {}
-        self._morph_indices.update({info.name: info.index for info in metadata.values()})
-        metadata_by_name = {info.name: info for info in metadata.values()}
-        blend_nodes = self._find_blend_shape_nodes(model_root)
-        seen_names: set[str] = set()
-        unique_morphs: list[MorphInfo] = []
-        for bs_node in blend_nodes:
-            entries = self._read_blend_morph_entries(bs_node)
-            for weight_index, entry in entries.items():
-                raw_name = str(entry.get("name", ""))
-                global_index = entry.get("index")
-                info = metadata.get(global_index) if isinstance(global_index, int) else None
-                info = info or metadata_by_name.get(raw_name)
-                if info is None:
-                    resolved_index = global_index if isinstance(global_index, int) else weight_index
-                    info = MorphInfo(raw_name, "", 4, "vertex", resolved_index)
-                if isinstance(global_index, int):
-                    self._morph_indices[info.name] = global_index
-                self._morph_targets.setdefault(info.name, []).append((bs_node, weight_index))
-                if info.name not in seen_names:
-                    seen_names.add(info.name)
-                    unique_morphs.append(info)
-
-        self._collect_network_morph_targets(model_root, metadata, unique_morphs, seen_names)
-        for info in sorted(metadata.values(), key=lambda item: item.index):
-            if info.name not in seen_names:
-                seen_names.add(info.name)
-                unique_morphs.append(info)
-        return unique_morphs
-
-    def _find_morph_controller(self, model_root: str) -> str | None:
-        try:
-            if not self.maya_adapter.attribute_exists("mmd_morph_controller", model_root):
-                return None
-            controllers = self.maya_adapter.list_connections(
-                f"{model_root}.mmd_morph_controller",
-                source=True,
-                destination=False,
-            ) or []
-            return controllers[0] if len(controllers) == 1 else None
-        except Exception:
-            return None
-
-    def _collect_network_morph_targets(
-        self,
-        model_root: str,
-        metadata: dict[int, MorphInfo],
-        morphs: list[MorphInfo],
-        seen_names: set[str],
-    ) -> None:
-        try:
-            registry_members = list_model_registry_members_from_adapter(
-                self.maya_adapter,
-                model_root,
-                REGISTRY_CATEGORY_MORPH,
-            )
-            network_nodes = (
-                registry_members
-                if registry_members is not None
-                else self.maya_adapter.ls(type="network") or []
-            )
-        except Exception:
-            return
-        for node in network_nodes:
-            try:
-                if not self.maya_adapter.attribute_exists("mmd_morph_type", node):
-                    continue
-                if registry_members is None and self.maya_adapter.attribute_exists("mmd_model_root", node):
-                    roots = self.maya_adapter.list_connections(f"{node}.mmd_model_root") or []
-                    if roots and not any(
-                        same_node_identity(self.maya_adapter, model_root, root)
-                        for root in roots
-                    ):
-                        continue
-                name = self.maya_adapter.get_attr(f"{node}.mmd_morph_name") or node
-                index = -1
-                if self.maya_adapter.attribute_exists("mmd_morph_index", node):
-                    index = int(self.maya_adapter.get_attr(f"{node}.mmd_morph_index"))
-                info = metadata.get(index) or MorphInfo(str(name), "", 4, "other", index)
-                self._network_morph_targets.setdefault(info.name, []).append(f"{node}.weight")
-                if info.name not in seen_names:
-                    seen_names.add(info.name)
-                    morphs.append(info)
-            except Exception:
-                continue
-
-    def _find_blend_shape_nodes(self, model_root: str) -> list[str]:
-        try:
-            meshes = self.maya_adapter.list_relatives(
-                model_root,
-                allDescendents=True,
-                type="mesh",
-                fullPath=True,
-            ) or []
-            bs_nodes = []
-            for mesh in meshes:
-                history = self.maya_adapter.list_history(mesh) or []
-                for node in history:
-                    try:
-                        if self.maya_adapter.node_type(node) == "blendShape":
-                            if node not in bs_nodes:
-                                bs_nodes.append(node)
-                    except Exception:
-                        continue
-            return bs_nodes
-        except Exception:
-            return []
-
-    def _read_blend_morph_entries(self, bs_node: str) -> dict[int, dict[str, object]]:
-        try:
-            if not self.maya_adapter.attribute_exists(
-                ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON, bs_node
-            ):
-                return {}
-            raw = self.maya_adapter.get_attr(
-                f"{bs_node}.{ATTR_MMD_BLENDSHAPE_MORPH_NAMES_JSON}"
-            )
-            if not raw:
-                return {}
-            return parse_blendshape_morph_entries(json.loads(raw))
-        except Exception:
-            return {}
 
     def _populate_morph_groups(self, categorized: CategorizedMorphs):
         if not any((categorized.eyebrow, categorized.eye, categorized.mouth, categorized.other)):
@@ -2627,7 +2447,7 @@ class AnimationPresenter:
             "QSlider::handle:horizontal:hover { background: #79cfff; }"
         )
         editor = MorphWeightSpinBox()
-        plugs = self._morph_plugs(morph.name)
+        plugs = self._morph_plugs.get(morph.name, ())
         enabled = bool(plugs)
         slider.setEnabled(enabled)
         editor.setEnabled(enabled)
@@ -2682,7 +2502,7 @@ class AnimationPresenter:
 
         from ..qt_compat import Qt
 
-        plugs = self._morph_plugs(morph_name)
+        plugs = self._morph_plugs.get(morph_name, ())
         if not plugs:
             self._sync_picker_to_actual_selection()
             return
@@ -2711,7 +2531,7 @@ class AnimationPresenter:
         if len(selected) > 1:
             self._set_morph_row_selection(selected)
             return
-        selected_plugs = list(self._morph_plugs(selected[0])) if selected else []
+        selected_plugs = list(self._morph_plugs.get(selected[0], ())) if selected else []
         try:
             # Morph plugs are intentionally selected directly: unlike picker
             # nodes they are not subject to DAG visibility guards, and Maya's
@@ -2726,7 +2546,7 @@ class AnimationPresenter:
         from maya import cmds
 
         plugs = list(dict.fromkeys(
-            plug for name in self._morph_selected_names for plug in self._morph_plugs(name)
+            plug for name in self._morph_selected_names for plug in self._morph_plugs.get(name, ())
         ))
         if len(self._morph_selected_names) < 2 or not plugs:
             return
@@ -2767,53 +2587,14 @@ class AnimationPresenter:
                 self._end_morph_edit()
 
     def _set_morph_weight(self, morph_name: str, weight: float) -> None:
-        morph_index = self._morph_indices.get(morph_name, -1)
-        if self._morph_controller and morph_index >= 0:
-            try:
-                self.maya_adapter.set_attr(
-                    f"{self._morph_controller}.inputWeight[{morph_index}]",
-                    weight,
-                )
-            except Exception as exc:
-                logger.debug("Morph controller weight set failed for %s: %s", morph_name, exc)
-            return
-        targets = self._morph_targets.get(morph_name, [])
-        for bs_node, weight_idx in targets:
-            try:
-                self.maya_adapter.set_attr(f"{bs_node}.weight[{weight_idx}]", weight)
-            except Exception as exc:
-                logger.debug("Morph slider set failed for %s: %s", morph_name, exc)
-        for plug in self._network_morph_targets.get(morph_name, []):
+        for plug in self._morph_plugs.get(morph_name, ()):
             try:
                 self.maya_adapter.set_attr(plug, weight)
             except Exception as exc:
-                logger.debug("Morph network weight set failed for %s: %s", morph_name, exc)
-
-    def _morph_plugs(self, morph_name: str) -> tuple[str, ...]:
-        """Resolve controller authority or every split legacy target."""
-        morph_index = self._morph_indices.get(morph_name, -1)
-        if self._morph_controller and morph_index >= 0:
-            return (f"{self._morph_controller}.inputWeight[{morph_index}]",)
-        targets = self._morph_targets.get(morph_name, [])
-        plugs = [f"{node}.weight[{index}]" for node, index in targets]
-        plugs.extend(self._network_morph_targets.get(morph_name, []))
-        return tuple(plugs)
+                logger.debug("Morph weight set failed for %s: %s", morph_name, exc)
 
     def _morph_value(self, morph_name: str) -> float:
-        morph_index = self._morph_indices.get(morph_name, -1)
-        if self._morph_controller and morph_index >= 0:
-            try:
-                return float(
-                    self.maya_adapter.get_attr(
-                        f"{self._morph_controller}.inputWeight[{morph_index}]"
-                    )
-                )
-            except Exception:
-                pass
-        targets = self._morph_targets.get(morph_name, [])
-        plugs = [f"{node}.weight[{index}]" for node, index in targets]
-        plugs.extend(self._network_morph_targets.get(morph_name, []))
-        for plug in plugs:
+        for plug in self._morph_plugs.get(morph_name, ()):
             try:
                 value = self.maya_adapter.get_attr(plug)
                 if value is not None:

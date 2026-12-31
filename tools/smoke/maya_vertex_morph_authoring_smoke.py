@@ -22,6 +22,7 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core import maya_attribute_utils
 from mmd_tools.core.model_spec import MmdMorphSpec
+from mmd_tools.core.morph_weights import resolve_morph_weights
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
 from tests.common.maya_plugin_setup import load_mmd_tools_plugin
 
@@ -177,12 +178,8 @@ def main() -> int:
 
         presenter = object.__new__(AnimationPresenter)
         presenter.maya_adapter = adapter
-        presenter._morph_indices = {}
-        presenter._morph_targets = {}
-        presenter._network_morph_targets = {}
-        presenter._morph_controller = controller
-        presenter._collect_morph_infos(cmds.ls(root, long=True)[0], {})
-        assert presenter._morph_indices["Empty"] == 1
+        presenter._morph_plugs = resolve_morph_weights(adapter, cmds.ls(root, long=True)[0], {})[1]
+        assert presenter._morph_plugs["Empty"] == (f"{controller}.inputWeight[1]",)
         presenter._set_morph_weight("Empty", 0.5)
         for plug in created_plugs:
             assert abs(float(cmds.getAttr(plug)) - 0.5) < 1e-6, plug

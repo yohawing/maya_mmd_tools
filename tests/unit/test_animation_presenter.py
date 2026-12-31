@@ -9,6 +9,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.morph_weights import read_morph_infos, resolve_morph_weights  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -2014,10 +2015,16 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         blend_shapes=None,
         model_root="test_model",
         morph_data=None,
+        controller=None,
     ):
         view = _FakeView()
         app_state = _FakeAppState(model_root=model_root)
         adapter = _FakeAdapter(blend_shapes=blend_shapes or {}, morph_data=morph_data)
+        if controller:
+            adapter._attrs[(model_root, "mmd_morph_controller")] = None
+            adapter.list_connections = lambda plug, **_kwargs: (
+                [controller] if plug.endswith(".mmd_morph_controller") else []
+            )
         with patch(self._POPULATE_PATH):
             presenter = AnimationPresenter(view, app_state, maya_adapter=adapter)
         adapter._set_attrs.clear()
@@ -2025,10 +2032,10 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         return presenter, view, app_state, adapter
 
     def test_collect_morph_infos(self):
-        presenter, _, _, _ = self._make_with_morphs(
+        _, _, _, adapter = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
         )
-        infos = presenter._collect_morph_infos("test_model")
+        infos, _plugs = resolve_morph_weights(adapter, "test_model", {})
         names = [m.name for m in infos]
         self.assertIn("笑い", names)
         self.assertIn("怒り", names)
@@ -2046,15 +2053,15 @@ class TestAnimationPresenterMorph(unittest.TestCase):
                 }
             }
         }
-        presenter, _, _, _ = self._make_with_morphs(
+        presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=blend_shapes,
             morph_data=morph_data,
         )
 
-        info = presenter._read_morph_metadata("test_model")[19]
+        info = read_morph_infos(adapter, "test_model")[19]
         self.assertEqual(info.name, "笑い")
         self.assertEqual(info.panel, 2)
-        self.assertEqual(presenter._morph_targets["笑い"], [("blendShape1", 0)])
+        self.assertEqual(presenter._morph_plugs["笑い"], ("blendShape1.weight[0]",))
 
     def test_new_vertex_morph_uses_blendshape_global_index_with_stale_root_metadata(self):
         blend_shapes = {
@@ -2068,12 +2075,11 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=blend_shapes,
             morph_data=[],
+            controller="morphController",
         )
-        presenter._morph_controller = "morphController"
 
         presenter._on_morph_weight_changed("新規", 0.625)
 
-        self.assertEqual(presenter._morph_indices["新規"], 19)
         self.assertEqual(adapter._set_attrs["morphController.inputWeight[19]"], 0.625)
         self.assertNotIn("blendShape1.weight[0]", adapter._set_attrs)
 
@@ -2081,12 +2087,12 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         presenter, _, _, _ = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
         )
-        self.assertEqual(presenter._morph_targets["笑い"], [("blendShape1", 0)])
-        self.assertEqual(presenter._morph_targets["怒り"], [("blendShape1", 1)])
+        self.assertEqual(presenter._morph_plugs["笑い"], ("blendShape1.weight[0]",))
+        self.assertEqual(presenter._morph_plugs["怒り"], ("blendShape1.weight[1]",))
 
     def test_collect_empty_blend_shapes(self):
-        presenter, _, _, _ = self._make_with_morphs(blend_shapes={})
-        infos = presenter._collect_morph_infos("test_model")
+        _, _, _, adapter = self._make_with_morphs(blend_shapes={})
+        infos, _plugs = resolve_morph_weights(adapter, "test_model", {})
         self.assertEqual(len(infos), 0)
 
     def test_legacy_network_morph_accepts_short_and_long_root_aliases(self):
@@ -2118,17 +2124,11 @@ class TestAnimationPresenterMorph(unittest.TestCase):
                 "|MMT_TestModel_root": "|MMT_TestModel_root",
             }
         )
-        morphs = []
 
-        presenter._collect_network_morph_targets(
-            "MMT_TestModel_root",
-            {},
-            morphs,
-            set(),
-        )
+        morphs, plugs = resolve_morph_weights(adapter, "MMT_TestModel_root", {})
 
         self.assertEqual([morph.name for morph in morphs], ["LegacyBone"])
-        self.assertEqual(presenter._network_morph_targets["LegacyBone"], ["legacyMorph.weight"])
+        self.assertEqual(plugs["LegacyBone"], ("legacyMorph.weight",))
 
     def test_legacy_network_morph_selection_is_model_scoped_for_non_vertex_types(self):
         presenter, _, _, adapter = self._make_with_morphs(model_root="modelA")
@@ -2166,15 +2166,15 @@ class TestAnimationPresenterMorph(unittest.TestCase):
             if node.endswith(".mmd_model_root")
             else original_connections(node, **kwargs)
         )
-        morphs = []
 
-        presenter._collect_network_morph_targets("modelA", {}, morphs, set())
+        morphs, plugs = resolve_morph_weights(adapter, "modelA", {})
+        presenter._morph_plugs = plugs
 
         self.assertEqual(
             {morph.name for morph in morphs},
             {name for _morph_type, name in model_a_nodes.values()},
         )
-        self.assertNotIn("OtherBone", presenter._network_morph_targets)
+        self.assertNotIn("OtherBone", plugs)
         for node, (_morph_type, name) in model_a_nodes.items():
             plug = f"{node}.weight"
             presenter._morph_rows = {name: _FakeMorphRow((plug,))}
@@ -2187,12 +2187,12 @@ class TestAnimationPresenterMorph(unittest.TestCase):
             blend_shapes=SAMPLE_BLEND_SHAPES,
         )
         presenter._morph_sliders["test"] = object()
-        presenter._morph_targets["test"] = "bs1"
+        presenter._morph_plugs["test"] = ("bs1.weight[0]",)
 
         presenter._clear_morph_tab()
 
         self.assertEqual(len(presenter._morph_sliders), 0)
-        self.assertEqual(len(presenter._morph_targets), 0)
+        self.assertEqual(len(presenter._morph_plugs), 0)
 
     def test_morph_slider_sets_weight(self):
         presenter, _, _, adapter = self._make_with_morphs(
@@ -2207,9 +2207,9 @@ class TestAnimationPresenterMorph(unittest.TestCase):
     def test_controller_plug_is_primary_authority_over_blendshape_fallback(self):
         presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
+            morph_data=[{"index": 19, "name_jp": "笑い", "name_en": "Smile", "panel": 2, "type": 1}],
+            controller="morphController",
         )
-        presenter._morph_controller = "morphController"
-        presenter._morph_indices["笑い"] = 19
 
         presenter._on_morph_weight_changed("笑い", 0.375)
 
@@ -2221,9 +2221,9 @@ class TestAnimationPresenterMorph(unittest.TestCase):
     def test_controller_morph_row_selects_only_authoritative_plug(self):
         presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
+            morph_data=[{"index": 19, "name_jp": "笑い", "name_en": "Smile", "panel": 2, "type": 1}],
+            controller="morphController",
         )
-        presenter._morph_controller = "morphController"
-        presenter._morph_indices["笑い"] = 19
         row = _FakeMorphRow(("morphController.inputWeight[19]",))
         presenter._morph_rows = {"笑い": row}
         presenter._morph_instances = list(presenter._morph_rows.items())
@@ -2461,7 +2461,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         )
         with patch(self._POPULATE_PATH):
             app_state.current_model_changed.emit("")
-        self.assertEqual(len(presenter._morph_targets), 0)
+        self.assertEqual(len(presenter._morph_plugs), 0)
         self.assertEqual(len(presenter._morph_rows), 0)
 
     def test_morph_tab_clear_removes_stale_row_selection(self):
@@ -2493,7 +2493,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
             },
         }
         presenter, _, _, adapter = self._make_with_morphs(blend_shapes=split_bs)
-        self.assertEqual(len(presenter._morph_targets["笑い"]), 2)
+        self.assertEqual(len(presenter._morph_plugs["笑い"]), 2)
 
         presenter._on_morph_slider_changed("笑い", 100, _FakeLabel("0"))
 
