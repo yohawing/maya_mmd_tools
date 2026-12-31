@@ -4,8 +4,6 @@ description: >-
   How to diagnose and fix problems with installation, import, display, and
   physics.
 ---
-Use this page to find what to check first and how to fix problems with installation, import, display, and physics, organized by symptom.
-
 First, open the Maya Script Editor and look for the first error or warning. The status bar at the bottom of MMD Editor also shows a summary of import results and errors.
 
 | Symptom | What to check first | Fix |

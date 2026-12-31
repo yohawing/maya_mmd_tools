@@ -2,8 +2,6 @@
 title: Glossary
 description: Definitions of the main MMD and Maya terms used in this documentation.
 ---
-This page lists the main MMD and Maya terms used in this documentation.
-
 ## File formats [#ファイル形式]
 
 | Term | Meaning |
@@ -20,7 +18,7 @@ This page lists the main MMD and Maya terms used in this documentation.
 | Material | Settings that control how a surface looks, such as colors, textures, and drawing flags. In MMD Editor, you edit them on the `材質` tab. |
 | Bone | A bone used to move the model. In Maya, bones are created as joints. |
 | IK | A system that calculates the rotations of a chain of bones so that the chain reaches a target position. In MMD, it is mainly used for legs. |
-| Append (付与) | A system that makes a bone take on a specified proportion of another bone's rotation or translation. |
+| Append | A system that makes a bone take on a specified proportion of another bone's rotation or translation. |
 | Local axis | The reference axes for rotation, defined separately for each bone. |
 | Morph | A system for deforming the model, for example for facial expressions. Types include vertex, bone, material, group, and UV morphs. |
 | Display frame | A group that MMD uses to sort bones and morphs into categorized lists. |

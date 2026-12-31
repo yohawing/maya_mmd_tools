@@ -594,7 +594,7 @@
       "route": "/zh-CN/guides/animator-toolset",
       "title": "动画师工具集",
       "url": "https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset",
-      "description": "使用 Animator Toolset 的身体、手指、表情和显示框拾取器来调整姿势与表情的操作步骤。"
+      "description": "使用 Animator Toolset 的拾取器操作骨骼、手指、表情和显示框，调整姿势与表情的操作步骤。"
     },
     {
       "contentType": "doc",
@@ -847,7 +847,7 @@
       "route": "/zh-TW/guides/animator-toolset",
       "title": "動畫師工具組",
       "url": "https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset",
-      "description": "使用 Animator Toolset 的身體、手指、Morph 與顯示框選取器調整姿勢與表情的步驟。"
+      "description": "使用 Animator Toolset 的選取器操作骨骼、手指、Morph 與顯示框，調整姿勢與表情的步驟。"
     },
     {
       "contentType": "doc",

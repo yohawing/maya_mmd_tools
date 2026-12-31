@@ -2,11 +2,11 @@
 title: 指南
 description: 按用途分类的操作指南，涵盖模型的导入、编辑、物理、渲染和导出。
 ---
-本指南按用途整理了在[入门](/maya_mmd_tools/zh-CN/getting-started)中导入模型和动作之后的常用操作。各功能的支持情况请参阅[功能支持列表](/maya_mmd_tools/zh-CN/reference/features)。
+本指南介绍在[入门](/maya_mmd_tools/zh-CN/getting-started)中导入模型和动作之后的操作。各功能的支持情况请参阅[功能支持列表](/maya_mmd_tools/zh-CN/reference/features)。
 
 | 想要做的事 | 指南 |
 | --- | --- |
-| 了解 PMX・PMD 模型的导入设置，以及名称和纹理路径的处理方式 | [导入模型](/maya_mmd_tools/zh-CN/guides/import-model) |
+| 了解 PMX・PMD 的导入设置，以及名称和纹理路径的处理方式 | [导入模型](/maya_mmd_tools/zh-CN/guides/import-model) |
 | 导入 VMD・VPD，在 Time Editor 中衔接动作 | [动画](/maya_mmd_tools/zh-CN/guides/animation) |
 | 使用拾取器选择骨骼、手指和表情，调整姿势与表情 | [动画师工具集](/maya_mmd_tools/zh-CN/guides/animator-toolset) |
 | 用物理模拟让头发和裙子动起来，并进行烘焙 | [物理](/maya_mmd_tools/zh-CN/guides/physics) |

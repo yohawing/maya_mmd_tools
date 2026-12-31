@@ -2,7 +2,7 @@
 title: Maya MMD Tools
 description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 文件的工具。
 ---
-可以将 MikuMikuDance（MMD）的模型和动作导入 Maya 场景，并保留骨骼、IK、表情（Morph）、物理等结构。导入的模型可以在 MMD Editor 中编辑，并导出为 PMX 或 VMD。在视口中还可以查看 MMD 着色器的显示效果。
+可以将 MikuMikuDance（MMD）的模型和动作导入 Maya，并保留骨骼、IK、表情（Morph）、物理等结构。
 
 ![Maya MMD Tools 的屏幕截图](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
@@ -21,7 +21,7 @@ description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 
 
 - 导入 PMX、PMD 模型（网格、材质与纹理、骨骼与 IK 及赋予、表情、显示框、刚体与关节）
 - 导入 VMD 动作和 VPD 姿势（骨骼、表情、相机、灯光、IK 开/关）
-- 通过 RenderOverride 使用 MMD 着色器进行视口绘制（仅限 DirectX 11）
+- 使用 MMD 着色器进行视口绘制（仅限 DirectX 11）
 - 基于 Bullet 的物理模拟（实时/烘焙）
 - 在 MMD Editor 中编辑模型，以及导出 PMX、VMD、VPD（实验性）
 - 基于 HumanIK 的重定向与控制绑定（Control Rig）生成（实验性）
@@ -30,9 +30,9 @@ description: 用于在 Maya 中导入、编辑和导出 MMD 的 PMD、PMX、VMD 
 
 | 想要做的事 | 入口 |
 | --- | --- |
-| 安装并导入第一个模型和动作 | [入门](/maya_mmd_tools/zh-CN/getting-started) |
+| 安装并导入模型和动作 | [入门](/maya_mmd_tools/zh-CN/getting-started) |
 | 导入动作、姿势或相机 | [动画](/maya_mmd_tools/zh-CN/guides/animation) |
-| 用拾取器快速调整姿势、表情与视口显示状态 | [动画师工具集](/maya_mmd_tools/zh-CN/guides/animator-toolset) |
+| 用拾取器调整姿势、表情与显示状态 | [动画师工具集](/maya_mmd_tools/zh-CN/guides/animator-toolset) |
 | 用物理模拟让头发和服装动起来 | [物理](/maya_mmd_tools/zh-CN/guides/physics) |
 | 在视口中以接近 MMD 的外观显示 | [渲染](/maya_mmd_tools/zh-CN/guides/rendering) |
 | 编辑材质、骨骼、表情、显示框 | [编辑模型](/maya_mmd_tools/zh-CN/guides/editing) |

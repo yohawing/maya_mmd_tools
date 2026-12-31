@@ -27,4 +27,4 @@ Use the left side of the `Animation` page to set import options.
 - For complex motions, enable `Bake Motion` (1) to get results closer to the original MMD playback. To bake physics as well, also enable `Bake Physics` (2).
 - When you import a different VMD onto the same model, enable `Clear Existing Motion` (3) so the new motion doesn't mix with the previous one.
 
-You can also import VMD and VPD files by dragging and dropping them onto the Maya window. You can import a VMD that contains only camera or light keys without selecting a model. For details on settings, drag-and-drop rules, VPD poses, and camera and light handling, see [Animation](/maya_mmd_tools/en/guides/animation).
+You can also import VMD files and VPD poses by dragging and dropping them onto the Maya window. You can import a VMD that contains only camera or light keys without selecting a model. For details on settings and usage, see [Animation](/maya_mmd_tools/en/guides/animation).

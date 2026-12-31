@@ -98,7 +98,7 @@
 - [指南](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides): 按用途分类的操作指南，涵盖模型的导入、编辑、物理、渲染和导出。
 - [导入模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/import-model): 介绍 PMX/PMD 模型的导入设置、从模板新建模型，以及名称转换和纹理修复的操作步骤。
 - [动画](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animation): 介绍如何导入VMD动作、VPD姿势、相机和灯光，以及如何使用Animator Toolset调整姿势。
-- [动画师工具集](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset): 使用 Animator Toolset 的身体、手指、表情和显示框拾取器来调整姿势与表情的操作步骤。
+- [动画师工具集](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/animator-toolset): 使用 Animator Toolset 的拾取器操作骨骼、手指、表情和显示框，调整姿势与表情的操作步骤。
 - [物理](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/physics): 使用 Bullet 驱动 PMX 的刚体与关节，进行实时播放、碰撞体检查、数值编辑和烘焙。
 - [渲染](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/rendering): 在 DirectX 11 环境下切换到 MMD Render，并调整自阴影和材质的绘制设置。
 - [编辑模型](https://yohawing.github.io/maya_mmd_tools/zh-CN/guides/editing): 介绍如何在 MMD Editor 的各个选项卡中编辑模型信息、材质、骨骼、变形（Morph）和显示框。
@@ -138,7 +138,7 @@
 - [指南](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides): 依目的整理的操作指南，涵蓋模型的載入、編輯、物理、繪製到匯出。
 - [匯入模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/import-model): 說明 PMX・PMD 模型的匯入設定、從範本新建模型，以及名稱轉換與材質貼圖修復的步驟。
 - [動畫](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animation): 說明如何載入 VMD 動作、VPD 姿勢、攝影機與燈光，以及如何使用 Animator Toolset 調整姿勢。
-- [動畫師工具組](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset): 使用 Animator Toolset 的身體、手指、Morph 與顯示框選取器調整姿勢與表情的步驟。
+- [動畫師工具組](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/animator-toolset): 使用 Animator Toolset 的選取器操作骨骼、手指、Morph 與顯示框，調整姿勢與表情的步驟。
 - [物理](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/physics): 以 Bullet 驅動 PMX 的剛體與關節，進行即時播放、碰撞體檢查、數值編輯與烘焙。
 - [算繪](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/rendering): 在 DirectX 11 環境中切換至 MMD Render，並調整自陰影與材質的繪製設定。
 - [編輯模型](https://yohawing.github.io/maya_mmd_tools/zh-TW/guides/editing): 說明如何在 MMD Editor 的各分頁中編輯模型資訊、材質、骨骼、Morph 與顯示框。

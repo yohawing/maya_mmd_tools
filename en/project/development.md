@@ -2,7 +2,7 @@
 title: Development Environment
 description: How to build from source, run tests and lint, and preview the documentation.
 ---
-This page explains how to build Maya MMD Tools from the repository source code and run its tests. If you only want to use the tools, go to [Installation](/maya_mmd_tools/en/getting-started/installation).
+This page explains how to build Maya MMD Tools from source and run its tests. If you only want to use the tools, go to [Installation](/maya_mmd_tools/en/getting-started/installation).
 
 ## Set up the environment [#環境を用意する]
 
@@ -13,7 +13,7 @@ Development uses the following tools:
 - CMake and the Maya devkit (to build the C++ plugin)
 - Rust and Cargo (to build the native library for `mmd-anim`)
 
-The repository uses Git LFS and submodules. After cloning, initialize the submodule:
+After cloning, fetch the Git LFS files and initialize the submodule.
 
 ```sh
 git clone https://github.com/yohawing/maya_mmd_tools.git
@@ -28,24 +28,24 @@ To find the Maya installation, the tools check the `MAYA_LOCATION_<version>` env
 
 | Path | Contents |
 | --- | --- |
-| `mmd_tools/` | The main Python package, organized into `core`, `io`, `converters`, `ui`, and other modules. |
+| `mmd_tools/` | The main Python package (`core`, `io`, `converters`, `ui`, and other modules). |
 | `plug-ins/` | The Maya plugin entry point `mmd_tools_plugin.py` and the C++ plugins for each Maya version. |
 | `cpp/` | Source code for the C++ plugin `mmd_tools_cpp`. |
 | `external/mmd-anim/` | Submodule for [mmd-anim](https://github.com/yohawing/mmd-anim), the MMD animation evaluation library. |
-| `tests/` | Unit, integration, and GUI test cases and fixtures. |
-| `tools/` | Development tools, such as the Nox task implementations and verification scripts. |
+| `tests/` | Unit, integration, and GUI tests and fixtures. |
+| `tools/` | Development tools, such as Nox tasks and verification scripts. |
 | `docs/` | The content and site configuration for this documentation. |
-| `noxfile.py` | The shared entry point for build and verification tasks. |
+| `noxfile.py` | The entry point for build and verification tasks. |
 
 ## Run tasks with Nox [#noxでタスクを実行する]
 
-Build and verification tasks are defined in `noxfile.py`. Nox doesn't create virtual environments. Instead, it calls existing tools such as `mayapy`, CMake, and Cargo.
+Nox doesn't create virtual environments. Instead, it calls existing tools such as `mayapy`, CMake, and Cargo.
 
 ```sh
 # Unit tests without Maya (same as CI)
 uvx nox -s ci_unit
 
-# Unit tests with mayapy
+# Unit tests (run with mayapy, then pytest-style tests run with uvx)
 uvx nox -s tests
 
 # Integration tests with mayapy
@@ -75,7 +75,7 @@ You can narrow down the `tests` session with `--test`. If you don't specify a Ma
 
 | Type | Location | Description |
 | --- | --- | --- |
-| Unit tests | `tests/unit/` | Check the behavior of individual modules. Tests that don't depend on Maya also run in CI. |
+| Unit tests | `tests/unit/` | Check the behavior of individual modules. Tests that don't use Maya also run in CI. |
 | Integration tests | `tests/integration/` | Check end-to-end workflows such as importing and converting in `mayapy`. |
 | GUI tests | `tests/gui/` | Launch Maya and check the UI, such as MMD Editor, by interacting with it. |
 
@@ -93,7 +93,7 @@ CI runs `ruff check --no-fix .`, which doesn't modify any files.
 
 ## Edit the documentation [#ドキュメントを編集する]
 
-The content is in `docs/`, and the site configuration is in `docs/blume.config.ts`. Install the dependencies in `docs`, then run the following commands.
+The content is in `docs/`, and the site configuration is in `docs/blume.config.ts`.
 
 ```sh
 cd docs
@@ -103,9 +103,9 @@ npm run check
 npm run build
 ```
 
-`npm run dev` starts the development server, `npm run check` checks the site, and `npm run build` generates the static site.
+After you install the dependencies with `npm ci`, `dev` starts the development server, `check` checks the site, and `build` generates the static site.
 
-Japanese (directly under `docs/`) is the source of truth, and the English (`docs/en/`), Simplified Chinese (`docs/zh-CN/`), and Traditional Chinese (`docs/zh-TW/`) translations are managed with Blume. After updating the Japanese pages, check and update the translations with the following commands.
+Japanese (directly under `docs/`) is the source of truth, and the English (`docs/en/`), Simplified Chinese (`docs/zh-CN/`), and Traditional Chinese (`docs/zh-TW/`) translations are managed with Blume. After updating the Japanese pages, check the differences and update the translations.
 
 ```sh
 cd docs
@@ -113,7 +113,7 @@ npm run translate:check
 npm run translate
 ```
 
-After `npm run translate` finishes, `translation-assets.mjs` runs automatically to fix image paths inside the translated pages.
+`npm run translate` also automatically fixes image paths inside the translated pages.
 
 ## Documentation screenshots [#ドキュメント用スクリーンショット]
 
@@ -123,8 +123,8 @@ When you change the UI, you can launch Maya in the background and retake all UI 
 uvx nox -s docs_screenshots -- --maya 2024
 ```
 
-The screenshot targets are managed in `tools/maya_gui/docs_shots.json`. To use a different model for the screenshots, specify a PMX file with `--model`.
+The screenshot targets are managed in `tools/maya_gui/docs_shots.json`. To use a different model, specify a PMX file with `--model`.
 
-If you list English UI labels (such as button or checkbox names) in an item's `marks`, those controls are outlined in red and numbered in the order listed. If you list labels in `crop`, the screenshot is cropped to the area that contains them. The UI is always captured in English.
+The UI is always captured in English, so use English UI labels (such as button or checkbox names) in each item's settings. If you list labels in `marks`, those controls are outlined in red and numbered in the order listed. If you list labels in `crop`, the screenshot is cropped to the area that contains them.
 
-If you list English UI labels in `steps`, the tool clicks them in that order, captures one frame per step, and saves the result as `<name>.gif`. Creating GIFs requires ffmpeg. Because clicking changes the UI state, place `steps` items after the still images of the same window. Actions that open a dialog aren't supported.
+If you list labels in `steps`, the tool clicks them in that order, captures one frame per step, and saves the result as `<name>.gif` (requires ffmpeg). Because clicking changes the UI state, place `steps` items after the still images of the same window. Actions that open a dialog aren't supported.

@@ -10,13 +10,11 @@ If you have already imported a VMD, create the rig first, then [transfer the mot
 
 ## Create a control rig [#コントロールリグを作成する]
 
-You can create a control rig when you import a model, or after import from `MMD > Manage Control Rig`.
-
-To create the rig during import, go to the `Import` tab, open the `Model` page, select `Create MMD Control Rig`, and then import the PMX. The rig connects to the model automatically. Any VMD you import after that goes directly onto the control rig.
+To create the rig when you import a model, go to the `Import` tab, open the `Model` page, select `Create MMD Control Rig`, and then import the PMX. The rig connects to the model automatically. Any VMD you import after that goes directly onto the control rig.
 
 ![The Create MMD Control Rig checkbox on the Model page of the Import tab](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-import-option.png)
 
-To create the rig after import, follow these steps.
+To create the rig after importing the model, follow these steps.
 
 ![The Setup button in the MMD Control Rig management window](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-setup.png)
 
@@ -26,7 +24,7 @@ To create the rig after import, follow these steps.
 
 ## Transfer motion between rigs [#リグ間でモーションを移す]
 
-To edit motion on the MMD bones with the controllers, or to send your edits back to the bones, convert the keys from one rig to the other. This is called baking.
+Converting keys between the bones and the controllers is called baking.
 
 ### v0.9.0 and later [#v090以降]
 
@@ -59,10 +57,10 @@ These features are available in v0.9.0 and later. FK means posing the arm by rot
 ![Animator Toolset with a control rig active, showing the arm IK buttons beside the arms and Manage rig and Bake… at the bottom right](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
 1. In the body picker of the `Animator Toolset`, click the "IK" button for the left or right arm.
-2. The wrist controller is selected while keeping the current pose, and the shoulder P controller on the active arm IK side is temporarily hidden. Move and rotate the wrist. To change the elbow direction, click the upper arm in the picker and rotate it.
+2. The wrist controller is selected while keeping the current pose, and the shoulder P controller on the same side is temporarily hidden. Move and rotate the wrist. To change the elbow direction, click the upper arm in the picker and rotate it.
 3. Click "IK" again to return to FK. The shoulder P controller is restored, and the current pose is recorded as an FK key on that frame. You can't key the IK/FK switch for arms.
 
-If the arm is fully straight and won't bend, rotate the upper arm slightly before you move the wrist. The upper-arm and thigh controllers also follow the IK pose.
+If the arm is fully straight and won't bend, rotate the upper arm slightly before you move the wrist. The upper-arm and thigh controllers follow the IK pose.
 
 ### Bake a range for arms and legs [#腕や脚を範囲ベイクする]
 
@@ -71,7 +69,7 @@ If the arm is fully straight and won't bend, rotate the upper arm slightly befor
 1. Open "Bake…", then choose the model and either "FK → IK" or "IK → FK".
 2. Select the arms or legs to convert. You can select more than one at a time. For legs, the foot IK and toe IK are switched on or off together.
 3. Check "Start" and "End". If you selected a range on the Time Slider, that range is used. Otherwise, the playback range is used. You can type values directly.
-4. Click "Bake" to set a key on every frame in the range. Play back the frames before and after the range in the viewport and check for sudden pose changes. Right after baking, a single Undo reverts the bake.
+4. Click "Bake" to set a key on every frame in the range. Play back the frames before and after the range as well, and check for sudden pose changes. Right after baking, a single Undo reverts the bake.
 
 > **Note**: For arms, and for legs that have no switch keys, the IK/FK switch also applies outside the specified range. To keep the whole motion intact, specify the entire range.
 
@@ -79,7 +77,7 @@ If the arm is fully straight and won't bend, rotate the upper arm slightly befor
 
 To see the full error text, hover over the message at the bottom of the window.
 
-When the model is driven by a [Time Editor clip](/maya_mmd_tools/en/guides/animation), operations that would lose the clip's motion can't run. If you need to switch rigs or bake, do so in the scene before you convert the motion to a clip.
+When the model is driven by a [Time Editor clip](/maya_mmd_tools/en/guides/animation), operations that would lose the clip's motion can't run. Switch rigs or bake in the scene before you convert the motion to a clip.
 
 ## Restore the MMD rig or delete the rig [#mmdリグを復元するリグを削除する]
 
@@ -89,15 +87,15 @@ If you want to keep your edits on the bones, bake them first by following [Trans
 
 To return to the original connections while keeping the control rig, click `Restore MMD rig` (1 in the image).
 
-If you no longer need the control rig, click `Delete rig` (2 in the image). This restores the original connections and then deletes the control rig.
+To return to the original connections and also delete the control rig, click `Delete rig` (2 in the image).
 
 Restoring or deleting the rig discards edits made without animation layers. Edits on animation layers are preserved.
 
-After you create physics controls, reloading the same VMD replaces the last imported motion and keeps any layers you added yourself.
+After you create physics controllers, reloading the same VMD replaces the last imported motion and keeps any layers you added yourself.
 
 ## Hand-animate physics bones [#物理で動くボーンを手付けする]
 
-You can also create controllers for bones driven by physics, such as hair and skirts. This works on models that have a control rig set up.
+On models that have a control rig, you can also create controllers for physics bones, such as hair and skirts.
 
 > **Note**: Turning physics on or off also affects other models that share the same physics world. After baking, physics simulation stops for that world.
 

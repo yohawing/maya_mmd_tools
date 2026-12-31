@@ -8,28 +8,26 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ## 建立控制骨架 [#コントロールリグを作成する]
 
-控制骨架可以在載入模型時建立，也可以在載入後從 `MMD > Manage Control Rig` 建立。
-
-若要在載入時建立，請在 `Import`（匯入）分頁的 `Model`（模型）頁面勾選 `Create MMD Control Rig`（建立 MMD 控制骨架），再載入 PMX。骨架會自動連接到模型，之後載入的 VMD 會直接載入到控制骨架上。
+若要在載入模型時建立，請在 `Import`（匯入）分頁的 `Model`（模型）頁面勾選 `Create MMD Control Rig`（建立 MMD 控制骨架），再載入 PMX。骨架會自動連接到模型，之後載入的 VMD 會直接載入到控制骨架上。
 
 ![匯入分頁模型頁面中的 Create MMD Control Rig 核取方塊](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-import-option.png)
 
-若要在載入後建立，請依照以下步驟進行設定。
+若要在載入模型後建立，請依照以下步驟進行。
 
 ![MMD 控制骨架管理視窗中的 Setup 按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-setup.png)
 
-1. 選擇 `MMD > Manage Control Rig`。若從[動畫師工具組](/maya_mmd_tools/zh-TW/guides/animator-toolset)開啟，請點選右下角的 `Manage rig`（骨架管理）。
+1. 選擇 `MMD > Manage Control Rig`。若使用[動畫師工具組](/maya_mmd_tools/zh-TW/guides/animator-toolset)，請點選右下角的 `Manage rig`（骨架管理）。
 2. 在上方的下拉式選單中選擇目標角色。如果清單中沒有，請點選 `Refresh`（重新整理）。
 3. 點選 `Setup`（設定）。
 
 ## 在骨架之間轉移動作 [#リグ間でモーションを移す]
 
-想用控制器編輯 MMD 骨骼上的動作，或想把編輯後的動作寫回骨骼時，需要在骨架之間轉換關鍵影格。這項操作稱為烘焙。
+在骨骼與控制器之間轉換關鍵影格的操作稱為烘焙。
 
 ### v0.9.0 以後 [#v090以降]
 
 1. 點選動畫師工具組右下角的 `Bake…`（烘焙…）。
-2. 若要用控制器編輯，請選擇「MMD → 控制骨架」；若要將編輯結果寫回骨骼，請選擇「控制骨架 → MMD」。
+2. 若要用控制器編輯，請選擇「MMD → 控制骨架」；若要寫回骨骼，請選擇「控制骨架 → MMD」。
 3. 確認目標模型與開始、結束影格後，按下「烘焙」。
 
 ![在整合烘焙對話框中選擇 MMD → Control Rig 的畫面](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-dialog.png)
@@ -38,13 +36,13 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 ### v0.8.5
 
-在骨架管理視窗中選擇目標角色，並依轉換方向使用下列按鈕。
+在骨架管理視窗中選擇目標角色，並依目的按下對應的按鈕。
 
 **要用控制器編輯時**，請點選 `Bake to Control Rig`。
 
 ![骨架管理畫面中將動作轉移到控制器的按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-control.png)
 
-**要將編輯結果寫回骨骼時**，請點選 `Bake to MMD Rig`。寫回的動作可以依照[匯出](/maya_mmd_tools/zh-TW/guides/export)的步驟輸出為 VMD。
+**要寫回骨骼時**，請點選 `Bake to MMD Rig`。寫回的動作可以依照[匯出](/maya_mmd_tools/zh-TW/guides/export)的步驟輸出為 VMD。
 
 ![骨架管理畫面中將動作寫回骨骼的按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-bake-mmd.png)
 
@@ -57,19 +55,19 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 ![啟用控制骨架時的 Animator Toolset，左右手臂旁顯示 IK 按鈕，右下角顯示 Manage rig 與 Bake… 按鈕](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-arm-ik-picker.png)
 
 1. 在 `Animator Toolset` 的身體選取器中，按下左臂或右臂的「IK」按鈕。
-2. 會在維持目前姿勢的狀態下選取手腕控制器，同時啟用手臂 IK 一側的肩 P（Shoulder P）控制器會暫時隱藏。移動、旋轉手腕；若要改變手肘方向，請點選選取器上的上臂並旋轉。
+2. 會在維持目前姿勢的狀態下選取手腕控制器，同一側的肩 P（Shoulder P）控制器會暫時隱藏。移動、旋轉手腕；若要改變手肘方向，請點選選取器上的上臂並旋轉。
 3. 再次按下「IK」即可回到 FK，肩 P 控制器會恢復顯示，目前的姿勢會記錄為該影格的 FK 關鍵影格。手臂 IK 與 FK 的切換本身無法設定關鍵影格。
 
-如果手臂伸成一直線無法彎曲，請先稍微旋轉上臂，再移動手腕。此外，上臂與大腿的控制器也會跟隨 IK 姿勢。
+如果手臂伸成一直線無法彎曲，請先稍微旋轉上臂，再移動手腕。上臂與大腿的控制器會跟隨 IK 姿勢。
 
 ### 對手臂或腿部進行範圍烘焙 [#腕や脚を範囲ベイクする]
 
 ![在整合烘焙對話框中選擇 FK → IK 的畫面，用於指定要轉換的手臂／腿部與開始、結束影格](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-limb-bake.png)
 
 1. 開啟「烘焙…」，選擇模型以及「FK → IK」或「IK → FK」。
-2. 選擇要轉換的手臂或腿部，可以一次選擇多個部位。腿部會讓足 IK 與腳尖 IK 的開關狀態一致。
-3. 確認「開始」與「結束」。若已在時間滑桿上選取區段，會填入該範圍；若未選取，則填入播放範圍。數值可以直接修改。
-4. 按下「烘焙」後，指定範圍內的每個影格都會設定關鍵影格。請在視埠中連同區段前後一起播放，確認姿勢沒有突然變化。若在操作後立即執行，按一次「復原」即可取消。
+2. 選擇要轉換的手臂或腿部（可以選擇多個部位）。腿部會讓足 IK 與腳尖 IK 的開關狀態一致。
+3. 確認「開始」與「結束」。初始值為時間滑桿上選取的區段；若未選取，則為播放範圍。數值可以直接修改。
+4. 按下「烘焙」後，指定範圍內的每個影格都會設定關鍵影格。請連同區段前後一起播放，確認姿勢沒有突然變化。若在操作後立即執行，按一次「復原」即可取消。
 
 > **注意**：對於手臂，以及沒有切換關鍵影格的腿部，IK 與 FK 的切換會影響到指定範圍之外。若要保留整段動作，請指定整段範圍。
 
@@ -77,25 +75,25 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 將滑鼠移到畫面下方的訊息上，即可查看完整的錯誤內容。
 
-以[Time Editor 的片段](/maya_mmd_tools/zh-TW/guides/animation)驅動動作時，無法執行會導致片段動作遺失的操作。如果需要切換骨架或烘焙，請在轉換為片段之前的場景中作業。
+以[Time Editor 的片段](/maya_mmd_tools/zh-TW/guides/animation)驅動動作時，無法執行會導致片段動作遺失的操作。骨架切換與烘焙請在轉換為片段之前的場景中進行。
 
 ## 還原 MMD 骨架、刪除骨架 [#mmdリグを復元するリグを削除する]
 
-若要將編輯過的動作保留在骨骼上，請先依照[在骨架之間轉移動作](/maya_mmd_tools/zh-TW/guides/control-rig#リグ間でモーションを移す)的步驟進行烘焙。
+若要將動作保留在骨骼上，請先依照[在骨架之間轉移動作](/maya_mmd_tools/zh-TW/guides/control-rig#リグ間でモーションを移す)的步驟進行烘焙。
 
 ![骨架管理畫面中由左至右依序為設定、還原、刪除按鈕。圖中 1 為還原，2 為刪除](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/control-rig-restore-delete.png)
 
 若要保留控制骨架並恢復原本的連接，請點選 `Restore MMD rig`（圖中 1）。
 
-若不再需要控制骨架本身，請點選 `Delete rig`（圖中 2）。這會先恢復原本的連接，再刪除控制骨架。
+若要恢復原本的連接並同時刪除控制骨架，請點選 `Delete rig`（圖中 2）。
 
-還原或刪除控制骨架時，未使用動畫層所做的編輯會遺失。動畫層上的編輯會保留。
+無論還原或刪除，未使用動畫層所做的編輯都會遺失，動畫層上的編輯則會保留。
 
 建立物理控制器後，重新載入上次匯入的同一個 VMD 會取代上次的動作，並保留您自行新增的動畫層。
 
 ## 手動製作物理驅動骨骼的動作 [#物理で動くボーンを手付けする]
 
-頭髮、裙子等由物理驅動的骨骼也可以建立控制器。此功能適用於已設定控制骨架的模型。
+在已建立控制骨架的模型上，頭髮、裙子等物理骨骼也可以建立控制器。
 
 > **注意**：物理的開關也會影響共用同一個物理世界的其他模型。烘焙後，該物理世界的物理運算會停止。
 
@@ -121,6 +119,6 @@ description: 為採用準標準骨骼結構的模型建立控制骨架，並使�
 
 - 控制骨架是依據準標準骨骼結構建立的。
 - 腿部旋轉，以及與骨骼變形（bone morph）連接發生衝突的骨骼，只能在控制骨架上操作。
-- VMD 匯出有時無法用 VMD 曲線完全重現影格與影格之間的動作。此時會顯示警告，並指出差異最大的骨骼或變形（morph）。整數影格上的值保持一致。
-- 從 UI 匯入時，若同時啟用 `Create MMD Control Rig`（建立 MMD 控制骨架）與 `Bake Motion`（烘焙動作），會以 `Bake Motion` 為優先。
+- VMD 匯出有時無法用 VMD 曲線完全重現影格與影格之間的動作。此時會在警告中顯示差異最大的骨骼或變形（morph）名稱。整數影格上的值保持一致。
+- 從 UI 匯入時，若同時啟用 `Create MMD Control Rig` 與 `Bake Motion`（烘焙動作），會以 `Bake Motion` 為優先。
 - HumanIK 與 MMD 控制骨架無法同時編輯同一個模型。

@@ -4,7 +4,7 @@ description: >-
   Tools for importing, editing, and exporting MMD PMD, PMX, and VMD files in
   Maya.
 ---
-Bring MikuMikuDance (MMD) models and motions into a Maya scene while preserving their structure, including bones, IK, morphs, and physics. You can edit imported models in the MMD Editor and export them as PMX or VMD. You can also preview models in the viewport with the MMD shader.
+Bring MikuMikuDance (MMD) models and motions into Maya while preserving their structure, including bones, IK, morphs, and physics.
 
 ![Screenshot of Maya MMD Tools](/maya_mmd_tools/blume-assets/content/assets/feature.png)
 
@@ -23,7 +23,7 @@ For detailed installation steps, see [Getting started](/maya_mmd_tools/en/gettin
 
 - Import PMX and PMD models (meshes, materials and textures, bones, IK and append transforms, morphs, display frames, rigid bodies and joints)
 - Import VMD motions and VPD poses (bones, morphs, camera, lights, IK on/off)
-- Viewport rendering with the MMD shader through RenderOverride (DirectX 11 only)
+- Viewport rendering with the MMD shader (DirectX 11 only)
 - Physics simulation with Bullet (real-time or baked)
 - Model editing in the MMD Editor, and export to PMX, VMD, and VPD (experimental)
 - Retargeting and control rig generation with HumanIK (experimental)
@@ -34,7 +34,7 @@ For detailed installation steps, see [Getting started](/maya_mmd_tools/en/gettin
 | --- | --- |
 | Install the tools and load your first model and motion | [Getting started](/maya_mmd_tools/en/getting-started) |
 | Load motions, poses, or cameras | [Animation](/maya_mmd_tools/en/guides/animation) |
-| Quickly adjust poses, expressions, and viewport visibility with pickers | [Animator Toolset](/maya_mmd_tools/en/guides/animator-toolset) |
+| Adjust poses, expressions, and visibility with pickers | [Animator Toolset](/maya_mmd_tools/en/guides/animator-toolset) |
 | Animate hair and clothing with physics | [Physics](/maya_mmd_tools/en/guides/physics) |
 | Display models in the viewport with an MMD-like look | [Rendering](/maya_mmd_tools/en/guides/rendering) |
 | Edit materials, bones, morphs, and display frames | [Editing models](/maya_mmd_tools/en/guides/editing) |

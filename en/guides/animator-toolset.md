@@ -4,27 +4,25 @@ description: >-
   Use the Animator Toolset pickers for body bones, fingers, morphs, and display
   frames to adjust poses and facial expressions.
 ---
-`MMD > Animator Toolset` opens a dedicated window for selecting bones, fingers, and morphs from visual pickers to adjust poses and expressions. Because it is a dockable window independent of the MMD Editor, you can keep it docked beside the viewport while animating.
+`MMD > Animator Toolset` opens a window for selecting bones, fingers, and morphs from pickers to adjust poses and expressions. It docks separately from the MMD Editor, so you can keep it beside the viewport while animating.
 
-On models with an active control rig, picker selections and pose actions automatically target the control rig controllers.
+On models with an active control rig, selections and pose actions automatically target the controllers.
 
 ![Overview of the Animator Toolset window on the Body tab](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animator-toolset.png)
 
 ## Switch target model and visibility [#対象モデルと表示を切り替える]
 
-The top area of the window lets you choose the target model and toggle viewport visibility.
-
-- **Model selector**: Choose the target MMD model from the drop-down menu at the top. Click the refresh button on the right after adding or removing models.
+- **Model selector**: Choose the target model from the drop-down menu at the top of the window. After adding or removing models, click the refresh button on the far right to update the list.
 - **`Visibility`**: Four icon buttons appear from left to right: `Mesh`, `Joints`, `Colliders`, and `Control Rig`. Each click cycles through three states: **visible → reference (unselectable) → hidden**. `Control Rig` is enabled only when the selected model has a control rig.
 
 ## Select body bones on the Body tab [#bodyタブで体のボーンを選ぶ]
 
-On the `Body` tab, click parts on the body picker to select the corresponding bones or controllers.
+On the `Body` tab, select parts of the body from a humanoid picker.
 
 - **Click to select**: Left-click a region to select its bone or controller. Click the background to clear the selection.
 - **Multi-select and marquee select**: Hold `Shift` while clicking or dragging to add to the selection, or hold `Ctrl` to remove from the selection. Drag from the background to select all regions inside the marquee rectangle.
-- **Select all and clear**: Click `ALL` inside the picker to select every bone in the model, or `Clear` to clear the selection.
-- **Jump to the finger picker**: Click the left or right hand region on the picker to switch to the `Finger` tab.
+- **Select all and clear**: Click `ALL` to select every bone, or `Clear` to clear the selection.
+- **Jump to the finger picker**: Click the left or right hand to switch to the `Finger` tab.
 - **IK on/off**: Click the left or right `IK` buttons near the feet to toggle leg IK and key the state at the current frame. When a control rig is active, `IK` buttons also appear beside the left and right arms to switch arm IK/FK (see [Control Rig](/maya_mmd_tools/en/guides/control-rig#腕をikfkで切り替える) for details).
 
 ## Select fingers on the Finger tab [#fingerタブで指を選ぶ]
@@ -37,36 +35,35 @@ Click `‹ Back to Body` at the top left to return to the `Body` tab.
 
 ## Adjust expressions on the Morph tab [#morphタブで表情を調整する]
 
-On the `Morph` tab, choose facial and shape morphs from the list and adjust them with sliders.
+On the `Morph` tab, adjust facial and shape morphs with sliders.
 
 ![The Morph tab of the Animator Toolset](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animator-toolset-morph.png)
 
 - **Switch view mode**: Use the drop-down at the top to switch between `Normal` (grouped by Brow, Eye, Mouth, and Other) and `Display frames` (organized by PMX display frames).
 - **Search morphs**: Click the search icon at the top right to open the search field and filter morphs by name. While a filter is active, the icon stays highlighted even if the field is collapsed.
 - **Multi-select and synchronized editing**: Click a row to select it, `Ctrl`-click to add or remove individual rows, or `Shift`-click to select a range. Moving a slider while multiple rows are selected applies the same value to all selected morphs at once.
-- **Set keyframes**: With one or more morph rows selected, press Maya's Set Key hotkey (`S` by default) to key them on the active animation layer.
+- **Set keyframes**: With one or more morph rows selected, press Maya's Set Key hotkey (`S` by default) to key them on the current animation layer.
 
 ## Select from display frames on the Display tab [#displayタブで表示枠から選ぶ]
 
-On the `Display` tab, the PMX display-frame hierarchy is shown as a tree. Click an entry to select its bone or controller.
+On the `Display` tab, PMX display frames are shown as a tree. Click an entry to select its bone or controller.
 
 ![The Display tab of the Animator Toolset](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/animator-toolset-display.png)
 
-The `Display` tab is a read-only picker. To add, remove, or reorder display frames and their elements, use the `Display Pane` tab in [Editing Models](/maya_mmd_tools/en/guides/editing#表示枠を編集する).
+The `Display` tab is for selection only. To add display frames or reorder their entries, use the `Display Pane` tab in the MMD Editor. See [Editing Models](/maya_mmd_tools/en/guides/editing#表示枠を編集する) for the steps.
 
 ## Reset, mirror, and bake poses [#ポーズのリセットミラーとベイク]
 
-The bottom bar provides pose actions and entry points for control rig operations.
+The following buttons appear at the bottom of the window.
 
-- **`Reset Pose`**: The circular arrow icon at the bottom left (shown on the `Body` and `Finger` tabs). Resets the selected bones or controllers to their initial pose, or resets the entire model when nothing is selected.
-- **`Mirror`**: The flip icon at the bottom left (shown on the `Body` and `Finger` tabs). Mirrors the pose of the selected bones or controllers onto the opposite side. If the opposite side is keyed, a key is set at the current frame. For keys on an animation layer, the key goes to the selected layer, or to the layer that already holds the keys if none is selected.
+- **`Reset Pose`**: The circular arrow icon at the bottom left (`Body` and `Finger` tabs only). Resets the selected bones or controllers to their initial pose, or resets the entire model when nothing is selected.
+- **`Mirror`**: The flip icon at the bottom left (`Body` and `Finger` tabs only). Mirrors the pose of the selected bones or controllers onto the opposite side. If the opposite side is keyed, a key is set at the current frame. For keys on an animation layer, the key goes to the selected layer, or to the layer that already holds the keys if none is selected.
 - **`Manage rig`**: Opens the Control Rig Manager window.
-- **`Bake…`**: Opens the unified bake dialog to transfer motion between MMD and Control Rig, range-bake arm and leg `FK → IK` / `IK → FK`, or bake physics to controllers. See [Control Rig](/maya_mmd_tools/en/guides/control-rig) for details.
+- **`Bake…`**: Opens the unified bake dialog to bake in either direction between MMD and the control rig, range-bake arm and leg `FK → IK` / `IK → FK`, or bake physics to controllers. See [Control Rig](/maya_mmd_tools/en/guides/control-rig) for the steps.
 
-The status line at the very bottom shows the latest result or error message. Hover over the text to see the full message in a tooltip.
+The status line at the very bottom shows the latest result or error message. Hover over a long message to see its full text in a tooltip.
 
 ## Limitations [#制限事項]
 
-- Picker regions map to standard and semi-standard MMD bone layouts. Some regions cannot be selected on models that do not include the corresponding bones.
-- The `Display` tab is read-only. Edit display frames on the `Display Pane` tab in the MMD Editor.
-- Arm IK/FK switching and the `Bake…` operations require a model with a Control Rig set up.
+- The picker supports standard and semi-standard MMD bone layouts. Some regions may not be selectable on models that do not include the corresponding bones.
+- Arm IK/FK switching and `Bake…` require a model with a control rig set up.

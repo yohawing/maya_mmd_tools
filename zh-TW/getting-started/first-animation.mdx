@@ -20,11 +20,11 @@ description: 將 VMD 動作套用到已載入的模型，並在時間軸上播�
 
 ## 常用設定與其他載入方式 [#よく使う設定とその他の読み込み方]
 
-在 `Animation`（動畫）頁面左側，可以切換載入時的選項。
+在 `Animation`（動畫）頁面左側，可以切換選項。
 
 ![動畫頁面左側的載入選項。圖中 1 為 Bake Motion，圖中 2 為 Bake Physics，圖中 3 為 Clear Existing Motion](/maya_mmd_tools/blume-assets/content/assets/screenshots/ui/first-animation-options.png)
 
 - 若想讓複雜的動作更接近原本 MMD 中的動態，請啟用 `Bake Motion`（烘焙動作）（圖中 1）。若也想一併烘焙物理運算，請同時啟用 `Bake Physics`（烘焙物理）（圖中 2）。
 - 在同一個模型上重新載入其他 VMD 時，啟用 `Clear Existing Motion`（清除現有動作）（圖中 3），就不會與先前的動作混在一起。
 
-VMD 和 VPD 檔案也可以透過拖放到 Maya 視窗的方式載入。只包含攝影機或燈光關鍵影格的 VMD，不需選擇模型即可載入。關於設定的詳細說明、拖放規則、VPD 姿勢，以及攝影機與燈光的處理方式，請參閱[動畫](/maya_mmd_tools/zh-TW/guides/animation)。
+VMD 檔案和 VPD 姿勢也可以透過拖放到 Maya 視窗的方式載入。只包含攝影機或燈光關鍵影格的 VMD，不需選擇模型即可載入。關於詳細的設定與使用方式，請參閱[動畫](/maya_mmd_tools/zh-TW/guides/animation)。
