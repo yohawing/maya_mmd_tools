@@ -1,6 +1,5 @@
 """Native TT insertion preserves time units, validation and Maya undo order."""
 
-from array import array
 import json
 import math
 import os
@@ -81,33 +80,27 @@ class TestVmdTimeCurveKeys(MayaTestBase):
             cmds.mmdVmdTimeCurveKeys(payload=json.dumps({"curve": curve, "times": [1, 2]}))
         self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [5.])
 
-    def test_packed_tangents_match_json_and_reject_invalid_data_before_editing(self):
-        command = cmds.mmdVmdTimeCurveKeys
-        if command(version=True) < 3:
-            self.skipTest("Requires packed VMD time curve tangents")
-        times = [i * 1.25 for i in range(41)]
-        runs = [(a, a, b, b, 0.2, 0.3, 0.5, 0.6) for a, b in zip(times, times[1:])]
-        reference = cmds.createNode("animCurveTT")
-        command(payload=json.dumps(dict(curve=reference, times=times, tangent_runs=runs)))
+    def test_empty_tangent_runs_enable_weighting_only_when_supplied(self):
         curve = cmds.createNode("animCurveTT")
-        payload = json.dumps(dict(curve=curve, times=times))
-        values = array("d", (v for run in runs for v in run))
-        packed = memoryview(values).hex()
-        values[-1] = math.nan
-        cmds.setKeyframe(curve, time=7, value=13)
-        for invalid in (packed[:-2], packed[:-1] + "g", memoryview(values).hex()):
-            with self.assertRaises(RuntimeError):
-                command(payload=payload, tangentHex=invalid)
-            self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [13.0])
+        cmds.keyTangent(curve, edit=True, weightedTangents=False)
+        payload = {"curve": curve, "times": [0, 1]}
+        cmds.mmdVmdTimeCurveKeys(payload=json.dumps(payload))
+        self.assertFalse(cmds.keyTangent(curve, query=True, weightedTangents=True)[0])
+        payload["tangent_runs"] = []
+        cmds.mmdVmdTimeCurveKeys(payload=json.dumps(payload))
+        self.assertTrue(cmds.keyTangent(curve, query=True, weightedTangents=True)[0])
 
-        command(payload=payload, tangentHex=packed)
-        for flag in ("inAngle", "outAngle", "inWeight", "outWeight"):
-            self.assertEqual(cmds.keyTangent(curve, query=True, **{flag: True}),
-                             cmds.keyTangent(reference, query=True, **{flag: True}))
-        cmds.undo()
-        self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [13.0])
-        cmds.redo()
-        self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), times)
+    def test_invalid_tangent_runs_do_not_edit_curve(self):
+        curve = cmds.createNode("animCurveTT")
+        cmds.setKeyframe(curve, time=7, value=13)
+        valid = [0, 0, 1, 1, .2, .3, .5, .6]
+        for invalid in (valid[:-1], [*valid[:-1], "bad"], [1, 1, 0, 0, .2, .3, .5, .6]):
+            with self.subTest(invalid=invalid):
+                payload = {"curve": curve, "times": [0, 1], "tangent_runs": [valid, invalid]}
+                with self.assertRaises(RuntimeError):
+                    cmds.mmdVmdTimeCurveKeys(payload=json.dumps(payload))
+                self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), [7.])
+                self.assertEqual(cmds.keyframe(curve, query=True, valueChange=True), [13.])
 
     def test_native_tangents_match_commands_with_units_and_undo(self):
         from mmd_tools.converters.vmd_rotation_time_curve import _set_segment_tangents
@@ -129,6 +122,7 @@ class TestVmdTimeCurveKeys(MayaTestBase):
                     cmds.setKeyframe(curve, time=7., value=13.)
                     cmds.mmdVmdTimeCurveKeys(payload=json.dumps({"curve":curve, "times":times, "tangent_runs":runs}))
                     def verify():
+                        self.assertEqual(cmds.keyframe(curve, query=True, timeChange=True), sorted(set(times)))
                         for time in (.125, .6, 1.5, 2.4, 3., 5., 8.5):
                             self.assertAlmostEqual(cmds.keyframe(curve, query=True, eval=True, time=(time,time))[0],
                                                    cmds.keyframe(reference, query=True, eval=True, time=(time,time))[0], places=6)

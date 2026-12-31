@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from array import array
 from itertools import chain
 import json
 import math
@@ -183,14 +182,11 @@ def _author_vmd_rotation_time_curve(
             # An older loaded plugin can still batch keys; retain its tangent path.
             pass
         payload = {"curve": time_curve, "times": times}
-        if version >= 3 and len(tangent_runs) >= 32:
-            # Avoid formatting and reparsing eight decimal numbers per run.
-            runs = array("d", chain.from_iterable(tangent_runs))
-            native_keys(payload=json.dumps(payload, allow_nan=False), tangentHex=memoryview(runs).hex())
-        else:
-            if version >= 2:
-                payload["tangent_runs"] = tangent_runs
-            native_keys(payload=json.dumps(payload, allow_nan=False))
+        if version >= 2:
+            # Send tangents inside the payload: Maya intermittently reported a separate
+            # tangent flag as unset, which silently dropped the easing.
+            payload["tangent_runs"] = tangent_runs
+        native_keys(payload=json.dumps(payload, allow_nan=False))
     else:
         _replace_time_keys_with_commands(time_curve, times)
     if version < 2:

@@ -11,6 +11,7 @@ from ..core.maya_identity import unique_long_name
 from ..core.mmd_control_rig_motion import (
     control_rig_edit_authoring_bases_for_joints,
     control_rig_edit_routes_for_joints,
+    control_rig_edit_translate_baselines,
     control_rig_fixed_axis_twist_joints,
 )
 from ..core.native_layer_routes import source_joint_destinations
@@ -247,6 +248,7 @@ def build_legacy_bone_key_routes(converter) -> Dict[str, dict]:
     authoring_bases = control_rig_edit_authoring_bases_for_joints(
         converter.bone_name_mapping.values()
     )
+    translate_baselines = control_rig_edit_translate_baselines() if control_routes else {}
     fixed_axis_twist_joints = control_rig_fixed_axis_twist_joints(
         converter.bone_name_mapping.values()
     )
@@ -267,6 +269,11 @@ def build_legacy_bone_key_routes(converter) -> Dict[str, dict]:
             "ik_solver_rotate": ik_info,
             "control_owned": bool(control_route),
             "control_owned_channels": tuple(sorted(control_route)),
+            "translate_baselines": {
+                channel: translate_baselines[".".join(target)]
+                for channel, target in control_route.items()
+                if ".".join(target) in translate_baselines
+            },
             "quaternion_interpolation_safe": False,
             "fixed_axis_twist": joint in fixed_axis_twist_joints,
             # EDIT inserts a live basis converter between complete XYZ

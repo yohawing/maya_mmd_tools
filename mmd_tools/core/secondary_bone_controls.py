@@ -11,6 +11,7 @@ from contextlib import contextmanager
 import json
 import math
 
+from .exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
 from mmd_tools.core.logger import get_logger
 
@@ -228,9 +229,10 @@ def _plan(cmds, root):
         worlds.add(world[0])
         destinations = {channel: _pre(driver, channel) for channel in _CHANNELS}
         from mmd_tools.converters.vmd_redirected_authoring_proxy import resolve_redirected_authoring_proxy_authority
-        proxy_routes, authority, claimed = resolve_redirected_authoring_proxy_authority(joint)
+        proxy_routes, _authority, claimed = resolve_redirected_authoring_proxy_authority(joint)
         if claimed:
-            if not proxy_routes or any(f"{node}.{attr}" != destinations[channel] for channel, (node, attr) in authority.items()):
+            # A valid proxy may feed an IK solver instead of this driver.
+            if not proxy_routes:
                 raise ValueError(f"Stale VMD authoring proxy ownership: {joint}")
             destinations.update({channel: f"{node}.{attr}" for channel, (node, attr) in proxy_routes.items()})
         for channel in _CHANNELS:
@@ -241,7 +243,7 @@ def _plan(cmds, root):
         rows.append(dict(joint=joint, driver=driver, collider=shape,
                          group_id=int(cmds.getAttr(f"{shape}.collisionGroup")), channels=allowed_channels(flags), destinations=destinations))
     if not rows:
-        raise ValueError("No physics-driven bones with a live physics driver were found")
+        raise rig_refusal(ValueError("No physics-driven bones with a live physics driver were found"), "secondary_no_driver")
     if len(worlds) != 1:
         raise ValueError("Secondary controls require one shared physics world")
     return rows, next(iter(worlds))
@@ -302,11 +304,11 @@ def build(root, cmds_module=None):
         raise ValueError(f"Expected one model root: {root}")
     root = matches[0]
     if _read(cmds, root):
-        raise ValueError("Secondary controls already exist")
+        raise rig_refusal(ValueError("Secondary controls already exist"), "secondary_exists")
     from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, _namespace_prefix
     base = inspect_mmd_control_rig(root, cmds_module=cmds)
     if base is None:
-        raise ValueError("Set up the Control Rig before creating physics controllers")
+        raise rig_refusal(ValueError("Set up the Control Rig before creating physics controllers"), "secondary_rig_required")
     namespace = _namespace_prefix(base.control_group)
     rows, world = _plan(cmds, root)
     # Geometry is evaluated before any input connection is changed.
@@ -480,8 +482,30 @@ def rename_group(root, group_id, label, cmds_module=None):
     _write(cmds, root, data)
 
 
+def _active_ik_link(cmds, joint, frames):
+    from mmd_tools.converters.vmd_redirected_authoring_proxy import resolve_redirected_authoring_proxy_authority
+
+    routes, authority, claimed = resolve_redirected_authoring_proxy_authority(joint)
+    if claimed and not routes:
+        raise ValueError(f"Stale VMD authoring proxy ownership: {joint}")
+    # inputRotate also carries non-link bones. Its slot is not the output index.
+    rotations = {
+        (node, attr.split(".", 1)[0])
+        for channel, (node, attr) in authority.items()
+        if channel.startswith("rotate") and attr.startswith("inputRotate[")
+    }
+    for node, plug in rotations:
+        if cmds.nodeType(node) != "mmdCcdIk":
+            continue
+        chain = json.loads(cmds.getAttr(f"{node}.chainJson") or "{}")
+        if any(plug == f"inputRotate[{link['bone_slot']}]" for link in chain.get("links", [])):
+            if any(cmds.getAttr(f"{node}.enabled", time=frame) for frame in frames):
+                return True
+    return False
+
+
 def bake(root, start, end, cmds_module=None):
-    """Sample physics sequentially, then key all local channels and turn it off.
+    """Bake local channels except active CCD IK links, then turn physics off.
 
     The shared world is disabled, so other models in that world also stop.
     Even PMX-locked translation is baked to preserve simulated displacement.
@@ -489,15 +513,24 @@ def bake(root, start, end, cmds_module=None):
     cmds = _cmds(cmds_module)
     data = _read(cmds, root)
     if not data or not cmds.getAttr(f"{data['world']}.enable"):
-        raise ValueError("Enable physics before baking secondary controls")
+        raise rig_refusal(ValueError("Enable physics before baking secondary controls"), "secondary_physics_required")
     start, end = float(start), float(end)
     if not math.isfinite(start) or not math.isfinite(end) or end < start:
-        raise ValueError("Bake end must not precede start")
+        raise rig_refusal(ValueError("Bake end must not precede start"), "secondary_range_invalid")
     frames = [start + step for step in range(int(math.floor(end - start)) + 1)]
     if frames[-1] < end:
         frames.append(end)
+    targets, skipped = [], []
+    for row in data["controls"]:
+        if _active_ik_link(cmds, row["joint"], frames):
+            skipped.append(row["joint"].rsplit("|", 1)[-1].rsplit(":", 1)[-1])
+        else:
+            targets.append(row)
+    if not targets:
+        raise rig_refusal(ValueError("All physics bones are active CCD IK links"), "secondary_all_ik_links")
+    from mmd_tools.core.mmd_control_rig_range import key_samples
     from mmd_tools.core.physics_preroll import _capture_scene, _restore_interaction, _rollback_physics, run_physics_preroll
-    solvers = sorted({solver for row in data["controls"] for solver in (
+    solvers = sorted({solver for row in targets for solver in (
         cmds.listConnections(f"{row['driver']}.inSolverBoneMatrices", source=True,
                              destination=False, type="mmdPhysicsSolver") or [])})
     all_solvers = sorted(set(solvers) | set(cmds.listConnections(f"{data['world']}.message", source=False,
@@ -515,18 +548,18 @@ def bake(root, start, end, cmds_module=None):
             for solver in solvers:
                 if not cmds.getAttr(f"{solver}.outSolved"):
                     raise ValueError(f"Physics did not solve frame {frame}: {solver}")
-            samples.append((frame, [[cmds.getAttr(f"{row['joint']}.{channel}") for channel in _CHANNELS] for row in data["controls"]]))
+            samples.append((frame, [[cmds.getAttr(f"{row['joint']}.{channel}") for channel in _CHANNELS] for row in targets]))
         cmds.undoInfo(openChunk=True, chunkName="Bake secondary physics controls")
         failed = False
         try:
             cmds.setAttr(f"{data['world']}.enable", False)
-            for row in data["controls"]:
+            for row in targets:
                 for channel in _CHANNELS:
                     cmds.setAttr(f"{row['control']}.{channel}", lock=False)
-            for frame, values in samples:
-                for row, channels in zip(data["controls"], values):
-                    for channel, value in zip(_CHANNELS, channels):
-                        cmds.setKeyframe(row["control"], attribute=channel, time=frame, value=value)
+            key_samples(cmds, {
+                f"{row['control']}.{channel}": [(frame, values[i][j]) for frame, values in samples]
+                for i, row in enumerate(targets) for j, channel in enumerate(_CHANNELS)
+            })
         except Exception:
             failed = True
             raise
@@ -546,7 +579,10 @@ def bake(root, start, end, cmds_module=None):
             restoration_errors = _restore_interaction(snapshot, cmds)
         if restoration_errors:
             _LOGGER.error("Secondary bake interaction restore: %s", "; ".join(restoration_errors))
-    return inspect(root, cmds)
+    result = inspect(root, cmds)
+    if skipped:
+        result["skipped_ik_bones"] = skipped
+    return result
 
 
 def remove(root, cmds_module=None):

@@ -122,7 +122,15 @@ def _key_ik_enabled(
     the first pass so the helper preserves the existing current-value
     behavior; callers disable it for nodes that were already connected when
     the conversion started.
+
+    An MMD Control Rig drives ``enabled`` from its ``ikEnabled`` control, so a
+    layerless key has to go on that control instead.
     """
+    if not anim_layer:
+        source = cmds.connectionInfo(f"{node}.enabled", sourceFromDestination=True) or ""
+        if source.endswith(".ikEnabled"):
+            cmds.setKeyframe(source, time=time, value=int(bool(value)))
+            return
     if set_value and not anim_layer:
         cmds.setAttr(f"{node}.enabled", bool(value))
     key_args = {"attribute": "enabled", "time": time, "value": int(bool(value))}

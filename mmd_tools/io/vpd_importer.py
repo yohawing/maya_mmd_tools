@@ -9,6 +9,7 @@ from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.namespace_utils import NamespaceUtils
 from mmd_tools.converters.vpd_converter import VpdConverter
+from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 
 logger = get_logger(__name__)
 
@@ -156,23 +157,20 @@ def _create_keyframes_for_target(
     if cmds.nodeType(target_model) == "joint":
         joints.append(target_model)
 
-    _key_joints(joints, frame)
+    _key_joints(joints, frame, target_model)
 
     logger.debug(f"Created keyframes for {len(joints)} target joints at frame {frame}")
 
 
-def _key_joints(joints, frame):
+def _key_joints(joints, frame, target_model=None):
+    input_plugs = resolve_vpd_input_plugs(joints, target_model)
     for joint in joints:
-        # 回転のキーフレームを作成
-        cmds.setKeyframe(joint, attribute="rotateX", time=frame)
-        cmds.setKeyframe(joint, attribute="rotateY", time=frame)
-        cmds.setKeyframe(joint, attribute="rotateZ", time=frame)
-
         # 移動可能なジョイント（センターなど）の場合は位置もキーフレーム化
-        if _is_movable_joint(joint):
-            cmds.setKeyframe(joint, attribute="translateX", time=frame)
-            cmds.setKeyframe(joint, attribute="translateY", time=frame)
-            cmds.setKeyframe(joint, attribute="translateZ", time=frame)
+        plugs = input_plugs[joint][0 if _is_movable_joint(joint) else 3:]
+        for plug in plugs:
+            # Keying a solver output would insert a pairBlend that freezes the bone.
+            if cmds.getAttr(plug, settable=True):
+                cmds.setKeyframe(plug, time=frame)
 
 
 def _is_movable_joint(joint_name: str) -> bool:

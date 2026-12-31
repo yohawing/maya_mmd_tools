@@ -80,7 +80,7 @@ from mmd_tools.core import maya_attribute_utils
 from mmd_tools.core.model_registry import REGISTRY_CATEGORY_MORPH, list_model_registry_members
 from mmd_tools.io.pmx_exporter import PmxExporter
 from mmd_tools.core.mmd_parser import parse_pmx_file
-from mmd_tools.core.pmx_data.morph import PmxMorphType
+from mmd_tools.core.pmx_data.morph import PmxMorph, PmxMorphType
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.pmx_data.soft_body import PmxSoftBody
 from mmd_tools.core.logger import get_logger
@@ -772,6 +772,41 @@ class TestPmxExporter(MayaTestBase):
         ):
             for actual, expected in zip(actual_channels, expected_channels):
                 self.assertAlmostEqual(actual, expected, places=6)
+    def test_same_name_vertex_morphs_stay_separate_in_pmx_roundtrip(self):
+        """PMX identifies morphs by index, so models may reuse one morph name."""
+        pmx = _parse_pmx(str(Path(__file__).resolve().parents[1] / "data" / "mmt_test_model.pmx"))
+        header = pmx.header
+        pmx.display_frames = []
+        pmx.morphs = []
+        for vertex_index in (0, 1):
+            morph = PmxMorph(
+                header.vertex_index_size,
+                header.material_index_size,
+                header.bone_index_size,
+                header.morph_index_size,
+                header.rigid_body_index_size,
+                header.encoding,
+            )
+            morph.name = "same"
+            morph.morph_type = PmxMorphType.VertexMorph
+            morph.offsets = [{"vertex_index": vertex_index, "position_offset": (0.0, 1.0 + vertex_index, 0.0)}]
+            pmx.morphs.append(morph)
+        source_path = self.get_temp_filename("same_name_source.pmx")
+        output_path = self.get_temp_filename("same_name_output.pmx")
+        pmx.write_file(source_path)
+
+        root = import_mmd_file(source_path, options={"import_physics": False})
+        result = ExportModelAction().execute(
+            ExportModelRequest(file_path=output_path, options={"export_format": "pmx", "target_model": root})
+        )
+
+        self.assertTrue(result.succeeded)
+        morphs = _parse_pmx(output_path).morphs
+        self.assertEqual([morph.name for morph in morphs], ["same", "same"])
+        for morph, height in zip(morphs, (1.0, 2.0)):
+            self.assertEqual(len(morph.offsets), 1)
+            self.assertAlmostEqual(morph.offsets[0]["position_offset"][1], height, places=4)
+
     def test_imported_pmx_soft_body_provenance_blocks_export(self):
         """Unsupported PMX 2.1 soft bodies survive import as a blocking export sentinel."""
         source_path = self.get_temp_filename("soft_body_import.pmx")

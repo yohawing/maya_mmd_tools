@@ -283,6 +283,23 @@ class TestVmdLightAnimation(MayaTestBase):
         )
         self.assertIsNone(cmds.keyframe(light_shape, attribute="colorR", query=True, timeChange=True))
 
+    def test_reimport_on_new_layer_does_not_keep_previous_layer_offset(self):
+        """A second layered import plays the new light, not the sum of both."""
+        controller = create_mmd_light_controller()
+        frames = [_light_frame(0, (0.5, -1.0, 0.5), (0.2, 0.4, 0.6)), _light_frame(10, (-0.5, -1.0, 0.5), (0.8, 0.6, 0.4))]
+        attrs = ("rotateX", "rotateY", "mmd_light_colorR", "mmd_light_colorG")
+        results = []
+        for name in ("first_layer", "second_layer"):
+            cmds.currentTime(10, edit=True)
+            self.converter._clear_existing_light_motion()
+            self.converter.anim_layer = cmds.animLayer(name, override=False, weight=1.0)
+            self.assertTrue(self.converter._convert_light_animation(frames))
+            cmds.currentTime(0, edit=True)
+            results.append([cmds.getAttr(f"{controller}.{attr}") for attr in attrs])
+
+        for first, second in zip(*results):
+            self.assertAlmostEqual(first, second, places=4)
+
     def test_clear_existing_shadow_motion_preserves_light_keys(self):
         """Shadow-only clearing preserves existing light direction and color keys."""
         controller = create_mmd_light_controller()

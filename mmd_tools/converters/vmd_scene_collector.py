@@ -17,6 +17,7 @@ import math
 import struct
 import tempfile
 import time
+from collections import Counter
 from contextlib import nullcontext
 from functools import partial
 from operator import itemgetter
@@ -64,6 +65,7 @@ from mmd_tools.converters.vmd_camera_animation import (
     ATTR_MMD_CAMERA_TARGET_NODE,
     MMD_CAMERA_EXPR_SCALE_ATTR,
     mmd_camera_rotation_from_maya_forward_up,
+    unwrap_mmd_camera_rotation,
 )
 from mmd_tools.converters.vmd_append_decomposition import collect_append_info
 from mmd_tools.converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
@@ -889,6 +891,9 @@ def _classify_unsupported_bone_dependency(
                 "unknown dependency closure: source node is not unique",
                 source=source_plug,
             )
+        if source_path == canonical(joint) and _source_attr == "rotateOrder":
+            # Rotation layers read the static order of the bone they drive.
+            return None
         if source_path in visiting:
             return reject(
                 "dependency cycle detected in unsupported bone closure",
@@ -909,6 +914,9 @@ def _classify_unsupported_bone_dependency(
                 source=source_plug,
             )
         node_types[source_path] = node_type
+        if node_type == "animLayer":
+            # Layers only hand scene-wide weights to the blend nodes.
+            return None
         plug_provenance.append(
             {
                 "source": str(source_plug),
@@ -958,6 +966,7 @@ def _classify_unsupported_bone_dependency(
                     )
                 if destination_type not in _MAYA_DAG_NODE_TYPES and not (
                     destination_type.startswith("animCurve")
+                    or destination_type == "animLayer"
                     or destination_type in _SUPPORTED_DEPENDENCY_NODE_TYPES
                 ):
                     return reject(
@@ -992,6 +1001,8 @@ def _classify_unsupported_bone_dependency(
                     f"unknown dependency closure: destination type query failed ({exc})",
                     source=source_path,
                 )
+            if destination_type == "animLayer":
+                continue
             if destination_type in _MAYA_DAG_NODE_TYPES:
                 if not _dependency_node_model_local(destination_path, target_model):
                     return reject(
@@ -1240,7 +1251,11 @@ def _dense_track_decision(
 def _should_emit_morph_frame(frame: Mapping[str, Any]) -> bool:
     """Return whether a Morph frame has a name representable by standard VMD."""
 
-    name = str(frame.get("morph_name", frame.get("name", "")))
+    return _is_vmd_name(str(frame.get("morph_name", frame.get("name", ""))))
+
+
+def _is_vmd_name(name: str) -> bool:
+    """Return whether standard VMD, which stores names as CP932, can hold ``name``."""
     try:
         name.encode("cp932")
     except UnicodeEncodeError:
@@ -1462,6 +1477,9 @@ class VmdSceneCollector:
                     nonzero_frame_count=int(value != 0.0),
                 )
                 return
+            if section == "ik":
+                states = [state for state in frame["ik_states"] if _is_vmd_name(state[0])]
+                frame = {**frame, "ik_states": states}
             _write_stream_frame(sink, section, frame)
             section_counts[section] += 1
             frame_number = int(frame.get("frame_number", frame.get("frame", 0)))
@@ -1495,6 +1513,7 @@ class VmdSceneCollector:
                 else []
             )
             rotation_context_joints = list(joints)
+            joints = self._joints_with_vmd_names(joints)
             blend_shapes = list(
                 options.get("blend_shapes") or self._find_blend_shapes(target_model)
             ) if include_character else []
@@ -3370,6 +3389,14 @@ class VmdSceneCollector:
         selector_key_times_by_joint = {}
         selected_bone_names = {}
         control_candidates = {}
+        # Active arm IK drives the FK controls, so their motion is keyed on the
+        # IK controls (or only follows the body) instead of on the selector.
+        arm_ik_controls = {
+            item["controlRef"]["nodeUuid"]: cmds.ls([arm["targetUuid"], arm["poleUuid"]], long=True)
+            for arm in metadata.get("armIk", {}).values()
+            if arm["active"]
+            for item in arm["inputs"]
+        }
 
         for joint, candidate in resolved["candidates"].items():
             joint = str(joint)
@@ -3385,6 +3412,10 @@ class VmdSceneCollector:
                         path="scene.control_rig.direct_vmd_export.selector_plug",
                     )
                 key_times.update(_key_times(node, (attribute,)))
+            control = str(candidate["selectorPlugs"][0]).partition(".")[0]
+            ik_controls = arm_ik_controls.get((cmds.ls(control, uuid=True) or [""])[0])
+            for node in ik_controls or ():
+                key_times.update(_key_times(node, _BONE_EXPORT_ATTRS))
             key_times = sorted(key_times)
             bone_name = str(candidate.get("boneName") or self._mmd_bone_name(joint))
             prior = selected_bone_names.get(bone_name)
@@ -3402,7 +3433,7 @@ class VmdSceneCollector:
             # unsupported dependency with the same VMD name must not bypass
             # Control ownership merely because this candidate emits no track.
             selected_bone_names[bone_name] = joint
-            if not key_times:
+            if not key_times and ik_controls is None:
                 diagnostics["omitted"]["keyless_control"].append(joint)
                 continue
             selected_joints.append(joint)
@@ -3755,17 +3786,25 @@ class VmdSceneCollector:
                 ) if target[1] == _PHYSICS_PRE_INPUT_ATTRS.get(channel) else None
                 for channel, target in authority.items()
             }
-            if proxy_route and all(
-                secondary[channel] == current[channel] and secondary[channel]
-                for channel in authority
-            ):
+            # Only the driver channels can go through it: a hair IK link keeps
+            # its rotation on the solver input.
+            direct = [
+                channel for channel in authority
+                if not secondary[channel] or secondary[channel] != current[channel]
+            ]
+            if proxy_route and not direct:
                 continue
-            if not proxy_route or not redirected_authority_matches(current, authority):
+            if not proxy_route or not redirected_authority_matches(
+                {channel: current[channel] for channel in direct},
+                {channel: authority[channel] for channel in direct},
+            ):
                 raise ValueError(
                     "VMD collection blocked by stale redirected authoring proxy "
                     f"authority: {joint}; current={current!r}; authority={authority!r}"
                 )
-            routes.setdefault(route_key, {}).update(proxy_route)
+            routes.setdefault(route_key, {}).update(
+                {channel: proxy_route[channel] for channel in direct}
+            )
 
     def _merge_physics_authored_input_routes(
         self,
@@ -4012,6 +4051,7 @@ class VmdSceneCollector:
             dense_frame_samples = _dense_frame_samples((), start_frame, end_frame)
         frames = [] if frame_sink is None else None
         channels = []
+        same_name_channels = []
         controller_nodes = set()
         controller_channel_morph_types = {}
         keyless_dependency_channels = set()
@@ -4075,17 +4115,14 @@ class VmdSceneCollector:
                     iter_morph_network_metadata(root_group=target_model)
                 )
                 metadata_by_index = {}
-                metadata_by_name = {}
                 metadata_by_node = {}
                 for entry in metadata:
                     if not entry.name or entry.index is None:
                         continue
                     index = int(entry.index)
-                    name = str(entry.name)
-                    # Duplicate index/name providers are ambiguous.  Skip all
+                    # Duplicate index providers are ambiguous.  Skip all
                     # contenders instead of guessing which network is active.
                     metadata_by_index.setdefault(index, []).append(entry)
-                    metadata_by_name.setdefault(name, []).append(entry)
                     provider = str(getattr(entry, "node", "") or "")
                     if provider:
                         metadata_by_node.setdefault(provider, []).append(entry)
@@ -4117,32 +4154,22 @@ class VmdSceneCollector:
                             "Bake Timeline morph metadata has duplicate controller index "
                             f"{index}: {providers}"
                         )
-                    duplicate_names = sorted(
-                        name
-                        for name, entries in metadata_by_name.items()
-                        if len(entries) != 1
-                    )
-                    if duplicate_names:
-                        name = duplicate_names[0]
-                        providers = sorted(
-                            str(getattr(entry, "node", ""))
-                            for entry in metadata_by_name[name]
-                        )
-                        raise ValueError(
-                            "Bake Timeline morph metadata has duplicate controller name "
-                            f"{name!r}: {providers}"
-                        )
 
+                written_attrs = {}
                 for index, entries in sorted(metadata_by_index.items()):
                     if len(entries) != 1:
                         continue
                     entry = entries[0]
-                    if len(metadata_by_name.get(str(entry.name), ())) != 1:
-                        continue
                     attr = f"inputWeight[{index}]"
                     source_frames = _key_times(controller, (attr,))
                     if source_frames or bake_timeline_dense_sampling:
-                        channels.append((controller, attr, str(entry.name), source_frames))
+                        # VMD addresses morphs by name only, so morphs sharing a
+                        # name get one track: the first one in PMX order.
+                        written_attr = written_attrs.setdefault(str(entry.name), attr)
+                        if written_attr == attr:
+                            channels.append((controller, attr, str(entry.name), source_frames))
+                        else:
+                            same_name_channels.append((controller, attr, str(entry.name), index))
                         controller_nodes.add(controller)
                         controller_channel_morph_types[(controller, attr)] = str(
                             getattr(entry, "morph_type", "") or ""
@@ -4408,15 +4435,26 @@ class VmdSceneCollector:
                 if morph_channel_sampler is not None:
                     native_morph_samples = morph_channel_sampler.sample_dense_scalar_channels(
                         sample_times, [(str(name), str(node), str(attr))
-                                       for node, attr, name, _frames, _direct in channels])
+                                       for node, attr, name, _frames, _direct in channels]
+                        + [(f"{node}.{attr}", node, attr) for node, attr, *_ in same_name_channels])
                     self._diagnostics["native_morph_sampler"] = dict(native_morph_samples.diagnostics or {})
                 else:
-                    sampled = {(node, attr): [] for node, attr, *_ in channels}
+                    sampled = {(node, attr): [] for node, attr, *_ in [*channels, *same_name_channels]}
                     with _MayaTimelineReader() as timeline_reader:
                         for frame in sample_times:
                             timeline_reader.set_frame(frame)
-                            for node, attr, *_ in channels:
+                            for node, attr in sampled:
                                 sampled[node, attr].append(_plug_float(node, attr))
+
+                def sampled_values(node, attr, name):
+                    if native_morph_samples is not None:
+                        return native_morph_samples.scalar_track(name).values
+                    return sampled[node, attr]
+
+                for node, attr, name, index in same_name_channels:
+                    written = sampled_values(node, written_attrs[name], name)
+                    if sampled_values(node, attr, f"{node}.{attr}") != written:
+                        self._diagnostics.setdefault("omitted_same_name_morphs", {})[str(index)] = name
             else:
                 sample_index = {}
             offset = float(time_converter(0.))
@@ -4661,8 +4699,8 @@ class VmdSceneCollector:
         with timeline_reader or nullcontext():
             try:
                 for camera in cameras:
-                    interpolation_by_time = (
-                        _camera_interpolation_by_time(camera)
+                    interpolation_by_frame = (
+                        _camera_interpolation_by_frame(camera, time_converter)
                         if preserve_interpolation
                         else {}
                     )
@@ -4694,8 +4732,15 @@ class VmdSceneCollector:
                         )
                     )
                     previous_rigless_distance = None
+                    previous_rotation = None
+                    # The sparse importer parents the camera to its rotating target.
+                    uses_orbit_rig = bool(
+                        camera_target
+                        and cmds.ls(camera_target, long=True)
+                        == cmds.listRelatives(camera, parent=True, fullPath=True)
+                    )
                     keyed_frames = (
-                        sorted(set(dense_frame_samples))
+                        _vmd_frame_sample_times(dense_frame_samples, time_converter)
                         if dense_sample
                         and dense_frame_samples is not None
                         else _filter_frame_range(
@@ -4749,6 +4794,15 @@ class VmdSceneCollector:
                                 (forward.x, forward.y, forward.z),
                                 (up.x, up.y, up.z),
                             )
+                            if uses_orbit_rig:
+                                previous_rotation = (
+                                    math.radians(read_value(camera_target, "rotateX", frame_number)),
+                                    math.radians(read_value(camera_target, "rotateY", frame_number)),
+                                    -math.radians(read_value(camera, "rotateZ", frame_number)),
+                                )
+                            if previous_rotation is not None:
+                                rotation = unwrap_mmd_camera_rotation(rotation, previous_rotation)
+                            previous_rotation = rotation
                             viewing_angle = _camera_viewing_angle(
                                 camera, camera_shape, frame_number, read_value
                             )
@@ -4796,6 +4850,9 @@ class VmdSceneCollector:
                                 (forward.x, forward.y, forward.z),
                                 (up.x, up.y, up.z),
                             )
+                            if previous_rotation is not None:
+                                rotation = unwrap_mmd_camera_rotation(rotation, previous_rotation)
+                            previous_rotation = rotation
                             viewing_angle = _camera_viewing_angle(
                                 camera, camera_shape, frame_number, read_value
                             )
@@ -4895,8 +4952,8 @@ class VmdSceneCollector:
                             "distance": distance,
                             "position": position,
                             "rotation": rotation,
-                            "interpolation": interpolation_by_time.get(
-                                float(frame_number),
+                            "interpolation": interpolation_by_frame.get(
+                                vmd_frame_number,
                                 _DEFAULT_CAMERA_INTERPOLATION,
                             ),
                             "viewing_angle": viewing_angle,
@@ -4943,7 +5000,7 @@ class VmdSceneCollector:
                     _key_times(color_node, color_attrs)
                 )
                 keyed_frames = (
-                    sorted(set(dense_frame_samples))
+                    _vmd_frame_sample_times(dense_frame_samples, time_converter)
                     if dense_sample
                     and dense_frame_samples is not None
                     else _filter_frame_range(
@@ -5108,6 +5165,22 @@ class VmdSceneCollector:
             if value:
                 return str(value)
         return str(target_model or "")
+
+    def _joints_with_vmd_names(self, joints: Sequence[str]) -> list[str]:
+        """Drop and record joints whose names VMD cannot hold.
+
+        Maya ASCII scenes replace characters outside CP932 with ``?``, so
+        different bones can come back with one name.
+        """
+        names = {joint: self._mmd_bone_name(joint) for joint in joints}
+        counts = Counter(names.values())
+        kept = []
+        for joint, name in names.items():
+            if _is_vmd_name(name) and not ("?" in name and counts[name] > 1):
+                kept.append(joint)
+            else:
+                self._diagnostics.setdefault("omitted_unencodable_bones", []).append(name)
+        return kept
 
     def _mmd_bone_name(self, joint: str) -> str:
         if _has_attr(joint, ATTR_MMD_BONE_NAME):
@@ -5395,6 +5468,18 @@ def _scene_maya_time_to_vmd_frame():
 def _vmd_frame_number(maya_time: float, time_converter) -> int:
     """Convert a Maya time to one integer VMD frame number."""
     return int(round(float(time_converter(maya_time))))
+
+
+def _vmd_frame_sample_times(maya_frames: Iterable[float], time_converter) -> list[float]:
+    """Return the Maya times of every whole VMD frame covering a dense range."""
+    samples = sorted(set(maya_frames))
+    if not samples:
+        return samples
+    offset = float(time_converter(0.0))
+    rate = float(time_converter(1.0)) - offset
+    first = math.floor(float(time_converter(samples[0])) + 1e-6)
+    last = math.ceil(float(time_converter(samples[-1])) - 1e-6)
+    return [(frame - offset) / rate for frame in range(first, last + 1)]
 
 
 def _deduplicate_frames(frames: Iterable[dict], key_fields: Sequence[str]) -> list[dict]:
@@ -6050,8 +6135,8 @@ def _light_color_source(light: str) -> tuple[str, tuple[str, str, str]]:
     raise RuntimeError(f"MMD light {light} has no supported color channels")
 
 
-def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
-    """Read optional sparse-import interpolation without making it mandatory."""
+def _camera_interpolation_by_frame(camera: str, time_converter) -> dict[int, bytes]:
+    """Read optional sparse-import interpolation by VMD frame number."""
     if not _has_attr(camera, _ATTR_MMD_CAMERA_INTERPOLATION_JSON):
         return {}
     try:
@@ -6062,17 +6147,22 @@ def _camera_interpolation_by_time(camera: str) -> dict[float, bytes]:
         return {}
     if not isinstance(payload, Mapping) or payload.get("schema_version") != 1:
         return {}
-    result: dict[float, bytes] = {}
+    result: dict[int, bytes] = {}
     for record in payload.get("frames") or ():
         if not isinstance(record, Mapping):
             continue
         try:
-            maya_time = float(record["maya_time"])
+            seconds = record.get("seconds")
+            vmd_frame = (
+                float(time_converter(float(record["maya_time"])))
+                if seconds is None
+                else float(seconds) * 30.0
+            )
             interpolation = bytes(record["bytes"])
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
-        if math.isfinite(maya_time) and maya_time >= 0 and len(interpolation) == 24:
-            result[maya_time] = interpolation
+        if math.isfinite(vmd_frame) and vmd_frame >= 0 and len(interpolation) == 24:
+            result[int(round(vmd_frame))] = interpolation
     return result
 
 

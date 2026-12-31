@@ -1,7 +1,8 @@
 """Pure contracts for the UUID-authoritative Control Rig Manager surface."""
 
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
+from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 from tests.common.maya_stub import install_headless_ui_stubs
@@ -136,6 +137,17 @@ def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
         assert "Time Editor clips" in str(error)
 
 
+def test_setup_is_refused_while_humanik_drives_the_model():
+    manager = _manager()
+    with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
+        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        return_value=SimpleNamespace(blocked="control_rig"),
+    ):
+        manager.perform_action("setup")
+    build.assert_not_called()
+    assert manager._set_status.call_args.kwargs["error"].reason_code == "rig_humanik"
+
+
 def test_show_manager_reuses_one_modeless_instance(monkeypatch):
     monkeypatch.setattr(ControlRigManagerWindow, "__init__", lambda self, **_kwargs: None)
     for method in ("refresh", "show", "raise_", "activateWindow"):
@@ -162,6 +174,16 @@ def test_status_message_stays_inside_the_manager():
     manager._set_status("status_transition")
 
     manager.message_label.setText.assert_called_once_with("operation complete")
+
+
+class BakeStatusTests(TestCase):
+    def test_bake_status_only_reaches_the_selected_model(self):
+        manager = _manager()
+        manager._cmds.ls.side_effect = lambda root, **kwargs: [root + "-uuid"]
+        manager.show_bake_status("other", "other hair")
+        manager.message_label.setText.assert_not_called()
+        manager.show_bake_status("model", "hair IK")
+        manager.message_label.setText.assert_called_once_with("hair IK")
 
 
 def test_manager_has_no_internal_metadata_or_diagnostics_surface():

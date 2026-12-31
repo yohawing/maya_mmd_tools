@@ -10,6 +10,7 @@ Phase 1 以降:
 
 from __future__ import annotations
 
+import hashlib
 import math
 from functools import partial
 import struct
@@ -229,6 +230,7 @@ class VmdConverter:
         self.use_vmd_rotation_time_curve = False
         self._rotation_time_curve_records: List[Dict[str, Any]] = []
         self.anim_layer = None  # 現在のアニメーションレイヤー名
+        self._replacing_layer = False
         self._reuse_cleared_anim_layer = False
         self._cleared_anim_layer_position = None
         self.use_animation_layers = True  # アニメーションレイヤーの使用フラグ
@@ -264,6 +266,7 @@ class VmdConverter:
             bone_index_to_joint=getattr(self, "bone_index_to_joint", {}),
             bone_bind_poses=self._bone_bind_poses,
             failed_bones=self._failed_bones,
+            replacing_layer=self._replacing_layer,
             use_animation_layers=self.use_animation_layers,
             anim_layer=self.anim_layer,
             motion_scale=self.motion_scale,
@@ -598,27 +601,6 @@ class VmdConverter:
         # refuse fail-closed while target_model is a HumanIK TARGET preview
         # or has an active Control Rig, with no implicit mode switching.
         self._enforce_humanik_import_gate(target_model)
-        registered_sparse_frames = self._resolve_registered_sparse_frames(
-            vmd_data=vmd_data,
-            vmd_bytes=vmd_bytes,
-            pmx_bytes=pmx_bytes,
-            pmx_path=pmx_path,
-            target_namespace=target_namespace,
-            target_model=target_model,
-            bake_mode=bake_mode,
-            create_mmd_control_rig=create_mmd_control_rig,
-            profile=profile,
-        )
-        control_rig_transaction = None
-        if create_mmd_control_rig:
-            control_rig_transaction = self._prepare_mmd_control_rig_import(
-                target_model,
-                profile,
-                vmd_data=vmd_data,
-                target_namespace=target_namespace,
-                clear_existing_motion=clear_existing_motion,
-                layer_name=layer_name,
-            )
         if reduce_bake_keys and not self._preflight_reduced_bake_keys(
             vmd_data=vmd_data,
             vmd_bytes=vmd_bytes,
@@ -627,14 +609,43 @@ class VmdConverter:
             target_namespace=target_namespace,
             bake_mode=bake_mode,
         ):
-            if control_rig_transaction is not None:
-                failure = MMDImportException(
-                    "MMD Control Rig import preflight failed",
-                    reason_code="control_rig_import_preflight_failed",
-                )
-                rollback_error = self._rollback_mmd_control_rig_import(control_rig_transaction)
-                self._raise_control_rig_import_failure(profile, failure, rollback_error)
             return False
+        removed_follow_count = 0
+        if getattr(vmd_data, "bone_frames", None):
+            from .authored_follow_rig import remove_authored_follow_rig
+
+            # Undo must not restore live grants on top of the imported keys.
+            undo_was_enabled, refresh_suspended = self._suspend_import_scene_updates()
+            try:
+                removed_follow_count = remove_authored_follow_rig(target_model)
+            finally:
+                self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
+        control_rig_transaction = None
+        try:
+            registered_sparse_frames = self._resolve_registered_sparse_frames(
+                vmd_data=vmd_data,
+                vmd_bytes=vmd_bytes,
+                pmx_bytes=pmx_bytes,
+                pmx_path=pmx_path,
+                target_namespace=target_namespace,
+                target_model=target_model,
+                bake_mode=bake_mode,
+                create_mmd_control_rig=create_mmd_control_rig,
+                profile=profile,
+            )
+            if create_mmd_control_rig:
+                control_rig_transaction = self._prepare_mmd_control_rig_import(
+                    target_model,
+                    profile,
+                    vmd_data=vmd_data,
+                    target_namespace=target_namespace,
+                    clear_existing_motion=clear_existing_motion,
+                    layer_name=layer_name,
+                )
+        except Exception:
+            self._restore_authored_follow_rig(target_model, removed_follow_count)
+            raise
+        converted = False
         import_start_time = None
         anim_layer_selection = None
         undo_was_enabled = True
@@ -748,10 +759,31 @@ class VmdConverter:
                 and not (import_context.create_mmd_control_rig and import_context.clear_existing_motion)
             )
 
+            # Names are user-editable. Match only the layer created by this
+            # model's last import, even if a user has duplicated that layer.
+            motion_id = None
+            previous_layer = None
+            if (use_animation_layers_for_import and import_context.vmd_bytes and motion_kind in {"model", "mixed"}
+                    and cmds.objExists(target_model)):
+                digest = hashlib.sha256(import_context.vmd_bytes).hexdigest()
+                motion_id = f"{cmds.ls(target_model, uuid=True)[0]}:{digest}"
+                last_motion = f"{target_model}.mmdLastVmdLayer"
+                if (not import_context.clear_existing_motion
+                        and cmds.objExists(f"{target_model}.mmdSecondaryControls")
+                        and cmds.objExists(last_motion)):
+                    previous_id, _, layer_id = cmds.getAttr(last_motion).rpartition(":")
+                    if previous_id == motion_id:
+                        matches = cmds.ls(layer_id, type="animLayer") or []
+                        if len(matches) == 1:
+                            previous_layer = matches[0]
+
             # アニメーションレイヤーの作成
+            self._replacing_layer = previous_layer is not None
             if use_animation_layers_for_import:
                 with vmd_profile.scope("anim_layer_create"):
-                    if (
+                    if previous_layer:
+                        self.anim_layer = previous_layer
+                    elif (
                         self._reuse_cleared_anim_layer
                         and cmds.objExists(import_context.layer_name)
                         and cmds.nodeType(import_context.layer_name) == "animLayer"
@@ -914,7 +946,12 @@ class VmdConverter:
             self._discard_mmd_control_rig_detached_motion_curves(
                 {"detached_motion_curve_nodes": detached_motion_curves}
             )
+            if motion_id and not previous_layer:
+                if not cmds.objExists(last_motion):
+                    cmds.addAttr(target_model, longName="mmdLastVmdLayer", dataType="string", hidden=True)
+                cmds.setAttr(last_motion, f"{motion_id}:{cmds.ls(self.anim_layer, uuid=True)[0]}", type="string")
             self.logger.info("VMD animation conversion completed")
+            converted = True
             return True
 
         except MMDImportException as exc:
@@ -942,8 +979,25 @@ class VmdConverter:
                 self._raise_control_rig_import_failure(import_context.profile, failure, rollback_error, cause=e)
             return False
         finally:
+            if not converted:
+                self._restore_authored_follow_rig(target_model, removed_follow_count)
             self._current_import_live_rig_target = False
             self._restore_anim_layer_selection(anim_layer_selection)
+            self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
+
+    def _restore_authored_follow_rig(self, target_model: str, removed_count: int) -> None:
+        """Rebuild the rotation grants that a failed import removed."""
+        if not removed_count:
+            return
+        from .authored_follow_rig import build_authored_follow_rig
+
+        undo_was_enabled, refresh_suspended = self._suspend_import_scene_updates()
+        try:
+            build_authored_follow_rig(target_model)
+        except Exception:
+            # Keep the import failure as the reported error.
+            self.logger.error("Could not restore the rotation grants after the failed import", exc_info=True)
+        finally:
             self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
 
     def _with_evaluated_unrigged_bone_frames(self, import_context: VmdImportContext, bone_frames, vmd_bytes):

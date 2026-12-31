@@ -11,6 +11,7 @@ from unittest.mock import patch
 import maya.cmds as cmds
 import maya.api.OpenMaya as om
 
+from mmd_tools.converters.light_converter import create_mmd_light_controller
 import mmd_tools.converters.vmd_camera_animation as vmd_camera_animation_module
 from mmd_tools.converters.vmd_camera_animation import (
     maya_camera_eye_from_vmd_state,
@@ -140,6 +141,101 @@ class TestVmdCameraScene(MayaTestBase):
             [frame["interpolation"] for frame in exported],
             [expected[0], expected[30]],
         )
+
+    def test_camera_interpolation_survives_scene_frame_rates(self):
+        """Interpolation follows its VMD key at 24 fps and after a rate change."""
+        from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame
+
+        source = []
+        for frame_number in range(60):
+            frame = VmdCameraFrame()
+            frame.frame_number = frame_number
+            frame.position = (frame_number / 10.0, 2.0, -3.0)
+            frame.rotation = (0.1, 0.2, 0.3)
+            frame.distance = -25.0
+            frame.viewing_angle = 45
+            frame.perspective = 0
+            frame.interpolation = bytes((frame_number + index) % 128 for index in range(24))
+            source.append(frame)
+        cmds.currentUnit(time="film")
+        self.converter.fps = 24.0
+
+        self.assertTrue(self.converter._convert_camera_animation(source))
+
+        camera = self.converter._get_or_create_camera()
+        for unit in ("film", "ntscf"):
+            cmds.currentUnit(time=unit)
+            exported = VmdSceneCollector().collect_camera_frames([camera], preserve_interpolation=True)
+            with self.subTest(unit=unit):
+                self.assertEqual(
+                    [(frame["frame_number"], frame["interpolation"]) for frame in exported],
+                    [(frame.frame_number, frame.interpolation) for frame in source],
+                )
+
+    def test_bake_samples_camera_and_light_once_per_vmd_frame(self):
+        """Dense bakes sample at VMD frame times for any scene frame rate."""
+        camera = cmds.camera(name="plain_camera")[0]
+        light = create_mmd_light_controller()
+        for unit, fps in (("film", 24), ("ntscf", 60)):
+            cmds.currentUnit(time=unit)
+            last = fps // 3
+            for node, attr in ((camera, "translateX"), (light, "rotateY")):
+                cmds.cutKey(node, attribute=attr)
+                # One unit per VMD frame.
+                cmds.setKeyframe(node, attribute=attr, time=0, value=0, inTangentType="linear", outTangentType="linear")
+                cmds.setKeyframe(node, attribute=attr, time=last, value=10, inTangentType="linear", outTangentType="linear")
+            options = {"dense_sample": True, "dense_frame_samples": list(range(last + 1)), "timeline_evaluation": True}
+            with self.subTest(unit=unit):
+                frames = VmdSceneCollector().collect_camera_frames([camera], **options)
+                self.assertEqual([frame["frame_number"] for frame in frames], list(range(11)))
+                for frame in frames:
+                    self.assertAlmostEqual(frame["position"][0], frame["frame_number"], places=4)
+                lights = VmdSceneCollector().collect_light_frames([light], **options)
+                self.assertEqual([frame["frame_number"] for frame in lights], list(range(11)))
+                for frame in lights:
+                    x, _y, z = frame["position"]
+                    self.assertAlmostEqual(abs(math.degrees(math.atan2(x, z))) % 180.0, frame["frame_number"], places=3)
+
+    def test_camera_export_keeps_turns_beyond_half_a_revolution(self):
+        """Preserve Keys keeps full turns, so the motion between keys survives."""
+        from mmd_tools.core.vmd_data.camera_frame import VmdCameraFrame
+
+        rotations = {
+            0: (0.0, 0.0, 0.0),
+            30: (0.1, 4.0 * math.pi, 0.3),
+            60: (1.8, -4.0, 6.5),
+            90: (math.pi / 2.0, 0.4, 0.2),
+        }
+        source = []
+        for frame_number, rotation in rotations.items():
+            frame = VmdCameraFrame()
+            frame.frame_number = frame_number
+            frame.rotation = rotation
+            frame.distance = -25.0
+            frame.viewing_angle = 45
+            source.append(frame)
+
+        self.assertTrue(self.converter._convert_camera_animation(source))
+        camera = self.converter._get_or_create_camera()
+        exported = VmdSceneCollector().collect_camera_frames(
+            [camera], preserve_interpolation=True, time_converter=float
+        )
+
+        self.assertEqual([frame["frame_number"] for frame in exported], list(rotations))
+        for frame in exported:
+            for actual, expected in zip(frame["rotation"], rotations[frame["frame_number"]]):
+                self.assertAlmostEqual(actual, expected, places=5)
+
+    def test_baked_plain_camera_rotation_has_no_wraparound(self):
+        """A Maya camera turning past 180 degrees exports a continuous yaw."""
+        camera = cmds.camera()[0]
+        cmds.setKeyframe(camera, attribute="rotateY", time=0, value=170)
+        cmds.setKeyframe(camera, attribute="rotateY", time=10, value=190)
+        frames = VmdSceneCollector().collect_camera_frames(
+            [camera], dense_sample=True, dense_frame_samples=list(range(11))
+        )
+        yaws = [frame["rotation"][1] for frame in frames]
+        self.assertLess(max(abs(b - a) for a, b in zip(yaws, yaws[1:])), 0.2)
 
     def test_convert_camera_animation(self):
         """カメラアニメーション変換テスト"""

@@ -62,6 +62,7 @@ class VmdBoneAnimationContext:
     bone_index_to_joint: Mapping[int, str]
     bone_bind_poses: Mapping[str, Tuple[float, float, float]]
     failed_bones: MutableSet[str]
+    replacing_layer: bool
     use_animation_layers: bool
     anim_layer: Optional[str]
     motion_scale: float

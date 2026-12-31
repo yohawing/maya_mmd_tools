@@ -7,6 +7,7 @@ explicitly opt out of native parser policy.
 
 import os
 import struct
+from io import BytesIO
 from typing import TYPE_CHECKING, Optional
 
 from mmd_tools.core import utils
@@ -15,16 +16,65 @@ from ..exceptions import MMDParseException
 from .bone import PmxBone
 from .display_frame import PmxDisplayFrame
 from .face import PmxFace
-from .header import is_pmx_21_or_later
+from .header import PmxHeader, is_pmx_21_or_later
 from .joint import PmxJoint
 from .material import PmxMaterial
-from .morph import PmxMorph
+from .morph import PmxMorph, PmxMorphType
 from .rigid_body import PmxRigidBody
 from .soft_body import PmxSoftBody
 from .vertex import PmxVertex
 
 if TYPE_CHECKING:
     from . import PmxData
+
+
+def replace_zero_bone_morph_rotations(pmx_bytes: bytes) -> bytes:
+    """Return PMX bytes whose all-zero bone morph rotations are identity.
+
+    Some editors write (0, 0, 0, 0) for a bone morph that only translates.  The
+    native runtime rejects the whole model for it.  The input object itself is
+    returned when there is nothing to replace.
+    """
+    f = BytesIO(pmx_bytes)
+    header = PmxHeader()
+    header.parse(f)
+    encoding = header.encoding
+
+    def count() -> int:
+        return struct.unpack("<I", f.read(4))[0]
+
+    for _ in range(count()):
+        PmxVertex(header.bone_index_size, header.additional_uv).parse(f, header.version)
+    f.seek(count() * header.vertex_index_size, os.SEEK_CUR)
+    for _ in range(count()):
+        f.seek(count(), os.SEEK_CUR)
+    for index in range(count()):
+        PmxMaterial(header.texture_index_size, encoding, material_index=index).parse(f)
+    for _ in range(count()):
+        PmxBone(header.bone_index_size, encoding).parse(f)
+
+    patched = None
+    row_size = header.bone_index_size + 28
+    for _ in range(count()):
+        morph = PmxMorph(
+            header.vertex_index_size,
+            header.material_index_size,
+            header.bone_index_size,
+            header.morph_index_size,
+            header.rigid_body_index_size,
+            encoding,
+        )
+        morph.parse(f)
+        if morph.morph_type != PmxMorphType.BoneMorph:
+            continue
+        rows_start = f.tell() - len(morph.offsets) * row_size
+        for row, offset in enumerate(morph.offsets):
+            if any(offset["rotation"]):
+                continue
+            if patched is None:
+                patched = bytearray(pmx_bytes)
+            struct.pack_into("<f", patched, rows_start + (row + 1) * row_size - 4, 1.0)
+    return pmx_bytes if patched is None else bytes(patched)
 
 
 def parse_pmx_file_legacy(file_path: str, target: Optional["PmxData"] = None) -> "PmxData":

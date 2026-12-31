@@ -7,6 +7,7 @@ import re
 from maya import cmds
 from maya.api import OpenMaya as om, OpenMayaAnim as oma
 
+from .exceptions import rig_refusal
 from .logger import get_logger
 
 logger = get_logger(__name__)
@@ -56,10 +57,10 @@ def is_time_editor_driven(root=None):
 def require_direct_rig_edit(root):
     """Rewiring clip-driven controls can silently discard their motion."""
     if is_time_editor_driven(root):
-        raise ValueError(
+        raise rig_refusal(ValueError(
             "This model is driven by Time Editor clips. "
             "Remove its clips in the Time Editor first, then try again"
-        )
+        ), "rig_time_editor")
 
 
 def clip_import_blocker(root):

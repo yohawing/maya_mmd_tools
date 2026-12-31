@@ -111,7 +111,7 @@ class VmdData:
 
                         # ik_statesの可変長部分を読み込む
                         for _ in range(frame.ik_count):
-                            ik_name = f.read(20).split(b"\x00")[0].decode("shift_jis")
+                            ik_name = utils.decodePMDString(f.read(20))
                             show_flag = struct.unpack("<B", f.read(1))[0]
                             frame.ik_states.append((ik_name, show_flag))
                         self.ik_show_hide_frames.append(frame)

@@ -91,6 +91,10 @@ To return to the original connections while keeping the control rig, click `Rest
 
 If you no longer need the control rig, click `Delete rig` (2 in the image). This restores the original connections and then deletes the control rig.
 
+Restoring or deleting the rig discards edits made without animation layers. Edits on animation layers are preserved.
+
+After you create physics controls, reloading the same VMD replaces the last imported motion and keeps any layers you added yourself.
+
 ## Hand-animate physics bones [#物理で動くボーンを手付けする]
 
 You can also create controllers for bones driven by physics, such as hair and skirts. This works on models that have a control rig set up.

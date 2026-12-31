@@ -7,6 +7,7 @@ The imported skeleton hierarchy and solver-owned output joints are untouched.
 
 from __future__ import annotations
 
+from collections import deque
 from contextlib import contextmanager
 import json
 import math
@@ -15,6 +16,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
+from .exceptions import rig_refusal
 from mmd_tools.core.animation_curve_snapshot import (
     capture_animation_curve_payload as _capture_animation_curve_payload,
     clear_animation_curve_keys as _clear_animation_curve_keys,
@@ -142,6 +144,35 @@ def control_rig_edit_routes_for_joints(joints, *, cmds_module=None) -> Dict[str,
                 if channel in _CHANNELS:
                     routes.setdefault(joint, {})[channel] = (control, channel)
     return routes
+
+
+def control_rig_edit_translate_baselines(*, cmds_module=None) -> Dict[str, float]:
+    """Map control plugs in EDIT to the joint translation that reads as zero.
+
+    Setup zeroes controllers at the displayed frame, so this is the bind
+    position only when the joint had no motion at that frame.
+    """
+    cmds = cmds_module or maya_cmds()
+    baselines: Dict[str, float] = {}
+    for root in cmds.ls(
+        f"*.{ATTR_MMD_CONTROL_RIG_JSON}", objectsOnly=True, long=True, recursive=True
+    ) or []:
+        metadata = read_mmd_control_rig_metadata(str(root), cmds_module=cmds)
+        if not metadata or metadata.get("owner") != CONTROL_RIG_CONTROL_OWNED:
+            continue
+        for row in (metadata.get("journal") or {}).get("channels", ()):
+            if "translateBaseline" in row:
+                try:
+                    plug = _resolve_plug_reference(cmds, row.get("controlRef"), "control channel")
+                    baseline = _translate_baseline(row)
+                    if row.get("translateBaselineTargetRef"):
+                        # A layer route offsets only the layer; the rest is the blend's lower input.
+                        blend = _resolve_uuid(cmds, row["translateBaselineTargetRef"]["nodeUuid"])
+                        baseline += float(cmds.getAttr(f"{blend}.inputA"))
+                except MmdControlRigBuildError:
+                    continue  # Another model's rig may be damaged.
+                baselines[plug] = baseline
+    return baselines
 
 
 def resolve_control_rig_direct_vmd_export_routes(
@@ -406,6 +437,9 @@ def control_rig_edit_authoring_bases_for_joints(
     route. Complete IK-link ``inputRotateElement`` and optional primary-twist
     Append inputs are valid authored XYZ routes because EDIT installs their
     reciprocal live basis converters.
+
+    Motion that was keyed before Setup can keep its curves in bone space with
+    no converter, so a role recorded without a live converter has no basis here.
     """
 
     cmds = cmds_module or maya_cmds()
@@ -425,8 +459,12 @@ def control_rig_edit_authoring_bases_for_joints(
         if not metadata or metadata.get("owner") != CONTROL_RIG_CONTROL_OWNED:
             continue
         bases = metadata.get("authoringBases") or {}
+        converters = metadata.get("rotationConverters")
+        converted = {row.get("controlNodeUuid") for row in converters or ()}
         for role, binding in metadata.get("bindings", {}).items():
             if not isinstance(binding, Mapping):
+                continue
+            if converters is not None and metadata.get("controls", {}).get(role) not in converted:
                 continue
             is_twist = bool(binding.get("twistController")) or str(role) in {
                 "left_arm_twist",
@@ -712,6 +750,8 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
     }
     operations: List[Tuple[str, str, str]] = []
     created_curve_nodes: List[str] = []
+    duplicated_sources: Dict[str, str] = {}
+    quaternion_curves: Set[str] = set()
     curve_representations = _curve_representations(metadata)
     journal: Dict[str, Any] = {
         "channels": [],
@@ -725,13 +765,9 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
     translate_nodes = {}
     transaction_plugs = _entry_transaction_plugs(cmds, metadata, controls)
     try:
-        layer_journal = capture_mmd_control_rig_anim_layers(
-            cmds,
-            root,
-            None,
-        )
+        layer_journal = capture_mmd_control_rig_anim_layers(cmds, root, None)
     except MmdControlRigAnimLayerError as exc:
-        raise MmdControlRigBuildError(str(exc)) from exc
+        raise rig_refusal(MmdControlRigBuildError(str(exc)), getattr(exc, "reason_code", None)) from exc
     layer_blend_plugs = tuple(
         str(route["blend"])
         for route in (layer_journal.get("routes", {}) or {}).values()
@@ -935,9 +971,18 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                     source = str(incoming[0]) if incoming else None
                     duplicated_control_source = False
                     if source and control_source is None:
-                        control_source = _duplicate_animation_source(
-                            cmds, source, created_curve_nodes
-                        )
+                        if source not in duplicated_sources:
+                            _duplicate_quaternion_siblings(
+                                cmds,
+                                source,
+                                target,
+                                created_curve_nodes,
+                                duplicated_sources,
+                                quaternion_curves,
+                            )
+                        control_source = duplicated_sources.pop(
+                            source, None
+                        ) or _duplicate_animation_source(cmds, source, created_curve_nodes)
                         duplicated_control_source = True
                     elif source and control_source is not None:
                         # A previous EDIT/BAKE cycle already owns a detached
@@ -1026,11 +1071,17 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                         hidden_when_enabled_controls=hidden_when_enabled_controls,
                     )
 
-            _rebase_new_ik_link_control_curves(
+            for unused in duplicated_sources.values():
+                node = unused.split(".", 1)[0]
+                cmds.delete(node)
+                created_curve_nodes.remove(node)
+            _refresh_rerouted_layer_curves(cmds, journal["channels"])
+            _rebase_new_control_curves(
                 cmds,
                 journal["channels"],
                 created_curve_nodes,
                 curve_representations,
+                quaternion_curves,
             )
             _zero_control_display_offsets(
                 cmds,
@@ -1049,7 +1100,11 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                 share_vmd_rotation_time_curve,
             )
 
-            for group in _rotation_channel_groups(journal["channels"]):
+            for group in _rotation_channel_groups(
+                journal["channels"],
+                include_sampled_direct=True,
+                include_sampled_passthrough=True,
+            ):
                 rows_by_attr = {
                     _rotation_attr_for_target(row["target"]): row for row in group
                 }
@@ -1069,13 +1124,18 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
                 metadata,
                 journal.get("ikVisibilityInverters", ()),
             )
+            created = set(created_curve_nodes)
             for row in curve_representations:
                 row["activeOwner"] = CONTROL_RIG_CONTROL_OWNED
+                # Baking can later replace controlRef with a user-authored curve.
+                if row.get("control") and row["control"].partition(".")[0] in created:
+                    row["createdControlCurveUuid"] = row["controlRef"]["nodeUuid"]
             metadata["curveRepresentations"] = curve_representations
             metadata["animLayerJournal"] = layer_journal
             metadata["routeDiagnostics"] = _route_diagnostics(journal)
             metadata["state"] = CONTROL_RIG_EDIT
             metadata["owner"] = CONTROL_RIG_CONTROL_OWNED
+            _park_rotation_curves(cmds, metadata)
             _write_metadata(cmds, root, metadata)
     except Exception as exc:
         rollback_error = _rollback_enter_edit(
@@ -1098,6 +1158,18 @@ def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str
         _relock_fixed_twist_passthroughs(cmds, locked_twist_plugs)
         cmds.undoInfo(closeChunk=True)
     return metadata
+
+
+def _refresh_rerouted_layer_curves(cmds, rows) -> None:
+    """Drop curve outputs cached while a quaternion XYZ set was half rerouted.
+
+    Maya rewrites the keys of a quaternion-interpolated curve while its siblings
+    are disconnected.  The keys come back once X, Y and Z are reconnected, but a
+    curve with one key has no time input and keeps the intermediate output.
+    """
+    curves = {str(row["source"]) for row in rows if row.get("layerRoute") and row.get("source")}
+    if curves:
+        cmds.dgdirty(*sorted(curves))
 
 
 def _detach_edit_row(cmds, row, rotation_converters) -> bool:
@@ -1201,6 +1273,7 @@ def restore_mmd_control_rig_attached(model_root: str, *, cmds_module=None) -> Di
             metadata["state"] = CONTROL_RIG_ATTACHED
             metadata["owner"] = CONTROL_RIG_MMD_OWNED
             _remove_rotation_converters(cmds, rotation_converters)
+            _park_rotation_curves(cmds, metadata)
             _write_metadata(cmds, root, metadata)
             _remove_translate_baseline_nodes(cmds, ik_rows + channel_rows)
     return metadata
@@ -1223,6 +1296,8 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     if metadata is None:
         return False
     inspect_mmd_control_rig(model_root, cmds_module=cmds)
+    if metadata["state"] == CONTROL_RIG_EDIT:
+        validate_active_arms(cmds, metadata)
     with _undo_chunk(cmds, "Restore and Remove MMD Control Rig"):
         secondary_bone_controls.remove(model_root, cmds)
         restore_mmd_control_rig_attached(model_root, cmds_module=cmds)
@@ -1407,9 +1482,17 @@ def bake_mmd_control_rig(
             metadata["state"] = CONTROL_RIG_BAKED
             metadata["owner"] = CONTROL_RIG_MMD_OWNED
             _remove_rotation_converters(cmds, rotation_converters)
+            _park_rotation_curves(cmds, metadata)
             _write_metadata(cmds, root, metadata)
             _remove_translate_baseline_nodes(cmds, rows)
     return metadata
+
+
+def validate_active_arms(cmds, metadata):
+    from .mmd_control_rig_arm_ik import validate_arm_ik
+
+    return [validate_arm_ik(cmds, metadata, side)
+            for side, arm in metadata.get("armIk", {}).items() if arm.get("active")]
 
 
 @contextmanager
@@ -1420,13 +1503,12 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
     restores the live arm edges if staging or that transaction fails. Helpers
     remain present; successful sample curves become curve representations.
     """
-    active = [side for side, arm in metadata.get("armIk", {}).items() if arm.get("active")]
-    if not active:
+    arms = validate_active_arms(cmds, metadata)
+    if not arms:
         yield ()
         return
-    from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug, validate_arm_ik
+    from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug
 
-    arms = [validate_arm_ik(cmds, metadata, side) for side in active]
     controls = {row["control"]: row for row in rows}
     inputs = []
     twist_axes = []
@@ -1475,10 +1557,10 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
     if bake and frame_range is not None:
         start, end = frame_range
         if any(time < start or time > end for time in source_times):
-            raise MmdControlRigBuildError(
+            raise rig_refusal(MmdControlRigBuildError(
                 "Arm IK partial bake cannot preserve keys outside frame_range; "
                 "bake the full animation range or disable Arm IK first"
-            )
+            ), "arm_bake_full_range")
     sample_times = _dense_sample_times(sorted(times), frame_range)
     if not sample_times:
         sample_times = [float(cmds.currentTime(query=True))]
@@ -1529,9 +1611,8 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
             if bake:
                 # The wrist solver supplies poses on the bake grid. Interpolate
                 # each arm rotation along the same shortest arc used by VMD.
-                for side in active:
-                    plugs = [resolve_arm_plug(cmds, item["controlRef"])
-                             for item in metadata["armIk"][side]["inputs"]]
+                for arm in arms:
+                    plugs = [resolve_arm_plug(cmds, item["controlRef"]) for item in arm["inputs"]]
                     for control in dict.fromkeys(plug.rsplit(".", 1)[0] for plug in plugs):
                         _apply_quaternion_interpolation_to_plugs(cmds, [control + ".rotate" + axis for axis in "XYZ"])
             from .mmd_control_rig_arm_twist import release_auto_twist, set_twist_controls_visible
@@ -1870,9 +1951,9 @@ def _assert_bake_route_supported(
                 for node in {str(attr).split(".", 1)[0] for attr in attrs}
             ):
                 continue
-            raise MmdControlRigBuildError(
+            raise rig_refusal(MmdControlRigBuildError(
                 f"active animLayer is unsupported for control-rig bake: {name}"
-            )
+            ), "rig_layer")
 
     for binding in metadata.get("bindings", {}).values():
         for target in _expanded_authored_plugs(binding, cmds_module=cmds):
@@ -1884,9 +1965,9 @@ def _assert_bake_route_supported(
                 if node_type.startswith("animBlendNode"):
                     if target in supported_routes:
                         continue
-                    raise MmdControlRigBuildError(
+                    raise rig_refusal(MmdControlRigBuildError(
                         f"animBlend input is unsupported for control-rig bake: {source} -> {target}"
-                    )
+                    ), "rig_layer")
 
 
 _BASIS_ATTRIBUTES = tuple(
@@ -2941,6 +3022,52 @@ def _record_curve_representation(
         existing.update(payload)
 
 
+def _park_rotation_curves(cmds, metadata) -> None:
+    """Keep the rotation curves of the inactive owner connected.
+
+    Maya resolves linked quaternion curves through the node they drive. While
+    they drive nothing it reports other key values, and saving writes those.
+    """
+    groups: Dict[Tuple[str, str, str], Dict[str, str]] = {}
+    for row in metadata.get("curveRepresentations", []):
+        target = row.get("targetRef") or {}
+        attribute = str(target.get("attribute") or "")
+        if attribute[-1:] not in {"X", "Y", "Z"}:
+            continue
+        for owner in ("mmdRef", "controlRef"):
+            try:
+                plug = _resolve_plug_reference(cmds, row.get(owner), owner)
+            except MmdControlRigBuildError:
+                continue
+            if cmds.nodeType(plug.split(".", 1)[0]) == "animCurveTA":
+                key = (str(target.get("nodeUuid")), attribute[:-1], owner)
+                groups.setdefault(key, {})[attribute[-1]] = plug
+    detached = [
+        group for group in groups.values()
+        if len(group) == 3
+        and str(cmds.rotationInterpolation(group["X"].split(".", 1)[0], query=True)).startswith("quaternion")
+        and not any(cmds.listConnections(plug, source=False, destination=True) for plug in group.values())
+    ]
+    if not detached:
+        return
+    parked = cmds.ls(metadata.get("curveParkUuid") or [])
+    if parked:
+        node = parked[0]
+    else:
+        node = cmds.createNode("network", name="mmdControlRigCurvePark", skipSelect=True)
+        cmds.addAttr(node, longName="rotation", attributeType="double3", multi=True)
+        for axis in "XYZ":
+            cmds.addAttr(node, longName="rotation" + axis, attributeType="doubleAngle", parent="rotation")
+        uuid = str(cmds.ls(node, uuid=True)[0])
+        metadata["curveParkUuid"] = uuid
+        metadata["nodes"].append({"uuid": uuid, "name": node})
+        metadata["helperNodes"].append(uuid)
+    index = max(cmds.getAttr(node + ".rotation", multiIndices=True) or [-1]) + 1
+    for offset, group in enumerate(detached):
+        for axis, plug in group.items():
+            cmds.connectAttr(plug, f"{node}.rotation[{index + offset}].rotation{axis}")
+
+
 def _capture_curve_snapshots(cmds, plugs):
     snapshots = []
     created = []
@@ -3062,15 +3189,18 @@ def _duplicate_animation_source(cmds, source: str, created_nodes: List[str]) -> 
     if not node or not attribute:
         raise MmdControlRigBuildError(f"invalid animation source: {source}")
     _require_animation_source(cmds, source, source)
-    try:
-        duplicates = cmds.duplicate(node, upstreamNodes=True, returnRootsOnly=True)
-    except Exception:
-        duplicates = []
+    is_curve = str(cmds.nodeType(node)).startswith("animCurve")
+    duplicates = []
+    if not is_curve:
+        try:
+            duplicates = cmds.duplicate(node, upstreamNodes=True, returnRootsOnly=True)
+        except Exception:
+            pass
     if duplicates:
         duplicate = str(duplicates[0])
-    elif str(cmds.nodeType(node)).startswith("animCurve"):
-        # Dependency-only animCurve nodes are not duplicated by Maya's DAG
-        # duplicate command. Create a same-typed node and copy its keys.
+    elif is_curve:
+        # Maya's duplicate command returns nothing for animCurve nodes but may
+        # leave copies behind. Create a same-typed node and copy its keys.
         try:
             duplicate = str(cmds.createNode(cmds.nodeType(node)))
             _copy_animation_curve(cmds, f"{node}.{attribute}", f"{duplicate}.{attribute}")
@@ -3092,6 +3222,36 @@ def _duplicate_animation_source(cmds, source: str, created_nodes: List[str]) -> 
     if not cmds.objExists(plug):
         raise MmdControlRigBuildError(f"duplicated animation source plug is missing: {plug}")
     return plug
+
+
+def _duplicate_quaternion_siblings(
+    cmds,
+    source: str,
+    target: str,
+    created_nodes: List[str],
+    duplicated_sources: Dict[str, str],
+    quaternion_curves: Set[str],
+) -> None:
+    """Clone a quaternion XYZ triplet before any of its channels is detached.
+
+    Maya evaluates the triplet jointly: once one sibling is disconnected, the
+    key values read from the other two are no longer the authored ones.
+    """
+    node = source.split(".", 1)[0]
+    if target[-1:] not in {"X", "Y", "Z"} or cmds.nodeType(node) != "animCurveTA":
+        return
+    if cmds.rotationInterpolation(node, query=True) != "quaternionSlerp":
+        return
+    siblings = [_incoming_plugs(cmds, f"{target[:-1]}{axis}") for axis in "XYZ"]
+    if any(
+        len(incoming) != 1 or cmds.nodeType(incoming[0].split(".", 1)[0]) != "animCurveTA"
+        for incoming in siblings
+    ):
+        return
+    for (sibling,) in siblings:
+        duplicate = _duplicate_animation_source(cmds, sibling, created_nodes)
+        duplicated_sources[sibling] = duplicate
+        quaternion_curves.add(_canonical_node(cmds, duplicate.split(".", 1)[0]))
 
 
 def _create_live_rotation_converters(
@@ -3255,33 +3415,43 @@ def _create_live_rotation_converters(
     return converters
 
 
-def _rebase_new_ik_link_control_curves(
+def _rebase_new_control_curves(
     cmds,
     rows: List[Mapping[str, Any]],
     created_curve_nodes: List[str],
     curve_representations: List[Dict[str, Any]],
+    quaternion_curves: Set[str],
 ) -> None:
-    """Convert first-entry IK-link curves from solver XYZ into control basis.
+    """Convert first-entry rotation curves from bone XYZ into control basis.
 
-    Legacy VMD import owns ``mmdCcdIk.inputRotate`` in solver-local space.
+    Motion loaded before the rig is keyed in joint (or IK solver) local space.
     Entering EDIT duplicates those curves before installing the reciprocal live
     converter.  Only freshly duplicated curves are rebased here; UUID-backed
     control curves from an earlier EDIT/BAKE cycle are already in control space.
+    ``quaternion_curves`` names duplicates whose source used quaternion Slerp.
     """
 
     created = {_canonical_node(cmds, node) for node in created_curve_nodes}
-    for group in _rotation_channel_groups(rows, include_sampled_direct=True):
-        if not all(
-            "ik_link_input" in set(row.get("routeReasons") or ())
-            for row in group
-        ):
-            continue
-        if not group[0].get("authoringBasis"):
-            # Legacy metadata without a persisted display basis retains the
-            # historical direct XYZ route.
-            continue
-        basis = _consistent_rotation_group_basis(group)
-        if basis.quaternion == (0.0, 0.0, 0.0, 1.0):
+    for group in _rotation_channel_groups(
+        rows, include_sampled_direct=True, include_sampled_passthrough=True
+    ):
+        # Mirrors the groups that _create_live_rotation_converters converts.
+        # Legacy metadata without a persisted display basis retains the
+        # historical direct XYZ route.
+        basis = (
+            _consistent_rotation_group_basis(group)
+            if group[0].get("authoringBasis")
+            and all(_supports_live_authoring_basis(row) for row in group)
+            else None
+        )
+        if basis is None or basis.quaternion == (0.0, 0.0, 0.0, 1.0):
+            nodes = [
+                _canonical_node(cmds, str(row["controlSource"]).split(".", 1)[0])
+                for row in group
+                if row.get("controlSource")
+            ]
+            if len(nodes) == 3 and quaternion_curves.issuperset(nodes):
+                _apply_quaternion_interpolation_to_plugs(cmds, nodes)
             continue
         attrs = ("rotateX", "rotateY", "rotateZ")
         rows_by_attr = {
@@ -3323,17 +3493,18 @@ def _rebase_new_ik_link_control_curves(
         if not times:
             times = [float(cmds.currentTime(query=True))]
         source_uses_quaternion = all(
-            str(cmds.rotationInterpolation(node, query=True)) == "quaternionSlerp"
+            node in quaternion_curves
+            or str(cmds.rotationInterpolation(node, query=True)) == "quaternionSlerp"
             for node in curve_nodes
             if node
         )
         if not source_uses_quaternion and len(times) > 1:
-            # Legacy IK-link curves are solver-local Euler channels. Basis
+            # These curves are independent bone-local Euler channels. Basis
             # conjugation does not commute with independent Euler interpolation,
             # so converting only their sparse endpoints changes the evaluated
             # pose between keys. Preserve every authored animation frame before
             # switching the artist-facing XYZ triplet to quaternion Slerp. This
-            # density is intentionally limited to non-identity IK-link routes.
+            # density is intentionally limited to non-identity Euler routes.
             first_frame = int(math.ceil(times[0]))
             last_frame = int(math.floor(times[-1]))
             times = sorted(set(times).union(range(first_frame, last_frame + 1)))
@@ -3621,40 +3792,40 @@ def _plug_reaches_owned_converter(
     )
 
 
-def _plug_reaches_control(
-    cmds, plug: str, control: str, *, _visited: Optional[Set[str]] = None
-) -> bool:
-    """Return whether an incoming wrapper is ultimately driven by ``control``."""
+def _plug_reaches_control(cmds, plug: str, control: str) -> bool:
+    """Return whether an incoming wrapper is ultimately driven by ``control``.
 
-    if _canonical_plug(cmds, plug) == _canonical_plug(cmds, control):
-        return True
+    The control sits a few nodes upstream, so search nearest first instead of
+    walking the rest of the rig behind another input.
+    """
+
     parent, axis = control[:-1], control[-1:].lower()
-    output = str(plug).rsplit(".", 1)[-1]
-    # A baseline sum takes the whole compound; its output axis selects the channel.
-    from_compound = parent.endswith((".translate", ".rotate")) and output[:-1] == "output3D"
-    if from_compound and output[-1] != axis:
-        return False
-    visited = _visited if _visited is not None else set()
-    node = str(plug).split(".", 1)[0]
-    if node in visited or not cmds.objExists(node):
-        return False
-    visited.add(node)
-    try:
-        upstream = cmds.listConnections(
-            node, source=True, destination=False, plugs=True
-        ) or []
-    except Exception:
-        return False
-    if from_compound and any(
-        _canonical_plug(cmds, _skip_unit_conversion(cmds, str(source)))
-        == _canonical_plug(cmds, parent)
-        for source in upstream
-    ):
-        return True
-    return any(
-        _plug_reaches_control(cmds, str(source), control, _visited=visited)
-        for source in upstream
-    )
+    control = _canonical_plug(cmds, control)
+    canonical_parent = _canonical_plug(cmds, parent)
+    pending = deque([str(plug)])
+    visited: Set[str] = set()
+    while pending:
+        plug = pending.popleft()
+        if _canonical_plug(cmds, plug) == control:
+            return True
+        node, _, output = plug.partition(".")
+        output = output.rsplit(".", 1)[-1]
+        # A baseline sum takes the whole compound; its output axis selects the channel.
+        from_compound = parent.endswith((".translate", ".rotate")) and output[:-1] == "output3D"
+        if (from_compound and output[-1] != axis) or node in visited or not cmds.objExists(node):
+            continue
+        visited.add(node)
+        try:
+            upstream = cmds.listConnections(node, source=True, destination=False, plugs=True) or []
+        except Exception:
+            continue
+        if from_compound and any(
+            _canonical_plug(cmds, _skip_unit_conversion(cmds, str(source))) == canonical_parent
+            for source in upstream
+        ):
+            return True
+        pending.extend(str(source) for source in upstream)
+    return False
 
 
 def _skip_unit_conversion(cmds, plug: str) -> str:

@@ -8,6 +8,7 @@ scene mutation happens exclusively after an explicit action button click.
 
 from __future__ import annotations
 
+from ..core.exceptions import rig_refusal
 from ..core.logger import get_logger
 from ..services.scene_model_service import SceneModelService
 from .combo_box_utils import add_combo_item_with_tooltip, configure_model_combo_width
@@ -29,6 +30,7 @@ from .qt_compat import (
     wrapInstance,
 )
 from .translations import UITranslator
+from .translations.translator import rig_error_message
 
 logger = get_logger(__name__)
 
@@ -324,7 +326,7 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core.mmd_control_rig_builder import build_mmd_control_rig
+            from ..core.mmd_control_rig_builder import _undo_chunk, build_mmd_control_rig, remove_mmd_control_rig
             from ..core.mmd_control_rig_motion import (
                 enter_mmd_control_rig_edit,
                 restore_and_remove_mmd_control_rig,
@@ -336,8 +338,22 @@ class ControlRigManagerWindow(QWidget):
 
                 require_direct_rig_edit(root)
             if action == "setup":
-                build_mmd_control_rig(root)
-                metadata = enter_mmd_control_rig_edit(root)
+                from maya import cmds
+
+                from ..core.humanik_retarget import describe_humanik_import_lock
+
+                if describe_humanik_import_lock(root).blocked:
+                    raise rig_refusal(ValueError(
+                        "HumanIK is driving this model. Restore the MMD rig in the HumanIK window first"
+                    ), "rig_humanik")
+                with _undo_chunk(cmds, "Setup MMD Control Rig"):
+                    rig = build_mmd_control_rig(root)
+                    try:
+                        metadata = enter_mmd_control_rig_edit(root)
+                    except Exception:
+                        if rig.created:
+                            remove_mmd_control_rig(root)
+                        raise
             elif action == "restore":
                 metadata = restore_mmd_control_rig_attached(root)
             elif action == "delete":
@@ -494,7 +510,14 @@ class ControlRigManagerWindow(QWidget):
             logger.error("Secondary controller action failed", exc_info=True)
             self._set_status("status_error", error=exc)
 
+    def show_bake_status(self, root: str, message: str) -> None:
+        selected = self.selected_uuid()
+        if selected and selected == self._node_uuid(root):
+            self.message_label.setText(message)
+
     def _set_status(self, key: str, **values) -> None:
+        if "error" in values:
+            values["error"] = rig_error_message(values["error"], self._translator.translate)
         message = self._translator.translate(key, "control_rig_manager")
         try:
             message = message.format(**values)

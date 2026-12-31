@@ -781,12 +781,9 @@ def _assert_mmd_control_rig_interop(
             "HumanIK Control Rig transaction lost its MMD-native ownership lease: "
             f"{current.reason}"
         )
-    if (
-        current.model_root_uuid != snapshot.model_root_uuid
-        or current.present != snapshot.present
-        or current.state != snapshot.state
-        or current.owner != snapshot.owner
-    ):
+    # ``allowed`` already limits the native rig to absent or idle. Adding or
+    # deleting an idle rig is harmless, so only the model identity must match.
+    if current.model_root_uuid != snapshot.model_root_uuid:
         raise RuntimeError(
-            "HumanIK Control Rig transaction MMD-native ownership changed while active"
+            "HumanIK Control Rig transaction MMD model root changed while active"
         )

@@ -1,5 +1,6 @@
 import os
 import traceback
+from pathlib import Path
 
 from maya import cmds
 import maya.api.OpenMaya as om
@@ -384,6 +385,27 @@ def _node_type_registered(type_name: str) -> bool:
         return False
 
 
+def _load_cpp_plugin_first():
+    """Load the C++ plug-in before the Python rig nodes are registered.
+
+    Whichever plug-in registers ``mmdAppend`` and ``mmdCcdIk`` first keeps them,
+    and scenes saved with the C++ nodes lose attributes on the Python ones.
+    """
+    if os.environ.get("MMD_TOOLS_CPP_AUTOLOAD", "1").lower() in {"0", "false", "off", "no"}:
+        return
+    if _node_type_registered("mmdAppend"):
+        return
+    from mmd_tools.core import cpp_plugin_locator
+
+    try:
+        root = Path(mmd_tools.__file__).resolve().parents[1]
+        plugin_path = cpp_plugin_locator.find_plugin_path(cpp_plugin_locator.plugin_candidate_paths([root]))
+        if plugin_path is not None:
+            cpp_plugin_locator.load_plugin(plugin_path, cmds)
+    except Exception as exc:
+        om.MGlobal.displayWarning(f"[MMD] C++ plug-in load failed, using the Python nodes: {exc}")
+
+
 def _soft_check_bone_morph_accum_availability():
     """Soft plugin postcondition for mmdBoneMorphAccum contract.
 
@@ -656,6 +678,8 @@ def initializePlugin(mobject):
 
     try:
         _trace_initialize_step("initialize:start")
+        _load_cpp_plugin_first()
+        _trace_initialize_step("cpp-plugin:done")
         if cmds.about(batch=True) is not True:
             install_mmd_menu()
         _trace_initialize_step("menu:done")

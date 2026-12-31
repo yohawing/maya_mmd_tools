@@ -14,8 +14,9 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from .exceptions import rig_refusal
 from mmd_tools.core.constants import (
     ATTR_MMD_BONE_FLAGS,
     ATTR_MMD_BONE_OFFSET,
@@ -341,7 +342,7 @@ def build_mmd_control_rig(
         raise MmdControlRigBuildError("control-rig spec belongs to a different model root")
     if not rig_spec.can_build_mvp:
         detail = "; ".join(rig_spec.blockers) or "MVP role binding is incomplete"
-        raise MmdControlRigBuildError(f"MMD control rig is not buildable: {detail}")
+        raise rig_refusal(MmdControlRigBuildError(f"MMD control rig is not buildable: {detail}"), "rig_not_buildable")
 
     metadata_before = _raw_metadata(cmds, root)
     created_roots: List[str] = []
@@ -358,9 +359,10 @@ def build_mmd_control_rig(
                 group_kwargs["parent"] = control_group_parent
             control_group = cmds.group(**group_kwargs)
             created_roots.append(control_group)
-            selection_set = cmds.sets(empty=True, name=f"{namespace}Controls_SET")
+            # Maya's sets command drops the namespace on Redo.
+            selection_set = cmds.rename(cmds.sets(empty=True), f"{namespace}Controls_SET")
             created_roots.append(selection_set)
-            scale = _controller_scale(cmds, root)
+            scale = _controller_scale(cmds, [bone.joint for bone in rig_spec.bones])
             display_reference_time = _current_time(cmds)
             controls: Dict[str, str] = {}
             zero_groups: Dict[str, str] = {}
@@ -486,12 +488,22 @@ def build_mmd_control_rig(
             # added afterwards and must never be interpreted as new DAG
             # edges (e.g. groove_ZERO aliasing center_ZERO would otherwise
             # attempt to parent center_ZERO below its own child).
+            node_maps = (controls, zero_groups, aim_spaces)
+            node_uuids = [
+                {role: _node_uuid(cmds, node) for role, node in nodes.items()}
+                for nodes in node_maps
+            ]
             helper_nodes = _parent_zero_groups(
                 cmds,
                 zero_groups,
                 controls,
                 role_joints,
             )
+            # Names shared with another model's rig are DAG paths, which the
+            # parenting above has changed.
+            for nodes, uuids in zip(node_maps, node_uuids):
+                for role, uuid in uuids.items():
+                    nodes[role] = _resolve_uuid_node(cmds, uuid, f"control {role}")
             created_roots.extend(helper_nodes)
             helper_nodes += tuple(display_nodes)
             _fit_foot_ik_shapes(cmds, controls)
@@ -613,6 +625,15 @@ def remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
                 detach_and_delete_vmd_rotation_time_curve(cmds, node)
         if cmds.objExists(control_group):
             cmds.delete(control_group)
+        # Unlike parked quaternion curves, the other detached copies have no
+        # downstream node whose deletion would remove them automatically.
+        rows = metadata.get("curveRepresentations", [])
+        originals = {row["mmdRef"]["nodeUuid"] for row in rows if row.get("mmdRef")}
+        copies = {row["createdControlCurveUuid"] for row in rows if row.get("createdControlCurveUuid")}
+        for identifier in copies - originals:
+            for curve in cmds.ls(identifier, type="animCurve") or []:
+                if not cmds.listConnections(curve, source=False, destination=True):
+                    cmds.delete(curve)
         if cmds.attributeQuery(ATTR_MMD_CONTROL_RIG_JSON, node=root, exists=True):
             cmds.deleteAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
     return True
@@ -1575,6 +1596,8 @@ def _parent_zero_groups(
         Constraint nodes owned by the Control Rig lifecycle.
     """
     helper_nodes = []
+    # Reparenting a zero changes the DAG path of its control.
+    control_uuids = {role: _node_uuid(cmds, node) for role, node in controls.items()}
     for role, zero in zero_groups.items():
         parent_role = _available_parent_role(role, controls)
         concrete_parent = _actual_joint_parent(cmds, role, role_joints)
@@ -1601,7 +1624,7 @@ def _parent_zero_groups(
             helper_nodes.append(str(constraint[0]))
             continue
         if parent_role:
-            cmds.parent(zero, controls[parent_role])
+            cmds.parent(zero, _resolve_uuid_node(cmds, control_uuids[parent_role], f"control {parent_role}"))
     return tuple(helper_nodes)
 
 
@@ -1815,10 +1838,15 @@ def _apply_fallback_role_aliases(
         )
 
 
-def _controller_scale(cmds, root: str) -> float:
+def _controller_scale(cmds, joints: Sequence[str]) -> float:
+    """Size controls from the skeleton height.
+
+    The mesh bounds are not used because some models park unused vertices far
+    away from the body.
+    """
     try:
-        bounds = [float(value) for value in cmds.exactWorldBoundingBox(root)]
-        height = abs(bounds[4] - bounds[1])
+        heights = [cmds.xform(joint, query=True, worldSpace=True, translation=True)[1] for joint in joints]
+        height = max(heights) - min(heights)
         return max(height * 0.04, 0.25)
     except Exception:
         return 1.0

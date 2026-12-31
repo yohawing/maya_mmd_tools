@@ -1,3 +1,4 @@
+import itertools
 import json
 import unittest
 from unittest.mock import Mock, patch
@@ -813,15 +814,21 @@ class TestBoneConverterMaya(unittest.TestCase):
 
     def test_empty_local_axes_warn_once_and_import_without_local_axis(self):
         """Empty axes use ordinary joints and consistent downstream metadata."""
-        for setup_orientation in (True, False):
-            with self.subTest(setup_orientation=setup_orientation):
+        zero = (0.0, 0.0, 0.0)
+        empty_axes = {
+            "both": (zero, zero),
+            "x_only": (zero, (0.0, 0.0, 1.0)),
+            "z_only": ((1.0, 0.0, 0.0), zero),
+        }
+        for (label, (x_axis, z_axis)), setup_orientation in itertools.product(empty_axes.items(), (True, False)):
+            with self.subTest(empty=label, setup_orientation=setup_orientation):
                 bone = PmxBone()
-                bone.name = "empty_axes"
+                bone.name = f"empty_axes_{label}_{setup_orientation}"
                 bone.position = (1.0, 2.0, 3.0)
                 other_flags = int(PmxBoneFlag.ROTATABLE | PmxBoneFlag.OPERATABLE)
                 bone.bone_flag = other_flags | int(PmxBoneFlag.LOCAL_AXIS)
-                bone.x_axis_direction = (0.0, 0.0, 0.0)
-                bone.z_axis_direction = (0.0, 0.0, 0.0)
+                bone.x_axis_direction = x_axis
+                bone.z_axis_direction = z_axis
                 data = Mock(bones=[bone])
 
                 with patch.object(self.converter.logger, "warning") as warning:
@@ -832,7 +839,7 @@ class TestBoneConverterMaya(unittest.TestCase):
                         setup_bone_orientation=setup_orientation, scale=2.0,
                     )
                 warning.assert_called_once()
-                self.assertIn("both zero", warning.call_args[0][0])
+                self.assertIn("axis is zero", warning.call_args[0][0])
                 self.assertEqual(bone.bone_flag, other_flags)
                 joint = joints[0]
                 self.assertEqual(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_FLAGS}"), other_flags)
@@ -844,9 +851,9 @@ class TestBoneConverterMaya(unittest.TestCase):
                     self.assertAlmostEqual(actual, expected)
 
     def test_local_axis_validation_rejects_degenerate_and_non_finite_axes(self):
-        """Zero, parallel, and non-finite LOCAL_AXIS descriptors fail closed."""
+        """Parallel, malformed, and non-finite LOCAL_AXIS descriptors fail closed."""
         invalid_axes = {
-            "zero": ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
+            "zero_and_non_finite": ((0.0, 0.0, 0.0), (0.0, 0.0, float("nan"))),
             "complex_zero_x": ((0j, 0j, 0j), (0.0, 0.0, 0.0)),
             "complex_zero_z": ((0.0, 0.0, 0.0), (0j, 0j, 0j)),
             "parallel": ((1.0, 0.0, 0.0), (2.0, 0.0, 0.0)),
@@ -867,7 +874,6 @@ class TestBoneConverterMaya(unittest.TestCase):
     def test_local_axis_invalid_input_fails_before_public_scene_mutation(self):
         """Invalid LOCAL_AXIS data is rejected before Skeleton or joint creation."""
         invalid_axes = {
-            "zero": ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)),
             "parallel": ((1.0, 0.0, 0.0), (2.0, 0.0, 0.0)),
             "non_finite": ((1.0, 0.0, 0.0), (0.0, float("inf"), 1.0)),
         }

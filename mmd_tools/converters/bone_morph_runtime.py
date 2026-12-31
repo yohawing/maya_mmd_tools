@@ -31,6 +31,7 @@ logger = get_logger(__name__)
 ACCUM_NODE_TYPE = "mmdBoneMorphAccum"
 CCD_IK_NODE_TYPE = "mmdCcdIk"
 APPEND_NODE_TYPE = "mmdAppend"
+PHYSICS_DRIVER_NODE_TYPE = "mmdPhysicsBoneDriver"
 REQUIRED_ACCUM_ATTRS = (
     "contribution",
     "morphOrder",
@@ -361,6 +362,8 @@ def resolve_owned_bone_morph_base_routes(
     )
     claimed_joints = set(candidates) | set(invalid_candidates)
     for canonical_joint in claimed_joints:
+        if _is_physics_driven(canonical_joint):
+            continue
         nodes = candidates.get(canonical_joint, [])
         invalid_nodes = invalid_candidates.get(canonical_joint, [])
         if invalid_nodes:
@@ -643,6 +646,9 @@ def _collect_existing_accumulators() -> Dict[str, str]:
 
 def _remove_accumulator(joint: str, node: str) -> None:
     """Restore pre-morph inputs and delete one owned accumulator."""
+    if _is_physics_driven(joint):
+        cmds.delete(node)
+        return
     for attr_kind, base_name, output_name in (
         ("rotate", "baseRotate", "outputRotate"),
         ("translate", "baseTranslate", "outputTranslate"),
@@ -721,6 +727,8 @@ def _refresh_contributions(node: str, contributions: List[Dict[str, Any]]) -> No
 
 
 def _reroute_joint_inputs_through_accumulator(joint: str, node: str) -> None:
+    if _is_physics_driven(joint):
+        return
     rotate_destination = _destination_upstream_of_append(joint, "rotate")
     translate_destination = _destination_upstream_of_append(joint, "translate")
     _reroute_compound(
@@ -734,6 +742,19 @@ def _reroute_joint_inputs_through_accumulator(joint: str, node: str) -> None:
         base_attr=f"{node}.baseTranslate",
         output_attr=f"{node}.outputTranslate",
         attr_kind="translate",
+    )
+
+
+def _is_physics_driven(joint: str) -> bool:
+    """Return whether live physics owns the joint, leaving its accumulator detached.
+
+    The physics driver replaces the accumulator on the joint, and authored keys
+    belong on the driver's pre-physics inputs like on any other simulated bone.
+    """
+    return any(
+        cmds.nodeType(_split_plug(source)[0]) == PHYSICS_DRIVER_NODE_TYPE
+        for attr_kind in ("translate", "rotate")
+        for source in cmds.listConnections(f"{joint}.{attr_kind}", s=True, d=False, p=True) or []
     )
 
 

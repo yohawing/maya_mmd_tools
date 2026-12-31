@@ -4163,6 +4163,40 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertEqual(morph_evidence[0]["decision"], "omitted_default")
         self.assertEqual(morph_evidence[0]["reason"], "dense_exact_zero")
 
+    def test_bones_whose_names_vmd_cannot_hold_are_left_out(self):
+        # Maya ASCII turns "右侧" and "左侧" into the same "??".
+        names = {"a": "センター", "b": "右侧", "c": "??1", "d": "??1", "e": "??2"}
+        for joint, name in names.items():
+            self.cmds.node_types[joint] = "joint"
+            self.cmds.attrs[joint, ATTR_MMD_BONE_NAME] = name
+        collector = VmdSceneCollector()
+        self.assertEqual(collector._joints_with_vmd_names(list(names)), ["a", "e"])
+        self.assertEqual(
+            collector.diagnostics["omitted_unencodable_bones"], ["右侧", "??1", "??1"]
+        )
+
+    def test_ik_states_whose_names_vmd_cannot_hold_are_left_out(self):
+        self._configure_static_morph(0.5)
+        self.cmds.node_types["model_root"] = "transform"
+        payload = {"frame_number": 0, "visible": True,
+                   "ik_states": [("左侧足ＩＫ", False), ("右足ＩＫ", False)]}
+
+        def collect_ik(*_args, frame_sink, **_kwargs):
+            frame_sink(payload)
+            return []
+
+        with mock.patch.object(
+            VmdSceneCollector, "collect_ik_show_hide_frames", side_effect=collect_ik
+        ):
+            _collector, _result, sink = self._collect_to_sink(
+                {"target_model": "model_root", "export_strategy": "bake_timeline",
+                 "frame_range": (0, 2)},
+                self._timeline_sampler(),
+            )
+
+        ik = [frame["ik_states"] for section, frame in sink.frames if section == "ik"]
+        self.assertEqual(ik, [[("右足ＩＫ", False)]])
+
     def test_public_bake_timeline_omits_unencodable_nonzero_morph_with_diagnostics(self):
         self._configure_static_morph(0.5)
         self.cmds.node_types["model_root"] = "transform"
@@ -4235,26 +4269,33 @@ class TestVmdSceneCollector(unittest.TestCase):
                     timeline_evaluation=True,
                 )
 
-    def test_bake_timeline_duplicate_morph_controller_name_fails_closed(self):
+    def test_bake_timeline_same_name_morphs_write_the_first_one(self):
         self.cmds.node_types["morph_controller"] = "mmdMorphController"
         metadata = [
-            SimpleNamespace(name="same", index=0, node="provider_a"),
-            SimpleNamespace(name="same", index=1, node="provider_b"),
+            SimpleNamespace(name="same", index=index, node=f"provider_{index}")
+            for index in (2, 0, 1)
         ]
+        # Index 1 differs from the written animation only after the exported range.
+        for index, end_weight, later in ((0, 0.5, 0.5), (1, 0.5, 1.0), (2, 1.0, 1.0)):
+            self.cmds.keys["morph_controller", f"inputWeight[{index}]"] = {0.0: 0.25, 2.0: end_weight, 3.0: later}
         with mock.patch.object(
             collector_module, "_morph_controller_for_model", return_value="morph_controller"
         ), mock.patch.object(
             collector_module, "iter_morph_network_metadata", return_value=metadata
         ):
-            with self.assertRaisesRegex(ValueError, "duplicate controller name"):
-                VmdSceneCollector().collect_morph_frames(
-                    [],
-                    target_model="model_root",
-                    start_frame=0,
-                    end_frame=2,
-                    dense_sample=True,
-                    timeline_evaluation=True,
-                )
+            collector = VmdSceneCollector()
+            frames = collector.collect_morph_frames(
+                [],
+                target_model="model_root",
+                start_frame=0,
+                end_frame=2,
+                dense_sample=True,
+                timeline_evaluation=True,
+            )
+        weights = {frame["frame_number"]: frame["weight"] for frame in frames}
+        self.assertEqual(len(weights), len(frames))
+        self.assertEqual((weights[0], weights[2]), (0.25, 0.5))
+        self.assertEqual(collector.diagnostics["omitted_same_name_morphs"], {"2": "same"})
 
     def test_bake_timeline_vertex_controller_owns_duplicate_blendshape_output(self):
         self.cmds.node_types.update(

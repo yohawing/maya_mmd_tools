@@ -58,9 +58,7 @@ def create_auto_twist(cmds, metadata, side, group, joints, direction, target, so
         # The scalar control already uses the PMX fixed axis; auxiliary twist
         # bones continue to inherit through their original PMX grant rates.
         plug = control + ".rotateZ"
-        source = cmds.connectionInfo(plug, sourceFromDestination=True)
-        if source:
-            _require_fk_curve(cmds, source, plug)
+        source = _require_fk_curve(cmds, plug)
         value = cmds.getAttr(plug)
         basis = om.MMatrix(matrix_from_quaternion(metadata["authoringBases"][role]["quaternion"]))
         rotate_axis = om.MEulerRotation(*[math.radians(v) for v in cmds.getAttr(joint + ".rotateAxis")[0]]).asMatrix()
