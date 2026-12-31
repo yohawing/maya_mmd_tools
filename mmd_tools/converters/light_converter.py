@@ -181,9 +181,10 @@ def get_or_create_mmd_light() -> str:
 
 
 def set_mmd_light_direction(direction: Sequence[float], color: Optional[Sequence[float]] = None) -> str:
-    """Point the scene's MMD light and return its transform. The light is created if there is none.
+    """Point the scene's MMD light and return its transform. The light is created if there is none. No key is set.
 
     ``direction`` is the way the light travels, as a vector in Maya world space. ``color`` is RGB from 0 to 1.
+    To animate the light, key ``rotate`` and ``mmd_light_color`` of the transform.
     """
     # Read every value first, so that a bad one leaves the scene as it was.
     x, y, z = (float(value) for value in direction)
