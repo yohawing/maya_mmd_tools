@@ -3010,6 +3010,31 @@ class TestVmdSceneCollector(unittest.TestCase):
         self.assertFalse(scalar_report["bulk_track_api"])
         self.assertGreater(scalar_report["scalar_native_value_read_count"], 0)
 
+        # Exercise the real subframe grid as well as the endpoint-only fixture.
+        from mmd_tools.converters.vmd_curve_fit import fit_scene_track, validation_times
+
+        collector_module.validation_times.side_effect = validation_times
+        collector_module.fit_scene_track.side_effect = fit_scene_track
+        scalar_rows, bulk_rows, bulk_calls = [], [], []
+        collect(ScalarSampler([]), scalar_rows)
+        collector = collect(BulkSampler(bulk_calls), bulk_rows)
+        self.assertEqual(bulk_rows, scalar_rows)
+        self.assertEqual(bulk_calls, [("center_joint", tuple(i / 16 for i in range(33)))])
+        report = collector.diagnostics["native_sampler"]
+        self.assertEqual(report["bulk_track_frame_count"], 33)
+        self.assertEqual(report["scalar_native_value_read_count"], 0)
+
+        original = BulkTrack._components_for_collector
+
+        def invalid_witness(track):
+            columns = original(track)
+            columns[4][1] = float("nan")
+            return columns
+
+        with mock.patch.object(BulkTrack, "_components_for_collector", invalid_witness):
+            with self.assertRaisesRegex(RuntimeError, "native bone value failed for center_joint.rotateY"):
+                collect(BulkSampler([]), [])
+
     def test_bake_timeline_native_bulk_track_failure_closes_samples(self):
         self.cmds.node_types["center_joint"] = "joint"
         self.cmds.attrs[("center_joint", ATTR_MMD_BONE_NAME)] = "center"
