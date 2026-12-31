@@ -20,9 +20,7 @@ _ALL_KEYS = (
     "import.model.separate_meshes_by_material",
     "import.model.auto_resolve_textures",
     "import.model.disable_backface_culling",
-    "import.rig.add_semi_standard_bones",
     "import.morph.import_morphs",
-    "import.naming.translate_names",
 )
 
 
@@ -38,44 +36,35 @@ class TestScopedSettingsOverride(unittest.TestCase):
         settings.set("import.model.separate_meshes_by_material", True)
         settings.set("import.model.auto_resolve_textures", True)
         settings.set("import.model.disable_backface_culling", False)
-        settings.set("import.rig.add_semi_standard_bones", True)
         settings.set("import.morph.import_morphs", True)
-        settings.set("import.naming.translate_names", False)
 
         options = {
             "separate_meshes_by_material": False,
             "auto_resolve_textures": False,
             "disable_backface_culling": True,
-            "add_semi_standard_bones": False,
             "import_morphs": False,
-            "translate_names": True,
         }
 
         with _scoped_settings_override(options):
             self.assertFalse(settings.get("import.model.separate_meshes_by_material"))
             self.assertFalse(settings.get("import.model.auto_resolve_textures"))
             self.assertTrue(settings.get("import.model.disable_backface_culling"))
-            self.assertFalse(settings.get("import.rig.add_semi_standard_bones"))
             self.assertFalse(settings.get("import.morph.import_morphs"))
-            self.assertTrue(settings.get("import.naming.translate_names"))
 
     def test_original_values_restored_after_context(self):
         settings.set("import.model.separate_meshes_by_material", True)
-        settings.set("import.rig.add_semi_standard_bones", True)
-        settings.set("import.naming.translate_names", False)
+        settings.set("import.morph.import_morphs", True)
 
         options = {
             "separate_meshes_by_material": False,
-            "add_semi_standard_bones": False,
-            "translate_names": True,
+            "import_morphs": False,
         }
 
         with _scoped_settings_override(options):
             pass
 
         self.assertTrue(settings.get("import.model.separate_meshes_by_material"))
-        self.assertTrue(settings.get("import.rig.add_semi_standard_bones"))
-        self.assertFalse(settings.get("import.naming.translate_names"))
+        self.assertTrue(settings.get("import.morph.import_morphs"))
 
     def test_original_values_restored_after_exception(self):
         settings.set("import.model.disable_backface_culling", False)
@@ -91,13 +80,13 @@ class TestScopedSettingsOverride(unittest.TestCase):
 
     def test_only_keys_in_options_are_overridden(self):
         settings.set("import.model.separate_meshes_by_material", True)
-        settings.set("import.rig.add_semi_standard_bones", True)
+        settings.set("import.morph.import_morphs", True)
 
         options = {"separate_meshes_by_material": False}
 
         with _scoped_settings_override(options):
             self.assertFalse(settings.get("import.model.separate_meshes_by_material"))
-            self.assertTrue(settings.get("import.rig.add_semi_standard_bones"))
+            self.assertTrue(settings.get("import.morph.import_morphs"))
 
     def test_empty_options_changes_nothing(self):
         settings.set("import.general.scale_factor", 2.5)

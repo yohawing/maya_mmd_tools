@@ -3,7 +3,7 @@
 The host process writes a UTF-8 JSON configuration and launches one fresh
 ``mayapy`` process per Maya version.  Only the ASCII configuration path crosses
 the mayapy command line; fixture paths are decoded from that JSON inside Maya.
-The worker imports the model and a seed VMD through the production Actions,
+The worker imports the model and a seed VMD through the production functions,
 then measures warmup and replacement imports with ``clear_existing_motion``.
 
 This is measurement-only evidence.  Runtime wrappers record the existing route
@@ -315,8 +315,8 @@ def _fixture_provenance(config: Mapping[str, Any]) -> Dict[str, Any]:
     return result
 
 
-def _base_options() -> Dict[str, Any]:
-    """Return fixed production options shared by seed and replacement imports."""
+def _model_options() -> Dict[str, Any]:
+    """Return the fixed ``import_model`` options."""
     return {
         "scale": 1.0,
         "use_namespace": True,
@@ -324,26 +324,9 @@ def _base_options() -> Dict[str, Any]:
         "setup_bone_orientation": True,
         "import_physics": False,
         "import_morphs": True,
-        "create_mmd_shaders": False,
-        "use_cpp_fast_load": False,
-        "use_native_pmx_parse": False,
-        "require_native_pmx_parse": False,
-        "bake_mode": False,
         "create_mmd_control_rig": False,
-        "import_camera_animation": True,
-        "import_light_animation": True,
+        "vp2_ownership": False,
     }
-
-
-def _canonical_root(cmds: Any, value: Any) -> str:
-    """Resolve an Action root to one full DAG path."""
-    matches = cmds.ls(value, long=True) or []
-    if isinstance(matches, (str, bytes)) or len(matches) != 1:
-        raise RuntimeError(f"model root is not uniquely resolvable: {value!r} -> {matches!r}")
-    root = str(matches[0])
-    if not root.startswith("|"):
-        raise RuntimeError(f"model root is not a canonical DAG path: {root!r}")
-    return root
 
 
 def _key_count(cmds: Any, plug: str) -> int:
@@ -586,20 +569,6 @@ class _Instrumentation:
         }
 
 
-def _action_error(result: Any, label: str) -> Optional[str]:
-    """Convert an Action result into a fail-closed error string."""
-    error = getattr(result, "error", None)
-    warnings = list(getattr(result, "warnings", ()) or ())
-    outcome = str(getattr(result, "outcome", "") or "").casefold()
-    if error is not None:
-        return f"{label} error: {type(error).__name__}: {error}"
-    if not getattr(result, "succeeded", False) or outcome not in {"", "success"}:
-        return f"{label} did not succeed: outcome={outcome!r}"
-    if warnings:
-        return f"{label} emitted warnings: {warnings!r}"
-    return None
-
-
 def _bounded_text(value: Any, *, limit: int = _DIAGNOSTIC_TEXT_LIMIT) -> str:
     """Return one diagnostic string without allowing report-sized payloads."""
     text = str(value)
@@ -650,19 +619,13 @@ def _profile_status_summary(profile: Any) -> Dict[str, Any]:
     return summary
 
 
-def _action_diagnostics(result: Any, options: Mapping[str, Any]) -> Dict[str, Any]:
-    """Return bounded Action outcome data for a failed or partial import."""
-    error = getattr(result, "error", None)
-    profile = options.get("profile")
-    diagnostics = {
-        "succeeded": bool(getattr(result, "succeeded", False)),
-        "outcome": _bounded_text(getattr(result, "outcome", "") or ""),
-        "root_node": _bounded_text(getattr(result, "root_node", "") or ""),
-        "error": _bounded_text(repr(error)) if error is not None else None,
-        "profile_status": _profile_status_summary(profile),
+def _import_diagnostics(result: Any) -> Dict[str, Any]:
+    """Return bounded data of one ``ImportResult``."""
+    return {
+        "root": result.root,
+        "profile_status": _profile_status_summary(result.profile),
+        **_bounded_warnings(result.warnings),
     }
-    diagnostics.update(_bounded_warnings(getattr(result, "warnings", ()) or ()))
-    return diagnostics
 
 
 def _mayapy_warning_entry(line: str, source: str) -> Optional[Dict[str, str]]:
@@ -832,19 +795,6 @@ def _replay_mayapy_output(version: str, returncode: int, captured: Mapping[str, 
             )
 
 
-def _worker_options(config: Mapping[str, Any], root: str, clear: bool) -> Dict[str, Any]:
-    options = dict(config.get("options") or {})
-    options.update(
-        {
-            "target_model": root,
-            "pmx_path": str(Path(config["pmx_path"]).resolve()),
-            "clear_existing_motion": bool(clear),
-            "profile": {},
-        }
-    )
-    return options
-
-
 def _configure_disposable_workspace(cmds: Any, config: Mapping[str, Any]) -> None:
     """Create the Maya project used by this worker inside its disposable app dir."""
     workspace = Path(config["maya_app_dir"]) / "workspace"
@@ -855,8 +805,7 @@ def _configure_disposable_workspace(cmds: Any, config: Mapping[str, Any]) -> Non
 def _run_worker(config: Mapping[str, Any]) -> Dict[str, Any]:
     """Run one version's Maya-side seed and replacement measurements."""
     import maya.cmds as cmds
-    from mmd_tools.actions.import_model_action import ImportModelAction, ImportModelRequest
-    from mmd_tools.actions.import_vmd_action import ImportVmdAction, ImportVmdRequest
+    from mmd_tools.io import import_model, import_vmd
 
     report: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
@@ -882,52 +831,28 @@ def _run_worker(config: Mapping[str, Any]) -> Dict[str, Any]:
             raise FileNotFoundError(f"Python plugin does not exist: {PYTHON_PLUGIN}")
         cmds.loadPlugin(str(PYTHON_PLUGIN), quiet=True)
 
-        model_options = _base_options()
-        model_options["profile"] = {}
-        model_result = ImportModelAction().execute(
-            ImportModelRequest(
-                file_path=str(Path(config["pmx_path"]).resolve()),
-                options=model_options,
-                create_new_scene=False,
-            )
+        pmx_path = str(Path(config["pmx_path"]).resolve())
+        model_result = import_model(pmx_path, **report["options"])
+        report["model_import"] = _import_diagnostics(model_result)
+        # A partial model import can still provide a usable animation target
+        # (the sour_black fixture has missing texture files).  Preserve the
+        # warning and keep the threshold gate fail-closed below.
+        report["warnings"].extend(
+            {"source": "model_import", "warning": warning} for warning in model_result.warnings
         )
-        report["model_import"] = _action_diagnostics(model_result, model_options)
-        model_warnings = list(getattr(model_result, "warnings", ()) or ())
-        if not getattr(model_result, "succeeded", False) or not getattr(model_result, "root_node", None):
-            model_error = _action_error(model_result, "ImportModelAction")
-            raise RuntimeError(model_error or "ImportModelAction returned no model root")
-        if model_warnings:
-            # A partial model import can still provide a usable animation target
-            # (the sour_black fixture has missing texture files).  Preserve the
-            # warning and keep the threshold gate fail-closed below.
-            report["warnings"].extend(
-                {"source": "model_import", "warning": warning} for warning in model_warnings
-            )
-        root = _canonical_root(cmds, getattr(model_result, "root_node", None))
+        root = model_result.root
         report["target_model"] = root
 
         vmd_path = str(Path(config["vmd_path"]).resolve())
-        action = ImportVmdAction()
-        seed_options = _worker_options(config, root, False)
-        seed_result = action.execute(
-            ImportVmdRequest(file_path=vmd_path, options=seed_options, create_new_scene=False)
+        seed_result = import_vmd(vmd_path, root, pmx_path=pmx_path)
+        report["warnings"].extend(
+            {"source": "seed_import", "warning": warning} for warning in seed_result.warnings
         )
-        report["seed_import"] = _action_diagnostics(seed_result, seed_options)
-        seed_error = _action_error(seed_result, "seed ImportVmdAction")
-        if seed_error:
-            if getattr(seed_result, "succeeded", False) and list(getattr(seed_result, "warnings", ()) or ()):
-                report["warnings"].extend(
-                    {"source": "seed_import", "warning": warning}
-                    for warning in list(getattr(seed_result, "warnings", ()) or ())
-                )
-            else:
-                raise RuntimeError(seed_error)
-        report["seed_import"].update(
-            {
-                "status": "partial" if getattr(seed_result, "warnings", ()) else "pass",
-                "clear_existing_motion": False,
-            }
-        )
+        report["seed_import"] = {
+            **_import_diagnostics(seed_result),
+            "status": "partial" if seed_result.warnings else "pass",
+            "clear_existing_motion": False,
+        }
 
         instrumentation.install()
         try:
@@ -943,28 +868,21 @@ def _run_worker(config: Mapping[str, Any]) -> Dict[str, Any]:
                 }
                 started = time.perf_counter_ns()
                 try:
-                    replacement_options = _worker_options(config, root, True)
                     with instrumentation.measure(root):
-                        result = action.execute(
-                            ImportVmdRequest(
-                                file_path=vmd_path,
-                                options=replacement_options,
-                                create_new_scene=False,
-                            )
+                        result = import_vmd(
+                            vmd_path, root, pmx_path=pmx_path, clear_existing_motion=True
                         )
                     total = time.perf_counter_ns() - started
                     row["timings"] = instrumentation.timings(total)
                     row["before_clear"] = instrumentation.before_clear
-                    row["action"] = _action_diagnostics(result, replacement_options)
-                    row["warnings"] = list(getattr(result, "warnings", ()) or ())
+                    row["import"] = _import_diagnostics(result)
+                    row["warnings"] = list(result.warnings)
                     if row["warnings"]:
                         report["warnings"].extend(
                             {"source": f"replacement_run_{index}", "warning": warning}
                             for warning in row["warnings"]
                         )
-                    error = _action_error(result, "replacement ImportVmdAction")
-                    if error:
-                        row["errors"].append(error)
+                        row["errors"].append(f"replacement import emitted warnings: {row['warnings']!r}")
                         row["status"] = "failed"
                     elif instrumentation.clear_count != 1:
                         row["errors"].append(
@@ -1311,7 +1229,7 @@ def _host_config(
         "warmup": int(args.warmup),
         "candidate_sha": candidate_sha,
         "git_provenance_start": provenance,
-        "options": _base_options(),
+        "options": _model_options(),
     }
 
 

@@ -205,14 +205,7 @@ class HumanIkControlRigTransaction:
 
 @dataclass(frozen=True)
 class HumanIkControlRigBakeResult:
-    """既存のControl Rigにキーを書き込み、キャラクターの入力を切り替えた結果。引き続き編集や復元ができます。
-
-    Attributes:
-        character: 対象のキャラクター名。
-        start: 開始フレーム。
-        end: 終了フレーム。
-        command: 実行したHumanIKのベイクコマンド。
-    """
+    """Result of a bake onto the HumanIK Control Rig."""
 
     character: str
     start: int

@@ -42,7 +42,7 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
         "checks": {},
     }
     try:
-        from mmd_tools.io.mmd_importer import import_mmd_file
+        from mmd_tools.io import import_model
         from mmd_tools.services.scene_model_service import SceneModelService
         from mmd_tools.ui.drag_drop_importer import import_dropped_files
         from mmd_tools.ui.model_readme_dialog import (
@@ -100,9 +100,6 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
                     "use_namespace": False,
                     "setup_rig": False,
                     "import_physics": False,
-                    "create_mmd_shaders": False,
-                    "use_native_pmx_parse": False,
-                    "require_native_pmx_parse": False,
                 }
 
         model = Path(model_path)
@@ -111,9 +108,7 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
 
         # Import/Export presenter path: production import metadata -> shared reader -> real modal.
         cmds.file(new=True, force=True)
-        root = import_mmd_file(str(model), options=ProbeSettings.build_pmx_import_options())
-        if not root:
-            raise RuntimeError("production import returned no model root")
+        root = import_model(str(model), **ProbeSettings.build_pmx_import_options()).root
         scene_service = SceneModelService()
         readme = read_model_readme(scene_service, root)
         if readme is None or not readme.has_content:

@@ -5,7 +5,7 @@ dedicated mayapy process, so a hung Maya operation cannot stall the remaining
 cases or leave the caller waiting indefinitely.  Asset paths stay in a UTF-8
 JSON worker configuration; the command line only carries ASCII build paths.
 
-The worker uses the production Import Actions and ``ExportWorkflowService``
+The worker uses the production import functions and ``ExportWorkflowService``
 with release-probe scene oracles. It never writes below the manifest scan root.
 """
 
@@ -237,8 +237,6 @@ def _classify_failure(
     if any(
         token in error_text
         for token in (
-            "importmodelaction",
-            "importvdmaction",
             "import failed",
             "import produced",
             "no root",
@@ -1310,7 +1308,7 @@ def _compare_morph_structure(
 
 
 def _import_options() -> dict[str, Any]:
-    """Return the same deterministic import options used by the UI presenter."""
+    """Return the deterministic model import options."""
 
     return {
         "scale": 1.0,
@@ -1318,10 +1316,7 @@ def _import_options() -> dict[str, Any]:
         "setup_rig": True,
         "setup_bone_orientation": True,
         "create_mmd_control_rig": False,
-        "create_mmd_shaders": False,
-        "use_cpp_fast_load": False,
-        "use_native_pmx_parse": False,
-        "require_native_pmx_parse": False,
+        "vp2_ownership": False,
     }
 
 
@@ -1336,117 +1331,56 @@ def _is_missing_texture_import_warning(warning: Any) -> bool:
     )
 
 
-def _require_import_success(
+def _require_clean_import(
     result: Any,
-    action_name: str,
+    label: str,
     *,
-    require_root: bool,
     allow_missing_texture_warnings: bool = False,
     acknowledged_warnings: list[Any] | None = None,
-) -> str | None:
-    """Reject incomplete imports except explicitly allowed missing textures."""
+) -> None:
+    """Reject import warnings except explicitly allowed missing textures."""
 
-    outcome = str(getattr(result, "outcome", "") or "").casefold()
-    warnings = list(getattr(result, "warnings", ()) or ())
+    warnings = list(result.warnings)
     allowed_warnings = (
         [warning for warning in warnings if _is_missing_texture_import_warning(warning)]
         if allow_missing_texture_warnings
         else []
     )
-    unexpected_warnings = [warning for warning in warnings if warning not in allowed_warnings]
-    accepted_partial = outcome == "partial" and bool(allowed_warnings) and not unexpected_warnings
-    if (outcome != "success" and not accepted_partial) or unexpected_warnings:
-        raise RuntimeError(
-            f"{action_name} did not complete cleanly: outcome={outcome!r} warnings={warnings!r}"
-        )
+    if len(allowed_warnings) != len(warnings):
+        raise RuntimeError(f"{label} import failed to complete cleanly: warnings={warnings!r}")
     if acknowledged_warnings is not None:
         acknowledged_warnings.extend(allowed_warnings)
-    root = getattr(result, "root_node", None)
-    if require_root and not root:
-        raise RuntimeError(f"{action_name} returned no model root")
-    return str(root) if root else None
 
 
-def _canonical_imported_model_root(root: str) -> str:
-    """Resolve an imported root to one existing, long Maya DAG path.
-
-    Import actions historically returned the short name in some Maya scenes.
-    The public export/prepare contracts require the canonical identity, so do
-    the same unique ``cmds.ls(..., long=True)`` resolution that the Maya
-    adapters use immediately after import.  An unresolved or ambiguous alias
-    must stop the user-path smoke rather than allowing a later phase to report
-    a misleading target error.
-    """
-
-    if not isinstance(root, str) or not root.strip():
-        raise RuntimeError(f"ImportModelAction returned an invalid model root: {root!r}")
-    try:
-        from maya import cmds
-    except Exception as exc:
-        raise RuntimeError("Maya cmds is unavailable while resolving the imported model root") from exc
-    try:
-        matches = cmds.ls(root, long=True) or []
-    except Exception as exc:
-        raise RuntimeError(f"could not resolve imported model root {root!r}") from exc
-    if isinstance(matches, (str, bytes, bytearray)) or len(matches) != 1:
-        raise RuntimeError(
-            f"imported model root is not a unique Maya DAG path: {root!r} -> {matches!r}"
-        )
-    canonical = matches[0]
-    if not isinstance(canonical, str) or not canonical.startswith("|"):
-        raise RuntimeError(
-            f"imported model root did not resolve to a canonical long DAG path: {canonical!r}"
-        )
-    return canonical
-
-
-def _import_model_action(
+def _import_model(
     source: Path,
     *,
     allow_missing_texture_warnings: bool = False,
     acknowledged_warnings: list[Any] | None = None,
 ) -> str:
-    """Import a model through the production ImportModelAction boundary."""
+    """Import a model into a new scene through the production function."""
 
-    from mmd_tools.actions.import_model_action import ImportModelAction, ImportModelRequest
+    from maya import cmds
 
-    result = ImportModelAction().execute(
-        ImportModelRequest(
-            file_path=str(source),
-            options={**_import_options(), "profile": {}},
-            create_new_scene=True,
-        )
-    )
-    if not result.succeeded:
-        raise RuntimeError(f"ImportModelAction failed: {result.error or result.warnings}")
-    root = _require_import_success(
+    from mmd_tools.io import import_model
+
+    cmds.file(new=True, force=True)
+    result = import_model(str(source), **_import_options())
+    _require_clean_import(
         result,
-        "ImportModelAction",
-        require_root=True,
+        "model",
         allow_missing_texture_warnings=allow_missing_texture_warnings,
         acknowledged_warnings=acknowledged_warnings,
     )
-    assert root is not None
-    return _canonical_imported_model_root(root)
+    return result.root
 
 
-def _import_vmd_action(root: str, source: Path) -> str:
-    """Apply a VMD through the production ImportVmdAction boundary."""
+def _import_vmd(root: str, source: Path) -> None:
+    """Apply a VMD through the production function."""
 
-    from mmd_tools.actions.import_vmd_action import ImportVmdAction, ImportVmdRequest
+    from mmd_tools.io import import_vmd
 
-    options = {
-        **_import_options(),
-        "target_model": root,
-        "bake_mode": False,
-    }
-    result = ImportVmdAction().execute(
-        ImportVmdRequest(file_path=str(source), options=options, create_new_scene=False)
-    )
-    if not result.succeeded:
-        raise RuntimeError(f"ImportVmdAction failed: {result.error or result.warnings}")
-    _require_import_success(result, "ImportVmdAction", require_root=False)
-    return root
+    _require_clean_import(import_vmd(str(source), root), "VMD")
 
 
 def _model_recipe_value(recipe: Mapping[str, Any], key: str, default: Any) -> Any:
@@ -2179,7 +2113,7 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
         "source_import_oracle",
         lambda: _pmx_source_import(
             source,
-            _import_model_action,
+            _import_model,
             _capture_scene_oracle,
             _build_source_bone_semantics_oracle,
             _capture_bone_semantics_oracle,
@@ -2234,7 +2168,7 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
         "fresh_import_oracle",
         lambda: _pmx_source_import(
             output,
-            lambda path: _import_model_action(
+            lambda path: _import_model(
                 path,
                 allow_missing_texture_warnings=True,
                 acknowledged_warnings=fresh_import_warnings,
@@ -2642,7 +2576,7 @@ def _run_vmd_case(
     *,
     warm_runs: int = 0,
 ) -> dict[str, Any]:
-    """Run PMX+VMD Action import, Bake Timeline edit/export, and fresh pose parity."""
+    """Run PMX+VMD import, Bake Timeline edit/export, and fresh pose parity."""
 
     from mmd_tools.core.vmd_data import VmdData
     from mmd_tools.services.export_workflow_service import ExportWorkflowService
@@ -2676,8 +2610,8 @@ def _run_vmd_case(
         dict[str, Any] | None,
         dict[str, Any] | None,
     ]:
-        root = _import_model_action(source_model)
-        _import_vmd_action(root, source_vmd)
+        root = _import_model(source_model)
+        _import_vmd(root, source_vmd)
         ik_witness = (
             _capture_ik_import_witness(root, source_data.ik_show_hide_frames)
             if source_data.ik_show_hide_frames
@@ -2787,8 +2721,8 @@ def _run_vmd_case(
         dict[str, Any],
         dict[str, Any] | None,
     ]:
-        fresh_root = _import_model_action(source_model)
-        _import_vmd_action(fresh_root, output)
+        fresh_root = _import_model(source_model)
+        _import_vmd(fresh_root, output)
         fresh_ik_witness = (
             _capture_ik_import_witness(fresh_root, source_data.ik_show_hide_frames)
             if source_ik_witness is not None

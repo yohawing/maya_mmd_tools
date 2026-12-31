@@ -729,7 +729,7 @@ def _ik_visibility_control_groups(
 
 
 def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
-    """Route MMD authored inputs through owned controls without recreating keys."""
+    """Connect the Control Rig so that it drives the model."""
     cmds = cmds_module or maya_cmds()
     root = _canonical_node(cmds, model_root)
     metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
@@ -1280,15 +1280,16 @@ def restore_mmd_control_rig_attached(model_root: str, *, cmds_module=None) -> Di
 
 
 def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
-    """Restore MMD ownership, then delete the UUID-owned Control Rig.
+    """Reconnect the model's own controls and delete the Control Rig.
 
-    The topology is validated before changing ownership so a malformed or
-    user-modified rig fails closed without partially restoring the scene.
-    EDIT journals are replayed by :func:`restore_mmd_control_rig_attached`,
-    which reinstates the exact MMD-side connections and channel values before
-    the controls are removed.  Physics controls sit on top of the rig, so they
-    are removed first and hand their keys back to the MMD inputs.
+    Bake first to keep edits made on the rig. Return False when there is no rig.
     """
+    # The topology is validated before changing ownership so a malformed or
+    # user-modified rig fails closed without partially restoring the scene.
+    # EDIT journals are replayed by restore_mmd_control_rig_attached, which
+    # reinstates the exact MMD-side connections and channel values before the
+    # controls are removed. Physics controls sit on top of the rig, so they are
+    # removed first and hand their keys back to the MMD inputs.
     from . import secondary_bone_controls
 
     cmds = cmds_module or maya_cmds()
@@ -1308,12 +1309,11 @@ def bake_mmd_control_rig(
     model_root: str,
     *,
     cmds_module=None,
-    frame_range=None,
+    frame_range: Optional[Tuple[int, int]] = None,
 ) -> Dict[str, Any]:
-    """Commit controller animation edges back to MMD authored inputs.
+    """Bake the Control Rig animation back onto the model's own controls.
 
-    ``frame_range`` limits only temporary dense evaluation.  The default
-    ``None`` retains the historical manual-bake behavior.
+    ``frame_range`` only limits the frames that need dense evaluation.
     """
     cmds = cmds_module or maya_cmds()
     root = _canonical_node(cmds, model_root)

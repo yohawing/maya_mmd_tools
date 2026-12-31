@@ -10,7 +10,12 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.io import ImportResult  # noqa: E402
 from mmd_tools.ui import drag_drop_importer, qt_compat  # noqa: E402
+
+
+def _result(root, warnings=()):
+    return ImportResult(root, list(warnings), {})
 
 
 class _FakeSettingsService:
@@ -114,22 +119,21 @@ class TestDragDropImporter(unittest.TestCase):
 
             calls = []
 
-            def importer(file_path, options=None):
-                calls.append((Path(file_path).name, dict(options)))
-                if file_path == str(model):
-                    return "|model_root"
-                return True
+            def importer(file_path, **options):
+                calls.append((Path(file_path).name, options))
+                return _result("|model_root")
 
             result = drag_drop_importer.import_dropped_files(
                 [str(motion), str(model)],
-                importer=importer,
+                import_model=importer,
+                import_vmd=importer,
                 settings_service=_FakeSettingsService(),
             )
 
         self.assertTrue(result)
         self.assertEqual(
             calls[0],
-            ("model.pmx", {"kind": "pmx", "custom_namespace": None, "profile": {}}),
+            ("model.pmx", {"kind": "pmx", "custom_namespace": None}),
         )
         self.assertEqual(calls[1][0], "motion.vmd")
         self.assertEqual(calls[1][1]["kind"], "vmd")
@@ -144,16 +148,16 @@ class TestDragDropImporter(unittest.TestCase):
             model.write_text("", encoding="utf-8")
             calls = []
 
-            def importer(file_path, options=None):
-                calls.append(dict(options or {}))
-                return "|model_root"
+            def importer(_file_path, **options):
+                calls.append(options)
+                return _result("|model_root")
 
             settings_service = _FakeSettingsService(
                 pmx_options={"kind": "pmx", "scale": 1.0},
             )
             result = drag_drop_importer.import_dropped_files(
                 [str(model)],
-                importer=importer,
+                import_model=importer,
                 settings_service=settings_service,
             )
 
@@ -170,16 +174,16 @@ class TestDragDropImporter(unittest.TestCase):
             model.write_text("", encoding="utf-8")
             calls = []
 
-            def importer(file_path, options=None):
-                calls.append((Path(file_path).suffix.lower(), dict(options or {})))
-                return "|model_root"
+            def importer(file_path, **options):
+                calls.append((Path(file_path).suffix.lower(), options))
+                return _result("|model_root")
 
             settings_service = _FakeSettingsService(
                 pmx_options={"kind": "pmx", "scale": 2.5},
             )
             result = drag_drop_importer.import_dropped_files(
                 [str(model)],
-                importer=importer,
+                import_model=importer,
                 settings_service=settings_service,
             )
 
@@ -195,19 +199,12 @@ class TestDragDropImporter(unittest.TestCase):
             model = Path(tmp) / "model.pmx"
             model.write_text("", encoding="utf-8")
 
-            def importer(_file_path, options=None):
-                self.assertNotIn("use_cpp_fast_load", options)
-                self.assertTrue(options["use_cpp_vp2_ownership"])
-                raise RuntimeError("NATIVE_VP2_OWNERSHIP_UNAVAILABLE")
+            importer = MagicMock(side_effect=RuntimeError("NATIVE_VP2_OWNERSHIP_UNAVAILABLE"))
 
             result = drag_drop_importer.import_dropped_files(
                 [str(model)],
-                importer=importer,
-                settings_service=_FakeSettingsService(
-                    pmx_options={
-                        "use_cpp_vp2_ownership": True,
-                    }
-                ),
+                import_model=importer,
+                settings_service=_FakeSettingsService(),
             )
 
         self.assertFalse(result)
@@ -227,23 +224,13 @@ class TestDragDropImporter(unittest.TestCase):
             importer = MagicMock(side_effect=RuntimeError("NATIVE_VP2_OWNERSHIP_UNAVAILABLE"))
             result = drag_drop_importer.import_dropped_files(
                 [str(model), str(motion)],
-                importer=importer,
-                settings_service=_FakeSettingsService(
-                    pmx_options={
-                        "use_cpp_vp2_ownership": True,
-                    }
-                ),
+                import_model=importer,
+                import_vmd=importer,
+                settings_service=_FakeSettingsService(),
             )
 
         self.assertFalse(result)
-        importer.assert_called_once_with(
-            str(model),
-            options={
-                "use_cpp_vp2_ownership": True,
-                "custom_namespace": None,
-                "profile": {},
-            },
-        )
+        importer.assert_called_once_with(str(model), kind="pmx", custom_namespace=None)
         display_error.assert_called_once()
 
     @patch.object(drag_drop_importer, "_display_warning")
@@ -257,13 +244,10 @@ class TestDragDropImporter(unittest.TestCase):
             model = Path(tmp) / "model.pmx"
             model.write_text("", encoding="utf-8")
 
-            def importer(_file_path, options=None):
-                options["profile"] = {"warnings": [{"code": "control_rig_create_failed"}]}
-                return "|model_root"
-
+            importer = MagicMock(return_value=_result("|model_root", [{"code": "control_rig_create_failed"}]))
             result = drag_drop_importer.import_dropped_files(
                 [str(model)],
-                importer=importer,
+                import_model=importer,
                 settings_service=_FakeSettingsService(),
             )
 
@@ -280,7 +264,7 @@ class TestDragDropImporter(unittest.TestCase):
             pmd = root / "legacy.pmd"
             pmx.write_text("", encoding="utf-8")
             pmd.write_text("", encoding="utf-8")
-            importer = MagicMock(side_effect=["|pmx_root", "|pmd_root"])
+            importer = MagicMock(side_effect=[_result("|pmx_root"), _result("|pmd_root")])
             scene_service = _FakeSceneModelService(
                 attrs={
                     "|pmx_root": {"mmd_comment": "PMX JP", "mmd_comment_en": "PMX EN"},
@@ -291,7 +275,7 @@ class TestDragDropImporter(unittest.TestCase):
 
             result = drag_drop_importer.import_dropped_files(
                 [str(pmx), str(pmd)],
-                importer=importer,
+                import_model=importer,
                 settings_service=_FakeSettingsService(),
                 scene_model_service=scene_service,
                 model_readme_adapter=readme_adapter,
@@ -313,18 +297,18 @@ class TestDragDropImporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             motion = Path(tmp) / "motion.vmd"
             motion.write_text("", encoding="utf-8")
-            importer = MagicMock(return_value=True)
+            importer = MagicMock(return_value=_result("|selected_model"))
 
             result = drag_drop_importer.import_dropped_files(
                 [str(motion)],
-                importer=importer,
+                import_vmd=importer,
                 settings_service=_FakeSettingsService(),
             )
 
         self.assertTrue(result)
         importer.assert_called_once()
         self.assertEqual(importer.call_args.args[0], str(motion))
-        self.assertEqual(importer.call_args.kwargs["options"], {"kind": "vmd", "target_model": "|selected_model"})
+        self.assertEqual(importer.call_args.kwargs, {"kind": "vmd", "target_model": "|selected_model"})
 
     @patch.object(drag_drop_importer, "_selected_model_root", return_value="|selected_model")
     @patch.object(drag_drop_importer, "_display_warning")
@@ -339,15 +323,10 @@ class TestDragDropImporter(unittest.TestCase):
             motion = Path(tmp) / "motion.vmd"
             motion.write_text("", encoding="utf-8")
 
-            def importer(_file_path, options=None):
-                options["profile"] = {
-                    "vmd_converter": {"warnings": [{"code": "runtime_fallback"}]}
-                }
-                return True
-
+            importer = MagicMock(return_value=_result("|selected_model", [{"code": "runtime_fallback"}]))
             result = drag_drop_importer.import_dropped_files(
                 [str(motion)],
-                importer=importer,
+                import_vmd=importer,
                 settings_service=_FakeSettingsService(),
             )
 
@@ -392,13 +371,13 @@ class TestDragDropImporter(unittest.TestCase):
             pose = root / "pose.vpd"
             model.write_text("", encoding="utf-8")
             pose.write_text("", encoding="utf-8")
-            importer = MagicMock(return_value="|new_model")
+            importer = MagicMock(return_value=_result("|new_model"))
             parser = MagicMock(return_value="parsed_vpd")
             pose_importer = MagicMock(return_value=True)
 
             result = drag_drop_importer.import_dropped_files(
                 [str(pose), str(model)],
-                importer=importer,
+                import_model=importer,
                 parser=parser,
                 pose_importer=pose_importer,
                 settings_service=_FakeSettingsService(),
@@ -452,11 +431,11 @@ class TestDragDropImporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             motion = Path(tmp) / "motion.vmd"
             motion.write_text("", encoding="utf-8")
-            importer = MagicMock(return_value=True)
+            importer = MagicMock(return_value=_result("|selected_model"))
 
             result = drag_drop_importer.import_dropped_files(
                 [str(motion)],
-                importer=importer,
+                import_vmd=importer,
                 settings_service=_FakeSettingsService(),
             )
 
@@ -492,12 +471,12 @@ class TestDragDropImporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             motion = Path(tmp) / "motion.vmd"
             motion.write_text("", encoding="utf-8")
-            importer = MagicMock(return_value=True)
+            importer = MagicMock(return_value=_result("|selected_model"))
             service = _FakeSceneModelService(models=["|model_a", "|ns:model_b"])
             with patch.object(drag_drop_importer.cmds, "ls", return_value=[]):
                 result = drag_drop_importer.import_dropped_files(
                     [str(motion)],
-                    importer=importer,
+                    import_vmd=importer,
                     settings_service=_FakeSettingsService(),
                     scene_model_service=service,
                 )

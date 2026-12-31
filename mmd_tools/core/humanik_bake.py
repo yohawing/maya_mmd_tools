@@ -21,16 +21,7 @@ _RESIDUAL_TOLERANCE = 1.0e-5
 
 @dataclass
 class HumanIkBakeResult:
-    """MMDリグへのベイク結果。
-
-    Attributes:
-        start: 開始フレーム。
-        end: 終了フレーム。
-        key_count: 書き込んだキーの数。
-        routes: サンプリングしたプラグからキーを書き込んだプラグへの対応辞書。
-        max_error: 全フレーム、全検査対象のプラグで求めた、プレビュー値とベイク後の値の絶対差の最大値。
-        warnings: 警告文字列のリスト。
-    """
+    """Result of a bake onto the MMD rig. `max_error` is the largest difference from the preview."""
 
     start: int
     end: int

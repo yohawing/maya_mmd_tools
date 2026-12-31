@@ -58,32 +58,26 @@ INTERNAL_OPTIONS = frozenset({
 
 @dataclass
 class ExportWorkflowRequest:
-    """書き出し要求。末尾2引数は内部データ用なので省略する。
-
-    Args:
-        file_path: ファイル名を含むパス。
-        options: 操作ごとに用意する辞書。既定値を使う場合も`{}`を渡します。
-        model_data: 内部用。省略してください。
-        animation_data: 内部用。省略してください。
+    """What to export. The extension of `file_path` picks the format: PMX, VMD or VPD.
 
     Options:
-        export_format (str, 拡張子): pmx、vmd、vpd。出力先と一致させる
-        current_model_root (str, 未指定): モデルルートのフルパス。キャラクターVMDには必須。PMX・VPDでも対象を明示できる
-        require_target (bool, True): 事前検査で対象を必須にする。モデルなしのカメラ出力ではFalseにする
-        export_target (str, character): VMDの対象。character、camera、camera+light。省略時はタグ付きトラックも探索するため、モデルだけならcharacterを明示する
-        export_strategy (str, 形式に依存): VMDはbake_timeline。カメラ系ではpreserve_keysも選べる。VPDはcurrent_pose固定。PMXでは指定不要
-        frame_range (tuple[int, int], 自動): VMDのベイク範囲（両端を含み、0≦開始≦終了）。preserve_keysでは指定不可
-        start_frame (int, 未指定): frame_rangeを省略した場合の開始。end_frameと対で指定する
-        end_frame (int, 未指定): 同じ範囲の終了
-        motion_scale (float, 1.0): VMDの移動量の換算倍率。0は1.0として扱う
-        model_name (str, 自動取得): VMDヘッダーのモデル名
-        cameras (list[str], 自動検出): VMDのカメラ。カメラ出力ではタグ付き1台、なければ選択中の1台を使う
-        lights (list[str], タグから検出): VMDの照明ノード
-        bake_timeline_exact_run_reduction (bool, True): VMDベイクで同じ値が連続するキーを削減する
-        authoring_semantics (str, auto): PMXで編集用の属性を反映するauto、従来の収集結果を使うlegacy
-        model_file (str, 空文字列): VPDのモデルファイル名
-        validation_report_dir (str, None): PMX・VMDの検査レポート保存先
-        source_path (str, 未指定): 出力先との一致を検査する入力パス
+        export_format (str): pmx, vmd or vpd. Must match the extension; can be left out.
+        current_model_root (str): Model root. Required for PMX and VPD.
+        require_target (bool): Default True. Set False to export cameras without a model.
+        export_target (str, VMD): character, camera or camera+light. By default tagged tracks are included too.
+        export_strategy (str, VMD): bake_timeline (default) or, for cameras, preserve_keys.
+        frame_range (tuple[int, int], VMD): First and last frame, inclusive. Not with preserve_keys.
+        start_frame (int, VMD): The same range as two values.
+        end_frame (int, VMD): The same range as two values.
+        motion_scale (float, VMD): Movement is divided by this. Default 1.0.
+        model_name (str, VMD): Model name in the header. Default: from the model.
+        cameras (list[str], VMD): Nodes to export. Default: the tagged ones.
+        lights (list[str], VMD): Nodes to export. Default: the tagged ones.
+        bake_timeline_exact_run_reduction (bool, VMD): Drop keys inside runs of equal values. Default True.
+        authoring_semantics (str, PMX): auto (default) uses the edited attributes; legacy does not.
+        model_file (str, VPD): Model file name in the header.
+        validation_report_dir (str, PMX, VMD): Folder for the check report.
+        source_path (str, all): Input file that must not be overwritten.
     """
 
     file_path: str
@@ -94,16 +88,7 @@ class ExportWorkflowRequest:
 
 @dataclass
 class ExportWorkflowResult:
-    """検査または書き出しの結果。
-
-    Attributes:
-        state: 検査通過はReady、検査で停止するとBlocked、実行成功はSucceeded、失敗はFailed、キャンセルはCancelled。
-        succeeded: 書き込み、検証、ファイルの置換が成功したSucceededのときだけ真。
-        report: 通常のワークフローではNoneになりません。`issues`はExportValidationIssueのタプルです。
-        warnings: `report.issues`をリストにしたもの。阻止理由も含みます。
-        metadata: 検査情報の辞書。
-        error: 処理中の例外。なければNone。
-    """
+    """Outcome of a check or an export. `state` is Ready, Blocked, Succeeded, Failed or Cancelled."""
 
     state: str
     report: ExportValidationReport
@@ -118,13 +103,13 @@ class ExportWorkflowResult:
 
     @property
     def succeeded(self) -> bool:
-        """書き込み、検証、ファイルの置換がすべて成功したかどうかを返します。"""
+        """Return whether the file was written, verified and put in place."""
 
         return self.state == STATE_SUCCEEDED
 
     @property
-    def warnings(self):
-        """阻止理由を含む指摘をリストで返します。"""
+    def warnings(self) -> List[Any]:
+        """Return every reported issue as a list, blocking ones included."""
 
         return list(self.report.issues)
 
@@ -283,7 +268,7 @@ class _PhaseTracker:
 
 
 class ExportWorkflowService:
-    """シーンを事前検査し、形式ごとの書き出しを実行します。VMDでは既定でBake Timelineを使い、書き出し時にMaya側を初期化します。注入したアクションはそのまま使います。"""
+    """Check the scene, then export it. Problems found are reported in the result; errors while reading the scene can be raised."""
 
     def __init__(
         self,
@@ -408,15 +393,7 @@ class ExportWorkflowService:
         *,
         progress_callback: Optional[Callable[[str], None]] = None,
     ) -> ExportWorkflowResult:
-        """読み取り専用。シーンを検査し、PMXではモデルデータも収集・検査する。状態はReadyまたはBlocked。事前検査の例外は呼び出し側に伝わることがあります。
-
-        Args:
-            request: 書き出し要求。
-            progress_callback: 工程名を文字列で受け取る関数。
-
-        Returns:
-            検査レポートと状態を含む結果。
-        """
+        """Check the scene without writing anything. The state is Ready or Blocked."""
 
         invalid = self._invalid_options(request)
         if invalid is not None:
@@ -577,17 +554,7 @@ class ExportWorkflowService:
         warning_callback: Optional[Callable[[ExportValidationReport], bool]] = None,
         progress_callback: Optional[Callable[[str], None]] = None,
     ) -> ExportWorkflowResult:
-        """PMXモデル、VMDモーションまたは現在のVPDポーズをファイルに書く。VMDのサンプリングではシーンの時刻が一時的に変わり得る。事前検査の例外は呼び出し側に伝わることがあります。処理は同期的に完了し、一時データは持ち越しません。
-
-        Args:
-            request: 書き出し要求。
-            acknowledge_warnings: Trueで警告を事前承認します。
-            warning_callback: PMX・VMDの検査レポートを受け取り、承認する場合は真を返す関数。
-            progress_callback: 工程名を文字列で受け取る関数。
-
-        Returns:
-            検査レポートと状態を含む結果。
-        """
+        """Write the file, replacing an existing one. Set `acknowledge_warnings` to continue past warnings."""
 
         if self._options(request).get("export_format") == "vmd":
             return self.prepare_vmd(

@@ -360,14 +360,7 @@ def _restore_plugs_overlap(first: Any, second: Any) -> bool:
 
 @dataclass
 class HumanIkFrontendBinding:
-    """セッションが保持する登録情報。
-
-    Attributes:
-        model_root: モデルルート。
-        character: キャラクター名。
-        profile: 登録に使ったプロファイル。
-        control_rig_created: Control Rigを作成したかどうか。
-    """
+    """A model registered as a HumanIK character."""
 
     model_root: str
     character: str
@@ -424,7 +417,7 @@ class HumanIkFrontendBinding:
 
 
 class HumanIkFrontendSession:
-    """UIに依存せず、HumanIKの登録からプレビュー、ベイク、復元までを同じセッションで管理します。"""
+    """Retarget motion between HumanIK characters. Use one session from setup to bake or restore."""
 
     def __init__(
         self,
@@ -825,19 +818,11 @@ class HumanIkFrontendSession:
         profile: Optional[str] = None,
         include_fingers: Optional[bool] = None,
     ) -> HumanIkFrontendBinding:
-        """MMDモデルをキャラクターとして登録し、HumanIkFrontendBindingを返す。両方省略でbody-only。指を含める場合はfullまたはinclude_fingers=True。自動で姿勢を整え、定義をロックして姿勢を戻します。
-
-        Args:
-            model_root: モデルルートのフルパス。
-            profile: `body-only`または`full`。
-            include_fingers: 指を含めるかどうか。
-
-        Returns:
-            登録したキャラクターの情報。
+        """Register an MMD model as a HumanIK character. `profile` is "body-only" (default) or "full" (with fingers).
 
         Raises:
-            ValueError: ルートがない、割り当てがない、プロファイルが不正、または指定が矛盾しています。
-            RuntimeError: Tポーズに必要な左右の上腕・前腕がない、定義の作成やロック、復元に失敗した場合など。
+            ValueError: The root is missing, nothing can be assigned, or the profile is invalid.
+            RuntimeError: Arm bones for the T-pose are missing, or the definition cannot be created, locked or restored.
         """
         key = self._require_model_root(model_root)
         selected_profile, _selected_include_fingers = _normalize_assignment_profile(
@@ -953,17 +938,7 @@ class HumanIkFrontendSession:
         return list_scene_hik_characters(cmds_module=self._cmds, mel_module=self._mel)
 
     def enter_source_mode(self, model_root: str) -> HumanIkFrontendBinding:
-        """登録済みのMMDソースを選び、HumanIkFrontendBindingを返す。外部ソースの選択を解除します。
-
-        Args:
-            model_root: 登録時と同じモデルルートのパス。
-
-        Returns:
-            登録済みのソース情報。
-
-        Raises:
-            RuntimeError: プレビュー中、またはモデルが未登録です。
-        """
+        """Use a registered MMD model as the motion source."""
         self._reject_active_preview_mutation("enter_source_mode")
         binding = self._require_binding(model_root)
         self._source_model_root = binding.model_root
@@ -971,18 +946,7 @@ class HumanIkFrontendSession:
         return binding
 
     def enter_external_source_mode(self, character: str) -> Dict[str, Any]:
-        """外部のHumanIKキャラクター名を指定する場合はこちらを使う。結果は辞書。MMDソースと排他的です。名前だけを保持し、復元時も外部の骨、アニメーション、定義を変更しません。
-
-        Args:
-            character: シーンに存在するロック済みのHIKCharacterNodeの名前。
-
-        Returns:
-            `character`に名前、`external`と`locked`にTrueを持つ辞書。
-
-        Raises:
-            ValueError: 名前が空です。
-            RuntimeError: プレビュー中、キャラクターが存在しない、または未ロックです。
-        """
+        """Use a locked HumanIK character that is not an MMD model as the source. It is never modified."""
         self._reject_active_preview_mutation("enter_external_source_mode")
         character = str(character or "").strip()
         if not character:
@@ -1077,17 +1041,11 @@ class HumanIkFrontendSession:
         return disconnected
 
     def enter_target_mode(self, model_root: str) -> HumanIkTargetPreview:
-        """ソースと別の登録済みモデルでプレビューを開始し、HumanIkTargetPreviewを返す。MMD同士ではプロファイルをそろえる。接続の競合を検査します。外部ソースではプロファイルを照合しません。
-
-        Args:
-            model_root: 登録時と同じモデルルートのパス。
-
-        Returns:
-            復元情報を保持するプレビュー。
+        """Preview the source motion on another registered model.
 
         Raises:
-            ValueError: 同一キャラクター、またはプロファイルの不一致です。
-            RuntimeError: 必要な登録がないか、接続が競合しています。
+            ValueError: The source and target are the same character, or their profiles differ.
+            RuntimeError: A model is not registered, or its connections conflict.
         """
         key = self._require_model_root(model_root)
         has_source = self._source_model_root is not None or self._external_source_character is not None
@@ -1164,17 +1122,7 @@ class HumanIkFrontendSession:
         return preview
 
     def create_control_rig(self, model_root: str) -> bool:
-        """Control Rigを経由する場合だけ、プレビュー前に登録済みのターゲットに作成する。成功時はTrue。ソースには作成できません。作成前後に競合する接続を分離し、循環を検査します。
-
-        Args:
-            model_root: 登録時と同じモデルルートのパス。
-
-        Returns:
-            既に作成済みの場合も重複して作らずTrueを返します。
-
-        Raises:
-            RuntimeError: プレビュー中、未登録、ソースとして使用中、または物理演算や手動接続などが競合しています。
-        """
+        """Create a HumanIK Control Rig on the target. Only needed for `bake_to_control_rig`; call it before the preview."""
         self._reject_active_preview_mutation("create_control_rig")
         key = self._require_model_root(model_root)
         binding = self._require_binding(key)
@@ -1226,19 +1174,7 @@ class HumanIkFrontendSession:
     def bake_to_mmd_rig(
         self, start: Optional[int] = None, end: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """プレビューを直接MMDリグへ焼き込み、HumanIkBakeResultを返す。成功するとプレビューは終了し、追加の復元は不要です。
-
-        Args:
-            start: 整数の開始フレーム。省略時は再生開始を切り上げます。
-            end: 整数の終了フレーム。省略時は再生終了を切り下げます。
-
-        Returns:
-            ベイク範囲と処理結果。
-
-        Raises:
-            ValueError: 整数に変換した範囲が空です。
-            RuntimeError: プレビューや必要なリグがありません。
-        """
+        """Bake the preview onto the MMD rig and end the preview. The range defaults to the playback range."""
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")
@@ -1286,20 +1222,7 @@ class HumanIkFrontendSession:
     def bake_to_control_rig(
         self, start: Optional[int] = None, end: Optional[int] = None,
     ) -> HumanIkControlRigBakeResult:
-        """Control Rigへ焼き込み、編集可能なままHumanIkControlRigBakeResult（character、start、end、command）を返す。入力がControl Rigに切り替わり、編集後のベイク用にプレビューと復元情報を保持します。
-        ベイク済みの状態を保存するため、シーンを開き直してもリグを残せます。
-
-        Args:
-            start: 整数の開始フレーム。省略時は再生開始を切り上げます。
-            end: 整数の終了フレーム。省略時は再生終了を切り下げます。
-
-        Returns:
-            ベイク範囲と処理結果。
-
-        Raises:
-            ValueError: 整数に変換した範囲が空です。
-            RuntimeError: プレビューや必要なリグがありません。
-        """
+        """Bake the preview onto the HumanIK Control Rig and keep it editable."""
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")
@@ -1331,20 +1254,7 @@ class HumanIkFrontendSession:
     def bake_from_control_rig(
         self, start: Optional[int] = None, end: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """編集結果をMMDリグへ焼き込み、Control Rigの処理を終了してHumanIkBakeResultを返す。直接ベイクと同様に書き込み失敗時は変更を戻す処理を試み、復元情報を残します。
-        書き込みに成功してからリグを解放します。解放に失敗すると再試行用の情報を保持します。
-
-        Args:
-            start: 整数の開始フレーム。省略時は再生開始を切り上げます。
-            end: 整数の終了フレーム。省略時は再生終了を切り下げます。
-
-        Returns:
-            ベイク範囲と処理結果。
-
-        Raises:
-            ValueError: 整数に変換した範囲が空です。
-            RuntimeError: プレビューや必要なリグがありません。
-        """
+        """Bake the edited HumanIK Control Rig onto the MMD rig and release the rig."""
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
             raise RuntimeError("HumanIK target preview is not active")
@@ -1396,15 +1306,7 @@ class HumanIkFrontendSession:
         )
 
     def restore_mmd_rig(self, delete_baked_control_rig: bool = False) -> bool:
-        """復元処理の結果をboolで返す。ベイク済みのControl Rigは既定で保持し、Trueで削除を要求する。既定ではベイク済みのリグを残してソースを解除します。未ベイクのリグは削除し、失敗時は次の呼び出しで再試行します。
-        管理外のリグはMMDモデルを特定できる場合だけ復旧を試み、復元情報が足りない場合は警告を記録します。
-
-        Args:
-            delete_baked_control_rig: Trueならベイク済みのリグも削除します。
-
-        Returns:
-            復元対象がなければFalse。
-        """
+        """Undo the preview and return the model to its MMD rig. Return False when there is nothing to restore."""
         if not delete_baked_control_rig and self._has_active_baked_control_rig():
             return self.disconnect_retarget()
         preview = self._preview

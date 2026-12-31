@@ -3,8 +3,6 @@
 import os
 import hashlib
 import json
-import sys
-import types
 from types import SimpleNamespace
 
 import pytest
@@ -25,10 +23,9 @@ from tools.smoke.local_asset_roundtrip import (
     _bake_timeline_track_boundary_diff,
     _export_diagnostics_sink,
     _import_options,
-    _import_model_action,
     _resolve_morph_controller_input_plug,
     parse_args,
-    _require_import_success,
+    _require_clean_import,
     _repetitions,
     _run_warm_vmd_export_samples,
     _skip_warm_vmd_export_samples,
@@ -762,7 +759,7 @@ def test_failure_classification_is_fail_closed():
     [
         ("AssertionError: VMD semantic mismatch: ik track semantics differ", "semantic_mismatch"),
         ("exported VMD missing edited morph track at frame 100", "edit_failed"),
-        ("ImportModelAction did not complete cleanly", "import_failed"),
+        ("model import failed to complete cleanly", "import_failed"),
     ],
 )
 def test_failure_classification_prefers_nested_error_over_fresh_import_phase(error, expected):
@@ -939,113 +936,30 @@ def test_ik_import_witness_rejects_missing_or_unresolved_tracks(nodes, message):
         _capture_ik_import_witness("|model", frames, _FakeIkCmds(nodes))
 
 
-def test_import_action_contract_rejects_partial_or_warning_results():
-    clean = SimpleNamespace(outcome="success", warnings=[], root_node="|root")
-    assert _require_import_success(clean, "ImportModelAction", require_root=True) == "|root"
-    partial = SimpleNamespace(outcome="partial", warnings=["texture"], root_node="|root")
-    with pytest.raises(RuntimeError, match="did not complete cleanly"):
-        _require_import_success(partial, "ImportModelAction", require_root=True)
+def test_import_contract_rejects_warnings():
+    _require_clean_import(SimpleNamespace(warnings=[]), "model")
+    with pytest.raises(RuntimeError, match="failed to complete cleanly"):
+        _require_clean_import(SimpleNamespace(warnings=["texture"]), "model")
 
 
-def test_import_action_contract_explicitly_allows_only_missing_texture_warnings():
+def test_import_contract_explicitly_allows_only_missing_texture_warnings():
     missing_texture = {
         "reason": "missing_file",
         "resolvable": False,
         "original_path": "textures/body.png",
     }
     acknowledged = []
-    partial = SimpleNamespace(
-        outcome="partial",
-        warnings=[missing_texture],
-        root_node="|root",
-    )
-
-    assert (
-        _require_import_success(
-            partial,
-            "ImportModelAction",
-            require_root=True,
-            allow_missing_texture_warnings=True,
-            acknowledged_warnings=acknowledged,
-        )
-        == "|root"
+    _require_clean_import(
+        SimpleNamespace(warnings=[missing_texture]),
+        "model",
+        allow_missing_texture_warnings=True,
+        acknowledged_warnings=acknowledged,
     )
     assert acknowledged == [missing_texture]
 
-    mixed = SimpleNamespace(
-        outcome="partial",
-        warnings=[missing_texture, {"reason": "invalid_material"}],
-        root_node="|root",
-    )
-    with pytest.raises(RuntimeError, match="did not complete cleanly"):
-        _require_import_success(
-            mixed,
-            "ImportModelAction",
-            require_root=True,
-            allow_missing_texture_warnings=True,
-        )
-
-
-class _FakeImportModelAction:
-    """Injectable production-action stand-in for root identity tests."""
-
-    def __init__(self, result):
-        self._result = result
-
-    def execute(self, _request):
-        return self._result
-
-
-class _FakeMayaCmds:
-    def __init__(self, matches):
-        self.matches = matches
-        self.calls = []
-
-    def ls(self, node, **kwargs):
-        self.calls.append((node, kwargs))
-        assert kwargs == {"long": True}
-        return self.matches
-
-
-def _patch_import_model_root_resolution(monkeypatch, matches):
-    import mmd_tools.actions.import_model_action as import_model_action
-
-    fake_cmds = _FakeMayaCmds(matches)
-    fake_maya = types.ModuleType("maya")
-    fake_maya.cmds = fake_cmds
-    monkeypatch.setitem(sys.modules, "maya", fake_maya)
-    result = SimpleNamespace(
-        succeeded=True,
-        outcome="success",
-        warnings=[],
-        root_node="model",
-    )
-    monkeypatch.setattr(
-        import_model_action,
-        "ImportModelAction",
-        lambda: _FakeImportModelAction(result),
-    )
-    return fake_cmds
-
-
-def test_import_model_action_canonicalizes_short_root_to_unique_long_path(monkeypatch, tmp_path):
-    fake_cmds = _patch_import_model_root_resolution(monkeypatch, ["|asset|model"])
-
-    assert _import_model_action(tmp_path / "model.pmx") == "|asset|model"
-    assert fake_cmds.calls == [("model", {"long": True})]
-
-
-@pytest.mark.parametrize(
-    "matches",
-    [([], "not a unique Maya DAG path"), (["|a|model", "|b|model"], "not a unique Maya DAG path")],
-)
-def test_import_model_action_fails_closed_when_root_is_missing_or_ambiguous(
-    monkeypatch, tmp_path, matches
-):
-    _patch_import_model_root_resolution(monkeypatch, matches[0])
-
-    with pytest.raises(RuntimeError, match=matches[1]):
-        _import_model_action(tmp_path / "model.pmx")
+    mixed = SimpleNamespace(warnings=[missing_texture, {"reason": "invalid_material"}])
+    with pytest.raises(RuntimeError, match="failed to complete cleanly"):
+        _require_clean_import(mixed, "model", allow_missing_texture_warnings=True)
 
 
 def test_export_request_matches_export_tab_shape_and_disables_raw_mode(tmp_path):

@@ -14,26 +14,24 @@ FRAMES = tuple(range(61))
 
 
 def create_scene():
-    from mmd_tools.io.mmd_importer import import_mmd_file
+    from mmd_tools.io import import_model
     from mmd_tools.services.settings_service import SettingsService
 
     cmds.file(new=True, force=True)
     options = SettingsService().build_pmx_import_options()
     options.update(import_physics=False, separate_meshes_by_material=False)
-    root = import_mmd_file(str(ROOT / "tests/data/mmt_test_model.pmx"), options=options)
+    root = import_model(str(ROOT / "tests/data/mmt_test_model.pmx"), **options).root
     import_motion(root)
     return root
 
 
 def import_motion(root, clear_existing_motion=False):
-    from mmd_tools.io.mmd_importer import import_mmd_file
+    from mmd_tools.io import import_vmd
     from mmd_tools.services.settings_service import SettingsService
 
     options = SettingsService().build_vmd_import_options(root)
     options["clear_existing_motion"] = clear_existing_motion
-    result = import_mmd_file(str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"), options=options)
-    if not result:
-        raise AssertionError("VMD import returned no model")
+    import_vmd(str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"), **options)
 
 
 def matrices(root):

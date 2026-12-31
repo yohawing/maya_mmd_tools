@@ -82,7 +82,7 @@ def route_vmd(path, options):
     if root:
         if root != options.get("target_model"):
             options.pop("pmx_path", None)
-        options.update(target_model=root, scene_animation_only=False)
+        options["target_model"] = root
     if not editor.is_time_editor_driven(root):
         return "normal"
     editor.import_vmd_clip(root, data, str(path), options)

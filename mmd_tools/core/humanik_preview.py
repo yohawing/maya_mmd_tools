@@ -51,13 +51,7 @@ from mmd_tools.core.humanik_utils import maya_cmds
 
 @dataclass
 class HumanIkTargetPreview:
-    """復元可能なターゲットのプレビュー。
-
-    Attributes:
-        source_character: ソースのキャラクター名。
-        target_character: ターゲットのキャラクター名。
-        active: プレビューが有効かどうか。
-    """
+    """A reversible preview on the target model."""
 
     ownership_id: str
     target_character: str

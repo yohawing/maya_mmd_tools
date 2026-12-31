@@ -106,7 +106,7 @@ def probe(config_path):
     from tools.render_override.common import require_requested_plugin
     from mmd_tools.services.settings_service import SettingsService
     from mmd_tools.io import pmx_importer
-    from mmd_tools.io.mmd_importer import import_mmd_file
+    from mmd_tools.io import import_model
     from mmd_tools.converters.material_morph_runtime import _native_shape_shaders
 
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
@@ -161,7 +161,7 @@ def probe(config_path):
                 for repeat in range(case.get("repeats", 1)):
                     cmds.file(new=True, force=True)
                     options = SettingsService().build_pmx_import_options()
-                    options.update(separate_meshes_by_material=case["split"], profile={})
+                    options.update(separate_meshes_by_material=case["split"])
                     started = time.perf_counter()
                     progress = []
                     def update_progress(value):
@@ -169,10 +169,10 @@ def probe(config_path):
                         progress.append({"value": value, "seconds": time.perf_counter() - started,
                                          "displayed": window.progress_bar.value()})
                     kwargs = {"progress_callback": update_progress} if window is not None else {}
-                    root = import_mmd_file(case["model"], options=options, **kwargs)
+                    result = import_model(case["model"], **options, **kwargs)
                     elapsed = time.perf_counter() - started
-                    assert root and cmds.objExists(root)
-                    profile = options["profile"]
+                    root, profile = result.root, result.profile
+                    assert cmds.objExists(root)
                     graph = profile["material_morph_runtime"]
                     assert graph["success"], graph.get("skipped")
                     native = graph["native_alpha"]

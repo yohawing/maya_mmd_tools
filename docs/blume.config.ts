@@ -32,7 +32,7 @@ export default defineConfig({
     exclude: [
       "node_modules/**",
       "dist/**",
-      ...(process.argv.includes("translate") ? ["api/reference/**"] : []),
+      ...(process.argv.includes("translate") ? ["api/reference.md"] : []),
       "**/_*",
       "**/.*",
       "README_ja.md",

@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Documented the public Python API in [the Python API reference](docs/api/index.md). Import actions and export workflows now reject unknown option keys before touching the scene.
+- Models and motions are now imported from Python with two plain functions, `mmd_tools.io.import_model()` and `import_vmd()`. Options are ordinary keyword arguments, their defaults no longer depend on the saved UI settings, and failures raise `MMDImportException`. They replace `ImportModelAction`, `ImportVmdAction` and their request and result classes.
+- Added a one-page [Python API](docs/api/index.md) reference generated from the function signatures. Export workflows now reject unknown option keys before touching the scene.
 
 ## [0.9.4] - 2026-12-30
 

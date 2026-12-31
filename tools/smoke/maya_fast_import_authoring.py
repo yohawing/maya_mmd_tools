@@ -79,74 +79,54 @@ def _json_safe(value):
     return json.loads(json.dumps(value, ensure_ascii=False, default=str))
 
 
-def _import_result_witness(result):
-    """Return the public result fields needed to classify a real action call."""
-    return {
-        "outcome": getattr(result, "outcome", None),
-        "succeeded": bool(getattr(result, "succeeded", False)),
-        "rootNode": getattr(result, "root_node", None),
-        "warnings": _json_safe(getattr(result, "warnings", []) or []),
-        "error": str(getattr(result, "error", "") or ""),
-    }
+def _import_python_reference(path, *, progress_callback=None, **options):
+    """Run the test-only Python PMX importer with the signature of ``import_model``."""
+    from maya import cmds
+    from mmd_tools.io.mmd_importer import ImportResult, _collect_warnings
+    from tests.common.import_route import import_python_pmx_reference
+
+    options["profile"] = {}
+    root = import_python_pmx_reference(path, options=options, progress_callback=progress_callback)
+    return ImportResult(cmds.ls(root, long=True)[0], _collect_warnings(options["profile"]), options["profile"])
 
 
-def _install_import_observer(window, observations):
-    """Observe the real ImportModelAction while always delegating to execute."""
-    from mmd_tools.actions.import_model_action import ImportModelAction
+def _observe_import(presenter, name, observations):
+    """Record each call of one presenter import function while forwarding it."""
+    original = getattr(presenter, name)
 
-    action = getattr(window.import_export_presenter, "import_model_action", None)
-    if not isinstance(action, ImportModelAction):
-        raise RuntimeError("ImportExportPresenter is not using the production ImportModelAction")
-    return _observe_action(action, observations)
-
-
-def _observe_action(action, observations):
-    """Capture a production action's request/result while forwarding execution."""
-    original_execute = action.execute
-
-    def observe_execute(request):
-        entry = {
-            "request": {
-                "type": type(request).__name__,
-                "filePath": str(getattr(request, "file_path", "")),
-                "createNewScene": bool(getattr(request, "create_new_scene", False)),
-                "optionsBefore": _json_safe(getattr(request, "options", {})),
-            }
-        }
+    def observe(path, *, progress_callback=None, **options):
+        entry = {"request": {"filePath": str(path), "options": _json_safe(options)}}
         observations.append(entry)
-        result = original_execute(request)
-        entry["request"]["optionsAfter"] = _json_safe(getattr(request, "options", {}))
-        entry["result"] = _import_result_witness(result)
+        try:
+            result = original(path, progress_callback=progress_callback, **options)
+        except Exception as exc:
+            entry["result"] = {"outcome": "fatal", "error": str(exc)}
+            raise
+        entry["result"] = {
+            "outcome": "partial" if result.warnings else "success",
+            "rootNode": result.root,
+            "warnings": _json_safe(result.warnings),
+        }
         return result
 
-    action.execute = observe_execute
+    setattr(presenter, name, observe)
 
     def restore():
-        action.execute = original_execute
+        setattr(presenter, name, original)
 
     return restore
 
 
-def _install_vmd_observer(window, observations):
-    """Observe the production ImportVmdAction without replacing its execution."""
-    from mmd_tools.actions.import_vmd_action import ImportVmdAction
-
-    action = getattr(window.import_export_presenter, "import_vmd_action", None)
-    if not isinstance(action, ImportVmdAction):
-        raise RuntimeError("ImportExportPresenter is not using the production ImportVmdAction")
-    return _observe_action(action, observations)
-
-
 def _require_import_success(observations, expected_path, expected_root=None):
-    """Reject missing, partial, or fatal action evidence for a UI import."""
+    """Reject missing, partial, or fatal evidence for a UI import."""
     if not observations:
-        raise RuntimeError("UI Import button produced no observed ImportModelAction call")
+        raise RuntimeError("UI Import button produced no observed import_model call")
     entry = observations[-1]
     request = entry.get("request", {})
     result = entry.get("result", {})
     if request.get("filePath") != str(expected_path):
-        raise RuntimeError(f"observed ImportModelAction path mismatch: {request.get('filePath')!r}")
-    if result.get("outcome") != "success" or not result.get("succeeded") or result.get("warnings"):
+        raise RuntimeError(f"observed import_model path mismatch: {request.get('filePath')!r}")
+    if result.get("outcome") != "success":
         raise RuntimeError(f"UI model import was not a clean success: {result}")
     if expected_root is not None:
         from maya import cmds
@@ -155,7 +135,7 @@ def _require_import_success(observations, expected_path, expected_root=None):
         expected_roots = cmds.ls(expected_root, long=True) or []
         if not observed_roots or not expected_roots or observed_roots[0] != expected_roots[0]:
             raise RuntimeError(
-                f"observed ImportModelAction root mismatch: {result.get('rootNode')!r} != {expected_root!r}"
+                f"observed import_model root mismatch: {result.get('rootNode')!r} != {expected_root!r}"
             )
     return entry
 
@@ -163,18 +143,18 @@ def _require_import_success(observations, expected_path, expected_root=None):
 def _require_vmd_success(observations, expected_path, expected_target=None):
     """Reject a silent click, missing target, fatal result, or partial VMD result."""
     if not observations:
-        raise RuntimeError("VMD Import button produced no observed ImportVmdAction call")
+        raise RuntimeError("VMD Import button produced no observed import_vmd call")
     entry = observations[-1]
     request = entry.get("request", {})
     result = entry.get("result", {})
     if request.get("filePath") != str(expected_path):
-        raise RuntimeError(f"observed ImportVmdAction path mismatch: {request.get('filePath')!r}")
-    target_model = (request.get("optionsBefore") or {}).get("target_model")
+        raise RuntimeError(f"observed import_vmd path mismatch: {request.get('filePath')!r}")
+    target_model = (request.get("options") or {}).get("target_model")
     if expected_target is not None and target_model != expected_target:
         raise RuntimeError(
-            f"observed ImportVmdAction target mismatch: {target_model!r} != {expected_target!r}"
+            f"observed import_vmd target mismatch: {target_model!r} != {expected_target!r}"
         )
-    if result.get("outcome") != "success" or not result.get("succeeded") or result.get("warnings"):
+    if result.get("outcome") != "success":
         raise RuntimeError(f"UI VMD import was not a clean success: {result}")
     return entry
 
@@ -197,12 +177,8 @@ def _configure_route_settings(route, config):
         "ui.general.development_mode": True,
         "ui.dev.command_port": config.get("command_port", 3939),
         "import.general.scale_factor": config.get("scale", 1.0),
-        "import.native.cpp_fast_load_mesh_only": False,
-        "import.native.require_native_pmx_parse": False,
-        "import.native.use_cpp_rig_nodes": False,
         "import.physics.import_physics": config.get("physics", False),
         "import.morph.import_morphs": True,
-        "import.model.create_mmd_shaders": True,
         "import.model.create_mmd_control_rig": False,
         "import.model.separate_meshes_by_material": config.get("split", False),
     }.items():
@@ -293,8 +269,6 @@ def _capture_ui_snapshot(window, route, out, label):
 
 def _validate_ui_import_options(window, route, config, options):
     """Require the options consumed by the presenter to match visible controls."""
-    from mmd_tools.converters.material_morph_runtime import detect_effective_vp2_draw_api
-
     view = window.import_export_tab
     expected = {
         "scale": float(view.scale_spin.value()),
@@ -302,8 +276,6 @@ def _validate_ui_import_options(window, route, config, options):
         "separate_meshes_by_material": bool(view.separate_meshes_check.isChecked()),
         "import_physics": bool(view.import_physics_check.isChecked()),
         "import_morphs": bool(view.import_morphs_check.isChecked()),
-        "use_cpp_vp2_ownership": detect_effective_vp2_draw_api() not in {"opengl", "openglcore"},
-        "cpp_fast_load_mesh_only": False,
     }
     mismatches = {
         key: {"visible": value, "options": options.get(key)}
@@ -896,10 +868,8 @@ def run_probe(config_path: str) -> None:
 
             window = MainWindow()
             if route == "python":
-                # The Python oracle is injected only into this test action.
-                from tests.common.import_route import import_python_pmx_reference
-
-                window.import_export_presenter.import_model_action._importer = import_python_pmx_reference
+                # The Python oracle is injected only into this presenter.
+                window.import_export_presenter.import_model = _import_python_reference
             active_window = window
             window.show_window(dockable=False)
             _process_qt_events()
@@ -911,7 +881,9 @@ def run_probe(config_path: str) -> None:
             route_result["entry"] = "python_reference_injected" if route == "python" else "production"
             native_calls = []
             import_observations = []
-            restore_import_observer = _install_import_observer(window, import_observations)
+            restore_import_observer = _observe_import(
+                window.import_export_presenter, "import_model", import_observations
+            )
             original_fast_load = cmds.mmdFastLoad
 
             def observe_fast_load(*args, **kwargs):
@@ -940,7 +912,7 @@ def run_probe(config_path: str) -> None:
                     window,
                     route,
                     config,
-                    first_observation["request"]["optionsBefore"],
+                    first_observation["request"]["options"],
                 )
                 _require_native_route(route, native_calls)
 
@@ -961,7 +933,7 @@ def run_probe(config_path: str) -> None:
                     config["model"],
                     second_root,
                 )
-                if second_observation["request"]["optionsBefore"] != first_observation["request"]["optionsBefore"]:
+                if second_observation["request"]["options"] != first_observation["request"]["options"]:
                     raise RuntimeError("repeated UI imports consumed different request options")
                 if second_root == root:
                     raise RuntimeError(f"{route} repeated UI import reused the same model identity")
@@ -989,7 +961,7 @@ def run_probe(config_path: str) -> None:
                 "importObservations": import_observations,
                 "successfulImportObservations": [first_observation, second_observation],
                 "ui": route_result["ui"],
-                "options": first_observation["request"]["optionsBefore"],
+                "options": first_observation["request"]["options"],
                 "uiOptions": route_result["uiOptions"],
                 "entry": route_result["entry"],
                 "multiImport": route_result["multiImport"],
@@ -1023,7 +995,7 @@ def run_probe(config_path: str) -> None:
             _phase_pass(report, "failure_cleanup", route, cleanup)
 
             vmd_observations = []
-            restore_vmd_observer = _install_vmd_observer(window, vmd_observations)
+            restore_vmd_observer = _observe_import(window.import_export_presenter, "import_vmd", vmd_observations)
             try:
                 vmd_target = _prepare_vmd_target(window, root, config["model"])
                 result["ui"]["vmdTarget"] = vmd_target

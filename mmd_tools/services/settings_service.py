@@ -18,15 +18,6 @@ _FILE_HISTORY_LIMIT_DEFAULT = 20
 _FILE_HISTORY_LIMIT_MAX = 100
 _REMOVED_IMPORT_MODEL_OPTION_KEYS = ("uv_set_name", "texture_search_path")
 
-# Dev-only import keys: forced to these values in normal mode (development_mode=False).
-# In dev mode the saved setting is used instead.
-_NORMAL_MODE_IMPORT_OVERRIDES = {
-    "import_models": True,
-    "disable_backface_culling": True,
-    "add_semi_standard_bones": False,
-    "translate_names": True,
-}
-
 _REDUCE_BAKE_TOLERANCE_ENDPOINTS = {
     "translate": (0.1, 5.0e-4),
     "rotate": (0.05, 1.0e-4),
@@ -243,7 +234,7 @@ class SettingsService:
         self.import_settings_data(self.read_settings_json(file_path))
 
     def build_vmd_import_options(self, target_model=None):
-        """Build VMD import options from persisted settings."""
+        """Build ``import_vmd`` keyword arguments from persisted settings."""
         is_dev = self.is_development_mode()
         bake_mode = bool(self.get(setting_keys.IMPORT_RIG_BAKE_MODE, False))
         create_control_rig_setting = bool(
@@ -256,11 +247,8 @@ class SettingsService:
         create_control_rig = create_control_rig_setting and not bake_mode
         tolerances = self.resolve_reduce_bake_tolerances()
         return {
-            "start_frame": self.get(setting_keys.IMPORT_ANIMATION_START_FRAME, 1),
             "vmd_fps": self.get(setting_keys.IMPORT_ANIMATION_VMD_FPS, 30),
             "use_animation_layers": self.get(setting_keys.IMPORT_ANIMATION_USE_ANIMATION_LAYERS, True),
-            "import_bone_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_ANIMATIONS, True),
-            "import_morph_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_MORPH_ANIMATION, True),
             "import_camera_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_CAMERA_ANIMATION, True),
             "import_light_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_LIGHT_ANIMATION, True),
             "motion_scale": self.get(setting_keys.IMPORT_ANIMATION_MOTION_SCALE, 1.0),
@@ -272,7 +260,6 @@ class SettingsService:
                 setting_keys.IMPORT_ANIMATION_VMD_ROTATION_TIME_CURVE,
                 True,
             ),
-            "resample_curves": self.get(setting_keys.IMPORT_ANIMATION_RESAMPLE_CURVES, False) if is_dev else False,
             "bake_mode": bake_mode,
             "use_native_physics_bake": self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
             "reduce_bake_keys": self.get(setting_keys.IMPORT_ANIMATION_REDUCE_BAKE_KEYS, False) if bake_mode else False,
@@ -283,7 +270,7 @@ class SettingsService:
         }
 
     def build_pmx_import_options(self, custom_namespace=None, *, development_mode=None):
-        """Build PMX/PMD import options from persisted settings.
+        """Build ``import_model`` keyword arguments from persisted settings.
 
         Args:
             custom_namespace: Optional namespace requested by the importer UI.
@@ -291,57 +278,19 @@ class SettingsService:
                 harnesses. Normal UI callers leave this unset.
         """
         is_dev = self.is_development_mode() if development_mode is None else bool(development_mode)
-        opts = {
+        return {
             "scale": self.resolve_import_scale(),
             "use_namespace": self.get(setting_keys.IMPORT_GENERAL_USE_NAMESPACE, False),
             "custom_namespace": custom_namespace,
-            "import_models": self.get(setting_keys.IMPORT_MODEL_IMPORT_MODELS, True),
-            "create_mmd_shaders": self.get(setting_keys.IMPORT_MODEL_CREATE_MMD_SHADERS, True),
             "create_mmd_control_rig": self.get(setting_keys.IMPORT_MODEL_CREATE_MMD_CONTROL_RIG, False),
             "separate_meshes_by_material": self.get(setting_keys.IMPORT_MODEL_SEPARATE_MESHES_BY_MATERIAL, False),
             "auto_resolve_textures": self.get(setting_keys.IMPORT_MODEL_AUTO_RESOLVE_TEXTURES, True),
-            "disable_backface_culling": self.get(setting_keys.IMPORT_MODEL_DISABLE_BACKFACE_CULLING, True),
+            "disable_backface_culling": self.get(setting_keys.IMPORT_MODEL_DISABLE_BACKFACE_CULLING, True)
+            if is_dev
+            else True,
             "import_physics": self.get(setting_keys.IMPORT_PHYSICS_IMPORT_PHYSICS, DEFAULT_IMPORT_PHYSICS),
             "import_morphs": self.get(setting_keys.IMPORT_MORPH_IMPORT_MORPHS, True),
-            "add_semi_standard_bones": self.get(setting_keys.IMPORT_RIG_ADD_SEMI_STANDARD_BONES, False),
-            "translate_names": self.get(setting_keys.IMPORT_NAMING_TRANSLATE_NAMES, True),
         }
-        if not is_dev:
-            opts.update(_NORMAL_MODE_IMPORT_OVERRIDES)
-        # UI imports always include ordinary PMX authoring.
-        opts["cpp_fast_load_mesh_only"] = False
-        opts["use_cpp_vp2_ownership"] = True
-        if opts["use_cpp_vp2_ownership"]:
-            from ..converters.material_morph_runtime import (
-                VP2_API_OPENGL,
-                VP2_API_OPENGL_CORE,
-                detect_effective_vp2_draw_api,
-            )
-
-            # The ordinary UI must remain usable on OpenGL, including macOS.
-            # Explicit API requests retain the importer's strict DX11 check.
-            if detect_effective_vp2_draw_api() in {VP2_API_OPENGL, VP2_API_OPENGL_CORE}:
-                opts["use_cpp_vp2_ownership"] = False
-        if is_dev:
-            opts["use_native_pmx_parse"] = True
-            opts["require_native_pmx_parse"] = self.get(
-                setting_keys.IMPORT_NATIVE_REQUIRE_NATIVE_PMX_PARSE,
-                False,
-            )
-            opts["use_cpp_rig_nodes"] = self.get(
-                setting_keys.IMPORT_NATIVE_USE_CPP_RIG_NODES,
-                False,
-            )
-        else:
-            # Keep the remaining diagnostic and rig options development-only.
-            opts.update(
-                {
-                    "use_native_pmx_parse": False,
-                    "require_native_pmx_parse": False,
-                    "use_cpp_rig_nodes": False,
-                }
-            )
-        return opts
 
     def should_show_texture_issue_dialog(self):
         """Return whether post-import texture issue diagnostics should be shown."""

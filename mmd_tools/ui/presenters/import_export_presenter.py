@@ -6,8 +6,6 @@ from ...actions.create_model_action import (
     CreateModelRequest,
     normalize_create_model_request,
 )
-from ...actions.import_model_action import ImportModelAction, ImportModelRequest
-from ...actions.import_vmd_action import ImportVmdAction, ImportVmdRequest
 from ...adapters.maya_cmds_adapter import MayaCmdsAdapter
 from ...core import maya_attribute_utils, maya_material_utils
 from ...core.constants import (
@@ -20,6 +18,7 @@ from ...core.model_registry import (
     list_model_registry_members_from_adapter,
 )
 from ...core.model_template import list_model_templates
+from ...io.mmd_importer import import_model, import_vmd
 from ...services.settings_service import SettingsService
 from ..create_model_dialog import CreateModelDialog
 from ..model_readme_dialog import ModelReadmeDialogAdapter, read_model_readme
@@ -42,8 +41,8 @@ class ImportExportPresenter(QObject):
         self,
         view,
         app_state,
-        import_model_action=None,
-        import_vmd_action=None,
+        import_model=import_model,
+        import_vmd=import_vmd,
         settings_service=None,
         maya_adapter=None,
         model_readme_adapter=None,
@@ -55,8 +54,8 @@ class ImportExportPresenter(QObject):
         super().__init__()
         self.view = view
         self.app_state = app_state
-        self.import_model_action = import_model_action or ImportModelAction()
-        self.import_vmd_action = import_vmd_action or ImportVmdAction()
+        self.import_model = import_model
+        self.import_vmd = import_vmd
         self.settings_service = settings_service or SettingsService()
         self.maya_adapter = maya_adapter or MayaCmdsAdapter()
         self.model_readme_adapter = model_readme_adapter or ModelReadmeDialogAdapter(
@@ -280,13 +279,6 @@ class ImportExportPresenter(QObject):
                 return None
         return target_model
 
-    def _build_vmd_import_options(self, target_model):
-        """VMD import用のオプションを現在モデルから組み立てる。"""
-        options = self.settings_service.build_vmd_import_options(target_model)
-        if target_model is None:
-            options.pop("target_model", None)
-        return options
-
     def _build_pmx_import_options(self):
         """PMX/PMD import用のオプションを組み立てる。
 
@@ -479,22 +471,6 @@ class ImportExportPresenter(QObject):
         self.app_state.emit_status(message)
         return {"resolved": resolved, "unresolved": unresolved}
 
-    def _resolve_import_outcome(self, result):
-        """Resolve success / partial / fatal from an import action result.
-
-        Prefer the explicit ``outcome`` field when present so presenters do not
-        treat fatal errors as success. Fall back to succeeded/error/warnings for
-        older result objects that omit ``outcome``.
-        """
-        outcome = getattr(result, "outcome", None)
-        if outcome in ("success", "partial", "fatal"):
-            return outcome
-        if getattr(result, "error", None) is not None or not getattr(result, "succeeded", False):
-            return "fatal"
-        if getattr(result, "warnings", None):
-            return "partial"
-        return "success"
-
     def _is_texture_issue_warning(self, warning):
         """Return True when a structured warning is a texture-issue record.
 
@@ -615,94 +591,58 @@ class ImportExportPresenter(QObject):
         self.app_state.emit_progress(0)
         self.app_state.emit_status(tr_message_format("importing_file", file_path=file_path))
 
-        import_options = self._build_pmx_import_options()
-        import_profile = {}
         if is_vmd:
-            import_options.update(self._build_vmd_import_options(vmd_target))
+            import_options = self.settings_service.build_vmd_import_options(vmd_target)
         else:
-            import_options["profile"] = import_profile
+            import_options = self._build_pmx_import_options()
 
         try:
-            if is_vmd:
-                if not create_new_scene and self._handle_time_editor_vmd(file_path, import_options):
-                    return
-                request = ImportVmdRequest(
-                    file_path=file_path,
-                    options=import_options,
-                    create_new_scene=create_new_scene,
-                    progress_callback=self.app_state.emit_progress,
-                )
-                result = self.import_vmd_action.execute(request)
-            else:
-                request = ImportModelRequest(
-                    file_path=file_path,
-                    options=import_options,
-                    create_new_scene=create_new_scene,
-                    progress_callback=self.app_state.emit_progress,
-                )
-                result = self.import_model_action.execute(request)
-
             if create_new_scene:
+                self.maya_adapter.new_scene(force=True)
                 logger.info("Created new file before import")
-
-            outcome = self._resolve_import_outcome(result)
-            if outcome == "fatal":
-                # Fatal must not update current model, history, or success status.
-                if result.error is not None:
-                    logger.error("Import failed: %s", result.error)
-                    self.app_state.emit_status(tr_message_format("import_error", error=str(result.error)))
-                else:
-                    logger.error("Import failed.")
-                    self.app_state.emit_status(tr_message("import_failed"))
-                self.app_state.emit_progress(0)
+            elif is_vmd and self._handle_time_editor_vmd(file_path, import_options):
                 return
+            import_function = self.import_vmd if is_vmd else self.import_model
+            result = import_function(file_path, **import_options, progress_callback=self.app_state.emit_progress)
 
-            root_node = result.root_node
             # VMD never creates a model root; only model imports update selection.
+            root_node = None
             if not is_vmd:
                 self.app_state.refresh_model_list()
-                self.app_state.current_model_root = root_node
+                self.app_state.current_model_root = result.root
+                root_node = result.root.rsplit("|", 1)[-1]
             self.app_state.emit_progress(100)
             if is_vmd:
                 self.view.add_vmd_path_to_history(file_path)
             else:
                 self.view.add_import_path_to_history(file_path)
 
-            if outcome == "partial":
+            if result.warnings:
                 logger.warning("Import completed with warnings.")
                 # Exactly one modal per import operation:
                 # - texture-only partial → texture repair dialog (no generic modal)
                 # - mixed warnings → generic summary, then actionable texture repair
-                texture_only = (not is_vmd) and self._partial_warnings_are_texture_only(
-                    getattr(result, "warnings", None)
+                texture_only = (not is_vmd) and self._partial_warnings_are_texture_only(result.warnings)
+                self._present_import_partial_outcome(
+                    result.warnings,
+                    file_path=file_path,
+                    root_node=root_node,
+                    kind="vmd" if is_vmd else "model",
+                    show_dialog=not texture_only,
+                    profile=result.profile,
                 )
-                partial_kwargs = {
-                    "file_path": file_path,
-                    "root_node": root_node,
-                    "kind": "vmd" if is_vmd else "model",
-                    "show_dialog": not texture_only,
-                }
-                if is_vmd and import_options.get("profile") is not None:
-                    partial_kwargs["profile"] = import_options.get("profile")
-                self._present_import_partial_outcome(result.warnings, **partial_kwargs)
-                if texture_only:
-                    self._maybe_show_texture_issue_dialog(import_profile, file_path)
-                elif not is_vmd and any(
-                    self._is_texture_issue_warning(item) for item in (getattr(result, "warnings", None) or [])
-                ):
-                    self._maybe_show_texture_issue_dialog(import_profile, file_path)
+                if not is_vmd and any(self._is_texture_issue_warning(item) for item in result.warnings):
+                    self._maybe_show_texture_issue_dialog(result.profile, file_path)
             else:
                 logger.info("Import successful.")
                 if is_vmd:
-                    self.app_state.emit_status(
-                        self._vmd_import_success_status(file_path, import_options.get("profile"))
-                    )
+                    self.app_state.emit_status(self._vmd_import_success_status(file_path, result.profile))
                 else:
                     self.app_state.emit_status(tr_message_format("import_complete_node", root_node=root_node))
                 if not is_vmd:
-                    self._maybe_show_texture_issue_dialog(import_profile, file_path)
+                    self._maybe_show_texture_issue_dialog(result.profile, file_path)
             if not is_vmd:
-                self._maybe_show_model_readme(root_node, file_path)
+                self._maybe_show_model_readme(result.root, file_path)
         except Exception as e:
             logger.error(f"Import failed: {e}", exc_info=True)
             self.app_state.emit_status(tr_message_format("import_error", error=str(e)))
@@ -749,47 +689,22 @@ class ImportExportPresenter(QObject):
         self.app_state.emit_status(tr_message_format("importing_vmd", file_path=file_path))
 
         # アニメーション設定を収集
-        animation_options = self._build_vmd_import_options(target_model)
+        animation_options = self.settings_service.build_vmd_import_options(target_model)
         try:
             if self._handle_time_editor_vmd(file_path, animation_options):
                 return
-            request = ImportVmdRequest(
-                file_path=file_path,
-                options=animation_options,
-                create_new_scene=False,
-                progress_callback=self.app_state.emit_progress,
-            )
-            result = self.import_vmd_action.execute(request)
-            outcome = self._resolve_import_outcome(result)
-
-            if outcome == "fatal":
-                # Fatal must not add history or emit a success status.
-                if result.error is not None:
-                    logger.error("VMD import failed: %s", result.error)
-                    self.app_state.emit_status(self._vmd_error_status(result.error))
-                else:
-                    logger.error("VMD import failed.")
-                    self.app_state.emit_status(tr_message("vmd_import_failed"))
-                self.app_state.emit_progress(0)
-                return
+            result = self.import_vmd(file_path, **animation_options, progress_callback=self.app_state.emit_progress)
 
             self.app_state.emit_progress(100)
             self.view.add_vmd_path_to_history(file_path)
-            if outcome == "partial":
+            if result.warnings:
                 logger.warning("VMD import completed with warnings.")
-                partial_kwargs = {
-                    "file_path": file_path,
-                    "root_node": result.root_node,
-                    "kind": "vmd",
-                }
-                if animation_options.get("profile") is not None:
-                    partial_kwargs["profile"] = animation_options.get("profile")
-                self._present_import_partial_outcome(result.warnings, **partial_kwargs)
+                self._present_import_partial_outcome(
+                    result.warnings, file_path=file_path, kind="vmd", profile=result.profile
+                )
             else:
                 logger.info("VMD import successful.")
-                self.app_state.emit_status(
-                    self._vmd_import_success_status(file_path, animation_options.get("profile"))
-                )
+                self.app_state.emit_status(self._vmd_import_success_status(file_path, result.profile))
         except Exception as e:
             logger.error(f"VMD import failed: {e}", exc_info=True)
             self.app_state.emit_status(self._vmd_error_status(e))

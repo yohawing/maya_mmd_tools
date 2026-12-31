@@ -26,7 +26,7 @@ from mmd_tools.core.mmd_control_rig_motion import (
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
-from mmd_tools.io.mmd_importer import import_mmd_file
+from mmd_tools.io.mmd_importer import import_mmd_file, import_vmd
 from mmd_tools.services.settings_service import SettingsService
 from tests.common.maya_test_base import MayaTestBase
 
@@ -77,7 +77,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         with tempfile.TemporaryDirectory() as directory:
             path = str(Path(directory) / "one_key.vmd")
             motion.write_file(path)
-            import_mmd_file(path, options=SettingsService({}).build_vmd_import_options(root))
+            import_vmd(path, **SettingsService({}).build_vmd_import_options(root))
         joint = "left_finger_index_1"
         expected = cmds.getAttr(f"{joint}.rotate")[0]
         self.assertGreater(max(map(abs, expected)), 10.0)

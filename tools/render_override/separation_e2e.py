@@ -99,7 +99,7 @@ def _probe_steps(output, plugin, split=False, textured=False):
     from mmd_tools.converters.export_scene_collector import _collect_mmd_material_dict
     from mmd_tools.converters.material_morph_runtime import build_material_morph_graph, _collect_shaders_by_material_index
     from mmd_tools.core.pmx_data.morph import PmxMorph, PmxMorphType
-    from mmd_tools.io.mmd_importer import import_mmd_file
+    from mmd_tools.io import import_model
 
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
@@ -112,7 +112,7 @@ def _probe_steps(output, plugin, split=False, textured=False):
         report["mayaVersion"] = cmds.about(version=True)
         report["evaluation"] = cmds.evaluationManager(query=True, mode=True)
         report["pythonExecutable"] = sys.executable
-        report["importer"] = sys.modules[import_mmd_file.__module__].__file__
+        report["importer"] = sys.modules[import_model.__module__].__file__
         cmds.loadPlugin(str(ROOT / "plug-ins/mmd_tools_plugin.py"), quiet=True)
         panels = cmds.getPanel(type="modelPanel")
         original_panels = {p: cmds.modelEditor(p, q=True, rendererOverrideName=True) for p in panels}
@@ -143,10 +143,8 @@ def _probe_steps(output, plugin, split=False, textured=False):
         settings.set("import.physics.import_physics", False)
         options = SettingsService().build_pmx_import_options()
         assert not SettingsService().is_development_mode()
-        assert options["use_cpp_vp2_ownership"]
         report["importOptions"] = options
-        root = import_mmd_file(str(model), options=options)
-        assert root, "import failed"
+        root = import_model(str(model), **options).root
         assert original_panels == {p: cmds.modelEditor(p, q=True, rendererOverrideName=True) for p in panels}
         proxies = cmds.listRelatives(root, ad=True, type="mmdRenderShape", fullPath=True)
         assert len(proxies) == (2 if split else 1), proxies
