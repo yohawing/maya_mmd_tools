@@ -5,6 +5,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..adapters import MayaCmdsAdapter
 from ..io.mmd_importer import import_mmd_file
+from ..validation.option_keys import unknown_option_error
+from .import_model_action import INTERNAL_OPTIONS as _MODEL_INTERNAL, PUBLIC_OPTIONS as _MODEL_PUBLIC
 from .import_result import (
     OUTCOME_FATAL,
     OUTCOME_PARTIAL,
@@ -21,6 +23,22 @@ __all__ = [
     "ImportVmdRequest",
     "ImportVmdResult",
 ]
+
+
+PUBLIC_OPTIONS = frozenset({
+    "target_model", "pmx_bytes", "pmx_path", "vmd_fps", "motion_scale", "use_animation_layers",
+    "import_camera_animation", "import_light_animation", "clear_existing_motion",
+    "create_mmd_control_rig", "use_quaternion_interpolation", "bake_mode",
+    "use_native_physics_bake", "reduce_bake_keys", "reduce_translate_tolerance",
+    "reduce_rotate_tolerance", "reduce_morph_tolerance",
+})
+INTERNAL_OPTIONS = frozenset({
+    "profile", "scene_animation_only", "start_frame", "import_bone_animation",
+    "import_morph_animation", "resample_curves", "use_vmd_rotation_time_curve",
+    "use_live_runtime",
+})
+# The file presenter and probes merge model settings into VMD requests.
+INTERNAL_OPTIONS |= (_MODEL_PUBLIC | _MODEL_INTERNAL) - PUBLIC_OPTIONS
 
 
 @dataclass
@@ -61,6 +79,9 @@ class ImportVmdAction:
     def execute(self, request: ImportVmdRequest) -> ImportVmdResult:
         """Run VMD import and convert backend failures into a result object."""
         try:
+            error = unknown_option_error(request.options, PUBLIC_OPTIONS, INTERNAL_OPTIONS)
+            if error is not None:
+                raise error
             if request.create_new_scene:
                 self._new_scene()
             importer = self._importer or import_mmd_file

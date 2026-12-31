@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..adapters import MayaCmdsAdapter
 from ..io.mmd_importer import import_mmd_file
+from ..validation.option_keys import unknown_option_error
 from .import_result import (
     OUTCOME_FATAL,
     OUTCOME_PARTIAL,
@@ -21,6 +22,20 @@ __all__ = [
     "ImportModelRequest",
     "ImportModelResult",
 ]
+
+
+PUBLIC_OPTIONS = frozenset({
+    "scale", "use_namespace", "custom_namespace", "setup_rig", "setup_bone_orientation",
+    "import_physics", "import_morphs", "create_mmd_control_rig", "separate_meshes_by_material",
+    "auto_resolve_textures", "disable_backface_culling",
+})
+INTERNAL_OPTIONS = frozenset({
+    "profile", "_cpp_fast_load_geometry", "cpp_fast_load_mesh_only", "use_cpp_vp2_ownership",
+    "use_native_pmx_parse", "require_native_pmx_parse", "use_cpp_rig_nodes", "use_cpp_fast_load",
+    "import_models", "create_mmd_shaders", "add_semi_standard_bones", "translate_names",
+    # Performance probes reuse the same dictionary for model and motion imports.
+    "bake_mode", "import_camera_animation", "import_light_animation",
+})
 
 
 @dataclass
@@ -61,6 +76,9 @@ class ImportModelAction:
     def execute(self, request: ImportModelRequest) -> ImportModelResult:
         """Run model import and convert backend failures into a result object."""
         try:
+            error = unknown_option_error(request.options, PUBLIC_OPTIONS, INTERNAL_OPTIONS)
+            if error is not None:
+                raise error
             if request.create_new_scene:
                 self._new_scene()
             importer = self._importer or import_mmd_file

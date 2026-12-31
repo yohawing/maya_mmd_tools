@@ -6,6 +6,7 @@ from pathlib import Path
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from ..validation.option_keys import unknown_option_error
 from ..actions.export_model_action import ExportModelAction, ExportModelRequest
 from ..actions.export_vpd_action import ExportVpdAction, ExportVpdRequest
 from ..adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
@@ -13,6 +14,7 @@ from ..validation.export_validator import (
     ExportValidationAcknowledgementRequired,
     ExportValidationIssue,
     ExportValidationReport,
+    blocking_issue,
     structured_export_failure_report,
 )
 from ..validation.scene_preflight import ScenePreflight
@@ -31,6 +33,27 @@ STATE_EXPORTING = "Exporting"
 STATE_SUCCEEDED = "Succeeded"
 STATE_FAILED = "Failed"
 STATE_CANCELLED = "Cancelled"
+
+
+PUBLIC_OPTIONS = frozenset({
+    "export_format", "current_model_root", "require_target", "export_target", "export_strategy",
+    "frame_range", "start_frame", "end_frame", "motion_scale", "model_name", "cameras", "lights",
+    "bake_timeline_exact_run_reduction", "authoring_semantics", "model_file",
+    "validation_report_dir", "source_path",
+})
+INTERNAL_OPTIONS = frozenset({
+    "file_path", "require_current_model", "target_model", "model_root", "target_mesh",
+    "export_mesh", "mesh", "target", "_selected_target", "frame_start", "frame_end", "frame_step",
+    "joints", "blend_shapes", "bone_bind_poses", "model_data", "maya_data", "vpd_data",
+    "scene_revision", "source_scene", "target_identity", "scene_session_id", "session_id",
+    "target_uuid", "target_id", "uuid", "canonical_identity", "identity",
+    "dependency_closure_fingerprint", "closure_fingerprint", "vmd_model_name",
+    "validation_snapshot", "expected_payload_fingerprint", "validation_report_evidence",
+    "validation_report_provenance", "verify_mmd_anim", "mmd_anim_cli", "mmd_anim_timeout",
+    "verify_mmd_anim_binding", "mmd_anim_binding_expected_counts", "mmd_anim_binding_motion_path",
+    "mmd_anim_binding_root", "mmd_anim_binding_library", "mmd_anim_binding_frame", "ack_warnings",
+    "_warning_callback", "_phase_callback", "_cancel_requested",
+})
 
 
 @dataclass
@@ -248,6 +271,16 @@ class ExportWorkflowService:
         self.scene_preflight = scene_preflight or ScenePreflight(scene_service=scene_service)
 
     @staticmethod
+    def _invalid_options(request: ExportWorkflowRequest) -> Optional[ExportWorkflowResult]:
+        error = unknown_option_error(request.options, PUBLIC_OPTIONS, INTERNAL_OPTIONS)
+        if error is None:
+            return None
+        issue = blocking_issue("EXPORT_OPTIONS_INVALID", "options", str(error))
+        return ExportWorkflowResult(
+            STATE_BLOCKED, ExportValidationReport(None, (issue,)), {}, error=error
+        )
+
+    @staticmethod
     def _options(request: ExportWorkflowRequest) -> Dict[str, Any]:
         options = dict(request.options or {})
         options.setdefault("file_path", request.file_path)
@@ -346,6 +379,9 @@ class ExportWorkflowService:
     ) -> ExportWorkflowResult:
         """Run the non-writing scene validation API for headless callers."""
 
+        invalid = self._invalid_options(request)
+        if invalid is not None:
+            return invalid
         self._emit_progress(progress_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
         export_format = metadata.get("format")
@@ -398,6 +434,9 @@ class ExportWorkflowService:
         and returns only after the one-shot action has published or cleaned up.
         """
 
+        invalid = self._invalid_options(request)
+        if invalid is not None:
+            return invalid
         tracker = _PhaseTracker()
         self._emit_progress(progress_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
@@ -509,6 +548,9 @@ class ExportWorkflowService:
                 progress_callback=progress_callback,
             )
 
+        invalid = self._invalid_options(request)
+        if invalid is not None:
+            return invalid
         tracker = _PhaseTracker()
         self._emit_progress(progress_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)

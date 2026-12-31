@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Documented the public Python API in [the developer reference](docs-dev/public-api.md). Import actions and export workflows now reject unknown option keys before touching the scene.
+
 ## [0.9.4] - 2026-12-30
 
 ### Changed

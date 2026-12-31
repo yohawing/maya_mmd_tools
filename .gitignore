@@ -47,7 +47,8 @@ stubs/
 .mcp.json
 CLAUDE.md
 AGENTS.md
-docs-dev/
+docs-dev/*
+!docs-dev/public-api.md
 /TODO.md
 /ROADMAP.md
 /PLAN.md
