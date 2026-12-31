@@ -22,7 +22,7 @@ from mmd_tools.actions.export_model_action import ExportModelAction, ExportModel
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_authoring import MorphReindexResult
@@ -142,7 +142,7 @@ def _require_string(value: Any, *, field: str, allow_empty: bool = False) -> str
     return value
 
 
-def normalize_spec_payload(spec: MmdModelAuthoringSpec | Mapping[str, Any]) -> dict[str, Any]:
+def normalize_spec_payload(spec: MmdModelSpec | Mapping[str, Any]) -> dict[str, Any]:
     """Return a detached semantic payload with Maya bindings normalized.
 
     Fresh Maya imports necessarily receive different DAG/DG identities.  The
@@ -150,12 +150,12 @@ def normalize_spec_payload(spec: MmdModelAuthoringSpec | Mapping[str, Any]) -> d
     fingerprint is calculated, so the fingerprint and field comparison use
     exactly the same normalized payload.
     """
-    if isinstance(spec, MmdModelAuthoringSpec):
+    if isinstance(spec, MmdModelSpec):
         payload = spec.to_mapping()
     elif isinstance(spec, Mapping):
         payload = copy.deepcopy(dict(spec))
     else:
-        raise TypeError("spec must be an MmdModelAuthoringSpec or mapping")
+        raise TypeError("spec must be an MmdModelSpec or mapping")
     expected = {"schema_version", "model", "bones", "materials", "morphs"}
     if set(payload) != expected:
         raise MayaAuthoringE2EError(
@@ -264,7 +264,7 @@ def _edit_material(
     material_authoring: Any,
     root: str,
     material_index: int,
-) -> tuple[MmdModelAuthoringSpec, float]:
+) -> tuple[MmdModelSpec, float]:
     """Perform a real semantic material edit through the coordinator boundary."""
     current = coordinator.read_spec(root)
     old = next((item for item in current.materials if item.index == material_index), None)
@@ -857,7 +857,7 @@ def run_authoring_e2e(
     )
 
     before_spec = metadata_adapter.read_spec(root)
-    if not isinstance(before_spec, MmdModelAuthoringSpec):
+    if not isinstance(before_spec, MmdModelSpec):
         raise MayaAuthoringE2EError("pre-export metadata read did not return strict Spec")
 
     # Export and parse --------------------------------------------------
@@ -909,7 +909,7 @@ def run_authoring_e2e(
         raise MayaAuthoringE2EError("fresh PMX import returned no model root")
     operations.append(_operation("import.fresh_scene", details={"root": fresh_root}))
     after_spec = metadata_adapter.read_spec(fresh_root)
-    if not isinstance(after_spec, MmdModelAuthoringSpec):
+    if not isinstance(after_spec, MmdModelSpec):
         raise MayaAuthoringE2EError("fresh scene metadata read did not return strict Spec")
     operations.append(_operation("spec.read", details={"root": fresh_root}))
 

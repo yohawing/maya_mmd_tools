@@ -24,8 +24,8 @@ from mmd_tools.core.constants import (  # noqa: E402
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag  # noqa: E402
 from mmd_tools.core.model_spec import (  # noqa: E402
     MmdBoneSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
 )
 from mmd_tools.core.bone_authoring import BoneResetPlan  # noqa: E402
 from mmd_tools.ui.presenters import bone_presenter as bone_presenter_module  # noqa: E402
@@ -512,7 +512,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_animation_warning_is_visible_but_reset_remains_enabled(self):
         coordinator = Mock()
-        spec = MmdModelAuthoringSpec(model=MmdModelSpec("Model"))
+        spec = MmdModelSpec(model=MmdModelInfo("Model"))
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
             current_spec=spec,
             target_spec=spec,
@@ -534,8 +534,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_without_diff_refreshes_without_confirmation_or_mutation(self):
         coordinator = Mock()
-        spec = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        spec = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
@@ -558,11 +558,11 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_diff_cancel_is_fail_closed(self):
         coordinator = Mock()
-        current = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        current = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
-        target = MmdModelAuthoringSpec(
+        target = MmdModelSpec(
             model=current.model,
             bones=(
                 MmdBoneSpec(
@@ -596,11 +596,11 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_diff_confirmation_runs_one_atomic_reset(self):
         coordinator = Mock()
-        current = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        current = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             bones=(MmdBoneSpec("center", index=0, maya_node=TEST_BONE),),
         )
-        target = MmdModelAuthoringSpec(
+        target = MmdModelSpec(
             model=current.model,
             bones=(
                 MmdBoneSpec(
@@ -636,7 +636,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_sync_blocker_does_not_prompt_or_mutate(self):
         coordinator = Mock()
-        spec = MmdModelAuthoringSpec(model=MmdModelSpec("Model"))
+        spec = MmdModelSpec(model=MmdModelInfo("Model"))
         coordinator.plan_bone_reset.return_value = BoneResetPlan(
             current_spec=spec,
             target_spec=None,
@@ -928,7 +928,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             index=2,
             maya_node="|model_b|Skeleton|same_name",
         )
-        spec = MmdModelAuthoringSpec(model=MmdModelSpec("Model"), bones=(first, second))
+        spec = MmdModelSpec(model=MmdModelInfo("Model"), bones=(first, second))
 
         resolved = presenter._resolve_bone_reference(
             spec,
@@ -942,8 +942,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
     def test_apply_changes_routes_complete_spec_through_semantic_coordinator(self):
         adapter = _FakeMayaAdapter()
         coordinator = Mock()
-        coordinator.read_spec.return_value = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        coordinator.read_spec.return_value = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             bones=(MmdBoneSpec(
                 "center",
                 index=3,
@@ -1032,12 +1032,12 @@ class TestBonePresenterHeadless(unittest.TestCase):
             grant_parent_index=1,
             grant_ratio=0.3333,
             ik_target_index=1,
-            ik_limit_radian=1.0,
+            ik_limit_radians=1.0,
             maya_node=TEST_BONE,
         )
         coordinator.read_bone_value.return_value = existing
-        coordinator.read_spec.return_value = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        coordinator.read_spec.return_value = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             bones=(existing, MmdBoneSpec("parent", index=1, maya_node="parent_jnt")),
         )
         presenter, view, app_state, _adapter = _make_presenter(
@@ -1062,20 +1062,20 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
         view.ik_loop_spin.setValue(view.ik_loop_spin.value() + 1)
         result = apply()
-        self.assertEqual((result.grant_ratio, result.ik_limit_radian), (0.3333, 1.0))
+        self.assertEqual((result.grant_ratio, result.ik_limit_radians), (0.3333, 1.0))
 
         view.grant_rate_spin.setValue(0.3)
         view.ik_limit_angle_spin.setValue(33.3)
         result = apply()
         self.assertEqual(result.grant_ratio, 0.30000001192092896)
-        self.assertEqual(result.ik_limit_radian, 0.5811946392059326)
+        self.assertEqual(result.ik_limit_radians, 0.5811946392059326)
 
     def test_apply_changes_structural_edit_keeps_full_route(self):
         coordinator = Mock()
         existing = MmdBoneSpec("center", index=3, maya_node=TEST_BONE)
         coordinator.read_bone_value.return_value = existing
-        coordinator.read_spec.return_value = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        coordinator.read_spec.return_value = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             bones=(existing,),
         )
         presenter, view, app_state, _adapter = _make_presenter(

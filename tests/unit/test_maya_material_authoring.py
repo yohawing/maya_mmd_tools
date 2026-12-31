@@ -28,8 +28,8 @@ from mmd_tools.adapters.maya_material_authoring import (  # noqa: E402
 )
 from mmd_tools.core.model_spec import (  # noqa: E402
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
@@ -183,9 +183,9 @@ def _material() -> MmdMaterialSpec:
 def _authoring_spec(
     materials: tuple[MmdMaterialSpec, ...],
     morphs: tuple[MmdMorphSpec, ...] = (),
-) -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name="Model"),
+) -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo(name="Model"),
         materials=materials,
         morphs=morphs,
     )

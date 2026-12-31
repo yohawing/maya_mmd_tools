@@ -38,7 +38,7 @@ from mmd_tools.core.material_authoring import (
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 from mmd_tools.core.material_read_projection import (
@@ -173,7 +173,7 @@ class ModelEditor:
         self._bones = bone_api
         self._morphs = morph_authoring
 
-    def read_spec(self, model_root: str) -> MmdModelAuthoringSpec:
+    def read_spec(self, model_root: str) -> MmdModelSpec:
         """Read the whole model from the scene."""
         return self._read_current(model_root, "read_spec")
 
@@ -737,7 +737,7 @@ class ModelEditor:
             lambda root, node, target: commit(root, node, target, outline_target),
         )
 
-    def delete_material(self, model_root: str, index: int) -> MmdModelAuthoringSpec:
+    def delete_material(self, model_root: str, index: int) -> MmdModelSpec:
         """Delete a material and renumber the ones after it."""
         current = self._read_current(model_root, "delete_material")
         target = self._pure("delete_material", lambda: delete_material(current, index))
@@ -756,14 +756,14 @@ class ModelEditor:
                 "delete_material replacement has no Maya binding identity"
             )
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             result = structural_change(
                 model_root,
                 current,
                 target,
                 replacement_shader,
             )
-            if not isinstance(result, MmdModelAuthoringSpec):
+            if not isinstance(result, MmdModelSpec):
                 raise TypeError("apply_material_spec_change returned an invalid spec")
             return result
 
@@ -773,7 +773,7 @@ class ModelEditor:
         self,
         model_root: str,
         ordered_indices: Sequence[int],
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Reorder material bindings and remap material-morph references atomically."""
         current = self._read_current(model_root, "reindex_materials")
         target = self._pure(
@@ -786,9 +786,9 @@ class ModelEditor:
                 "reindex_materials requires apply_material_spec_change; no Maya writes were performed"
             )
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             result = structural_change(model_root, current, target, None)
-            if not isinstance(result, MmdModelAuthoringSpec):
+            if not isinstance(result, MmdModelSpec):
                 raise TypeError("apply_material_spec_change returned an invalid spec")
             return result
 
@@ -799,7 +799,7 @@ class ModelEditor:
         model_root: str,
         index: int,
         new_position: int,
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Move one material while preserving the full-spec return contract."""
         current = self._read_current(model_root, "move_material")
         target = self._pure(
@@ -812,9 +812,9 @@ class ModelEditor:
                 "move_material requires apply_material_reindex; no Maya writes were performed"
             )
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             result = structural_change(model_root, current, target)
-            if not isinstance(result, MmdModelAuthoringSpec):
+            if not isinstance(result, MmdModelSpec):
                 raise TypeError("material reindex binding operation returned an invalid spec")
             return result
 
@@ -963,7 +963,7 @@ class ModelEditor:
         model_root: str,
         bone: MmdBoneSpec,
         world_position: Sequence[float],
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Replace one bone and its Maya position in one undo transaction."""
         current = self._read_current(model_root, "replace_bone")
         if not isinstance(bone, MmdBoneSpec):
@@ -1000,7 +1000,7 @@ class ModelEditor:
         )
         target = self._pure("replace_bone", lambda: replace_bone_spec(current, bone))
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             self._cmds.xform(
                 bone.maya_node,
                 translation=values,
@@ -1137,7 +1137,7 @@ class ModelEditor:
         model_root: str,
         index: int,
         offsets: Sequence[Mapping[str, Any]],
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Replace the offsets of a morph."""
         current = self._read_current(model_root, "replace_morph_offsets")
         target = self._pure(
@@ -1154,7 +1154,7 @@ class ModelEditor:
             return narrow
         return self._execute_morph_change(model_root, "replace_morph_offsets", current, target)
 
-    def delete_morph(self, model_root: str, index: int) -> MmdModelAuthoringSpec:
+    def delete_morph(self, model_root: str, index: int) -> MmdModelSpec:
         """Delete a morph and renumber the ones after it."""
         current = self._read_current(model_root, "delete_morph")
         target = self._pure("delete_morph", lambda: delete_morph_spec(current, index))
@@ -1211,7 +1211,7 @@ class ModelEditor:
         self,
         model_root: str,
         ordered_indices: Sequence[int],
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Apply one explicit morph order and rebuild dependent references."""
         current = self._read_current(model_root, "reindex_morphs")
         target = self._pure(
@@ -1224,9 +1224,9 @@ class ModelEditor:
         self,
         model_root: str,
         operation: str,
-        current: MmdModelAuthoringSpec,
-        target: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        current: MmdModelSpec,
+        target: MmdModelSpec,
+    ) -> MmdModelSpec:
         if not callable(self._morphs):
             raise ModelEditorError(
                 f"{operation} requires a Maya morph structural writer; no Maya writes were performed"
@@ -1242,9 +1242,9 @@ class ModelEditor:
         self,
         model_root: str,
         operation: str,
-        current: MmdModelAuthoringSpec,
-        target: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec | None:
+        current: MmdModelSpec,
+        target: MmdModelSpec,
+    ) -> MmdModelSpec | None:
         """Use the selected-morph transaction only for patch-safe changes.
 
         Offset identity, morph type, and controller topology changes remain on
@@ -1311,7 +1311,7 @@ class ModelEditor:
         self,
         model_root: str,
         ordered_indices: Sequence[int],
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Reindex scene bindings, display frames, physics, and bone morph refs."""
         current = self._read_current(model_root, "reindex_bones")
         target = self._pure(
@@ -1319,13 +1319,13 @@ class ModelEditor:
             lambda: reindex_bones(current, ordered_indices),
         )
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             self._bones.apply_bone_reindex(model_root, current, target, self._cmds)
             return target
 
         return self._execute(model_root, "reindex_bones", target, bind)
 
-    def unregister_bone(self, model_root: str, index: int) -> MmdModelAuthoringSpec:
+    def unregister_bone(self, model_root: str, index: int) -> MmdModelSpec:
         """Remove an unreferenced joint binding and compact survivor indices."""
         current = self._read_current(model_root, "unregister_bone")
         removed = self._bone(current, index)
@@ -1337,7 +1337,7 @@ class ModelEditor:
             bones=tuple(item for item in current.bones if item.index != index),
         )
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             self._bones.unregister_existing_joint(model_root, removed.maya_node, self._cmds)
             if intermediate.bones:
                 self._bones.apply_bone_reindex(model_root, intermediate, target, self._cmds)
@@ -1373,7 +1373,7 @@ class ModelEditor:
         model_root: str,
         plan: BoneResetPlan | None = None,
         requested_order: Sequence[str] | None = None,
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Apply one complete add/remove/rest/reindex transaction atomically."""
         if plan is None:
             plan = self.plan_bone_reset(model_root, requested_order=requested_order)
@@ -1393,9 +1393,9 @@ class ModelEditor:
                 "bone reset requires an atomic Maya structural writer; no Maya writes were performed"
             )
 
-        def bind() -> MmdModelAuthoringSpec:
+        def bind() -> MmdModelSpec:
             result = apply_structure(model_root, plan, self._cmds)
-            if not isinstance(result, MmdModelAuthoringSpec):
+            if not isinstance(result, MmdModelSpec):
                 raise TypeError("bone reset structural operation returned an invalid spec")
             return result
 
@@ -1529,19 +1529,19 @@ class ModelEditor:
         self,
         model_root: str,
         operation: str,
-        target: MmdModelAuthoringSpec,
-        structural_write: Callable[[], MmdModelAuthoringSpec],
-    ) -> MmdModelAuthoringSpec:
+        target: MmdModelSpec,
+        structural_write: Callable[[], MmdModelSpec],
+    ) -> MmdModelSpec:
         def begin_transaction(_targets: tuple[Any, ...]) -> None:
             self._backend.begin_write(model_root)
 
-        def mutate(_targets: tuple[Any, ...]) -> MmdModelAuthoringSpec:
+        def mutate(_targets: tuple[Any, ...]) -> MmdModelSpec:
             bound_target = structural_write()
-            if not isinstance(bound_target, MmdModelAuthoringSpec):
+            if not isinstance(bound_target, MmdModelSpec):
                 raise TypeError("structural binding operation returned an invalid spec")
             return bound_target
 
-        def verify_and_commit(bound_target: MmdModelAuthoringSpec, _targets: tuple[Any, ...]) -> None:
+        def verify_and_commit(bound_target: MmdModelSpec, _targets: tuple[Any, ...]) -> None:
             self._backend.rebase_write_bindings(model_root, bound_target)
             payload = bound_target.to_mapping()
             self._backend.apply_model_metadata(model_root, payload["model"])
@@ -1784,7 +1784,7 @@ class ModelEditor:
             id(topology_type) if topology_type is not None else None,
         )
 
-    def _read_current(self, model_root: str, operation: str) -> MmdModelAuthoringSpec:
+    def _read_current(self, model_root: str, operation: str) -> MmdModelSpec:
         if not isinstance(model_root, str) or not model_root.strip():
             raise ModelEditorError("model_root must be a non-empty string")
         try:
@@ -1793,14 +1793,14 @@ class ModelEditor:
             raise ModelEditorError(
                 f"{operation} read failed for root {model_root!r}: {exc}"
             ) from exc
-        if type(current) is MmdModelAuthoringSpec:
+        if type(current) is MmdModelSpec:
             return current
         observed_type = type(current)
-        expected_fields = tuple(MmdModelAuthoringSpec.__dataclass_fields__)
+        expected_fields = tuple(MmdModelSpec.__dataclass_fields__)
         observed_fields = tuple(getattr(observed_type, "__dataclass_fields__", ()))
         is_reload_generation = (
-            observed_type.__module__ == MmdModelAuthoringSpec.__module__
-            and observed_type.__qualname__ == MmdModelAuthoringSpec.__qualname__
+            observed_type.__module__ == MmdModelSpec.__module__
+            and observed_type.__qualname__ == MmdModelSpec.__qualname__
             and is_dataclass(current)
             and observed_fields == expected_fields
         )
@@ -1810,7 +1810,7 @@ class ModelEditor:
                 f"({observed_type.__module__}.{observed_type.__qualname__})"
             )
         try:
-            canonical = MmdModelAuthoringSpec.from_mapping(current.to_mapping())
+            canonical = MmdModelSpec.from_mapping(current.to_mapping())
         except Exception as exc:
             raise ModelEditorError(
                 f"{operation} reload-spec normalization failed for root {model_root!r}: {exc}"
@@ -1824,24 +1824,24 @@ class ModelEditor:
                 observed_type.__module__,
                 observed_type.__qualname__,
                 observed_type_id,
-                id(MmdModelAuthoringSpec),
+                id(MmdModelSpec),
                 canonical.schema_version,
                 canonical.fingerprint(),
             )
         return canonical
 
     @staticmethod
-    def _pure(operation: str, mutation: Callable[[], MmdModelAuthoringSpec]) -> MmdModelAuthoringSpec:
+    def _pure(operation: str, mutation: Callable[[], MmdModelSpec]) -> MmdModelSpec:
         try:
             target = mutation()
         except Exception as exc:
             raise ModelEditorError(f"{operation} preflight failed: {exc}") from exc
-        if not isinstance(target, MmdModelAuthoringSpec):
+        if not isinstance(target, MmdModelSpec):
             raise ModelEditorError(f"{operation} returned an invalid target spec")
         return target
 
     @staticmethod
-    def _bone(spec: MmdModelAuthoringSpec, index: int) -> MmdBoneSpec:
+    def _bone(spec: MmdModelSpec, index: int) -> MmdBoneSpec:
         if isinstance(index, bool) or not isinstance(index, int):
             raise ModelEditorError("bone index must be an integer")
         bone = next((item for item in spec.bones if item.index == index), None)

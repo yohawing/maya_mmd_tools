@@ -15,7 +15,7 @@ import json
 import math
 from typing import Any
 
-from .model_spec import MmdModelAuthoringSpec
+from .model_spec import MmdModelSpec
 
 
 # Version 2 intentionally makes provenance and license metadata mandatory.
@@ -111,7 +111,7 @@ def _integer(value: Any, *, path: str, minimum: int = 0) -> int:
     return value
 
 
-def _normalize_display_frames(raw_frames: Any, spec: MmdModelAuthoringSpec) -> tuple[Mapping[str, Any], ...]:
+def _normalize_display_frames(raw_frames: Any, spec: MmdModelSpec) -> tuple[Mapping[str, Any], ...]:
     if isinstance(raw_frames, (str, bytes, bytearray)) or not isinstance(raw_frames, Sequence):
         raise ModelTemplateError("display_frames must be an array")
     bone_indices = {bone.index for bone in spec.bones}
@@ -171,7 +171,7 @@ class MmdModelTemplate:
     revision: str
     provenance: Mapping[str, str]
     license: Mapping[str, str]
-    spec: MmdModelAuthoringSpec
+    spec: MmdModelSpec
     display_frames: tuple[Mapping[str, Any], ...]
 
     def __post_init__(self) -> None:
@@ -180,8 +180,8 @@ class MmdModelTemplate:
         revision = _nonempty_string(self.revision, path="revision")
         provenance = _normalize_metadata(self.provenance, _PROVENANCE_KEYS, path="provenance")
         license_metadata = _normalize_metadata(self.license, _LICENSE_KEYS, path="license")
-        if not isinstance(self.spec, MmdModelAuthoringSpec):
-            raise ModelTemplateError("spec must be an MmdModelAuthoringSpec")
+        if not isinstance(self.spec, MmdModelSpec):
+            raise ModelTemplateError("spec must be an MmdModelSpec")
         frames = _normalize_display_frames(self.display_frames, self.spec)
         object.__setattr__(self, "template_id", template_id)
         object.__setattr__(self, "label", label)
@@ -254,7 +254,7 @@ def _parse_model_template_mapping(value: Mapping[str, Any]) -> MmdModelTemplate:
     label = _string(mapping["label"], path="label")
     spec_mapping = _require_mapping(mapping["authoring_spec"], path="authoring_spec")
     try:
-        spec = MmdModelAuthoringSpec.from_mapping(spec_mapping)
+        spec = MmdModelSpec.from_mapping(spec_mapping)
     except (TypeError, ValueError) as exc:
         raise ModelTemplateError(f"invalid authoring_spec: {exc}") from exc
     return MmdModelTemplate(

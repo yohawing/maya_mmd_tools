@@ -7,15 +7,15 @@ import pytest
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo(
             name="モデル_日本語",
             name_english="Model",
             comment="コメント",
@@ -53,7 +53,7 @@ def _spec() -> MmdModelAuthoringSpec:
 def test_unicode_round_trip_and_stable_fingerprint() -> None:
     spec = _spec()
     payload = spec.to_mapping()
-    restored = MmdModelAuthoringSpec.from_mapping(deepcopy(payload))
+    restored = MmdModelSpec.from_mapping(deepcopy(payload))
 
     assert restored == spec
     assert restored.to_mapping() == payload
@@ -63,13 +63,13 @@ def test_unicode_round_trip_and_stable_fingerprint() -> None:
 
 
 def test_collection_order_is_canonicalized_by_explicit_index() -> None:
-    first = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    first = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=(MmdBoneSpec("child", index=2), MmdBoneSpec("root", index=0)),
         materials=(MmdMaterialSpec("second", index=3), MmdMaterialSpec("first", index=1)),
     )
-    second = MmdModelAuthoringSpec(
-        model=MmdModelSpec("model"),
+    second = MmdModelSpec(
+        model=MmdModelInfo("model"),
         bones=tuple(reversed(first.bones)),
         materials=tuple(reversed(first.materials)),
     )
@@ -108,14 +108,14 @@ def test_parser_fails_closed(mutator, error) -> None:
     payload = _spec().to_mapping()
     mutator(payload)
     with pytest.raises(error):
-        MmdModelAuthoringSpec.from_mapping(payload)
+        MmdModelSpec.from_mapping(payload)
 
 
 def test_material_and_morph_indices_must_be_unique() -> None:
     first = MmdMaterialSpec(name="one", index=0)
     second = MmdMaterialSpec(name="two", index=0)
     with pytest.raises(ValueError, match="duplicate"):
-        MmdModelAuthoringSpec(MmdModelSpec("model"), materials=(first, second))
+        MmdModelSpec(MmdModelInfo("model"), materials=(first, second))
 
 
 def test_material_binding_identity_round_trip_and_legacy_mapping_normalization() -> None:

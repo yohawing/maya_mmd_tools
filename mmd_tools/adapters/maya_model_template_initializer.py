@@ -27,7 +27,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_REGISTRY_ROOT,
     ATTR_MMD_REGISTRY_SCHEMA,
 )
-from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelSpec
 from mmd_tools.core.model_template import MmdModelTemplate, instantiate_model_template
 
 
@@ -42,7 +42,7 @@ class ModelTemplateCreateResult:
     template_id: str
     root: str
     registry: str
-    spec: MmdModelAuthoringSpec
+    spec: MmdModelSpec
     display_frames: tuple[Mapping[str, Any], ...]
 
     @property

@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 import math
 from typing import Any
 
-from mmd_tools.core.model_spec import MmdModelAuthoringSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdModelSpec, MmdMorphSpec
 
 
 class MorphAuthoringError(ValueError):
@@ -31,10 +31,10 @@ class MorphReindexResult:
 
 
 def swap_adjacent_morphs(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     index: int,
     new_position: int,
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Apply one adjacent morph swap through the pure semantic model."""
     spec = _require_spec(spec)
     _integer(index, field="morph index")
@@ -139,9 +139,9 @@ _UNSUPPORTED_TYPES = {"flip", "impulse"}
 _ALL_TYPES = _SUPPORTED_TYPES | _UNSUPPORTED_TYPES
 
 
-def _require_spec(spec: Any) -> MmdModelAuthoringSpec:
-    if not isinstance(spec, MmdModelAuthoringSpec):
-        raise TypeError("spec must be an MmdModelAuthoringSpec")
+def _require_spec(spec: Any) -> MmdModelSpec:
+    if not isinstance(spec, MmdModelSpec):
+        raise TypeError("spec must be an MmdModelSpec")
     return spec
 
 
@@ -203,7 +203,7 @@ def _ref(value: Any, *, field: str, allowed: set[int], minimum: int = 0) -> int:
     return index
 
 
-def _canonical_offset(spec: MmdModelAuthoringSpec, morph_type: str, offset: Any, offset_index: int) -> dict[str, Any]:
+def _canonical_offset(spec: MmdModelSpec, morph_type: str, offset: Any, offset_index: int) -> dict[str, Any]:
     field = f"{morph_type} offset {offset_index}"
     value = _mapping(offset, field=field)
 
@@ -304,7 +304,7 @@ def _validate_policy(morph: MmdMorphSpec) -> None:
         raise MorphAuthoringError(f"unsupported loss policy for {morph.morph_type}: {morph.loss_policy!r}")
 
 
-def _validated_morph(spec: MmdModelAuthoringSpec, morph: MmdMorphSpec) -> MmdMorphSpec:
+def _validated_morph(spec: MmdModelSpec, morph: MmdMorphSpec) -> MmdMorphSpec:
     if not isinstance(morph, MmdMorphSpec):
         raise TypeError("morph must be an MmdMorphSpec")
     _validate_policy(morph)
@@ -312,11 +312,11 @@ def _validated_morph(spec: MmdModelAuthoringSpec, morph: MmdMorphSpec) -> MmdMor
     return replace(morph, offsets=offsets)
 
 
-def _with_morphs(spec: MmdModelAuthoringSpec, morphs: Sequence[MmdMorphSpec]) -> MmdModelAuthoringSpec:
+def _with_morphs(spec: MmdModelSpec, morphs: Sequence[MmdMorphSpec]) -> MmdModelSpec:
     return replace(spec, morphs=tuple(morphs))
 
 
-def create_morph(spec: MmdModelAuthoringSpec, morph: MmdMorphSpec | None = None) -> MmdModelAuthoringSpec:
+def create_morph(spec: MmdModelSpec, morph: MmdMorphSpec | None = None) -> MmdModelSpec:
     """Create a morph at the next PMX index, ignoring any supplied index."""
     spec = _require_spec(spec)
     next_index = max((item.index for item in spec.morphs), default=-1) + 1
@@ -326,7 +326,7 @@ def create_morph(spec: MmdModelAuthoringSpec, morph: MmdMorphSpec | None = None)
     return _with_morphs(spec, (*spec.morphs, candidate))
 
 
-def replace_morph(spec: MmdModelAuthoringSpec, morph: MmdMorphSpec) -> MmdModelAuthoringSpec:
+def replace_morph(spec: MmdModelSpec, morph: MmdMorphSpec) -> MmdModelSpec:
     """Replace an existing morph while preserving non-empty type semantics."""
     spec = _require_spec(spec)
     existing = next((item for item in spec.morphs if item.index == morph.index), None)
@@ -339,10 +339,10 @@ def replace_morph(spec: MmdModelAuthoringSpec, morph: MmdMorphSpec) -> MmdModelA
 
 
 def replace_morph_offsets(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     index: int,
     offsets: Sequence[Mapping[str, Any]],
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Validate and replace one morph's offsets with canonical numeric values."""
     spec = _require_spec(spec)
     _integer(index, field="morph index")
@@ -365,7 +365,7 @@ def replace_morph_offsets(
     return _with_morphs(spec, tuple(candidate if item.index == index else item for item in spec.morphs))
 
 
-def _remap_offsets(morph: MmdMorphSpec, remap: Mapping[int, int], spec: MmdModelAuthoringSpec) -> MmdMorphSpec:
+def _remap_offsets(morph: MmdMorphSpec, remap: Mapping[int, int], spec: MmdModelSpec) -> MmdMorphSpec:
     if morph.morph_type not in {"group", "flip"}:
         return morph
     offsets = []
@@ -384,7 +384,7 @@ def _remap_offsets(morph: MmdMorphSpec, remap: Mapping[int, int], spec: MmdModel
     return _validated_morph(spec, replace(morph, offsets=tuple(offsets)))
 
 
-def delete_morph(spec: MmdModelAuthoringSpec, index: int) -> MmdModelAuthoringSpec:
+def delete_morph(spec: MmdModelSpec, index: int) -> MmdModelSpec:
     """Delete an unreferenced morph and compact all following PMX indices."""
     spec = _require_spec(spec)
     _integer(index, field="morph index")
@@ -402,7 +402,7 @@ def delete_morph(spec: MmdModelAuthoringSpec, index: int) -> MmdModelAuthoringSp
     return _with_morphs(interim, tuple(_remap_offsets(morph, remap, interim) for morph in interim.morphs))
 
 
-def reindex_morphs(spec: MmdModelAuthoringSpec, ordered_indices: Sequence[int]) -> MmdModelAuthoringSpec:
+def reindex_morphs(spec: MmdModelSpec, ordered_indices: Sequence[int]) -> MmdModelSpec:
     """Apply an exact morph permutation and update group/flip references."""
     spec = _require_spec(spec)
     if isinstance(ordered_indices, (str, bytes, bytearray)) or not isinstance(ordered_indices, Sequence):
@@ -419,7 +419,7 @@ def reindex_morphs(spec: MmdModelAuthoringSpec, ordered_indices: Sequence[int]) 
     return _with_morphs(interim, tuple(_remap_offsets(morph, remap, interim) for morph in interim.morphs))
 
 
-def move_morph(spec: MmdModelAuthoringSpec, index: int, new_position: int) -> MmdModelAuthoringSpec:
+def move_morph(spec: MmdModelSpec, index: int, new_position: int) -> MmdModelSpec:
     """Move one morph to a zero-based position in the current ordering."""
     spec = _require_spec(spec)
     _integer(index, field="morph index")

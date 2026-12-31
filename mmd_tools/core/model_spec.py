@@ -191,7 +191,7 @@ def _optional_index(value: Any, *, path: str, allow_parent_root: bool = False) -
 
 
 @dataclass(frozen=True)
-class MmdModelSpec(metaclass=_ReloadCompatibleSpecMeta):
+class MmdModelInfo(metaclass=_ReloadCompatibleSpecMeta):
     """PMX model-level names and comments."""
 
     name: str
@@ -212,7 +212,7 @@ class MmdModelSpec(metaclass=_ReloadCompatibleSpecMeta):
         }
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> "MmdModelSpec":
+    def from_mapping(cls, value: Mapping[str, Any]) -> "MmdModelInfo":
         mapping = _require_mapping(value, context="model")
         _require_keys(mapping, {"name", "name_english", "comment", "comment_english"}, context="model")
         return cls(**mapping)
@@ -344,7 +344,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
     external_parent_key: Optional[int] = None
     ik_target_index: Optional[int] = None
     ik_loop_count: int = 0
-    ik_limit_radian: Optional[float] = None
+    ik_limit_radians: Optional[float] = None
     ik_links: tuple[Mapping[str, Any], ...] = ()
     maya_node: Optional[str] = None
 
@@ -372,8 +372,8 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
             object.__setattr__(self, field, _optional_vector(getattr(self, field), 3, path=f"bone.{field}"))
         _optional_index(self.external_parent_key, path="bone.external_parent_key", allow_parent_root=True)
         _integer(self.ik_loop_count, path="bone.ik_loop_count", minimum=0)
-        if self.ik_limit_radian is not None:
-            object.__setattr__(self, "ik_limit_radian", _number(self.ik_limit_radian, path="bone.ik_limit_radian"))
+        if self.ik_limit_radians is not None:
+            object.__setattr__(self, "ik_limit_radians", _number(self.ik_limit_radians, path="bone.ik_limit_radians"))
         if isinstance(self.ik_links, (str, bytes, bytearray)) or not isinstance(self.ik_links, Sequence):
             raise TypeError("bone.ik_links must be a sequence")
         frozen_links = tuple(_freeze_json(link, path="bone.ik_links") for link in self.ik_links)
@@ -402,7 +402,7 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
             "external_parent_key": self.external_parent_key,
             "ik_target_index": self.ik_target_index,
             "ik_loop_count": self.ik_loop_count,
-            "ik_limit_radian": self.ik_limit_radian,
+            "ik_limit_radians": self.ik_limit_radians,
             "ik_links": [_json_value(link) for link in self.ik_links],
             "maya_node": self.maya_node,
         }
@@ -543,10 +543,10 @@ class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 
 @dataclass(frozen=True)
-class MmdModelAuthoringSpec(metaclass=_ReloadCompatibleSpecMeta):
+class MmdModelSpec(metaclass=_ReloadCompatibleSpecMeta):
     """Read-only MMD data of one model."""
 
-    model: MmdModelSpec
+    model: MmdModelInfo
     bones: tuple[MmdBoneSpec, ...] = ()
     materials: tuple[MmdMaterialSpec, ...] = ()
     morphs: tuple[MmdMorphSpec, ...] = ()
@@ -556,8 +556,8 @@ class MmdModelAuthoringSpec(metaclass=_ReloadCompatibleSpecMeta):
         _integer(self.schema_version, path="schema_version", minimum=0)
         if self.schema_version != SCHEMA_VERSION:
             raise ValueError(f"unsupported schema_version: {self.schema_version}")
-        if not isinstance(self.model, MmdModelSpec):
-            raise TypeError("model must be an MmdModelSpec")
+        if not isinstance(self.model, MmdModelInfo):
+            raise TypeError("model must be an MmdModelInfo")
         for field, expected_type in (
             ("bones", MmdBoneSpec),
             ("materials", MmdMaterialSpec),
@@ -598,7 +598,7 @@ class MmdModelAuthoringSpec(metaclass=_ReloadCompatibleSpecMeta):
     to_dict = to_mapping
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> "MmdModelAuthoringSpec":
+    def from_mapping(cls, value: Mapping[str, Any]) -> "MmdModelSpec":
         """Parse a strict mapping, rejecting schema drift and malformed data."""
         mapping = _require_mapping(value, context="authoring spec")
         _require_keys(mapping, {"schema_version", "model", "bones", "materials", "morphs"}, context="authoring spec")
@@ -611,14 +611,14 @@ class MmdModelAuthoringSpec(metaclass=_ReloadCompatibleSpecMeta):
             return tuple(parser(item) for item in raw)
         return cls(
             schema_version=schema_version,
-            model=MmdModelSpec.from_mapping(mapping["model"]),
+            model=MmdModelInfo.from_mapping(mapping["model"]),
             bones=_items(mapping["bones"], MmdBoneSpec.from_mapping, "bones"),
             materials=_items(mapping["materials"], MmdMaterialSpec.from_mapping, "materials"),
             morphs=_items(mapping["morphs"], MmdMorphSpec.from_mapping, "morphs"),
         )
 
     @classmethod
-    def parse(cls, value: Mapping[str, Any]) -> "MmdModelAuthoringSpec":
+    def parse(cls, value: Mapping[str, Any]) -> "MmdModelSpec":
         """Alias for :meth:`from_mapping` used by metadata adapters."""
         return cls.from_mapping(value)
 
@@ -632,17 +632,17 @@ class MmdModelAuthoringSpec(metaclass=_ReloadCompatibleSpecMeta):
         return self.fingerprint()
 
 
-def parse_model_authoring_spec(value: Mapping[str, Any]) -> MmdModelAuthoringSpec:
-    """Parse a JSON-shaped mapping into :class:`MmdModelAuthoringSpec`."""
-    return MmdModelAuthoringSpec.from_mapping(value)
+def parse_model_spec(value: Mapping[str, Any]) -> MmdModelSpec:
+    """Parse a JSON-shaped mapping into :class:`MmdModelSpec`."""
+    return MmdModelSpec.from_mapping(value)
 
 
 __all__ = [
     "SCHEMA_VERSION",
-    "MmdModelSpec",
+    "MmdModelInfo",
     "MmdMaterialSpec",
     "MmdBoneSpec",
     "MmdMorphSpec",
-    "MmdModelAuthoringSpec",
-    "parse_model_authoring_spec",
+    "MmdModelSpec",
+    "parse_model_spec",
 ]

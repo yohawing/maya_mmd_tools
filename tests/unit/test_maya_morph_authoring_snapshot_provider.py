@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 from mmd_tools.adapters.maya_morph_authoring_snapshot_provider import (
     MayaMorphAuthoringSnapshotProvider,
 )
-from mmd_tools.core.model_spec import MmdModelAuthoringSpec, MmdModelSpec
+from mmd_tools.core.model_spec import MmdModelSpec, MmdModelInfo
 from mmd_tools.core.morph_read_projection import (
     MorphAuthoringReadSnapshot,
     MorphBlendShapeReadProjection,
@@ -15,7 +15,7 @@ def test_provider_delegates_to_one_backend_with_the_injected_adapter():
     cmds_adapter = Mock()
     cmds_adapter.attribute_exists.return_value = True
     snapshot = MorphAuthoringReadSnapshot(
-        spec=MmdModelAuthoringSpec(model=MmdModelSpec(name="model")),
+        spec=MmdModelSpec(model=MmdModelInfo(name="model")),
         projection=MorphBlendShapeReadProjection("|root", "controller", (), (), ()),
         topology_inspection=MorphTopologyInspection({}, {}, ()),
     )

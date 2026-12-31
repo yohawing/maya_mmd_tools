@@ -12,8 +12,8 @@ install_headless_ui_stubs()
 from mmd_tools.ui.presenters import morph_presenter as morph_presenter_module  # noqa: E402
 from mmd_tools.ui.translations import UITranslator  # noqa: E402
 from mmd_tools.core.model_spec import (  # noqa: E402
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_binding_resolver import MorphBinding  # noqa: E402
@@ -456,8 +456,8 @@ def _snapshot(root=TEST_MODEL, morphs=(), controller="controller", topology=None
         )
     inspection = topology or MorphTopologyInspection({}, {}, ())
     return MorphAuthoringReadSnapshot(
-        spec=MmdModelAuthoringSpec(
-            model=MmdModelSpec(name="model"),
+        spec=MmdModelSpec(
+            model=MmdModelInfo(name="model"),
             morphs=tuple(specs),
         ),
         projection=MorphBlendShapeReadProjection(

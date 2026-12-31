@@ -13,8 +13,8 @@ from mmd_tools.adapters.maya_material_morph_work import (
 )
 from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
@@ -37,8 +37,8 @@ def _offset(operation=1, material_index=0):
 
 
 def _spec(offset=None):
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name="モデル"),
+    return MmdModelSpec(
+        model=MmdModelInfo(name="モデル"),
         materials=(
             MmdMaterialSpec(
                 name="材質",
@@ -67,7 +67,7 @@ def _spec(offset=None):
 
 @dataclass
 class FakeCoordinator:
-    spec: MmdModelAuthoringSpec
+    spec: MmdModelSpec
     replacements: list[tuple[str, int, list[dict[str, Any]]]] = field(default_factory=list)
 
     def read_spec(self, _root):

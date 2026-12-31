@@ -13,8 +13,8 @@ from mmd_tools.ui.presenters.material_presenter import (  # noqa: E402
 from mmd_tools.ui.qt_compat import Qt  # noqa: E402
 from mmd_tools.core.model_spec import (  # noqa: E402
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
 )
 from mmd_tools.core.material_read_projection import (  # noqa: E402
     MaterialAssignmentKind,
@@ -380,8 +380,8 @@ class TestMaterialPresenter(unittest.TestCase):
                 for index, name in enumerate(("A", "B", "C"))
             ),
         )
-        coordinator.read_spec.return_value = MmdModelAuthoringSpec(
-            model=MmdModelSpec("Model"),
+        coordinator.read_spec.return_value = MmdModelSpec(
+            model=MmdModelInfo("Model"),
             materials=(
                 MmdMaterialSpec("A", index=0, maya_node="shader0"),
                 MmdMaterialSpec("B", index=1, maya_node="shader1"),

@@ -20,7 +20,7 @@ from mmd_tools.adapters.maya_scene_metadata_backend import (
     MayaSceneMetadataError,
 )
 from mmd_tools.adapters.scene_metadata_adapter import SceneMetadataAdapter, SceneMetadataError
-from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelInfo, MmdMorphSpec
 from mmd_tools.core.material_read_projection import (
     MaterialAssignmentKind,
     MaterialAssignmentSummary,
@@ -746,7 +746,7 @@ def test_morph_authoring_snapshot_reentrant_read_fails_and_context_is_released()
 
     backend.read_model_metadata = original_read_model_metadata
     snapshot = backend.read_morph_authoring_snapshot("|root")
-    assert snapshot.spec.model == MmdModelSpec.from_mapping(original_read_model_metadata("|root"))
+    assert snapshot.spec.model == MmdModelInfo.from_mapping(original_read_model_metadata("|root"))
     assert snapshot.spec.bones == ()
     assert snapshot.spec.materials == ()
 
@@ -1759,7 +1759,7 @@ def test_bone_optional_payloads_clear_and_can_be_reenabled_transactionally() -> 
         external_parent_key=None,
         ik_target_index=None,
         ik_loop_count=0,
-        ik_limit_radian=None,
+        ik_limit_radians=None,
         ik_links=(),
     )
     cleared = replace(original, bones=(original.bones[0], cleared_bone))
@@ -1800,7 +1800,7 @@ def test_bone_optional_payloads_can_be_enabled_after_base_registration() -> None
         external_parent_key=37,
         ik_target_index=0,
         ik_loop_count=7,
-        ik_limit_radian=0.5,
+        ik_limit_radians=0.5,
         ik_links=({"bone": 0, "limit_enabled": False},),
     )
     for attr in (

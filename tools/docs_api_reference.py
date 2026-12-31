@@ -27,13 +27,13 @@ PUBLIC = [
         "create_material duplicate_material delete_material create_morph replace_morph_offsets delete_morph",
     }),
     ("core.model_spec", {
-        "MmdModelAuthoringSpec": "materials bones morphs",
+        "MmdModelSpec": "materials bones morphs",
         "MmdMaterialSpec": "index name name_english diffuse specular specular_coefficient ambient draw_flags "
         "edge_color edge_size texture_path sphere_texture_path sphere_mode shared_toon toon_texture_index "
         "toon_texture_path memo maya_node",
         "MmdBoneSpec": "index name name_english parent_index transform_layer flags grant_parent_index grant_ratio "
         "grant_local fixed_axis local_axis_x local_axis_z external_parent_key ik_target_index ik_loop_count "
-        "ik_limit_radian ik_links pmx_rest_position maya_node",
+        "ik_limit_radians ik_links pmx_rest_position maya_node",
         "MmdMorphSpec": "index name name_english panel morph_type offsets maya_node",
         "MmdRigidBodySpec": "index name name_english shape shape_size physics_mode related_bone_node pmx_position "
         "pmx_rotation_degrees collision_group collision_mask mass linear_damping angular_damping restitution "

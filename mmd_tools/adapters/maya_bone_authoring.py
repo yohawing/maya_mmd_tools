@@ -53,7 +53,7 @@ from mmd_tools.core.bone_authoring import (
     classify_bone_change,
     make_bone_reset_plan,
 )
-from mmd_tools.core.model_spec import MmdBoneSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdBoneSpec, MmdModelSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
@@ -279,9 +279,9 @@ def _mapping_list(value: Any, *, field: str) -> list[dict[str, Any]]:
     return result
 
 
-def _validate_reindex_specs(old_spec: MmdModelAuthoringSpec, new_spec: MmdModelAuthoringSpec) -> dict[int, int]:
-    if not isinstance(old_spec, MmdModelAuthoringSpec) or not isinstance(new_spec, MmdModelAuthoringSpec):
-        _fail("old_spec and new_spec must be MmdModelAuthoringSpec values")
+def _validate_reindex_specs(old_spec: MmdModelSpec, new_spec: MmdModelSpec) -> dict[int, int]:
+    if not isinstance(old_spec, MmdModelSpec) or not isinstance(new_spec, MmdModelSpec):
+        _fail("old_spec and new_spec must be MmdModelSpec values")
     old_by_binding = {bone.maya_node: bone for bone in old_spec.bones}
     new_by_binding = {bone.maya_node: bone for bone in new_spec.bones}
     if None in old_by_binding or None in new_by_binding or set(old_by_binding) != set(new_by_binding):
@@ -527,7 +527,7 @@ def register_existing_joint(root: str, bone: MmdBoneSpec, adapter: Any) -> None:
             reference_name(bone.ik_target_index, "ik_target_index"),
         )
         _set_attr(adapter, joint, ATTR_MMD_IK_LOOP, "long", bone.ik_loop_count)
-        _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", bone.ik_limit_radian or 0.0)
+        _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", bone.ik_limit_radians or 0.0)
         _set_attr(adapter, joint, ATTR_MMD_IK_LINKS, "string", json.dumps([dict(link) for link in bone.ik_links], ensure_ascii=False))
 
 
@@ -712,7 +712,7 @@ def register_existing_joints(root: str, bones: Sequence[MmdBoneSpec], adapter: A
             _set_attr(adapter, joint, ATTR_MMD_EXTERNAL_PARENT_KEY, "long", item.external_parent_key)
         if flags & PmxBoneFlag.IK:
             _set_attr(adapter, joint, ATTR_MMD_IK_LOOP, "long", item.ik_loop_count)
-            _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", item.ik_limit_radian or 0.0)
+            _set_attr(adapter, joint, ATTR_MMD_IK_LIMIT_ANGLE, "double", item.ik_limit_radians or 0.0)
             _set_attr(adapter, joint, ATTR_MMD_IK_LINKS, "string", json.dumps([dict(link) for link in item.ik_links], ensure_ascii=False))
 
     # Phase 2: index/name aliases.  Every target is guaranteed to exist in the
@@ -913,8 +913,8 @@ def _remap_bone_morph_json(adapter: Any, node: str, attr: str, mapping: Mapping[
 
 def apply_bone_reindex(
     root: str,
-    old_spec: MmdModelAuthoringSpec,
-    new_spec: MmdModelAuthoringSpec,
+    old_spec: MmdModelSpec,
+    new_spec: MmdModelSpec,
     adapter: Any,
     deleted: Container[int] = (),
 ) -> None:
@@ -1185,7 +1185,7 @@ def _matches_reference(actual: int, expected: int, deleted: Container[int]) -> b
     return actual == expected or (expected == -1 and actual in deleted)
 
 
-def _deleted_bone_indices(root: str, spec: MmdModelAuthoringSpec, adapter: Any) -> set[int]:
+def _deleted_bone_indices(root: str, spec: MmdModelSpec, adapter: Any) -> set[int]:
     """Return indices whose joint is gone but which the scene still implies.
 
     The spec is read from surviving joints, so deleted bones only show up as
@@ -1233,7 +1233,7 @@ def _validate_removed_scene_references(
 
 def _validate_scene_binding_payload(
     root: str,
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     adapter: Any,
     deleted: Container[int],
 ) -> list[str]:
@@ -1286,7 +1286,7 @@ def _validate_scene_binding_payload(
 
 def plan_bone_reset(
     root: str,
-    current_spec: MmdModelAuthoringSpec,
+    current_spec: MmdModelSpec,
     adapter: Any,
     *,
     requested_order: Sequence[str] | None = None,
@@ -1456,7 +1456,7 @@ def apply_bone_reset_structure(
     root: str,
     plan: BoneResetPlan,
     adapter: Any,
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Apply one already validated structural reset inside an open transaction."""
     if not isinstance(plan, BoneResetPlan) or not plan.is_valid or plan.target_spec is None:
         _fail("bone reset plan is blocked or malformed")
@@ -1521,7 +1521,7 @@ def apply_bone_reset_structure(
     if temporary_additions:
         register_existing_joints(root, tuple(temporary_additions), adapter)
     survivors = [bone for bone in current.bones if bone.maya_node in descendants and bone.maya_node in {item.maya_node for item in target.bones}]
-    intermediate = MmdModelAuthoringSpec(
+    intermediate = MmdModelSpec(
         model=current.model,
         bones=tuple([*survivors, *temporary_additions]),
         materials=current.materials,

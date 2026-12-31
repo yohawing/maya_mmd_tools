@@ -16,8 +16,8 @@ from mmd_tools.model_editor import (
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -42,9 +42,9 @@ from mmd_tools.core.material_read_projection import (
 )
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(
             MmdBoneSpec("root", index=0, maya_node="|root|root"),
             MmdBoneSpec("spare", index=1, maya_node="|root|spare"),
@@ -54,10 +54,10 @@ def _spec() -> MmdModelAuthoringSpec:
 
 
 class FakeBackend:
-    def __init__(self, scene: MmdModelAuthoringSpec) -> None:
+    def __init__(self, scene: MmdModelSpec) -> None:
         self.scene = scene
         self.active = False
-        self.snapshot: MmdModelAuthoringSpec | None = None
+        self.snapshot: MmdModelSpec | None = None
         self.payload: dict[str, Any] | None = None
         self.events: list[str] = []
         self.begin_count = 0
@@ -252,7 +252,7 @@ class FakeBackend:
         self.begin_count += 1
         return len(self.scene.morphs)
 
-    def rebase_write_bindings(self, _root: str, target: MmdModelAuthoringSpec) -> None:
+    def rebase_write_bindings(self, _root: str, target: MmdModelSpec) -> None:
         assert self.active
         assert self.rebase_count == 0
         for scene_items, target_items in (
@@ -288,7 +288,7 @@ class FakeBackend:
 
     def commit_write(self, _root: str) -> None:
         assert self.active and self.payload is not None
-        self.scene = MmdModelAuthoringSpec.from_mapping(self.payload)
+        self.scene = MmdModelSpec.from_mapping(self.payload)
         self.active = False
         self.commit_count += 1
         self.events.append("commit")
@@ -307,7 +307,7 @@ class FakeMetadataAdapter:
     def __init__(self, backend: FakeBackend) -> None:
         self.backend = backend
 
-    def read_spec(self, _root: str) -> MmdModelAuthoringSpec:
+    def read_spec(self, _root: str) -> MmdModelSpec:
         return self.backend.scene
 
     def read_bone_value(self, _root: str, binding: str, index: int) -> MmdBoneSpec:
@@ -416,8 +416,8 @@ class _ReloadGenerationSpec:
         }
 
 
-_ReloadGenerationSpec.__module__ = MmdModelAuthoringSpec.__module__
-_ReloadGenerationSpec.__qualname__ = MmdModelAuthoringSpec.__qualname__
+_ReloadGenerationSpec.__module__ = MmdModelSpec.__module__
+_ReloadGenerationSpec.__qualname__ = MmdModelSpec.__qualname__
 
 
 def _old_projection_dataclass(current_type):
@@ -480,10 +480,10 @@ class FakeMaterialAuthoring:
     def apply_material_spec_change(
         self,
         _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
+        _old: MmdModelSpec,
+        new: MmdModelSpec,
         replacement_shader: str,
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         if len(new.materials) < len(_old.materials):
             assert replacement_shader == new.materials[0].maya_node
         else:
@@ -494,9 +494,9 @@ class FakeMaterialAuthoring:
     def apply_material_reindex(
         self,
         _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        _old: MmdModelSpec,
+        new: MmdModelSpec,
+    ) -> MmdModelSpec:
         self.backend.scene = new
         return new
 
@@ -575,8 +575,8 @@ class FakeBoneApi:
     def apply_bone_reindex(
         self,
         _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
+        _old: MmdModelSpec,
+        new: MmdModelSpec,
         _adapter: Any,
     ) -> None:
         self.events.append("reindex")
@@ -621,14 +621,14 @@ class FakeCmds:
 class FakeMorphAuthoring:
     def __init__(self, backend: FakeBackend) -> None:
         self.backend = backend
-        self.calls: list[tuple[MmdModelAuthoringSpec, MmdModelAuthoringSpec]] = []
+        self.calls: list[tuple[MmdModelSpec, MmdModelSpec]] = []
 
     def __call__(
         self,
         _root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
+    ) -> MmdModelSpec:
         self.calls.append((old_spec, new_spec))
         bound = replace(
             new_spec,
@@ -755,7 +755,7 @@ def test_read_spec_rehydrates_a_strict_previous_module_generation() -> None:
 
     result = coordinator.read_spec("|root")
 
-    assert type(result) is MmdModelAuthoringSpec
+    assert type(result) is MmdModelSpec
     assert result.to_mapping() == current.to_mapping()
 
 
@@ -826,7 +826,7 @@ def test_read_morph_authoring_snapshot_rehydrates_strict_previous_generation() -
     result = coordinator.read_morph_authoring_snapshot("|root")
 
     assert type(result) is MorphAuthoringReadSnapshot
-    assert type(result.spec) is MmdModelAuthoringSpec
+    assert type(result.spec) is MmdModelSpec
     assert type(result.projection) is MorphBlendShapeReadProjection
     assert type(result.projection.morphs[0]) is MorphBindingProjection
     assert type(result.projection.morphs[0].bindings[0]) is MorphBinding
@@ -1130,7 +1130,7 @@ def test_move_material_preserves_full_spec_return_contract() -> None:
 
     result = coordinator.move_material("|root", 1, 0)
 
-    assert isinstance(result, MmdModelAuthoringSpec)
+    assert isinstance(result, MmdModelSpec)
     assert [(item.index, item.maya_node) for item in result.materials] == [
         (0, "material1"),
         (1, "material0"),

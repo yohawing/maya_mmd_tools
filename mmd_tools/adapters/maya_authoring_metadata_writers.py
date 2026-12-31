@@ -200,11 +200,11 @@ class BoneMetadataWriter:
             )
             if item["ik_target_index"] is not None:
                 context.set_optional_scalar(node, ATTR_MMD_IK_LOOP, item["ik_loop_count"], "long")
-            if item["ik_target_index"] is not None and item["ik_limit_radian"] is not None:
+            if item["ik_target_index"] is not None and item["ik_limit_radians"] is not None:
                 context.set_optional_scalar(
                     node,
                     ATTR_MMD_IK_LIMIT_ANGLE,
-                    item["ik_limit_radian"],
+                    item["ik_limit_radians"],
                     "double",
                 )
             if item["ik_target_index"] is not None:

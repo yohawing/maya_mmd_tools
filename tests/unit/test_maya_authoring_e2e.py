@@ -13,8 +13,8 @@ from mmd_tools.core.material_authoring import create_material, delete_material, 
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
 )
 from mmd_tools.core.morph_authoring import (
     MorphReindexResult,
@@ -26,9 +26,9 @@ from mmd_tools.core.morph_authoring import (
 )
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("モデル", "Model"),
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("モデル", "Model"),
         bones=(
             MmdBoneSpec(
                 name="root",
@@ -160,7 +160,7 @@ class _FakeCoordinator:
         return self.spec
 
     def _set(self, value):
-        assert isinstance(value, MmdModelAuthoringSpec)
+        assert isinstance(value, MmdModelSpec)
         self.spec = value
         return value
 

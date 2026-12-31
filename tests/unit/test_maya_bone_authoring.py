@@ -33,8 +33,8 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -124,13 +124,13 @@ def _bone(
         grant_ratio=0.5 if grant is not None else 0.0,
         ik_target_index=target,
         ik_loop_count=4 if target is not None else 0,
-        ik_limit_radian=1.0 if target is not None else None,
+        ik_limit_radians=1.0 if target is not None else None,
         ik_links=links,
         maya_node=binding,
     )
 
 
-def _reindex_specs() -> tuple[MmdModelAuthoringSpec, MmdModelAuthoringSpec]:
+def _reindex_specs() -> tuple[MmdModelSpec, MmdModelSpec]:
     flags = int(PmxBoneFlag.CONNECT_BONE | PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.IK)
     old_bones = (
         _bone("root", 0, "|モデル|root"),
@@ -160,13 +160,13 @@ def _reindex_specs() -> tuple[MmdModelAuthoringSpec, MmdModelAuthoringSpec]:
             links=({"bone": 1},),
         ),
     )
-    model = MmdModelSpec("モデル")
-    old = MmdModelAuthoringSpec(
+    model = MmdModelInfo("モデル")
+    old = MmdModelSpec(
         model=model,
         bones=old_bones,
         morphs=(MmdMorphSpec("bone", morph_type="bone", offsets=({"bone_index": 1},), maya_node="|morph"),),
     )
-    new = MmdModelAuthoringSpec(
+    new = MmdModelSpec(
         model=model,
         bones=new_bones,
         morphs=(MmdMorphSpec("bone", morph_type="bone", offsets=({"bone_index": 0},), maya_node="|morph"),),

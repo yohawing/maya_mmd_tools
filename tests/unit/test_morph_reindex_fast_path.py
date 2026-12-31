@@ -22,8 +22,8 @@ from mmd_tools.adapters.maya_scene_metadata_backend import (  # noqa: E402
 from mmd_tools.core.model_spec import (  # noqa: E402
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_authoring import (  # noqa: E402
@@ -45,9 +45,9 @@ def _morph(index: int, *, morph_type: str = "vertex", binding: str | None = None
     )
 
 
-def _spec(*morphs: MmdMorphSpec) -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("jp", "en", "comment", "comment-en"),
+def _spec(*morphs: MmdMorphSpec) -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("jp", "en", "comment", "comment-en"),
         bones=(MmdBoneSpec("bone", index=0),),
         materials=(MmdMaterialSpec("material", index=0),),
         morphs=morphs,

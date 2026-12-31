@@ -11,13 +11,13 @@ from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from typing import Any
 
-from mmd_tools.core.model_spec import MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdModelSpec
 
 
 ErrorFactory = Callable[[str], Exception]
 RequireRoot = Callable[[Any], None]
 CanonicalIdentity = Callable[[str], str]
-ReadSpec = Callable[[str], MmdModelAuthoringSpec]
+ReadSpec = Callable[[str], MmdModelSpec]
 CallAdapter = Callable[..., Any]
 Transaction = MutableMapping[str, Any]
 GetActiveTransaction = Callable[[], Transaction | None]
@@ -102,15 +102,15 @@ class MayaFullMetadataTransaction:
     def rebase_write_bindings(
         self,
         model_root: str,
-        target_spec: MmdModelAuthoringSpec,
+        target_spec: MmdModelSpec,
     ) -> None:
         """Adopt one structurally updated binding set using strict reads only."""
         context = self._context
         transaction = self._full_transaction(model_root)
         if transaction["bindings_rebased"]:
             raise context.error_factory("write bindings have already been rebased")
-        if not isinstance(target_spec, MmdModelAuthoringSpec):
-            raise context.error_factory("target_spec must be an MmdModelAuthoringSpec")
+        if not isinstance(target_spec, MmdModelSpec):
+            raise context.error_factory("target_spec must be an MmdModelSpec")
 
         # Coordinators call rebase only after the structural Maya writer has
         # completed.  Mark this boundary before strict post-structure reads so
@@ -157,7 +157,7 @@ class MayaFullMetadataTransaction:
         context = self._context
         transaction = self._full_transaction(model_root)
         try:
-            expected = MmdModelAuthoringSpec.from_mapping(
+            expected = MmdModelSpec.from_mapping(
                 transaction["target"]
             ).fingerprint()
             actual = context.read_spec(model_root).fingerprint()

@@ -1,6 +1,6 @@
 """Pure semantic operations for PMX bone authoring.
 
-The functions in this module operate only on :class:`MmdModelAuthoringSpec`
+The functions in this module operate only on :class:`MmdModelSpec`
 values.  They intentionally do not inspect Maya transforms or scene metadata;
 the Maya adapter must perform those transactions separately before a later
 binding/export step.  In particular, display-frame JSON and physics
@@ -17,7 +17,7 @@ from typing import Any
 
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -92,8 +92,8 @@ class BoneResetPlan:
     adapters can therefore reject a stale plan before opening an undo chunk.
     """
 
-    current_spec: MmdModelAuthoringSpec
-    target_spec: MmdModelAuthoringSpec | None
+    current_spec: MmdModelSpec
+    target_spec: MmdModelSpec | None
     expected_fingerprint: str
     requested_order: tuple[str, ...] = ()
     added_bindings: tuple[str, ...] = ()
@@ -134,9 +134,9 @@ def _fail(message: str) -> None:
     raise BoneAuthoringError(message)
 
 
-def _require_spec(spec: Any) -> MmdModelAuthoringSpec:
-    if not isinstance(spec, MmdModelAuthoringSpec):
-        _fail("spec must be an MmdModelAuthoringSpec")
+def _require_spec(spec: Any) -> MmdModelSpec:
+    if not isinstance(spec, MmdModelSpec):
+        _fail("spec must be an MmdModelSpec")
     return spec
 
 
@@ -248,7 +248,7 @@ def _validate_bone_refs(bone: MmdBoneSpec, *, indices: set[int], context: str = 
     )
 
 
-def _validate_spec(spec: MmdModelAuthoringSpec) -> None:
+def _validate_spec(spec: MmdModelSpec) -> None:
     indices = {bone.index for bone in spec.bones}
     if len(indices) != len(spec.bones):
         _fail("spec contains duplicate bone indices")
@@ -283,7 +283,7 @@ def _remap_ref(value: int | None, mapping: Mapping[int, int], *, context: str, a
     return mapping[checked]
 
 
-def _reindex_with_mapping(spec: MmdModelAuthoringSpec, mapping: Mapping[int, int]) -> MmdModelAuthoringSpec:
+def _reindex_with_mapping(spec: MmdModelSpec, mapping: Mapping[int, int]) -> MmdModelSpec:
     """Return a spec remapped by an already validated old-to-new index map."""
     new_bones: list[MmdBoneSpec] = []
     for bone in spec.bones:
@@ -345,8 +345,8 @@ def _reindex_with_mapping(spec: MmdModelAuthoringSpec, mapping: Mapping[int, int
             offsets.append(copied)
         new_morphs.append(replace(morph, offsets=tuple(offsets)))
     # Keep the exact existing material/morph objects where no rewrite was
-    # needed; MmdModelAuthoringSpec canonicalizes collection order itself.
-    return MmdModelAuthoringSpec(
+    # needed; MmdModelSpec canonicalizes collection order itself.
+    return MmdModelSpec(
         model=spec.model,
         bones=tuple(new_bones),
         materials=spec.materials,
@@ -355,7 +355,7 @@ def _reindex_with_mapping(spec: MmdModelAuthoringSpec, mapping: Mapping[int, int
     )
 
 
-def register_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuthoringSpec:
+def register_bone(spec: MmdModelSpec, bone: MmdBoneSpec) -> MmdModelSpec:
     """Register a bound bone at the next available explicit PMX index."""
     try:
         spec = _require_spec(spec)
@@ -369,7 +369,7 @@ def register_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAut
         next_index = max(indices, default=-1) + 1
         registered = replace(bone, index=next_index, maya_node=identity)
         _validate_bone_refs(registered, indices=indices, context="bone")
-        return MmdModelAuthoringSpec(
+        return MmdModelSpec(
             model=spec.model,
             bones=spec.bones + (registered,),
             materials=spec.materials,
@@ -382,7 +382,7 @@ def register_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAut
         raise BoneAuthoringError(str(exc)) from None
 
 
-def replace_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuthoringSpec:
+def replace_bone(spec: MmdModelSpec, bone: MmdBoneSpec) -> MmdModelSpec:
     """Replace one bone while preserving its explicit index and binding identity."""
     try:
         spec = _require_spec(spec)
@@ -396,7 +396,7 @@ def replace_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuth
         indices = {item.index for item in spec.bones}
         _validate_bone_refs(bone, indices=indices, context=f"bone[{bone.index}]")
         bones = tuple(bone if item.index == bone.index else item for item in spec.bones)
-        return MmdModelAuthoringSpec(
+        return MmdModelSpec(
             model=spec.model,
             bones=bones,
             materials=spec.materials,
@@ -421,7 +421,7 @@ def keep_bone_rest_and_tail(existing: MmdBoneSpec, bone: MmdBoneSpec) -> MmdBone
     )
 
 
-def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuthoringSpec:
+def replace_bone_semantic(spec: MmdModelSpec, bone: MmdBoneSpec) -> MmdModelSpec:
     """Replace editable bone semantics while preserving PMX-derived fields.
 
     Rest position and tail representation are scene/import semantics owned by
@@ -443,10 +443,10 @@ def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> Mmd
 
 
 def capture_rest(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     index: int,
     pmx_rest_position: Sequence[float],
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Capture an explicit finite rest-position vector for one bone."""
     try:
         spec = _require_spec(spec)
@@ -458,7 +458,7 @@ def capture_rest(
         bones = tuple(
             replace(item, pmx_rest_position=position) if item.index == target_index else item for item in spec.bones
         )
-        return MmdModelAuthoringSpec(
+        return MmdModelSpec(
             model=spec.model,
             bones=bones,
             materials=spec.materials,
@@ -471,7 +471,7 @@ def capture_rest(
         raise BoneAuthoringError(str(exc)) from None
 
 
-def reindex_bones(spec: MmdModelAuthoringSpec, ordered_indices: Sequence[int]) -> MmdModelAuthoringSpec:
+def reindex_bones(spec: MmdModelSpec, ordered_indices: Sequence[int]) -> MmdModelSpec:
     """Reindex all bones contiguously and rewrite every semantic bone reference."""
     try:
         spec = _require_spec(spec)
@@ -490,7 +490,7 @@ def reindex_bones(spec: MmdModelAuthoringSpec, ordered_indices: Sequence[int]) -
         raise BoneAuthoringError(str(exc)) from None
 
 
-def unregister_bone(spec: MmdModelAuthoringSpec, index: int) -> MmdModelAuthoringSpec:
+def unregister_bone(spec: MmdModelSpec, index: int) -> MmdModelSpec:
     """Remove an unreferenced bone and compact surviving explicit indices."""
     try:
         spec = _require_spec(spec)
@@ -526,7 +526,7 @@ def unregister_bone(spec: MmdModelAuthoringSpec, index: int) -> MmdModelAuthorin
 
 
 def make_bone_reset_plan(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     discovered_bones: Sequence[MmdBoneSpec],
     *,
     requested_order: Sequence[str] | None = None,
@@ -610,7 +610,7 @@ def make_bone_reset_plan(
             if previous.pmx_rest_position != updated.pmx_rest_position:
                 updated_indices.append(previous.index)
             target_items.append(updated)
-        intermediate = MmdModelAuthoringSpec(
+        intermediate = MmdModelSpec(
             model=spec.model,
             bones=tuple(target_items),
             materials=spec.materials,

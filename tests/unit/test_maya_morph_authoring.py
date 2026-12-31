@@ -16,8 +16,8 @@ from mmd_tools.adapters.maya_morph_authoring import (  # noqa: E402
     apply_morph_value_patch,
 )
 from mmd_tools.core.model_spec import (  # noqa: E402
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.constants import (  # noqa: E402
@@ -221,8 +221,8 @@ def _morph(name: str, index: int, kind: str, node: str, offsets: tuple[dict[str,
     )
 
 
-def _spec(*morphs: MmdMorphSpec) -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(model=MmdModelSpec(name="モデル"), morphs=morphs)
+def _spec(*morphs: MmdMorphSpec) -> MmdModelSpec:
+    return MmdModelSpec(model=MmdModelInfo(name="モデル"), morphs=morphs)
 
 
 def _install_morph(adapter: FakeAdapter, morph: MmdMorphSpec) -> None:

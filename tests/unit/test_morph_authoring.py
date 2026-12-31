@@ -11,8 +11,8 @@ import pytest
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_authoring import (
@@ -26,9 +26,9 @@ from mmd_tools.core.morph_authoring import (
 )
 
 
-def _spec(*morphs: MmdMorphSpec) -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("モデル", "Model", "コメント", "Comment"),
+def _spec(*morphs: MmdMorphSpec) -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("モデル", "Model", "コメント", "Comment"),
         bones=(MmdBoneSpec("bone", index=0),),
         materials=(MmdMaterialSpec("材質", index=0),),
         morphs=morphs,
@@ -237,4 +237,4 @@ def test_operations_are_immutable_and_fingerprints_deterministic() -> None:
     offsets[0]["position_offset"][0] = 99
     assert offsets != before
     assert result.morphs[0].offsets[0]["position_offset"] == (1.0, 2.0, 3.0)
-    assert result.fingerprint() == MmdModelAuthoringSpec.from_mapping(result.to_mapping()).fingerprint()
+    assert result.fingerprint() == MmdModelSpec.from_mapping(result.to_mapping()).fingerprint()

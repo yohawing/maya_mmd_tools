@@ -1,7 +1,7 @@
 """Pure semantic material authoring operations for MMD model specifications.
 
 This module contains the Maya-independent mutation core used by material
-authoring adapters.  Every operation treats :class:`MmdModelAuthoringSpec`
+authoring adapters.  Every operation treats :class:`MmdModelSpec`
 as immutable input and returns a new validated specification.
 """
 
@@ -12,7 +12,7 @@ from typing import Any, Iterable, Optional, Sequence
 
 from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 
@@ -64,10 +64,10 @@ def classify_material_change(old: MmdMaterialSpec, new: MmdMaterialSpec) -> str:
     return "value" if changed.issubset(MATERIAL_VALUE_FIELDS) else "binding"
 
 
-def _require_spec(spec: Any) -> MmdModelAuthoringSpec:
+def _require_spec(spec: Any) -> MmdModelSpec:
     """Validate and return an exact model authoring spec instance."""
-    if not isinstance(spec, MmdModelAuthoringSpec):
-        raise MaterialAuthoringError("spec must be an MmdModelAuthoringSpec")
+    if not isinstance(spec, MmdModelSpec):
+        raise MaterialAuthoringError("spec must be an MmdModelSpec")
     return spec
 
 
@@ -125,7 +125,7 @@ def _default_material(index: int, materials: tuple[MmdMaterialSpec, ...]) -> Mmd
     return MmdMaterialSpec(name=name, name_english=english, index=index)
 
 
-def create_material(spec: MmdModelAuthoringSpec, material: Optional[MmdMaterialSpec] = None) -> MmdModelAuthoringSpec:
+def create_material(spec: MmdModelSpec, material: Optional[MmdMaterialSpec] = None) -> MmdModelSpec:
     """Append a material using a deterministic index allocation.
 
     The requested index on a supplied ``material`` is deliberately ignored;
@@ -139,7 +139,7 @@ def create_material(spec: MmdModelAuthoringSpec, material: Optional[MmdMaterialS
     else:
         source = _require_material(material)
         created = replace(source, index=index)
-    return MmdModelAuthoringSpec(
+    return MmdModelSpec(
         model=spec.model,
         bones=spec.bones,
         materials=materials + (created,),
@@ -148,7 +148,7 @@ def create_material(spec: MmdModelAuthoringSpec, material: Optional[MmdMaterialS
     )
 
 
-def duplicate_material(spec: MmdModelAuthoringSpec, source_index: int) -> MmdModelAuthoringSpec:
+def duplicate_material(spec: MmdModelSpec, source_index: int) -> MmdModelSpec:
     """Duplicate one material and append it at the next deterministic index."""
     spec = _require_spec(spec)
     source_index = _require_index(source_index, field="source_index")
@@ -160,7 +160,7 @@ def duplicate_material(spec: MmdModelAuthoringSpec, source_index: int) -> MmdMod
     index = _next_index(materials)
     name, name_english = _duplicate_names(source, materials, index)
     duplicated = replace(source, index=index, name=name, name_english=name_english)
-    return MmdModelAuthoringSpec(
+    return MmdModelSpec(
         model=spec.model,
         bones=spec.bones,
         materials=materials + (duplicated,),
@@ -169,7 +169,7 @@ def duplicate_material(spec: MmdModelAuthoringSpec, source_index: int) -> MmdMod
     )
 
 
-def replace_material(spec: MmdModelAuthoringSpec, material: MmdMaterialSpec) -> MmdModelAuthoringSpec:
+def replace_material(spec: MmdModelSpec, material: MmdMaterialSpec) -> MmdModelSpec:
     """Replace an existing material while preserving every other collection."""
     spec = _require_spec(spec)
     material = _require_material(material)
@@ -177,7 +177,7 @@ def replace_material(spec: MmdModelAuthoringSpec, material: MmdMaterialSpec) -> 
     if target_index not in {item.index for item in spec.materials}:
         raise MaterialAuthoringError(f"material index does not exist: {target_index}")
     materials = tuple(material if item.index == target_index else item for item in spec.materials)
-    return MmdModelAuthoringSpec(
+    return MmdModelSpec(
         model=spec.model,
         bones=spec.bones,
         materials=materials,
@@ -228,9 +228,9 @@ def _remap_material_morphs(
 
 
 def reindex_materials(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     ordered_indices: Sequence[int],
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Reorder every material and remap material-morph references atomically."""
     spec = _require_spec(spec)
     if isinstance(ordered_indices, (str, bytes, bytearray)) or not isinstance(
@@ -250,7 +250,7 @@ def reindex_materials(
         for old_index in requested
     )
     morphs = _remap_material_morphs(tuple(spec.morphs), old_to_new, None)
-    return MmdModelAuthoringSpec(
+    return MmdModelSpec(
         model=spec.model,
         bones=spec.bones,
         materials=materials,
@@ -260,10 +260,10 @@ def reindex_materials(
 
 
 def move_material(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     index: int,
     new_position: int,
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Move one material by exactly one adjacent position.
 
     Material reordering in the authoring UI is intentionally narrower than
@@ -292,7 +292,7 @@ def move_material(
     return reindex_materials(spec, ordered)
 
 
-def delete_material(spec: MmdModelAuthoringSpec, index: int) -> MmdModelAuthoringSpec:
+def delete_material(spec: MmdModelSpec, index: int) -> MmdModelSpec:
     """Delete and contiguously reindex one material with morph remapping."""
     spec = _require_spec(spec)
     index = _require_index(index)
@@ -304,7 +304,7 @@ def delete_material(spec: MmdModelAuthoringSpec, index: int) -> MmdModelAuthorin
     old_to_new = {item.index: new_index for new_index, item in enumerate(remaining)}
     reindexed = tuple(replace(item, index=old_to_new[item.index]) for item in remaining)
     morphs = _remap_material_morphs(tuple(spec.morphs), old_to_new, index)
-    return MmdModelAuthoringSpec(
+    return MmdModelSpec(
         model=spec.model,
         bones=spec.bones,
         materials=reindexed,

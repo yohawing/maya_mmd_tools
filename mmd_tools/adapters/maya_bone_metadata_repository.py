@@ -98,7 +98,7 @@ class MayaBoneMetadataRepository:
                 joint, (ATTR_MMD_IK_TARGET_INDEX,), minimum=0, required=False
             )
             data["ik_loop_count"] = self._read.required_int(joint, ATTR_MMD_IK_LOOP, minimum=0)
-            data["ik_limit_radian"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
+            data["ik_limit_radians"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
             raw_links = self._read.required(joint, ATTR_MMD_IK_LINKS)
             if isinstance(raw_links, str):
                 try:
@@ -173,7 +173,7 @@ class MayaBoneMetadataRepository:
             "external_parent_key": None,
             "ik_target_index": None,
             "ik_loop_count": 0,
-            "ik_limit_radian": None,
+            "ik_limit_radians": None,
             "ik_links": [],
             "maya_node": joint,
         }
@@ -287,7 +287,7 @@ class MayaBoneMetadataRepository:
             joint, (ATTR_MMD_IK_TARGET_INDEX,), ATTR_MMD_IK_TARGET, references
         )
         data["ik_loop_count"] = self._read.required_int(joint, ATTR_MMD_IK_LOOP, minimum=0)
-        data["ik_limit_radian"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
+        data["ik_limit_radians"] = self._read.required_number(joint, ATTR_MMD_IK_LIMIT_ANGLE)
         raw_links = self._read.required(joint, ATTR_MMD_IK_LINKS)
         if isinstance(raw_links, str):
             try:

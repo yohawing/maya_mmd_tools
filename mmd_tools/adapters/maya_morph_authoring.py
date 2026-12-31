@@ -3,7 +3,7 @@
 This module mutates registry-owned morph network nodes and the fixed-index
 ``mmdMorphController`` topology.  It deliberately does not open an undo chunk;
 the scene metadata coordinator must call it inside the same transaction that
-persists the resulting :class:`MmdModelAuthoringSpec`.
+persists the resulting :class:`MmdModelSpec`.
 
 Vertex morph offsets remain coupled to imported blendShape targets.  The
 blendShape target is the sole value authority; registry nodes retain only the
@@ -37,7 +37,7 @@ from mmd_tools.core.constants import (
 from mmd_tools.core import maya_mesh_utils, maya_name_utils
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.display_frame_metadata import is_facial_frame
-from mmd_tools.core.model_spec import MmdModelAuthoringSpec, MmdMorphSpec
+from mmd_tools.core.model_spec import MmdModelSpec, MmdMorphSpec
 from mmd_tools.core.morph_binding_resolver import (
     MorphBinding,
     MorphBindingRequest,
@@ -901,12 +901,12 @@ def maya_runtime_rebuilders() -> dict[str, Any]:
 
 def apply_morph_spec_change(
     root: str,
-    old_spec: MmdModelAuthoringSpec,
-    new_spec: MmdModelAuthoringSpec,
+    old_spec: MmdModelSpec,
+    new_spec: MmdModelSpec,
     adapter: Any,
     registry_api: Any = model_registry,
     runtime_rebuilders: Mapping[str, Any] | None = None,
-) -> MmdModelAuthoringSpec:
+) -> MmdModelSpec:
     """Apply one precomputed semantic morph change to Maya bindings.
 
     Existing morphs are matched by ``maya_node`` rather than their PMX
@@ -1015,7 +1015,7 @@ def apply_morph_spec_change(
     return bound_spec
 
 
-def _validate_non_morph_sections(old: MmdModelAuthoringSpec, new: MmdModelAuthoringSpec) -> None:
+def _validate_non_morph_sections(old: MmdModelSpec, new: MmdModelSpec) -> None:
     old_mapping = old.to_mapping()
     new_mapping = new.to_mapping()
     old_mapping.pop("morphs")
@@ -1024,7 +1024,7 @@ def _validate_non_morph_sections(old: MmdModelAuthoringSpec, new: MmdModelAuthor
         _fail("apply_morph_spec_change accepts morph-only semantic changes")
 
 
-def _reject_policy_edits(old: MmdModelAuthoringSpec, new: MmdModelAuthoringSpec) -> None:
+def _reject_policy_edits(old: MmdModelSpec, new: MmdModelSpec) -> None:
     old_by_binding = {morph.maya_node: morph for morph in old.morphs if morph.maya_node}
     for morph in new.morphs:
         if morph.morph_type not in _UNSUPPORTED_TYPES:
@@ -1036,7 +1036,7 @@ def _reject_policy_edits(old: MmdModelAuthoringSpec, new: MmdModelAuthoringSpec)
 
 def _validate_old_bindings(
     adapter: Any,
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     owned: set[str],
 ) -> dict[str, MmdMorphSpec]:
     result: dict[str, MmdMorphSpec] = {}
@@ -1570,8 +1570,8 @@ def _create_controller(adapter: Any, root: str) -> str:
 def _controller_plan(
     adapter: Any,
     controller: str,
-    old_spec: MmdModelAuthoringSpec,
-    new_spec: MmdModelAuthoringSpec,
+    old_spec: MmdModelSpec,
+    new_spec: MmdModelSpec,
     old_by_binding: Mapping[str, MmdMorphSpec],
 ) -> dict[str, Any]:
     new_index_by_binding = {
@@ -1607,7 +1607,7 @@ def _apply_controller_plan(
     adapter: Any,
     controller: str,
     plan: Mapping[str, Any],
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     created_nodes: Mapping[int, str],
 ) -> None:
     new_indices: Mapping[str, int] = plan["new_indices"]
@@ -1955,8 +1955,8 @@ def _canonical_node(adapter: Any, node: str) -> str:
 
 
 def _require_model_spec(value: Any, field: str) -> None:
-    if not isinstance(value, MmdModelAuthoringSpec):
-        _fail(f"{field} must be an MmdModelAuthoringSpec")
+    if not isinstance(value, MmdModelSpec):
+        _fail(f"{field} must be an MmdModelSpec")
 
 
 def _has_attr(adapter: Any, node: str, attr: str) -> bool:

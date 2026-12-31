@@ -41,7 +41,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       }

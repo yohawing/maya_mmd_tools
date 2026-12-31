@@ -9,8 +9,8 @@ from typing import Any, Callable, ClassVar, Mapping, Optional, Tuple
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_binding_resolver import MorphBinding, MorphBindingWarning
@@ -92,7 +92,7 @@ class MorphAuthoringReadSnapshot:
 
     projection_schema_version: ClassVar[int] = PROJECTION_SCHEMA_VERSION
 
-    spec: Optional[MmdModelAuthoringSpec]
+    spec: Optional[MmdModelSpec]
     projection: MorphBlendShapeReadProjection
     topology_inspection: MorphTopologyInspection
 
@@ -234,13 +234,13 @@ def _tuple_of_strings(value: Any, *, label: str) -> Tuple[Tuple[str, ...], bool]
     return value, False
 
 
-def _normalize_spec(value: Any) -> Tuple[Optional[MmdModelAuthoringSpec], bool]:
+def _normalize_spec(value: Any) -> Tuple[Optional[MmdModelSpec], bool]:
     if value is None:
         return None, False
-    current = type(value) is MmdModelAuthoringSpec
+    current = type(value) is MmdModelSpec
     if current:
         current = (
-            type(value.model) is MmdModelSpec
+            type(value.model) is MmdModelInfo
             and all(type(item) is MmdBoneSpec for item in value.bones)
             and all(type(item) is MmdMaterialSpec for item in value.materials)
             and all(type(item) is MmdMorphSpec for item in value.morphs)
@@ -251,10 +251,10 @@ def _normalize_spec(value: Any) -> Tuple[Optional[MmdModelAuthoringSpec], bool]:
     if (
         not is_dataclass(value)
         or isinstance(value, type)
-        or observed_type.__module__ != MmdModelAuthoringSpec.__module__
-        or observed_type.__qualname__ != MmdModelAuthoringSpec.__qualname__
+        or observed_type.__module__ != MmdModelSpec.__module__
+        or observed_type.__qualname__ != MmdModelSpec.__qualname__
         or _field_names(value)
-        != tuple(field.name for field in fields(MmdModelAuthoringSpec))
+        != tuple(field.name for field in fields(MmdModelSpec))
     ):
         raise TypeError(
             "morph snapshot spec has an incompatible class: {}.{}".format(
@@ -264,7 +264,7 @@ def _normalize_spec(value: Any) -> Tuple[Optional[MmdModelAuthoringSpec], bool]:
     serializer = getattr(value, "to_mapping", None)
     if not callable(serializer):
         raise TypeError("morph snapshot spec cannot be serialized")
-    return MmdModelAuthoringSpec.from_mapping(serializer()), True
+    return MmdModelSpec.from_mapping(serializer()), True
 
 
 def _normalize_binding(value: Any) -> Tuple[MorphBinding, bool]:

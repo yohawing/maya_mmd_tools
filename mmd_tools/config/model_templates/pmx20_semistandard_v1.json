@@ -45,7 +45,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -76,7 +76,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -107,7 +107,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -138,7 +138,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -165,7 +165,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -196,7 +196,7 @@
         "external_parent_key": null,
         "ik_target_index": 79,
         "ik_loop_count": 40,
-        "ik_limit_radian": 1,
+        "ik_limit_radians": 1,
         "ik_links": [
           {
             "bone": 78,
@@ -246,7 +246,7 @@
         "external_parent_key": null,
         "ik_target_index": 80,
         "ik_loop_count": 8,
-        "ik_limit_radian": 0.5,
+        "ik_limit_radians": 0.5,
         "ik_links": [
           {
             "bone": 79,
@@ -278,7 +278,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -309,7 +309,7 @@
         "external_parent_key": null,
         "ik_target_index": 88,
         "ik_loop_count": 40,
-        "ik_limit_radian": 1,
+        "ik_limit_radians": 1,
         "ik_links": [
           {
             "bone": 87,
@@ -359,7 +359,7 @@
         "external_parent_key": null,
         "ik_target_index": 89,
         "ik_loop_count": 8,
-        "ik_limit_radian": 0.5,
+        "ik_limit_radians": 0.5,
         "ik_links": [
           {
             "bone": 88,
@@ -395,7 +395,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -426,7 +426,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -457,7 +457,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -488,7 +488,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -519,7 +519,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -550,7 +550,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -581,7 +581,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -616,7 +616,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -647,7 +647,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -678,7 +678,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -709,7 +709,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -740,7 +740,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -775,7 +775,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -806,7 +806,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -837,7 +837,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -868,7 +868,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -899,7 +899,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -930,7 +930,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -961,7 +961,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -992,7 +992,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1023,7 +1023,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1054,7 +1054,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1085,7 +1085,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1116,7 +1116,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1147,7 +1147,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1178,7 +1178,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1209,7 +1209,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1240,7 +1240,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1271,7 +1271,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1302,7 +1302,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1333,7 +1333,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1364,7 +1364,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1395,7 +1395,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1426,7 +1426,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1457,7 +1457,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1488,7 +1488,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1523,7 +1523,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1554,7 +1554,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1585,7 +1585,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1616,7 +1616,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1647,7 +1647,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1682,7 +1682,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1713,7 +1713,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1744,7 +1744,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1775,7 +1775,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1806,7 +1806,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1837,7 +1837,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1868,7 +1868,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1899,7 +1899,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1930,7 +1930,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1961,7 +1961,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -1992,7 +1992,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2023,7 +2023,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2054,7 +2054,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2085,7 +2085,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2116,7 +2116,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2147,7 +2147,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2178,7 +2178,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2209,7 +2209,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2240,7 +2240,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2271,7 +2271,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2302,7 +2302,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2333,7 +2333,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2364,7 +2364,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2395,7 +2395,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2426,7 +2426,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2457,7 +2457,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2488,7 +2488,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2519,7 +2519,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2550,7 +2550,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2581,7 +2581,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2612,7 +2612,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2643,7 +2643,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2674,7 +2674,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2705,7 +2705,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2736,7 +2736,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2767,7 +2767,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2798,7 +2798,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2829,7 +2829,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2860,7 +2860,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2891,7 +2891,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2922,7 +2922,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2953,7 +2953,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       },
@@ -2984,7 +2984,7 @@
         "external_parent_key": null,
         "ik_target_index": null,
         "ik_loop_count": 0,
-        "ik_limit_radian": null,
+        "ik_limit_radians": null,
         "ik_links": [],
         "maya_node": null
       }

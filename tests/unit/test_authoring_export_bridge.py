@@ -14,8 +14,8 @@ from mmd_tools.converters.authoring_export_bridge import (
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data import PmxData
@@ -24,8 +24,8 @@ from mmd_tools.validation.export_validator import validate_model_data
 
 
 def _spec(*, morphs=(), maya_node="|root", material=None):
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("新しいモデル", "New Model", "コメント", "Comment"),
+    return MmdModelSpec(
+        model=MmdModelInfo("新しいモデル", "New Model", "コメント", "Comment"),
         bones=(
             MmdBoneSpec(
                 name="Root JP",
@@ -264,7 +264,7 @@ def test_sparse_material_provenance_fills_leading_middle_and_tail_holes() -> Non
         MmdMaterialSpec(name=f"Mat {index}", name_english=f"Mat {index}", index=index)
         for index in range(4)
     )
-    spec = MmdModelAuthoringSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
+    spec = MmdModelSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
     oracle = _oracle()
     oracle["materials"] = [
         {"source_material_index": 2, "face_count": 3, "texture_index": 2},
@@ -294,7 +294,7 @@ def test_sparse_material_provenance_rejects_duplicate_or_invalid_indices(source_
         MmdMaterialSpec(name=f"Mat {index}", name_english=f"Mat {index}", index=index)
         for index in range(4)
     )
-    spec = MmdModelAuthoringSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
+    spec = MmdModelSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
     oracle = _oracle()
     oracle["materials"] = [{"source_material_index": index, "face_count": 0} for index in source_indices]
     with pytest.raises(AuthoringExportIntegrationError):
@@ -304,7 +304,7 @@ def test_sparse_material_provenance_rejects_duplicate_or_invalid_indices(source_
 def test_unassigned_extra_material_gets_zero_face_placeholder_and_exports(tmp_path: Path) -> None:
     base = _spec()
     extra = MmdMaterialSpec(name="未割当", name_english="Unassigned", index=1)
-    spec = MmdModelAuthoringSpec(
+    spec = MmdModelSpec(
         model=base.model,
         bones=base.bones,
         materials=(base.materials[0], extra),

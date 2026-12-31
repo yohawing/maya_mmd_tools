@@ -41,8 +41,8 @@ from mmd_tools.core.morph_read_projection import (
     MorphProjectionRequest,
 )
 from mmd_tools.core.model_spec import (
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_topology import (
@@ -146,8 +146,8 @@ class MayaMorphMetadataRepository:
         )
         self._snapshot_read_context = context
         try:
-            spec = MmdModelAuthoringSpec(
-                model=MmdModelSpec.from_mapping(model_reader(root)),
+            spec = MmdModelSpec(
+                model=MmdModelInfo.from_mapping(model_reader(root)),
                 morphs=tuple(
                     MmdMorphSpec.from_mapping(metadata)
                     for metadata in morph_reader(root)

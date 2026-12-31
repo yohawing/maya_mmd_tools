@@ -118,7 +118,7 @@ from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_topology import (
@@ -781,7 +781,7 @@ class MayaSceneMetadataBackend:
     def rebase_write_bindings(
         self,
         model_root: str,
-        target_spec: MmdModelAuthoringSpec,
+        target_spec: MmdModelSpec,
     ) -> None:
         """Adopt one structurally updated binding set inside the transaction.
 

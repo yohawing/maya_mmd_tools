@@ -13,7 +13,7 @@ import copy
 import math
 from typing import Any
 
-from mmd_tools.core.model_spec import MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdModelSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.validation.export_validator import ExportValidationIssue, ExportValidationReport
 
@@ -48,9 +48,9 @@ def _fail(message: str) -> None:
     raise AuthoringExportIntegrationError(message)
 
 
-def _require_spec(spec: Any) -> MmdModelAuthoringSpec:
-    if not isinstance(spec, MmdModelAuthoringSpec):
-        _fail("spec must be an MmdModelAuthoringSpec")
+def _require_spec(spec: Any) -> MmdModelSpec:
+    if not isinstance(spec, MmdModelSpec):
+        _fail("spec must be an MmdModelSpec")
     return spec
 
 
@@ -121,7 +121,7 @@ def _require_morph_indices(items: Sequence[Any]) -> dict[int, Mapping[str, Any]]
     return by_index
 
 
-def _require_spec_indices(spec: MmdModelAuthoringSpec) -> None:
+def _require_spec_indices(spec: MmdModelSpec) -> None:
     for field, items in (
         ("bones", spec.bones),
         ("materials", spec.materials),
@@ -184,7 +184,7 @@ def _overlay_bone(oracle: Mapping[str, Any], bone: Any) -> dict[str, Any]:
             {
                 "ik_target_bone_index": bone.ik_target_index,
                 "ik_loop_count": bone.ik_loop_count,
-                "ik_limit_angle": bone.ik_limit_radian,
+                "ik_limit_angle": bone.ik_limit_radians,
                 "ik_links": [dict(link) for link in bone.ik_links],
             }
         )
@@ -338,7 +338,7 @@ def _overlay_morph(
 
 
 def project_authoring_spec(
-    spec: MmdModelAuthoringSpec,
+    spec: MmdModelSpec,
     oracle_payload: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Project *spec* onto a fresh writer payload sourced from *oracle_payload*.

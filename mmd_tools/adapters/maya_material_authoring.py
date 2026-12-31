@@ -49,7 +49,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_TOON_PATH,
     ATTR_MMD_TOON_TEXTURE_INDEX,
 )
-from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelAuthoringSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec, MmdModelSpec
 from mmd_tools.adapters.native_authoring_command import (
     COMMAND_SET_MATERIAL_OUTLINE,
     COMMAND_SET_MATERIAL_VALUES,
@@ -883,10 +883,10 @@ class MayaMaterialAuthoring:
     def apply_material_spec_change(
         self,
         model_root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
         replacement_shader: str | None = None,
-    ) -> MmdModelAuthoringSpec:
+    ) -> MmdModelSpec:
         """Apply a validated material reindex/delete plan to Maya bindings.
 
         The pure material authoring layer must produce ``new_spec`` first.
@@ -1021,9 +1021,9 @@ class MayaMaterialAuthoring:
     def apply_material_reindex(
         self,
         model_root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
+    ) -> MmdModelSpec:
         """Apply one adjacent material swap without rebuilding material graphs.
 
         Only the two survivor shader ``mmd_material_index`` attributes, the
@@ -1192,8 +1192,8 @@ class MayaMaterialAuthoring:
 
     def _validate_adjacent_reindex(
         self,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
     ) -> tuple[int, int]:
         """Validate that exactly two adjacent material indices were swapped."""
         self._validate_material_spec_shape(old_spec, new_spec)
@@ -1274,8 +1274,8 @@ class MayaMaterialAuthoring:
 
     def _validate_material_spec_shape(
         self,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
     ) -> None:
         if old_spec.schema_version != new_spec.schema_version:
             raise MayaMaterialAuthoringError("material structural change cannot change schema version")
@@ -1323,7 +1323,7 @@ class MayaMaterialAuthoring:
 
     def _material_bindings(
         self,
-        spec: MmdModelAuthoringSpec,
+        spec: MmdModelSpec,
     ) -> dict[str, MmdMaterialSpec]:
         result: dict[str, MmdMaterialSpec] = {}
         for material in spec.materials:
@@ -1342,8 +1342,8 @@ class MayaMaterialAuthoring:
     def _material_morph_updates(
         self,
         root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
+        old_spec: MmdModelSpec,
+        new_spec: MmdModelSpec,
     ) -> list[tuple[str, str]]:
         old_by_binding = {
             morph.maya_node: morph
@@ -2185,8 +2185,8 @@ class MayaMaterialAuthoring:
             raise MayaMaterialAuthoringError("material must be an MmdMaterialSpec")
 
     def _require_model_spec(self, spec: Any, field: str) -> None:
-        if not isinstance(spec, MmdModelAuthoringSpec):
-            raise MayaMaterialAuthoringError(f"{field} must be an MmdModelAuthoringSpec")
+        if not isinstance(spec, MmdModelSpec):
+            raise MayaMaterialAuthoringError(f"{field} must be an MmdModelSpec")
 
     def _call(self, method: str, *args: Any, **kwargs: Any) -> Any:
         try:

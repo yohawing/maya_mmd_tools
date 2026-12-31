@@ -135,7 +135,7 @@ def test_bone_writer_delegates_optional_reference_writes_and_updates_target() ->
         "external_parent_key": None,
         "ik_target_index": None,
         "ik_loop_count": 0,
-        "ik_limit_radian": None,
+        "ik_limit_radians": None,
         "ik_links": (),
     }
     transaction = _transaction(bones=[])

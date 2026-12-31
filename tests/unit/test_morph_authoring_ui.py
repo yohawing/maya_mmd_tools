@@ -7,8 +7,8 @@ from tests.common.maya_stub import install_headless_ui_stubs
 install_headless_ui_stubs()
 
 from mmd_tools.core.model_spec import (  # noqa: E402
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.ui.presenters.morph_presenter import MorphPresenter  # noqa: E402
@@ -23,7 +23,7 @@ from tests.unit.test_morph_presenter_headless import (  # noqa: E402
 
 @dataclass
 class _Coordinator:
-    spec: MmdModelAuthoringSpec
+    spec: MmdModelSpec
     calls: list[tuple[str, tuple]] = field(default_factory=list)
 
     def read_spec(self, root):
@@ -61,8 +61,8 @@ class _Coordinator:
 
 
 def _spec(kind="bone", offsets=()):
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name="Model"),
+    return MmdModelSpec(
+        model=MmdModelInfo(name="Model"),
         morphs=(
             MmdMorphSpec(
                 name="Morph",

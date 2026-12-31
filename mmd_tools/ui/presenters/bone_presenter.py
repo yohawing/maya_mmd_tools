@@ -1196,7 +1196,7 @@ class BonePresenter:
             ik_target_index = None
             ik_links = ()
             ik_loop_count = 0
-            ik_limit_radian = None
+            ik_limit_radians = None
             if flags & PmxBoneFlag.IK:
                 ik_target_index = self._resolve_bone_reference(
                     spec,
@@ -1205,10 +1205,10 @@ class BonePresenter:
                     self.view.ik_target_edit.property("mmdBindingIdentity"),
                 )
                 ik_loop_count = self.view.ik_loop_spin.value()
-                ik_limit_radian = existing.ik_limit_radian
+                ik_limit_radians = existing.ik_limit_radians
                 limit_degrees = self.view.ik_limit_angle_spin.value()
-                if ik_limit_radian is None or limit_degrees != loaded.get("ik_limit"):
-                    ik_limit_radian = _pmx_float(math.radians(limit_degrees))
+                if ik_limit_radians is None or limit_degrees != loaded.get("ik_limit"):
+                    ik_limit_radians = _pmx_float(math.radians(limit_degrees))
                 # Cells the user did not touch keep their stored value, because
                 # the table shows only one decimal of a degree.
                 zero = (0.0, 0.0, 0.0)
@@ -1274,7 +1274,7 @@ class BonePresenter:
                 ),
                 ik_target_index=ik_target_index,
                 ik_loop_count=ik_loop_count,
-                ik_limit_radian=ik_limit_radian,
+                ik_limit_radians=ik_limit_radians,
                 ik_links=ik_links,
             )
             self.authoring_coordinator.update_bone(root, replacement)

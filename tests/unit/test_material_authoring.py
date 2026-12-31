@@ -15,8 +15,8 @@ from mmd_tools.core.material_authoring import (
 )
 from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
@@ -41,8 +41,8 @@ def _spec(*material_args, morphs=()):
         materials = tuple(material_args[0])
     else:
         materials = tuple(material_args)
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name="モデル", name_english="Model"),
+    return MmdModelSpec(
+        model=MmdModelInfo(name="モデル", name_english="Model"),
         materials=materials,
         morphs=tuple(morphs),
     )
@@ -208,10 +208,10 @@ def test_non_material_offsets_are_untouched_and_input_fingerprint_is_unchanged()
 
 
 def test_exact_spec_type_is_required():
-    class SpecSubclass(MmdModelAuthoringSpec):
+    class SpecSubclass(MmdModelSpec):
         pass
 
-    subclass = SpecSubclass(model=MmdModelSpec(name="x"))
+    subclass = SpecSubclass(model=MmdModelInfo(name="x"))
     with pytest.raises(MaterialAuthoringError):
         create_material(subclass)
 

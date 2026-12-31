@@ -12,16 +12,16 @@ from mmd_tools.core.bone_authoring import BoneResetPlan, make_bone_reset_plan
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
 )
 from mmd_tools.adapters.maya_bone_authoring import plan_bone_reset
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(MmdBoneSpec("root", index=0, maya_node="|root|joint"),),
         materials=(MmdMaterialSpec("Material", index=0, maya_node="mat"),),
     )
@@ -248,15 +248,15 @@ def test_reset_rejects_stale_plan_without_opening_transaction():
     bones = _Bones(backend)
     coordinator = _coordinator(backend, bones)
     plan = coordinator.plan_bone_reset("|root")
-    backend.scene = replace(backend.scene, model=MmdModelSpec("Changed"))
+    backend.scene = replace(backend.scene, model=MmdModelInfo("Changed"))
     with pytest.raises(ModelEditorError, match="stale"):
         coordinator.reset_bones("|root", plan)
     assert backend.events == []
 
 
 def test_core_plan_blocks_referenced_removal_before_target():
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(
             MmdBoneSpec("a", index=0, connect_bone_index=1, flags=8, maya_node="a"),
             MmdBoneSpec("b", index=1, maya_node="b"),
@@ -280,8 +280,8 @@ def test_structural_failure_rolls_back_and_preserves_original_fingerprint():
 
 
 def test_plan_adds_descendant_updates_rest_and_compacts_indices():
-    current = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    current = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(MmdBoneSpec("existing", index=2, maya_node="existing"),),
     )
     plan = make_bone_reset_plan(

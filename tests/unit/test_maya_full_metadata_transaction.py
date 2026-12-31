@@ -14,15 +14,15 @@ from mmd_tools.adapters.maya_full_metadata_transaction import (
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
 
-def _spec(*, suffix: str = "") -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name=f"model{suffix}"),
+def _spec(*, suffix: str = "") -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo(name=f"model{suffix}"),
         bones=(
             MmdBoneSpec(
                 name=f"bone{suffix}",
@@ -53,7 +53,7 @@ class _FakeContext:
         self.active: dict[str, Any] | None = None
         self.undo_enabled = True
         self.chunk_open = False
-        self.snapshot: MmdModelAuthoringSpec | None = None
+        self.snapshot: MmdModelSpec | None = None
         self.external_state = "original"
         self.external_snapshot: str | None = None
         self.undo_count = 0
@@ -67,7 +67,7 @@ class _FakeContext:
     def canonical_identity(self, root: str) -> str:
         return root
 
-    def read_spec(self, _root: str) -> MmdModelAuthoringSpec:
+    def read_spec(self, _root: str) -> MmdModelSpec:
         if self.read_spec_error is not None:
             error = self.read_spec_error
             self.read_spec_error = None
@@ -185,7 +185,7 @@ def test_commit_mismatch_keeps_chunk_for_runner_rollback() -> None:
     context = _FakeContext()
     authority = context.authority()
     authority.begin_write("|root")
-    context.scene = replace(context.scene, model=MmdModelSpec(name="tampered"))
+    context.scene = replace(context.scene, model=MmdModelInfo(name="tampered"))
     authority.mark_mutation()
 
     with pytest.raises(ValueError, match="fingerprint mismatch"):
