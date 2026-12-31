@@ -1871,13 +1871,15 @@ class AnimationPresenter:
         try:
             raw = read_mmd_control_rig_metadata_json(root)
         except Exception:
-            raw = None
+            raw = ""
         cached = self._ik_metadata_cache
-        if isinstance(raw, str) and cached and cached[:2] == (root, raw):
+        if raw and cached and cached[:2] == (root, raw):
             return cached[2]
         self._ik_metadata_cache = None
+        if raw is None:
+            return None
         metadata = read_mmd_control_rig_metadata(root)
-        if isinstance(raw, str) and raw and metadata is not None:
+        if raw and metadata is not None:
             self._ik_metadata_cache = (root, raw, metadata)
         return metadata
 

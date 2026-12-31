@@ -221,16 +221,11 @@ class MayaBoneMetadataRepository:
     ) -> None:
         attrs = (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_CONNECT_BONE_INDEX)
         if flags & PmxBoneFlag.CONNECT_BONE:
-            if self._connect_target_is_deleted(joint, attrs, indices):
-                data["connect_bone_index"] = -1
-            else:
-                data["connect_bone_index"] = self._resolve_reference(
-                    joint,
-                    attrs,
-                    ATTR_MMD_CONNECTION_BONE,
-                    references,
-                    minimum=-1,
-                )
+            numeric = self._agreed_int_alias(joint, attrs, minimum=-1, required=False)
+            if numeric is None:
+                numeric = self._resolve_reference(joint, (), ATTR_MMD_CONNECTION_BONE, references)
+            # A deleted target reads as "no connection".
+            data["connect_bone_index"] = numeric if numeric in indices else -1
             # BonePresenter creates this editable field on every joint.  Its
             # exact UI default is inactive for index-connected bones, while a
             # different value is stale authored payload and must fail closed.
@@ -240,16 +235,6 @@ class MayaBoneMetadataRepository:
         else:
             self._reject_present(joint, attrs + (ATTR_MMD_CONNECTION_BONE,), "connect_bone_index")
             data["tail_offset"] = self._read.required_vector(joint, ATTR_MMD_BONE_OFFSET)
-
-    def _connect_target_is_deleted(
-        self,
-        joint: str,
-        attrs: tuple[str, ...],
-        indices: set[int],
-    ) -> bool:
-        """Return whether the stored index points at no bone."""
-        numeric = self._agreed_int_alias(joint, attrs, minimum=-1, required=False)
-        return numeric not in (None, -1) and numeric not in indices
 
     def _read_grant(
         self,
@@ -346,15 +331,13 @@ class MayaBoneMetadataRepository:
         numeric_attrs: tuple[str, ...],
         name_attr: str,
         references: Mapping[str, set[int]],
-        *,
-        minimum: int = 0,
     ) -> int:
         """Resolve one bone reference, taking the stored index over the name.
 
         The name copy goes stale when the referenced bone is renamed, so it is
         only read when no index is stored.
         """
-        numeric = self._agreed_int_alias(joint, numeric_attrs, minimum=minimum, required=False)
+        numeric = self._agreed_int_alias(joint, numeric_attrs, minimum=0, required=False)
         if numeric is not None:
             return numeric
         name_value = None
