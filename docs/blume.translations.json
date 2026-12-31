@@ -1,24 +1,24 @@
 {
   "files": {
     "getting-started/first-animation.md": {
-      "en": "4d827776e69d9170",
-      "zh-CN": "4d827776e69d9170",
-      "zh-TW": "4d827776e69d9170"
+      "en": "d58160813a94cc0a",
+      "zh-CN": "d58160813a94cc0a",
+      "zh-TW": "d58160813a94cc0a"
     },
     "getting-started/first-model.md": {
-      "en": "cf6bb70ec0d5d4b4",
-      "zh-CN": "cf6bb70ec0d5d4b4",
-      "zh-TW": "cf6bb70ec0d5d4b4"
+      "en": "84daeef362f9c04d",
+      "zh-CN": "84daeef362f9c04d",
+      "zh-TW": "84daeef362f9c04d"
     },
     "getting-started/index.md": {
-      "en": "e5fa6e8261a7ccd5",
-      "zh-CN": "e5fa6e8261a7ccd5",
-      "zh-TW": "e5fa6e8261a7ccd5"
+      "en": "40aa682d76e880ca",
+      "zh-CN": "40aa682d76e880ca",
+      "zh-TW": "40aa682d76e880ca"
     },
     "getting-started/installation.md": {
-      "en": "c97aef72f2e1a85a",
-      "zh-CN": "c97aef72f2e1a85a",
-      "zh-TW": "c97aef72f2e1a85a"
+      "en": "6bc1187e491aa647",
+      "zh-CN": "6bc1187e491aa647",
+      "zh-TW": "6bc1187e491aa647"
     },
     "getting-started/meta.ts": {
       "en": "cab6230e57326f0e",
@@ -26,44 +26,44 @@
       "zh-TW": "cab6230e57326f0e"
     },
     "guides/animation.md": {
-      "en": "f6948ac50c6b9d04",
-      "zh-CN": "f6948ac50c6b9d04",
-      "zh-TW": "f6948ac50c6b9d04"
+      "en": "1f959c477c4f076c",
+      "zh-CN": "1f959c477c4f076c",
+      "zh-TW": "1f959c477c4f076c"
     },
     "guides/animator-toolset.md": {
-      "en": "b2f8b396800ee299",
-      "zh-CN": "b2f8b396800ee299",
-      "zh-TW": "b2f8b396800ee299"
+      "en": "7053bd756128f3bb",
+      "zh-CN": "7053bd756128f3bb",
+      "zh-TW": "7053bd756128f3bb"
     },
     "guides/control-rig.md": {
-      "en": "390da662c159af3e",
-      "zh-CN": "390da662c159af3e",
-      "zh-TW": "390da662c159af3e"
+      "en": "ff8d6cec125f7cf6",
+      "zh-CN": "ff8d6cec125f7cf6",
+      "zh-TW": "ff8d6cec125f7cf6"
     },
     "guides/editing.md": {
-      "en": "488ebb4d7e98f025",
-      "zh-CN": "488ebb4d7e98f025",
-      "zh-TW": "488ebb4d7e98f025"
+      "en": "f98a7b2feedf5e0e",
+      "zh-CN": "f98a7b2feedf5e0e",
+      "zh-TW": "f98a7b2feedf5e0e"
     },
     "guides/export.md": {
-      "en": "3fbdd5887a1fd4d4",
-      "zh-CN": "3fbdd5887a1fd4d4",
-      "zh-TW": "3fbdd5887a1fd4d4"
+      "en": "57a0f854cb5fbc9b",
+      "zh-CN": "57a0f854cb5fbc9b",
+      "zh-TW": "57a0f854cb5fbc9b"
     },
     "guides/humanik.md": {
-      "en": "ffb4df47550edd7c",
-      "zh-CN": "ffb4df47550edd7c",
-      "zh-TW": "ffb4df47550edd7c"
+      "en": "3d66b7957ec40559",
+      "zh-CN": "3d66b7957ec40559",
+      "zh-TW": "3d66b7957ec40559"
     },
     "guides/import-model.md": {
-      "en": "39f219e8e37507b1",
-      "zh-CN": "39f219e8e37507b1",
-      "zh-TW": "39f219e8e37507b1"
+      "en": "de729570113e5353",
+      "zh-CN": "de729570113e5353",
+      "zh-TW": "de729570113e5353"
     },
     "guides/index.md": {
-      "en": "47d20a77f88363a2",
-      "zh-CN": "47d20a77f88363a2",
-      "zh-TW": "47d20a77f88363a2"
+      "en": "e1651b84c0af0e3b",
+      "zh-CN": "e1651b84c0af0e3b",
+      "zh-TW": "e1651b84c0af0e3b"
     },
     "guides/meta.ts": {
       "en": "93a4af1e4fb27ae8",
@@ -71,34 +71,34 @@
       "zh-TW": "93a4af1e4fb27ae8"
     },
     "guides/physics.md": {
-      "en": "ebffe5f993b29012",
-      "zh-CN": "ebffe5f993b29012",
-      "zh-TW": "ebffe5f993b29012"
+      "en": "1af39c7ae94e915c",
+      "zh-CN": "1af39c7ae94e915c",
+      "zh-TW": "1af39c7ae94e915c"
     },
     "guides/rendering.md": {
-      "en": "a1e99bee809e27a2",
-      "zh-CN": "a1e99bee809e27a2",
-      "zh-TW": "a1e99bee809e27a2"
+      "en": "a735b2617d2253e7",
+      "zh-CN": "a735b2617d2253e7",
+      "zh-TW": "a735b2617d2253e7"
     },
     "index.md": {
-      "en": "404d89c8240a5199",
-      "zh-CN": "404d89c8240a5199",
-      "zh-TW": "404d89c8240a5199"
+      "en": "6469d7e220469883",
+      "zh-CN": "6469d7e220469883",
+      "zh-TW": "6469d7e220469883"
     },
     "project/contributing.md": {
-      "en": "16fe09193edd5700",
-      "zh-CN": "16fe09193edd5700",
-      "zh-TW": "16fe09193edd5700"
+      "en": "596d2e36de9592dd",
+      "zh-CN": "596d2e36de9592dd",
+      "zh-TW": "596d2e36de9592dd"
     },
     "project/development.md": {
-      "en": "fd5ecf2f10e1d8e3",
-      "zh-CN": "fd5ecf2f10e1d8e3",
-      "zh-TW": "fd5ecf2f10e1d8e3"
+      "en": "7b7c582737c39b7d",
+      "zh-CN": "7b7c582737c39b7d",
+      "zh-TW": "7b7c582737c39b7d"
     },
     "project/index.md": {
-      "en": "0a508c8c1ab02ec6",
-      "zh-CN": "0a508c8c1ab02ec6",
-      "zh-TW": "0a508c8c1ab02ec6"
+      "en": "4a0f3efc5a064729",
+      "zh-CN": "4a0f3efc5a064729",
+      "zh-TW": "4a0f3efc5a064729"
     },
     "project/meta.ts": {
       "en": "ac8cb4b16944fa47",
@@ -106,24 +106,24 @@
       "zh-TW": "ac8cb4b16944fa47"
     },
     "reference/compatibility.md": {
-      "en": "280c36964402fb26",
-      "zh-CN": "280c36964402fb26",
-      "zh-TW": "280c36964402fb26"
+      "en": "c71985abb6721d2d",
+      "zh-CN": "c71985abb6721d2d",
+      "zh-TW": "c71985abb6721d2d"
     },
     "reference/features.md": {
-      "en": "81e6b26ec00634bf",
-      "zh-CN": "81e6b26ec00634bf",
-      "zh-TW": "81e6b26ec00634bf"
+      "en": "de4a72cd17d649af",
+      "zh-CN": "de4a72cd17d649af",
+      "zh-TW": "de4a72cd17d649af"
     },
     "reference/glossary.md": {
-      "en": "fbc823df6b147500",
-      "zh-CN": "fbc823df6b147500",
-      "zh-TW": "fbc823df6b147500"
+      "en": "b5ee044ddfdb31d4",
+      "zh-CN": "b5ee044ddfdb31d4",
+      "zh-TW": "b5ee044ddfdb31d4"
     },
     "reference/index.md": {
-      "en": "ce40e45d6df75b8b",
-      "zh-CN": "ce40e45d6df75b8b",
-      "zh-TW": "ce40e45d6df75b8b"
+      "en": "09f21794a803d03f",
+      "zh-CN": "09f21794a803d03f",
+      "zh-TW": "09f21794a803d03f"
     },
     "reference/meta.ts": {
       "en": "b8b07d6473180ff4",
@@ -131,9 +131,9 @@
       "zh-TW": "b8b07d6473180ff4"
     },
     "reference/troubleshooting.md": {
-      "en": "5146c7c041420e67",
-      "zh-CN": "5146c7c041420e67",
-      "zh-TW": "5146c7c041420e67"
+      "en": "b6e167dae0dc6a85",
+      "zh-CN": "b6e167dae0dc6a85",
+      "zh-TW": "b6e167dae0dc6a85"
     }
   },
   "version": 1

@@ -69,4 +69,6 @@ Data is validated before export, and the status and validation results appear on
 - PMD export is not supported. Models are exported as PMX 2.0.
 - SDEF and QDEF weights are exported as BDEF4.
 - Exporting VMD self-shadow motion is not supported.
+- VMD stores bone and morph names in CP932 (a Shift_JIS-based character encoding). Motion for names that contain characters not in CP932, such as Simplified Chinese characters, is not exported, and those names are listed in a warning. To export the motion, change the names to ones that CP932 can represent.
+- When you reimport an exported VMD, or save and reopen the scene, the angles of bones driven by IK, such as legs and hair, may differ by a few degrees on some frames. This is because, in some poses, tiny differences in input change the result of the IK calculation. No keys are lost. The motion of bones that do not use IK matches within the precision of VMD curves (0.001 for position, 0.1 degrees for angle).
 - Data that contains PMX 2.1 flip morphs, impulse morphs, or soft bodies cannot be exported.

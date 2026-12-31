@@ -1,5 +1,9 @@
 import { defineConfig } from "blume";
 
+// 翻訳で共通の画面ラベルの表記規則。MMD Renderウィンドウのラベルは日本語固定。
+const uiLabelStyle =
+  " Write Maya and MMD Editor UI labels in English even if the source shows them in Japanese. The MMD Render window is Japanese-only: keep its labels (セルフ影, 影距離（保存値）, MMDライトを作成, 再読込) and add a translation in parentheses.";
+
 export default defineConfig({
   title: "Maya MMD Tools",
   description: "MayaでMMDのPMD/PMX/VMDを読み込み、編集、書き出しするためのツールのドキュメントです。",
@@ -18,9 +22,9 @@ export default defineConfig({
     defaultLocale: "ja",
     locales: [
       { code: "ja", label: "日本語" },
-      { code: "en", label: "English", style: "Use clear English for Maya users. Keep English UI labels exactly as shown and omit redundant parenthetical translations of the same label." },
-      { code: "zh-CN", label: "简体中文", style: "Use Simplified Chinese for mainland China. Keep English UI labels as shown in the screenshots, with Chinese explanations." },
-      { code: "zh-TW", label: "繁體中文", style: "Use Traditional Chinese and Taiwanese terminology. Keep English UI labels as shown in the screenshots, with Chinese explanations." }
+      { code: "en", label: "English", style: "Use clear English for Maya users. Keep English UI labels exactly as shown and omit redundant parenthetical translations of the same label." + uiLabelStyle },
+      { code: "zh-CN", label: "简体中文", style: "Use Simplified Chinese for mainland China. Keep English UI labels as shown in the screenshots, with Chinese explanations." + uiLabelStyle },
+      { code: "zh-TW", label: "繁體中文", style: "Use Traditional Chinese and Taiwanese terminology. Keep English UI labels as shown in the screenshots, with Chinese explanations." + uiLabelStyle }
     ]
   },
   content: {

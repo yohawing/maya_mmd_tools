@@ -2,7 +2,7 @@
 title: 匯入模型
 description: 說明 PMX・PMD 模型的匯入設定、從範本新建模型，以及名稱轉換與材質貼圖修復的步驟。
 ---
-本頁整理匯入 PMX・PMD 模型時的設定，以及工具在匯入時自動執行的名稱轉換與材質貼圖修復。基本的匯入步驟請參閱[載入第一個模型](/getting-started/first-model)。
+基本的匯入步驟請參閱[載入第一個模型](/getting-started/first-model)。
 
 若要以 MMD Render 顯示，請在匯入模型前，先將 Viewport 2.0 的算繪引擎切換為 DirectX 11。設定方式請參閱[安裝](/getting-started/installation)與[算繪](/guides/rendering)。
 
@@ -14,10 +14,10 @@ description: 說明 PMX・PMD 模型的匯入設定、從範本新建模型，�
 
 | 編號 | 設定 | 內容 |
 | --- | --- | --- |
-| 1 | `Scale`（縮放比例） | 匯入時套用到模型的倍率。 |
-| 2 | `Use Namespace`（使用命名空間） | 為每個模型建立 Maya 的命名空間，避免名稱衝突。勾選 `Custom namespace`（自訂 namespace）即可指定名稱，留空時會自動產生。 |
+| 1 | `Scale`（縮放比例） | 套用到模型的倍率。 |
+| 2 | `Use Namespace`（使用命名空間） | 為每個模型建立命名空間，避免名稱衝突。勾選 `Custom namespace`（自訂 namespace）即可指定名稱，留空時會自動產生。 |
 | 3 | `New File`（新增檔案） | 在匯入前建立新的場景。 |
-| 4 | `Create MMD Control Rig`（建立 MMD 控制骨架） | 匯入後建立控制骨架（實驗性功能）。詳情請參閱[控制骨架](/guides/control-rig)。 |
+| 4 | `Create MMD Control Rig`（建立 MMD 控制骨架） | 匯入後建立控制骨架（實驗性功能）。請參閱[控制骨架](/guides/control-rig)。 |
 | 5 | `Separate Meshes by Material`（依材質分割網格） | 依材質分別匯入為不同的網格。 |
 | 6 | `Auto-resolve textures`（自動修復材質貼圖） | 自動修復包含非 ASCII 字元的材質貼圖路徑。預設為啟用。 |
 | 7 | `Import Physics`（匯入物理） | 根據 PMX 的物理資料建立剛體與關節。預設為啟用。 |
@@ -26,23 +26,21 @@ description: 說明 PMX・PMD 模型的匯入設定、從範本新建模型，�
 
 ## 從範本建立新模型 [#テンプレートから新しいモデルを作る]
 
-不需匯入 PMX 檔案，即可從內建的範本建立新的 MMD 模型。
-
 ![匯入分頁中模型頁面上的 New MMD Model 按鈕](../../assets/screenshots/ui/import-model-new-model.png)
 
-1. 在 `Import`（匯入）分頁的 `Model`（模型）頁面中，點選 `New MMD Model`（新建 MMD 模型）。
+1. 在 `Import` 分頁的 `Model` 頁面中，點選 `New MMD Model`（新建 MMD 模型）。
 2. 在 `Template`（範本）中選擇 `1ボーン1Cube` 或 `準標準ボーン`。
 3. 輸入 `Model Name (JP)`（模型名稱 (JP)）與 `Model Name (EN)`（模型名稱 (EN)），然後點選 `OK`。
 
 ![New MMD Model 對話框，用於選擇範本並輸入日文與英文模型名稱](../../assets/screenshots/ui/import-model-create-dialog.png)
 
-建立的模型會被設為 `Current Model`（目前模型）。接著可依照[編輯模型](/guides/editing)的步驟編輯材質、骨骼、表情（Morph）等。
+建立的模型會被設為 `Current Model`（目前模型）。接著可依照[編輯模型](/guides/editing)的步驟進行編輯。
 
 ## 名稱轉換 [#名前の変換]
 
-Maya 的節點名稱無法使用日文等字元。因此，骨骼、材質、表情等名稱在匯入時會透過字典轉換為英文名稱；字典中沒有的名稱，則會轉換為使用雜湊值的安全名稱。原本的 PMX 名稱會與節點名稱分開保存，可在 MMD Editor 的各分頁中以 `Japanese Name`（日文名稱）與 `English Name`（英文名稱）確認與編輯。
+Maya 的節點名稱無法使用日文等字元，因此骨骼、材質、表情等名稱在匯入時會透過字典轉換為英文名稱。字典中沒有的名稱，則會轉換為使用雜湊值的名稱。原本的 PMX 名稱會另外保存，可在 MMD Editor 的各分頁中以 `Japanese Name`（日文名稱）與 `English Name`（英文名稱）確認與編輯。
 
-若想在匯入後重新批次設定英文名稱，請使用 `MMD > Tools > Translate MMD Names`。
+若想在匯入後重新批次設定英文名稱，步驟如下。
 
 ![在 Translate MMD Names 對話框中使用標準名稱字典顯示轉換預覽的畫面](../../assets/screenshots/ui/import-model-translate-names.png)
 
@@ -50,13 +48,13 @@ Maya 的節點名稱無法使用日文等字元。因此，骨骼、材質、表
 2. 選擇 `MMD > Tools > Translate MMD Names`。
 3. 在 `Dictionary CSV` 中指定字典 CSV。預設值為內建的標準名稱字典。
 4. 點選 `Preview`，確認變更內容。
-5. 偵測到變更時，`Apply` 會變為可用。點選 `Apply` 套用變更。
+5. 偵測到變更時，`Apply` 會變為可用。點選即可套用變更。
 
 啟用 `Also rename Maya nodes` 後，大綱視窗（Outliner）中的節點名稱也會改為安全且唯一的名稱。套用的變更可以透過一次復原還原。
 
 ## 修復非 ASCII 的材質貼圖路徑 [#非asciiのテクスチャパスを修復する]
 
-包含日文等字元的材質貼圖路徑，可能會導致 Maya 無法讀取而不顯示材質貼圖。啟用 `Auto-resolve textures`（自動修復材質貼圖）時，匯入過程會將相關材質貼圖複製為英數字名稱的檔案，並重新指定給材質。原始檔案不會被變更。
+路徑包含日文等字元的材質貼圖，有時無法在 Maya 中顯示。啟用 `Auto-resolve textures` 時，匯入過程會將相關材質貼圖複製為英數字名稱的檔案，並重新指定給材質。原始檔案不會被變更。
 
 若有無法自動修復的材質貼圖，匯入後會開啟 `Some textures can't be displayed`（有無法顯示的材質貼圖）對話框。
 
@@ -66,13 +64,13 @@ Maya 的節點名稱無法使用日文等字元。因此，骨骼、材質、表
 2. 點選 `Fix all`（全部修復）。各檔案會以英數字名稱複製到目前 Maya 專案的 `sourceimages` 資料夾，並重新指定。
 3. 若想確認複製目的地，請點選 `Open folder`（開啟資料夾）。
 
-若想在匯入後重新修復，請先在 MMD Editor 中將目標模型設為 `Current Model`（目前模型），再選擇 `MMD > Repair Texture Paths`。
+若想在匯入後重新修復，請先在 MMD Editor 中將目標模型設為 `Current Model`，再選擇 `MMD > Repair Texture Paths`。
 
-> **注意**：指向模型資料夾以外的路徑、不存在的檔案，以及不支援格式的檔案皆無法修復。原因會顯示在對話框的 `Problem`（問題）欄中。
+> **注意**：指向模型資料夾以外的路徑、不存在的檔案，以及不支援格式的檔案皆無法修復。原因會顯示在 `Problem`（問題）欄中。
 
 ## SDEF・QDEF 的處理方式 [#sdefqdefの扱い]
 
-PMX 的 SDEF・QDEF 權重會以相當於 BDEF4 的線性蒙皮權重匯入。由於不會重現 SDEF・QDEF 特有的變形，依模型與動作的組合不同，關節周圍的網格可能會看起來變細。匯出時也會以 BDEF4 輸出。
+PMX 的 SDEF・QDEF 權重會以相當於 BDEF4 的線性蒙皮權重匯入，匯出時也會以 BDEF4 輸出。由於不會重現其特有的變形，依模型與動作的組合不同，關節周圍的網格可能會看起來變細。
 
 ## 限制事項 [#制限事項]
 
