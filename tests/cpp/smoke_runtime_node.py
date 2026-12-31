@@ -1660,7 +1660,7 @@ def main() -> int:
             "target_model": runtime_model_root,
             "pmx_path": str(FAST_IMPORT_SKIN_MODEL),
             "use_live_runtime": True,
-            "vmd_fps": 30,
+            "scene_fps": 30,
         }
         vmd_imported = import_mmd_file(str(TRACK4_VMD_MOTION), options=live_runtime_options)
         if vmd_imported is not True:
@@ -2049,7 +2049,7 @@ def main() -> int:
                         "target_model": morph_root,
                         "pmx_path": str(morph_pmx_path),
                         "use_live_runtime": True,
-                        "vmd_fps": 30,
+                        "scene_fps": 30,
                     }
                     morph_vmd_imported = import_mmd_file(
                         str(morph_vmd_path),

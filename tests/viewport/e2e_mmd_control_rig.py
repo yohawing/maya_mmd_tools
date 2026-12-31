@@ -901,8 +901,8 @@ def run_e2e_check(
         "createOnImport": {
             "requested": bool(create_on_import),
             "options": {
-                "create_mmd_control_rig": bool(create_on_import),
-                "bake_mode": False,
+                "use_mmd_control_rig": bool(create_on_import),
+                "bake_motion": False,
                 "clear_existing_motion": bool(create_on_import),
             },
             "route": "vmd_import_control_rig"
@@ -1052,7 +1052,7 @@ def run_e2e_check(
         )
         from mmd_tools.core.mmd_control_rig_motion import (
             bake_mmd_control_rig,
-            enter_mmd_control_rig_edit,
+            activate_mmd_control_rig,
         )
         from mmd_tools.core.vmd_data import VmdData
         from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
@@ -1113,8 +1113,8 @@ def run_e2e_check(
         if create_on_import:
             vmd_options.update(
                 {
-                    "create_mmd_control_rig": True,
-                    "bake_mode": False,
+                    "use_mmd_control_rig": True,
+                    "bake_motion": False,
                     "clear_existing_motion": True,
                     "profile": vmd_profile,
                 }
@@ -1315,7 +1315,7 @@ def run_e2e_check(
         _log(f"left foot control={control}, solver={solver}, effector={effector}")
 
         edit_metadata = (
-            metadata if create_on_import else enter_mmd_control_rig_edit(root)
+            metadata if create_on_import else activate_mmd_control_rig(root)
         )
         report["states"]["afterEdit"] = edit_metadata.get("state")
         if edit_metadata.get("state") != CONTROL_RIG_EDIT:
@@ -1546,9 +1546,9 @@ def run_e2e_check(
         from mmd_tools.adapters.maya_vmd_prepare_backend import (
             create_maya_bake_timeline_vmd_action,
         )
-        from mmd_tools.services.export_workflow_service import (
-            ExportWorkflowRequest,
-            ExportWorkflowService,
+        from mmd_tools.io.exporter import (
+            ExportRequest,
+            Exporter,
         )
 
         auto_output = Path(exported_vmd_path).with_suffix(".auto_bake.vmd")
@@ -1768,16 +1768,6 @@ def run_e2e_check(
                 _before: Mapping[str, Any], _after: Mapping[str, Any]
             ) -> dict[str, Any]:
                 return {"pass": True, "maxValueError": 0.0, "mismatches": []}
-        auto_options = {
-            "export_format": "vmd",
-            "export_strategy": "bake_timeline",
-            "current_model_root": root,
-            "target_model": root,
-            "require_current_model": True,
-            "require_target": True,
-            "frame_range": timeline_range,
-            "frame_step": 1.0,
-        }
         auto_action = None
         auto_gate = {
             "status": "running",
@@ -1835,7 +1825,7 @@ def run_e2e_check(
             }
         try:
             auto_action = create_maya_bake_timeline_vmd_action()
-            auto_service = ExportWorkflowService(vmd_action=auto_action)
+            auto_service = Exporter(vmd_action=auto_action)
             auto_gate["exportOperation"] = {"oneShot": True}
 
             post_preview_center_value = (
@@ -1896,15 +1886,17 @@ def run_e2e_check(
                         "automatic Bake Timeline changed an unrelated animation layer"
                     )
 
-            published = auto_service.execute(
-                ExportWorkflowRequest(
+            published = auto_service.export(
+                ExportRequest(
                     str(auto_output),
-                    dict(auto_options),
+                    export_format="vmd",
+                    model_root=root,
+                    frame_range=timeline_range,
                 ),
                 warning_callback=lambda warning_report: _approve_one_shot_export_warnings(
                     warning_report, auto_gate
                 ),
-                progress_callback=lambda stage: auto_gate["uiHeartbeat"].append(str(stage)),
+                stage_callback=lambda stage: auto_gate["uiHeartbeat"].append(str(stage)),
             )
             _record_one_shot_terminal_evidence(auto_gate, published, auto_output)
             published_vmd = VmdData().parse_file(str(auto_output))

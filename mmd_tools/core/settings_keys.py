@@ -75,7 +75,5 @@ MODEL_OPTION_TO_SETTINGS_KEY = {
     "separate_meshes_by_material": IMPORT_MODEL_SEPARATE_MESHES_BY_MATERIAL,
     "auto_resolve_textures": IMPORT_MODEL_AUTO_RESOLVE_TEXTURES,
     "disable_backface_culling": IMPORT_MODEL_DISABLE_BACKFACE_CULLING,
-    "add_semi_standard_bones": IMPORT_RIG_ADD_SEMI_STANDARD_BONES,
     "import_morphs": IMPORT_MORPH_IMPORT_MORPHS,
-    "translate_names": IMPORT_NAMING_TRANSLATE_NAMES,
 }

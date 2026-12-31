@@ -115,10 +115,10 @@ from mmd_tools.core.material_read_projection import (
 )
 from mmd_tools.core.morph_read_projection import MorphAuthoringReadSnapshot
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
+    MmdModelSpec,
     MmdMorphSpec,
 )
 from mmd_tools.core.morph_topology import (
@@ -680,7 +680,7 @@ class MayaSceneMetadataBackend:
         if not isinstance(bone, MmdBoneSpec):
             raise MayaSceneMetadataError("bone registration requires an MmdBoneSpec")
         root = self._material_identity(model_root)
-        joint = self._material_identity(bone.binding_identity)
+        joint = self._material_identity(bone.maya_node)
         registry_members = self._registry_morph_members(root)
         if registry_members is None:
             raise MayaSceneMetadataError(
@@ -732,7 +732,7 @@ class MayaSceneMetadataBackend:
             raise MayaSceneMetadataError("active transaction is not a bone registration")
         if not isinstance(bone, MmdBoneSpec):
             raise MayaSceneMetadataError("bone registration commit requires an MmdBoneSpec")
-        joint = self._material_identity(bone.binding_identity)
+        joint = self._material_identity(bone.maya_node)
         if joint != transaction["binding"] or bone.index != transaction["index"]:
             raise MayaSceneMetadataError("bone registration commit binding/index mismatch")
         current_registry = tuple(self._registry_morph_members(transaction["root"]) or ())
@@ -756,7 +756,7 @@ class MayaSceneMetadataBackend:
             raise MayaSceneMetadataError("active transaction is not a material create")
         if not isinstance(material, MmdMaterialSpec):
             raise MayaSceneMetadataError("material create commit requires an MmdMaterialSpec")
-        shader = self._material_identity(material.binding_identity)
+        shader = self._material_identity(material.maya_node)
         if material.index != transaction["index"]:
             raise MayaSceneMetadataError("material create commit index mismatch")
         members = self._registry_material_members(transaction["root"])
@@ -781,7 +781,7 @@ class MayaSceneMetadataBackend:
     def rebase_write_bindings(
         self,
         model_root: str,
-        target_spec: MmdModelAuthoringSpec,
+        target_spec: MmdModelSpec,
     ) -> None:
         """Adopt one structurally updated binding set inside the transaction.
 
@@ -789,7 +789,7 @@ class MayaSceneMetadataBackend:
         before the regular full-spec metadata hooks run.  This method is the
         only supported bridge between those two phases.  It performs a fresh
         strict scene read and accepts the rebase only when every target
-        collection has the exact same ``index -> binding_identity`` mapping.
+        collection has the exact same ``index -> maya_node`` mapping.
 
         The rebase is deliberately single-use.  A coordinator therefore
         cannot hide multiple structural phases inside one metadata write or
@@ -839,7 +839,7 @@ class MayaSceneMetadataBackend:
         shader = self._material_identity(binding)
         if not isinstance(old_material, MmdMaterialSpec) or not isinstance(new_material, MmdMaterialSpec):
             raise MayaSceneMetadataError("material value patch requires material specs")
-        if old_material.binding_identity != shader or new_material.binding_identity != shader:
+        if old_material.maya_node != shader or new_material.maya_node != shader:
             raise MayaSceneMetadataError("material value patch binding identity mismatch")
         if old_material.index != new_material.index:
             raise MayaSceneMetadataError("material value patch cannot change material index")
@@ -899,7 +899,7 @@ class MayaSceneMetadataBackend:
         shader = self._material_identity(binding)
         if not isinstance(old_material, MmdMaterialSpec) or not isinstance(new_material, MmdMaterialSpec):
             raise MayaSceneMetadataError("material binding patch requires material specs")
-        if old_material.binding_identity != shader or new_material.binding_identity != shader:
+        if old_material.maya_node != shader or new_material.maya_node != shader:
             raise MayaSceneMetadataError("material binding patch binding identity mismatch")
         if old_material.index != new_material.index:
             raise MayaSceneMetadataError("material binding patch cannot change material index")
@@ -937,7 +937,7 @@ class MayaSceneMetadataBackend:
             raise MayaSceneMetadataError("bone value patch requires bone specs")
         root = self._material_identity(model_root)
         joint = self._material_identity(binding)
-        if old_bone.binding_identity != joint or new_bone.binding_identity != joint:
+        if old_bone.maya_node != joint or new_bone.maya_node != joint:
             raise MayaSceneMetadataError("bone value patch binding identity mismatch")
         if old_bone.index != new_bone.index:
             raise MayaSceneMetadataError("bone value patch cannot change bone index")
@@ -975,7 +975,7 @@ class MayaSceneMetadataBackend:
             raise MayaSceneMetadataError("morph value patch requires morph specs")
         root = self._material_identity(model_root)
         node = self._material_identity(binding)
-        if old_morph.binding_identity != node or new_morph.binding_identity != node:
+        if old_morph.maya_node != node or new_morph.maya_node != node:
             raise MayaSceneMetadataError("morph value patch binding identity mismatch")
         if old_morph.index != new_morph.index:
             raise MayaSceneMetadataError("morph value patch cannot change morph index")
@@ -1044,7 +1044,7 @@ class MayaSceneMetadataBackend:
         node = self._material_identity(binding)
         if node != transaction["binding"] or not isinstance(morph, MmdMorphSpec):
             raise MayaSceneMetadataError("morph value patch commit binding mismatch")
-        if morph.index != transaction["index"] or morph.binding_identity != node:
+        if morph.index != transaction["index"] or morph.maya_node != node:
             raise MayaSceneMetadataError("morph value patch commit index/binding mismatch")
         self._require_selected_morph(transaction["root"], node, transaction["index"])
         actual = self._morph_value_attrs(MmdMorphSpec.from_mapping(self._read_morph(node, root=transaction["root"])))
@@ -1082,7 +1082,7 @@ class MayaSceneMetadataBackend:
         joint = self._material_identity(binding)
         if joint != transaction["binding"] or not isinstance(bone, MmdBoneSpec):
             raise MayaSceneMetadataError("bone value patch commit binding mismatch")
-        if bone.index != transaction["index"] or bone.binding_identity != joint:
+        if bone.index != transaction["index"] or bone.maya_node != joint:
             raise MayaSceneMetadataError("bone value patch commit index/binding mismatch")
         self._require_selected_bone(transaction["root"], joint, transaction["index"])
         actual = self._read_bone_value_attrs(joint)
@@ -1101,7 +1101,7 @@ class MayaSceneMetadataBackend:
             "name_english": bone.name_english,
             "transform_layer": bone.transform_layer,
             "flags": bone.flags,
-            "rest_position": tuple(bone.rest_position),
+            "pmx_rest_position": tuple(bone.pmx_rest_position),
             "fixed_axis": None if bone.fixed_axis is None else tuple(bone.fixed_axis),
             "local_axis_x": None if bone.local_axis_x is None else tuple(bone.local_axis_x),
             "local_axis_z": None if bone.local_axis_z is None else tuple(bone.local_axis_z),
@@ -1122,7 +1122,7 @@ class MayaSceneMetadataBackend:
             "name_english": self._required_string(joint, ATTR_MMD_BONE_NAME_EN),
             "transform_layer": self._required_int(joint, ATTR_MMD_DEFORM_LAYER, minimum=0),
             "flags": flags,
-            "rest_position": self._required_vector(joint, ATTR_MMD_PMX_REST_POSITION),
+            "pmx_rest_position": self._required_vector(joint, ATTR_MMD_PMX_REST_POSITION),
             "fixed_axis": (
                 optional_axis((ATTR_MMD_FIXED_AXIS, ATTR_MMD_AXIS_DIRECTION))
                 if flags & PmxBoneFlag.AXIS_FIXED
@@ -1152,7 +1152,7 @@ class MayaSceneMetadataBackend:
         if transaction.get("kind") != "material_value":
             raise MayaSceneMetadataError("active transaction is not a material value patch")
         shader = self._material_identity(binding)
-        if shader != transaction["binding"] or material.binding_identity != shader:
+        if shader != transaction["binding"] or material.maya_node != shader:
             raise MayaSceneMetadataError("material value patch commit binding mismatch")
         actual = self._read_viewport_patch_values(
             self._read_material_value_attrs(shader), transaction.get("diffuse_route"),
@@ -1511,7 +1511,7 @@ class MayaSceneMetadataBackend:
             raise MayaSceneMetadataError("a metadata write transaction is already active")
         if not isinstance(morph, MmdMorphSpec):
             raise MayaSceneMetadataError("morph must be an MmdMorphSpec")
-        if morph.binding_identity is not None or morph.offsets:
+        if morph.maya_node is not None or morph.offsets:
             raise MayaSceneMetadataError("morph creation requires an unbound empty-offset morph")
         self._require_root(model_root)
         root = self._material_identity(model_root)
@@ -1535,13 +1535,13 @@ class MayaSceneMetadataBackend:
         transaction = self._active_transaction(model_root)
         if transaction.get("kind") != "morph_create":
             raise MayaSceneMetadataError("active transaction is not a morph creation")
-        if not isinstance(morph, MmdMorphSpec) or morph.binding_identity is None:
+        if not isinstance(morph, MmdMorphSpec) or morph.maya_node is None:
             raise MayaSceneMetadataError("morph creation result is invalid")
         if morph.index != transaction["index"] or morph.offsets:
             raise MayaSceneMetadataError("morph creation result does not match preimage")
         actual = self._capture_morph_create_state(transaction["root"])
         original = transaction["original_values"]
-        binding = self._material_identity(morph.binding_identity)
+        binding = self._material_identity(morph.maya_node)
         expected_members = tuple(original["members"]) + (binding,)
         if actual["members"] != expected_members:
             raise MayaSceneMetadataError("morph creation registry membership/order mismatch")
@@ -2198,7 +2198,7 @@ class MayaSceneMetadataBackend:
         target: dict[int, Any] = {}
         for item in items:
             index = item.get("index")
-            binding = item.get("binding_identity")
+            binding = item.get("maya_node")
             if isinstance(index, bool) or not isinstance(index, int) or index in target:
                 raise MayaSceneMetadataError(f"{context} indices must remain unique integers")
             target[index] = binding

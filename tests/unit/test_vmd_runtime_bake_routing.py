@@ -82,7 +82,7 @@ class TestVmdRuntimeBakeRouting(MayaTestBase):
                         vmd_bytes=b"vmd",
                         pmx_bytes=None,
                         pmx_path=pmx_path,
-                        bake_mode=True,
+                        bake_motion=True,
                     )
                 )
                 self.assertFalse(
@@ -90,7 +90,7 @@ class TestVmdRuntimeBakeRouting(MayaTestBase):
                         vmd_bytes=b"vmd",
                         pmx_bytes=None,
                         pmx_path=pmd_path,
-                        bake_mode=True,
+                        bake_motion=True,
                     )
                 )
                 self.assertTrue(
@@ -98,7 +98,7 @@ class TestVmdRuntimeBakeRouting(MayaTestBase):
                         vmd_bytes=b"vmd",
                         pmx_bytes=b"pmx",
                         pmx_path=pmd_path,
-                        bake_mode=True,
+                        bake_motion=True,
                     )
                 )
 

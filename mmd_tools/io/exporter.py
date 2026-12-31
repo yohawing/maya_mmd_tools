@@ -4,8 +4,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from ..actions.bake_timeline_vmd_export_action import ExportVmdRequest
 from ..actions.export_model_action import ExportModelAction, ExportModelRequest
 from ..actions.export_vpd_action import ExportVpdAction, ExportVpdRequest
 from ..adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
@@ -34,18 +35,51 @@ STATE_CANCELLED = "Cancelled"
 
 
 @dataclass
-class ExportWorkflowRequest:
-    """Format-neutral export request accepted by the shared workflow."""
+class ExportRequest:
+    """What to export. The extension of `file_path` picks the format: PMX, VMD or VPD.
+
+    Options:
+        file_path (all): Output file. An existing one is replaced.
+        model_root (all): Model root. Only camera exports can leave it out.
+        export_format (all): pmx, vmd or vpd. Must match the extension; can be left out.
+        require_model (all): Set False to export cameras without a model.
+        source_path (all): Input file that must not be overwritten.
+        validation_report_dir (PMX, VMD): Folder for the check report.
+        validation_report_evidence (PMX, VMD): Extra facts to record in that report.
+        authoring_semantics (PMX): auto uses the edited attributes; legacy does not.
+        export_target (VMD): character, camera or camera+light. Default: character.
+        export_strategy (VMD): bake_timeline (default) or, for cameras, preserve_keys.
+        frame_range (VMD): First and last frame, inclusive. Not with preserve_keys.
+        motion_scale (VMD): Movement is divided by this.
+        model_name (VMD): Model name in the header. Default: from the model.
+        cameras (VMD): Nodes to export. Default: the tagged ones.
+        lights (VMD): Nodes to export. Default: the tagged ones.
+        reduce_constant_keys (VMD): Drop keys inside runs of equal values.
+        model_file (VPD): Model file name in the header.
+    """
 
     file_path: str
-    options: Dict[str, Any]
-    model_data: Any = None
-    animation_data: Any = None
+    model_root: Optional[str] = None
+    export_format: Optional[str] = None
+    require_model: bool = True
+    source_path: Optional[str] = None
+    validation_report_dir: Optional[str] = None
+    validation_report_evidence: Optional[Mapping[str, Any]] = None
+    authoring_semantics: str = "auto"
+    export_target: Optional[str] = None
+    export_strategy: Optional[str] = None
+    frame_range: Optional[Tuple[int, int]] = None
+    motion_scale: float = 1.0
+    model_name: Optional[str] = None
+    cameras: Optional[Sequence[str]] = None
+    lights: Optional[Sequence[str]] = None
+    reduce_constant_keys: bool = True
+    model_file: Optional[str] = None
 
 
 @dataclass
-class ExportWorkflowResult:
-    """Terminal result of one complete export operation."""
+class ExportResult:
+    """Outcome of a check or an export. `state` is Ready, Blocked, Succeeded, Failed or Cancelled."""
 
     state: str
     report: ExportValidationReport
@@ -60,13 +94,13 @@ class ExportWorkflowResult:
 
     @property
     def succeeded(self) -> bool:
-        """Return whether writer, verifier, and atomic publication succeeded."""
+        """Return whether the file was written, verified and put in place."""
 
         return self.state == STATE_SUCCEEDED
 
     @property
-    def warnings(self):
-        """Expose action-compatible warning entries."""
+    def issues(self) -> List[Any]:
+        """Return every reported issue as a list, blocking ones included."""
 
         return list(self.report.issues)
 
@@ -215,7 +249,7 @@ class _PhaseTracker:
         self.active_phase = None
         self._phase_started = None
 
-    def attach(self, result: ExportWorkflowResult) -> ExportWorkflowResult:
+    def attach(self, result: ExportResult) -> ExportResult:
         result.phase_timings = dict(
             self.timings, total=round(time.perf_counter() - self._started, 6)
         )
@@ -224,12 +258,8 @@ class _PhaseTracker:
         return result
 
 
-class ExportWorkflowService:
-    """Run scene preflight and one format-specific export action.
-
-    ``vmd_action=None`` selects the production Bake Timeline action, whose
-    Maya backend initializes during export. An explicit action is preserved.
-    """
+class Exporter:
+    """Check the scene, then export it. Problems found are reported in the result; errors while reading the scene can be raised."""
 
     def __init__(
         self,
@@ -248,9 +278,12 @@ class ExportWorkflowService:
         self.scene_preflight = scene_preflight or ScenePreflight(scene_service=scene_service)
 
     @staticmethod
-    def _options(request: ExportWorkflowRequest) -> Dict[str, Any]:
-        options = dict(request.options or {})
-        options.setdefault("file_path", request.file_path)
+    def _options(request: ExportRequest) -> Dict[str, Any]:
+        """Return the settings passed to preflight and the actions, without the unset ones."""
+
+        options = {name: value for name, value in vars(request).items() if value is not None}
+        if "model_root" in options:
+            options["current_model_root"] = options.pop("model_root")
         export_format = str(
             options.get("export_format") or Path(request.file_path).suffix.lstrip(".")
         ).lower().lstrip(".")
@@ -269,26 +302,25 @@ class ExportWorkflowService:
     @staticmethod
     def _target_options(options: Mapping[str, Any], metadata: Mapping[str, Any]) -> Dict[str, Any]:
         enriched = dict(options)
-        if metadata.get("format") in {"pmx", "vmd", "vpd"} and enriched.get("current_model_root"):
+        if enriched.get("current_model_root"):
             enriched["target_model"] = str(enriched["current_model_root"])
-        if metadata.get("target_identity") is not None:
-            enriched.setdefault("target_identity", metadata["target_identity"])
-        if metadata.get("scene_revision") is not None:
-            enriched.setdefault("scene_revision", metadata["scene_revision"])
+        for name in ("target_identity", "scene_revision"):
+            if metadata.get(name) is not None:
+                enriched[name] = metadata[name]
         return enriched
 
     @staticmethod
-    def _emit_progress(progress_callback: Optional[Callable[[str], None]], stage: str) -> None:
-        if not callable(progress_callback):
+    def _emit_stage(stage_callback: Optional[Callable[[str], None]], stage: str) -> None:
+        if not callable(stage_callback):
             return
         try:
-            progress_callback(stage)
+            stage_callback(stage)
         except Exception:
             return
 
     @staticmethod
     def _write_vmd_report(
-        request: ExportWorkflowRequest,
+        request: ExportRequest,
         options: Mapping[str, Any],
         metadata: Mapping[str, Any],
         report: ExportValidationReport,
@@ -308,16 +340,16 @@ class ExportWorkflowService:
             report_directory,
             target_identity=options.get("target_identity", metadata.get("target_identity")),
             provenance=options.get(
-                "validation_report_provenance", "ExportWorkflowService one-shot VMD"
+                "validation_report_provenance", "Exporter one-shot VMD"
             ),
             evidence=evidence,
         )
 
-    def _scene_preflight(self, request: ExportWorkflowRequest):
+    def _scene_preflight(self, request: ExportRequest):
         options = self._options(request)
         scene = self.scene_preflight.run(options)
         metadata = dict(scene.metadata)
-        # GUI requests intentionally name only ``current_model_root``.  The
+        # The options name the model only as ``current_model_root``.  The
         # production VMD backend requires the equivalent ``target_model`` at
         # every action boundary, including this read-only Control Rig
         # capability check.  Use the same enriched options that collection
@@ -327,38 +359,33 @@ class ExportWorkflowService:
         report = _scene_report_for_control_rig(scene.report, action_options, action)
         return options, metadata, report
 
-    def _collect_model(self, request: ExportWorkflowRequest, options: Mapping[str, Any]) -> Any:
-        if request.model_data is not None:
-            return request.model_data
-        for option_name in ("model_data", "maya_data"):
-            if options.get(option_name) is not None:
-                return options[option_name]
+    def _collect_model(self, options: Mapping[str, Any]) -> Any:
         collector = getattr(self.model_action, "_collector", None)
         if collector is None:
-            raise ValueError("model export requires model_data or a collector")
+            raise ValueError("model export requires a collector")
         return collector(dict(options))
 
     def validate(
         self,
-        request: ExportWorkflowRequest,
+        request: ExportRequest,
         *,
-        progress_callback: Optional[Callable[[str], None]] = None,
-    ) -> ExportWorkflowResult:
-        """Run the non-writing scene validation API for headless callers."""
+        stage_callback: Optional[Callable[[str], None]] = None,
+    ) -> ExportResult:
+        """Check the scene without writing anything. The state is Ready or Blocked."""
 
-        self._emit_progress(progress_callback, "scene_preflight")
+        self._emit_stage(stage_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
         export_format = metadata.get("format")
         strategy = metadata.get("export_strategy") or "model"
         if report.is_blocking:
-            self._emit_progress(progress_callback, "report_ready")
-            return ExportWorkflowResult(STATE_BLOCKED, report, metadata)
+            self._emit_stage(stage_callback, "report_ready")
+            return ExportResult(STATE_BLOCKED, report, metadata)
         if export_format != "pmx":
-            self._emit_progress(progress_callback, "report_ready")
-            return ExportWorkflowResult(STATE_READY, report, metadata)
+            self._emit_stage(stage_callback, "report_ready")
+            return ExportResult(STATE_READY, report, metadata)
         try:
-            self._emit_progress(progress_callback, "payload_collection")
-            payload = self._collect_model(request, self._target_options(options, metadata))
+            self._emit_stage(stage_callback, "payload_collection")
+            payload = self._collect_model(self._target_options(options, metadata))
             validator = getattr(self.model_action, "_validator", None)
             if not callable(validator):
                 raise ValueError("model action does not expose a validator")
@@ -370,13 +397,13 @@ class ExportWorkflowService:
                 export_format=export_format,
                 export_strategy=strategy,
             )
-            self._emit_progress(progress_callback, "report_ready")
-            return ExportWorkflowResult(STATE_BLOCKED, report, metadata, error=exc)
+            self._emit_stage(stage_callback, "report_ready")
+            return ExportResult(STATE_BLOCKED, report, metadata, error=exc)
         report = _combine_reports(
             report, payload_report, export_format=export_format, export_strategy=strategy
         )
-        self._emit_progress(progress_callback, "report_ready")
-        return ExportWorkflowResult(
+        self._emit_stage(stage_callback, "report_ready")
+        return ExportResult(
             STATE_BLOCKED if report.is_blocking else STATE_READY,
             report,
             metadata,
@@ -385,26 +412,26 @@ class ExportWorkflowService:
 
     def prepare_vmd(
         self,
-        request: ExportWorkflowRequest,
+        request: ExportRequest,
         *,
         acknowledge_warnings: bool = False,
         warning_callback: Optional[Callable[[ExportValidationReport], bool]] = None,
-        progress_callback: Optional[Callable[[str], None]] = None,
-    ) -> ExportWorkflowResult:
+        stage_callback: Optional[Callable[[str], None]] = None,
+    ) -> ExportResult:
         """Synchronously complete one VMD export and return its terminal result.
 
         This retained headless seam deliberately prepares no reusable payload,
-        token, watch, or temporary file.  It is the VMD half of ``execute()``
+        token, watch, or temporary file.  It is the VMD half of ``export()``
         and returns only after the one-shot action has published or cleaned up.
         """
 
         tracker = _PhaseTracker()
-        self._emit_progress(progress_callback, "scene_preflight")
+        self._emit_stage(stage_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
         export_format = metadata.get("format")
         strategy = metadata.get("export_strategy") or VMD_EXPORT_BAKE_TIMELINE
 
-        def finish(result: ExportWorkflowResult) -> ExportWorkflowResult:
+        def finish(result: ExportResult) -> ExportResult:
             result = tracker.attach(result)
             if result.action_result is not None:
                 artifacts = getattr(
@@ -430,14 +457,14 @@ class ExportWorkflowService:
         if export_format != "vmd":
             raise ValueError("prepare_vmd requires a VMD export request")
         if report.is_blocking:
-            self._emit_progress(progress_callback, "report_ready")
-            return finish(ExportWorkflowResult(STATE_BLOCKED, report, metadata))
+            self._emit_stage(stage_callback, "report_ready")
+            return finish(ExportResult(STATE_BLOCKED, report, metadata))
 
         try:
             execute_one_shot = getattr(self.vmd_action, "execute_one_shot", None)
             if not callable(execute_one_shot):
                 raise ValueError("VMD export requires a one-shot Bake Timeline action")
-            self._emit_progress(progress_callback, "payload_collection")
+            self._emit_stage(stage_callback, "payload_collection")
             action_options = self._target_options(options, metadata)
 
             def phase_callback(name: str, started: bool) -> None:
@@ -445,16 +472,12 @@ class ExportWorkflowService:
                 if not started:
                     return
                 if name in {"encode", "flush"}:
-                    self._emit_progress(progress_callback, "writer")
+                    self._emit_stage(stage_callback, "writer")
                 elif name in {"output_verify", "warning_decision", "replace", "cleanup"}:
-                    self._emit_progress(progress_callback, "report_ready")
+                    self._emit_stage(stage_callback, "report_ready")
 
             action_result = execute_one_shot(
-                ExportWorkflowRequest(
-                    request.file_path,
-                    action_options,
-                    animation_data=request.animation_data,
-                ),
+                ExportVmdRequest(request.file_path, action_options),
                 acknowledge_warnings=acknowledge_warnings,
                 warning_callback=warning_callback,
                 phase_callback=phase_callback,
@@ -465,7 +488,7 @@ class ExportWorkflowService:
                 report, exc, export_format=export_format, export_strategy=strategy
             )
             return finish(
-                ExportWorkflowResult(STATE_FAILED, report, metadata, error=exc)
+                ExportResult(STATE_FAILED, report, metadata, error=exc)
             )
 
         action_report = getattr(action_result, "validation_report", None)
@@ -478,9 +501,9 @@ class ExportWorkflowService:
             report = _report_output_failure(
                 report, action_error, export_format=export_format, export_strategy=strategy
             )
-        self._emit_progress(progress_callback, "report_ready")
+        self._emit_stage(stage_callback, "report_ready")
         return finish(
-            ExportWorkflowResult(
+            ExportResult(
                 STATE_SUCCEEDED
                 if succeeded
                 else (STATE_BLOCKED if warning_declined else STATE_FAILED),
@@ -491,32 +514,36 @@ class ExportWorkflowService:
             )
         )
 
-    def execute(
+    def export(
         self,
-        request: ExportWorkflowRequest,
+        request: ExportRequest,
         *,
         acknowledge_warnings: bool = False,
         warning_callback: Optional[Callable[[ExportValidationReport], bool]] = None,
-        progress_callback: Optional[Callable[[str], None]] = None,
-    ) -> ExportWorkflowResult:
-        """Complete one export; no payload, watch, or stage outlives this call."""
+        stage_callback: Optional[Callable[[str], None]] = None,
+        cancel_requested: Optional[Callable[[], bool]] = None,
+    ) -> ExportResult:
+        """Write the file, replacing an existing one. Set `acknowledge_warnings` to continue past warnings.
+
+        Only VPD exports check `cancel_requested`.
+        """
 
         if self._options(request).get("export_format") == "vmd":
             return self.prepare_vmd(
                 request,
                 acknowledge_warnings=acknowledge_warnings,
                 warning_callback=warning_callback,
-                progress_callback=progress_callback,
+                stage_callback=stage_callback,
             )
 
         tracker = _PhaseTracker()
-        self._emit_progress(progress_callback, "scene_preflight")
+        self._emit_stage(stage_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)
         export_format = metadata.get("format")
         strategy = metadata.get("export_strategy") or "model"
         if report.is_blocking:
-            self._emit_progress(progress_callback, "report_ready")
-            return tracker.attach(ExportWorkflowResult(STATE_BLOCKED, report, metadata))
+            self._emit_stage(stage_callback, "report_ready")
+            return tracker.attach(ExportResult(STATE_BLOCKED, report, metadata))
 
         action_result = None
         try:
@@ -526,42 +553,43 @@ class ExportWorkflowService:
             action_options["_warning_callback"] = warning_callback
             if export_format == "pmx":
                 action_options["_phase_callback"] = tracker.transition
-                self._emit_progress(progress_callback, "payload_collection")
+                self._emit_stage(stage_callback, "payload_collection")
                 tracker.transition("collect", True)
                 try:
-                    action_options["model_data"] = self._collect_model(request, action_options)
+                    action_options["model_data"] = self._collect_model(action_options)
                 except Exception:
                     raise
                 else:
                     tracker.transition("collect", False)
-                self._emit_progress(progress_callback, "writer")
+                self._emit_stage(stage_callback, "writer")
                 action_result = self.model_action.execute(
                     ExportModelRequest(request.file_path, action_options)
                 )
             elif export_format == "vpd":
-                self._emit_progress(progress_callback, "payload_collection")
+                self._emit_stage(stage_callback, "payload_collection")
 
                 def phase_callback(name: str, started: bool) -> None:
                     tracker.transition(name, started)
                     if not started:
                         return
                     if name in {"encode", "flush"}:
-                        self._emit_progress(progress_callback, "writer")
+                        self._emit_stage(stage_callback, "writer")
                     elif name in {"output_verify", "replace", "cleanup"}:
-                        self._emit_progress(progress_callback, "report_ready")
+                        self._emit_stage(stage_callback, "report_ready")
 
                 action_options["_phase_callback"] = phase_callback
+                action_options["_cancel_requested"] = cancel_requested
                 action_result = self.vpd_action.execute(
                     ExportVpdRequest(request.file_path, action_options)
                 )
             else:
-                return tracker.attach(ExportWorkflowResult(STATE_BLOCKED, report, metadata))
+                return tracker.attach(ExportResult(STATE_BLOCKED, report, metadata))
         except Exception as exc:
             report = _report_output_failure(
                 report, exc, export_format=export_format, export_strategy=strategy
             )
             return tracker.attach(
-                ExportWorkflowResult(STATE_FAILED, report, metadata, error=exc)
+                ExportResult(STATE_FAILED, report, metadata, error=exc)
             )
 
         report = _combine_reports(
@@ -577,9 +605,9 @@ class ExportWorkflowService:
             report = _report_output_failure(
                 report, action_error, export_format=export_format, export_strategy=strategy
             )
-        self._emit_progress(progress_callback, "report_ready")
+        self._emit_stage(stage_callback, "report_ready")
         return tracker.attach(
-            ExportWorkflowResult(
+            ExportResult(
                 STATE_SUCCEEDED if succeeded else (STATE_CANCELLED if cancelled else STATE_FAILED),
                 report,
                 metadata,
@@ -590,9 +618,9 @@ class ExportWorkflowService:
 
 
 __all__ = [
-    "ExportWorkflowRequest",
-    "ExportWorkflowResult",
-    "ExportWorkflowService",
+    "ExportRequest",
+    "ExportResult",
+    "Exporter",
     "STATE_BLOCKED",
     "STATE_CANCELLED",
     "STATE_EDITING",

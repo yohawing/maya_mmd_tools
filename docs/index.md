@@ -40,6 +40,7 @@ MikuMikuDance（MMD）のモデルやモーションを、ボーン・IK・モ�
 | PMXやVMD、VPDを書き出す | [エクスポート](/guides/export) |
 | 機能の対応状況を調べる | [機能サポート一覧](/reference/features) |
 | 動作しない原因を調べる | [トラブルシューティング](/reference/troubleshooting) |
+| Pythonでモデルやモーションを操作する | [Python API](/api) |
 
 ## 関連プロジェクト
 

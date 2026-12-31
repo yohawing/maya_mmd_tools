@@ -1,5 +1,6 @@
-"""Import/export action の Maya 非依存の実行境界をまとめて検証する。"""
+"""読み込み関数と export action の Maya 非依存の実行境界をまとめて検証する。"""
 
+import inspect
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,333 +15,120 @@ from mmd_tools.actions.export_model_action import (  # noqa: E402
     ExportModelRequest,
     _default_collect_model_data,
 )
-from mmd_tools.actions.import_model_action import (  # noqa: E402
-    OUTCOME_FATAL,
-    OUTCOME_PARTIAL,
-    OUTCOME_SUCCESS,
-    ImportModelAction,
-    ImportModelRequest,
-)
-from mmd_tools.actions.import_vmd_action import (  # noqa: E402
-    ImportVmdAction,
-    ImportVmdRequest,
-)
 from mmd_tools.converters.authoring_export_bridge import (  # noqa: E402
     AuthoringExportIntegrationError,
 )
+from mmd_tools.core.exceptions import MMDImportException  # noqa: E402
+from mmd_tools.io import import_model, import_vmd  # noqa: E402
+from mmd_tools.services.settings_service import SettingsService  # noqa: E402
 from mmd_tools.validation.export_validator import ExportValidationError  # noqa: E402
 
-
-class _FakeMayaAdapter:
-    def __init__(self, calls):
-        self.calls = calls
-
-    def new_scene(self, force=True):
-        self.calls.append(("adapter_new_scene", force))
+_IMPORTER = "mmd_tools.io.mmd_importer"
 
 
-class _ImportActionContract:
-    """Import action 共通の orchestration contract。"""
+class TestImportFunctions(unittest.TestCase):
+    """import_model / import_vmd の引数・結果・失敗の契約を検証する。"""
 
-    action_cls = None
-    request_cls = None
-    file_path = ""
-    options = {}
-    root_node = ""
+    def setUp(self):
+        self.core = self._patch("import_mmd_file", return_value="root")
+        self._patch("_full_path", side_effect=lambda node: f"|{node}")
+        self.draw_api = self._patch("detect_effective_vp2_draw_api", return_value="directx11")
 
-    def _make_request(self, options=None, *, create_new_scene=False):
-        return self.request_cls(
-            self.file_path,
-            dict(self.options if options is None else options),
-            create_new_scene=create_new_scene,
-        )
+    def _patch(self, name, **kwargs):
+        patcher = mock.patch(f"{_IMPORTER}.{name}", **kwargs)
+        self.addCleanup(patcher.stop)
+        return patcher.start()
 
-    def test_execute_calls_importer_with_file_path_and_options(self):
-        calls = []
-        options = dict(self.options)
+    def test_every_argument_reaches_the_importer(self):
+        for function, path in ((import_model, "a.pmx"), (import_model, "a.pmd"), (import_vmd, "a.vmd")):
+            with self.subTest(path=path):
+                names = [name for name in inspect.signature(function).parameters if name != "path"]
+                values = {name: object() for name in names}
+                function(path, **values)
 
-        def importer(file_path, options=None):
-            calls.append((file_path, options))
-            return self.root_node
+                args, kwargs = self.core.call_args
+                self.assertEqual(args, (path,))
+                self.assertIs(kwargs["progress_callback"], values.pop("progress_callback"))
+                for name, key in (("use_mmd_renderer", "use_cpp_vp2_ownership"), ("model_root", "target_model")):
+                    if name in values:
+                        values[key] = values.pop(name)
+                for name, value in values.items():
+                    self.assertIs(kwargs["options"][name], value)
 
-        action = self.action_cls(importer=importer, new_scene=lambda: None)
-        result = action.execute(self.request_cls(self.file_path, options))
+    def test_mmd_renderer_follows_the_viewport_unless_given(self):
+        for api, given, expected in (
+            ("directx11", None, True),
+            ("opengl", None, False),
+            ("openglcore", None, False),
+            ("opengl", True, True),
+            ("directx11", False, False),
+        ):
+            with self.subTest(api=api, given=given):
+                self.draw_api.return_value = api
+                import_model("a.pmx", use_mmd_renderer=given)
+                self.assertIs(self.core.call_args.kwargs["options"]["use_cpp_vp2_ownership"], expected)
 
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.outcome, OUTCOME_SUCCESS)
-        self.assertEqual(result.root_node, self.root_node)
-        self.assertIsNone(result.error)
-        self.assertEqual(calls, [(self.file_path, options)])
-        self.assertIs(calls[0][1], options)
+    def test_settings_options_are_accepted_by_the_functions(self):
+        for development_mode in (False, True):
+            with self.subTest(development_mode=development_mode), mock.patch.object(
+                SettingsService, "is_development_mode", return_value=development_mode
+            ):
+                model = SettingsService().build_pmx_import_options()
+                motion = SettingsService().build_vmd_import_options("|root")
+                self.assertLessEqual(set(model), set(inspect.signature(import_model).parameters))
+                self.assertLessEqual(set(motion), set(inspect.signature(import_vmd).parameters))
 
-    def test_execute_forwards_progress_callback_when_present(self):
-        calls = []
-        options = dict(self.options)
-
-        def progress_callback(_value):
-            pass
-
-        def importer(file_path, options=None, progress_callback=None):
-            calls.append((file_path, options, progress_callback))
-            return self.root_node
-
-        action = self.action_cls(importer=importer, new_scene=lambda: None)
-        request = self.request_cls(
-            self.file_path,
-            options,
-            progress_callback=progress_callback,
-        )
-        result = action.execute(request)
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(calls, [(self.file_path, options, progress_callback)])
-
-    def test_execute_calls_new_scene_before_import_when_requested(self):
-        calls = []
-
-        def new_scene():
-            calls.append("new_scene")
-
-        def importer(_file_path, options=None):
-            calls.append("importer")
-            return self.root_node
-
-        action = self.action_cls(importer=importer, new_scene=new_scene)
-        result = action.execute(self._make_request({}, create_new_scene=True))
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(calls, ["new_scene", "importer"])
-
-    def test_execute_uses_adapter_new_scene_before_import_when_requested(self):
-        calls = []
-
-        def importer(_file_path, options=None):
-            calls.append(("importer", options))
-            return self.root_node
-
-        action = self.action_cls(importer=importer, maya_adapter=_FakeMayaAdapter(calls))
-        options = {"scene_animation_only": True} if self.action_cls is ImportVmdAction else {}
-        request = self._make_request(options, create_new_scene=True)
-        result = action.execute(request)
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(
-            calls,
-            [("adapter_new_scene", True), ("importer", request.options)],
-        )
-
-    def test_execute_prefers_explicit_new_scene_callable_over_adapter(self):
-        calls = []
-
-        def new_scene():
-            calls.append("callable_new_scene")
-
-        def importer(_file_path, options=None):
-            calls.append("importer")
-            return self.root_node
-
-        action = self.action_cls(
-            importer=importer,
-            new_scene=new_scene,
-            maya_adapter=_FakeMayaAdapter(calls),
-        )
-        options = {"scene_animation_only": True} if self.action_cls is ImportVmdAction else {}
-        result = action.execute(self._make_request(options, create_new_scene=True))
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(calls, ["callable_new_scene", "importer"])
-
-    def test_execute_does_not_call_new_scene_when_not_requested(self):
-        calls = []
-
-        def new_scene():
-            calls.append("new_scene")
-
-        def importer(_file_path, options=None):
-            calls.append("importer")
-            return self.root_node
-
-        action = self.action_cls(importer=importer, new_scene=new_scene)
-        result = action.execute(self._make_request({}))
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(calls, ["importer"])
-
-    def test_execute_returns_failure_when_importer_returns_none(self):
-        action = self.action_cls(importer=lambda _path, options=None: None, new_scene=lambda: None)
-
-        result = action.execute(self._make_request({}))
-
-        self.assertFalse(result.succeeded)
-        self.assertEqual(result.outcome, OUTCOME_FATAL)
-        self.assertIsNone(result.root_node)
-        self.assertIsNone(result.error)
-
-    def test_execute_converts_importer_exception_to_result_error(self):
-        error = RuntimeError("boom")
-
-        def importer(_file_path, options=None):
-            raise error
-
-        action = self.action_cls(importer=importer, new_scene=lambda: None)
-        result = action.execute(self._make_request({}))
-
-        self.assertFalse(result.succeeded)
-        self.assertEqual(result.outcome, OUTCOME_FATAL)
-        self.assertIsNone(result.root_node)
-        self.assertIs(result.error, error)
-
-    def test_execute_converts_new_scene_exception_to_result_error(self):
-        error = RuntimeError("new scene failed")
-
-        def new_scene():
-            raise error
-
-        action = self.action_cls(importer=lambda _path, options=None: self.root_node, new_scene=new_scene)
-        options = {"scene_animation_only": True} if self.action_cls is ImportVmdAction else {}
-        result = action.execute(self._make_request(options, create_new_scene=True))
-
-        self.assertFalse(result.succeeded)
-        self.assertEqual(result.outcome, OUTCOME_FATAL)
-        self.assertIsNone(result.root_node)
-        self.assertIs(result.error, error)
-
-    def test_execute_returns_profile_warnings(self):
-        warning = {"message": "partial import warning"}
-        vmd_warning = {"message": "runtime fallback"}
-        bone_warning = {"message": "bone warning"}
-        rig_warning = {"message": "native rig fallback"}
-        bone_morph_warning = {"code": "node_type_unavailable", "reason": "node_type_unavailable"}
-        texture_issue = {"file_node": "file1"}
-        nested_issue = {"file_node": "file2"}
-        options = {
-            "profile": {
-                "warnings": [warning],
-                "vmd_converter": {"warnings": [vmd_warning]},
-                "bone_converter": {
-                    "warnings": [bone_warning],
-                    "rig_converter": {"warnings": [rig_warning]},
-                },
-                "bone_morph_runtime": {"warnings": [bone_morph_warning]},
-                "texture_issues": [texture_issue],
-                "mesh_converter": {"unresolved_textures": [nested_issue]},
-            }
+    def test_result_has_full_root_and_profile_warnings(self):
+        profile = {
+            "warnings": ["general"],
+            "vmd_converter": {"warnings": ["vmd"]},
+            "bone_converter": {"warnings": ["bone"], "rig_converter": {"warnings": ["rig"]}},
+            "bone_morph_runtime": {"warnings": ["bone morph"]},
+            "texture_issues": ["texture"],
+            "mesh_converter": {"unresolved_textures": ["unresolved"]},
         }
 
-        action = self.action_cls(importer=lambda _path, options=None: self.root_node, new_scene=lambda: None)
-        result = action.execute(self._make_request(options))
+        def importer(_path, options, progress_callback):
+            options["profile"].update(profile)
+            return "root"
 
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.outcome, OUTCOME_PARTIAL)
-        self.assertEqual(
-            result.warnings,
-            [
-                warning,
-                vmd_warning,
-                bone_warning,
-                rig_warning,
-                bone_morph_warning,
-                texture_issue,
-                nested_issue,
-            ],
-        )
+        self.core.side_effect = importer
+        for result in (import_model("a.pmx"), import_vmd("a.vmd", "root")):
+            self.assertEqual(result.model_root, "|root")
+            self.assertEqual(result.diagnostics, profile)
+            self.assertEqual(
+                result.warnings, ["general", "vmd", "bone", "rig", "bone morph", "texture", "unresolved"]
+            )
 
-    def test_execute_classifies_bone_morph_node_type_unavailable_as_partial(self):
-        bone_morph_warning = {
-            "code": "node_type_unavailable",
-            "reason": "node_type_unavailable",
-            "node_type": "mmdBoneMorphAccum",
-        }
-        options = {
-            "profile": {
-                "bone_morph_runtime": {
-                    "success": False,
-                    "skipped": ["node_type_unavailable"],
-                    "warnings": [bone_morph_warning],
-                }
-            }
-        }
+    def test_camera_only_motion_has_no_root(self):
+        def importer(_path, options, progress_callback):
+            options.pop("target_model")
+            return True
 
-        action = self.action_cls(importer=lambda _path, options=None: self.root_node, new_scene=lambda: None)
-        result = action.execute(self._make_request(options))
+        self.core.side_effect = importer
+        self.assertIsNone(import_vmd("camera.vmd", "root").model_root)
 
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.outcome, OUTCOME_PARTIAL)
-        self.assertEqual(result.root_node, self.root_node)
-        self.assertEqual(result.warnings, [bone_morph_warning])
-        self.assertEqual(result.warnings[0]["code"], "node_type_unavailable")
+    def test_failures_are_import_exceptions(self):
+        original = MMDImportException("bad file")
+        self.core.side_effect = original
+        with self.assertRaises(MMDImportException) as caught:
+            import_model("a.pmx")
+        self.assertIs(caught.exception, original)
 
-    def test_result_warning_lists_are_not_shared(self):
-        first = self.action_cls(importer=lambda _path, options=None: self.root_node, new_scene=lambda: None).execute(
-            self._make_request({})
-        )
-        second = self.action_cls(importer=lambda _path, options=None: self.root_node, new_scene=lambda: None).execute(
-            self._make_request({})
-        )
+        self.core.side_effect = RuntimeError("boom")
+        with self.assertRaisesRegex(MMDImportException, "boom"):
+            import_vmd("a.vmd", "root")
 
-        first.warnings.append("first")
+        self.core.side_effect = None
+        self.core.return_value = None
+        with self.assertRaises(MMDImportException):
+            import_model("a.pmx")
 
-        self.assertEqual(second.warnings, [])
-        self.assertEqual(first.outcome, OUTCOME_SUCCESS)
-        self.assertEqual(second.outcome, OUTCOME_SUCCESS)
-
-
-class TestImportModelAction(_ImportActionContract, unittest.TestCase):
-    """PMX/PMD model import action の依存境界を検証する。"""
-
-    action_cls = ImportModelAction
-    request_cls = ImportModelRequest
-    file_path = "model.pmx"
-    options = {"scale": 1.0}
-    root_node = "root"
-
-    def test_execute_forwards_policy_scale_from_options_for_pmx(self):
-        """Presenter/Settings が組み立てた scale を importer へそのまま渡す。"""
-        calls = []
-        options = {"scale": 1.0, "use_namespace": False}
-
-        def importer(file_path, options=None):
-            calls.append((file_path, dict(options or {})))
-            return self.root_node
-
-        action = ImportModelAction(importer=importer, new_scene=lambda: None)
-        result = action.execute(ImportModelRequest("model.pmx", options))
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(calls, [("model.pmx", options)])
-        self.assertEqual(calls[0][1]["scale"], 1.0)
-
-    def test_execute_forwards_dev_scale_from_options_for_pmd(self):
-        """PMD 経路でも options.scale（dev の永続値を含む）を上書きしない。"""
-        calls = []
-        options = {"scale": 2.5}
-
-        def importer(file_path, options=None):
-            calls.append((file_path, dict(options or {})))
-            return self.root_node
-
-        action = ImportModelAction(importer=importer, new_scene=lambda: None)
-        result = action.execute(ImportModelRequest("model.pmd", options))
-
-        self.assertTrue(result.succeeded)
-        self.assertEqual(calls, [("model.pmd", options)])
-        self.assertEqual(calls[0][1]["scale"], 2.5)
-
-
-class TestImportVmdAction(_ImportActionContract, unittest.TestCase):
-    """VMD import action の依存境界を検証する。"""
-
-    action_cls = ImportVmdAction
-    request_cls = ImportVmdRequest
-    file_path = "motion.vmd"
-    options = {"target_model": "model_root"}
-    root_node = "motion_root"
-
-    def _make_request(self, options=None, *, create_new_scene=False):
-        resolved = dict(options or {})
-        if not resolved.get("scene_animation_only"):
-            resolved.setdefault("target_model", "model_root")
-        return super()._make_request(resolved, create_new_scene=create_new_scene)
+    def test_wrong_file_kind_is_rejected_before_import(self):
+        for function, path in ((import_model, "a.vmd"), (import_vmd, "a.pmx")):
+            with self.assertRaises(MMDImportException):
+                function(path)
+        self.core.assert_not_called()
 
 
 class TestExportModelAction(unittest.TestCase):

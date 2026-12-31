@@ -43,18 +43,18 @@ class TestAuthoredRestPosition(MayaTestBase):
     def _assert_bones_match_the_scene(self, bones):
         """Rest positions are internal units and reproduce the unrotated translate."""
         for bone in bones:
-            x, y, z = cmds.getAttr(f"{bone.binding_identity}.worldMatrix[0]")[12:15]
-            self._assert_vector(bone.rest_position, (x, y, -z))
+            x, y, z = cmds.getAttr(f"{bone.maya_node}.worldMatrix[0]")[12:15]
+            self._assert_vector(bone.pmx_rest_position, (x, y, -z))
             self._assert_vector(
-                resolve_bind_translate(bone.binding_identity),
-                cmds.getAttr(f"{bone.binding_identity}.translate")[0],
+                resolve_bind_translate(bone.maya_node),
+                cmds.getAttr(f"{bone.maya_node}.translate")[0],
             )
 
     def test_template_size_does_not_depend_on_the_scene_unit(self):
         def check(_scale):
             root, coordinator = self._create("pmx20-semistandard-v1")
             bones = coordinator.read_spec(root).bones
-            self.assertGreater(max(bone.rest_position[1] for bone in bones), 5.0)
+            self.assertGreater(max(bone.pmx_rest_position[1] for bone in bones), 5.0)
             self._assert_bones_match_the_scene(bones)
 
         self._in_each_unit(check)
@@ -62,7 +62,7 @@ class TestAuthoredRestPosition(MayaTestBase):
     def test_oriented_joints_keep_their_place(self):
         def check(scale):
             root, coordinator = self._create("pmx20-basic-v1")
-            cmds.select(coordinator.read_spec(root).bones[0].binding_identity)
+            cmds.select(coordinator.read_spec(root).bones[0].maya_node)
             chain = [
                 cmds.joint(position=[value * scale for value in position])
                 for position in ((0, 12, 0), (3, 14, 1), (4, 14, 0))
@@ -80,7 +80,7 @@ class TestAuthoredRestPosition(MayaTestBase):
 
     def test_clearing_motion_keeps_joints_that_are_not_mmd_bones(self):
         root, coordinator = self._create("pmx20-basic-v1")
-        bone = coordinator.read_spec(root).bones[0].binding_identity
+        bone = coordinator.read_spec(root).bones[0].maya_node
         cmds.dagPose(bone, save=True, bindPose=True, selection=True)
         cmds.select(bone)
         prop = cmds.ls(cmds.joint(name="prop"), long=True)[0]

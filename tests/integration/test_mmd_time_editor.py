@@ -19,15 +19,15 @@ MODEL = ROOT / "tests/data/mmt_test_model.pmx"
 VMD = ROOT / "tests/data/mmt_test_model_test_motion.vmd"
 OPTIONS = {"setup_rig": True, "setup_bone_orientation": True, "import_physics": False,
            "use_namespace": True}
-VMD_OPTIONS = {"pmx_path": str(MODEL), "vmd_fps": 30}
+VMD_OPTIONS = {"pmx_path": str(MODEL), "scene_fps": 30}
 FRAMES = (0, 1, 2, 3, 4, 5)
 MORPH_MODEL = ROOT / "tests/data/test_morph_model.pmx"
 MORPH_VMD = "bone_and_morph.vmd"  # in-memory VmdData; the path only names the clip
-MORPH_VMD_OPTIONS = {"pmx_path": str(MORPH_MODEL), "vmd_fps": 30}
+MORPH_VMD_OPTIONS = {"pmx_path": str(MORPH_MODEL), "scene_fps": 30}
 # Camera keys at 0, 1 (a cut), 15, 30, 45 and 60.
 CAMERA_VMD = ROOT / "tests/data/camera_motion/camera-edge-generated.vmd"
 OTHER_CAMERA_VMD = ROOT / "tests/data/camera_motion/camera-interpolation-isolated.vmd"
-CAMERA_OPTIONS = {"vmd_fps": 30, "use_animation_layers": False}
+CAMERA_OPTIONS = {"scene_fps": 30, "use_animation_layers": False}
 CAMERA_FRAMES = (0, 1, 2, 8, 15, 22, 30, 37, 45, 52, 60)
 
 
@@ -535,15 +535,15 @@ class TestMmdTimeEditor(MayaTestBase):
     def test_bake_mode_matches_ordinary_import(self):
         if not vmd_importer.is_mmd_runtime_available():
             self.skipTest("native bake runtime unavailable")
-        self.assert_route_matches(bake_mode=True)
+        self.assert_route_matches(bake_motion=True)
 
     def test_control_rig_matches_ordinary_import(self):
-        self.assert_route_matches(create_mmd_control_rig=True)
+        self.assert_route_matches(use_mmd_control_rig=True)
 
     def test_control_rig_time_curves_allow_another_clip(self):
         """Baking away Control Rig time curves must not break the next VMD clip import."""
         root, _joints = import_model()
-        options = dict(VMD_OPTIONS, create_mmd_control_rig=True, use_vmd_rotation_time_curve=True,
+        options = dict(VMD_OPTIONS, use_mmd_control_rig=True, use_vmd_rotation_time_curve=True,
                        use_quaternion_interpolation=True)
         vmd = VmdData().parse_file(str(VMD))
         te.import_vmd_clip(root, vmd, VMD, dict(options))
@@ -569,7 +569,7 @@ class TestMmdTimeEditor(MayaTestBase):
         self.assertTrue(cmds.ls(type="mmdBoneMorphAccum"))
 
         def load(index):
-            options = dict(VMD_OPTIONS, pmx_path=str(paths[index]), create_mmd_control_rig=True)
+            options = dict(VMD_OPTIONS, pmx_path=str(paths[index]), use_mmd_control_rig=True)
             te.import_vmd_clip(roots[index], VmdData().parse_file(str(motion)), str(motion), options)
 
         load(0)

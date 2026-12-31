@@ -61,31 +61,23 @@ class _MemoryStore:
 def _import_tab(root):
     """Build the real Import tab and presenter targeting ``root`` without persisting settings."""
     from types import SimpleNamespace
-    from mmd_tools.actions.import_vmd_action import ImportVmdAction
     from mmd_tools.services.settings_service import SettingsService
     from mmd_tools.ui.import_export_view_state import ImportExportViewState
     from mmd_tools.ui.presenters.import_export_presenter import ImportExportPresenter
     from mmd_tools.ui.tabs.import_export_tab import ImportExportTab
     from tests.integration.test_mmd_time_editor import VMD
 
-    class RecordingAction(ImportVmdAction):
-        last = None
-
-        def execute(self, request):
-            RecordingAction.last = super().execute(request)
-            return RecordingAction.last
-
     service = SettingsService()
     build = service.build_vmd_import_options
     # Pin the import settings in memory; the user's optionVars stay untouched.
     service.build_vmd_import_options = lambda target_model=None: dict(
-        build(target_model), vmd_fps=30, motion_scale=1.0, bake_mode=False, create_mmd_control_rig=False,
+        build(target_model), scene_fps=30, motion_scale=1.0, bake_motion=False, use_mmd_control_rig=False,
         use_animation_layers=False, clear_existing_motion=False)
     statuses = []
     app_state = SimpleNamespace(current_model_root=root, scene_model_service=None, available_models=None,
                                 emit_status=statuses.append, emit_progress=lambda _value: None)
     tab = ImportExportTab(view_state=ImportExportViewState(settings_store=_MemoryStore()), settings_service=service)
-    presenter = ImportExportPresenter(tab, app_state, import_vmd_action=RecordingAction(), settings_service=service)
+    presenter = ImportExportPresenter(tab, app_state, settings_service=service)
     tab.vmd_path_edit.setText(str(VMD))
     tab.show()
     return tab, presenter, statuses
@@ -146,8 +138,11 @@ def probe(config_path, phase):
             cmds.file(new=True, force=True)
             root, joints = import_model()
             tab, presenter, statuses = _import_tab(root)
+            results = []
+            import_vmd = presenter.import_vmd
+            presenter.import_vmd = lambda *args, **kwargs: results.append(import_vmd(*args, **kwargs)) or results[-1]
             tab.import_vmd_button.click()
-            check('ordinary_vmd_import', bool(presenter.import_vmd_action.last.root_node), statuses[-1:])
+            check('ordinary_vmd_import', bool(results and results[-1].model_root), statuses[-1:])
             check('ordinary_no_clip', not (cmds.ls(type='timeEditorClip') or []))
             baseline = poses(joints)
             check('actual_vmd_motion', pose_error(baseline[0], baseline[5]) > 1e-3)

@@ -51,7 +51,7 @@ from mmd_tools.core.humanik_utils import maya_cmds
 
 @dataclass
 class HumanIkTargetPreview:
-    """Active TARGET preview and its reversible restore_state."""
+    """A reversible preview on the target model."""
 
     ownership_id: str
     target_character: str

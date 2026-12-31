@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from mmd_tools.adapters import maya_bone_authoring
 from mmd_tools.adapters.maya_scene_metadata_backend import MayaSceneMetadataBackend
-from mmd_tools.core.model_authoring_spec import MmdBoneSpec
+from mmd_tools.core.model_spec import MmdBoneSpec
 from tests.unit.test_maya_scene_metadata_backend import FakeCmds, _bone, _registry
 
 
@@ -20,7 +20,7 @@ def _setup() -> tuple[FakeCmds, MayaSceneMetadataBackend, MmdBoneSpec]:
         index=1,
         parent_index=0,
         tail_offset=(0.0, 0.0, 0.0),
-        binding_identity="|root|new_joint",
+        maya_node="|root|new_joint",
     )
     return cmds, MayaSceneMetadataBackend(cmds), bone
 
@@ -65,7 +65,7 @@ def test_selected_registration_failure_rolls_back_joint_preimage_and_keeps_regis
 
 def test_unowned_or_registered_selected_joint_is_rejected_before_undo_chunk() -> None:
     cmds, backend, bone = _setup()
-    foreign = MmdBoneSpec("foreign", index=1, binding_identity="|other|joint")
+    foreign = MmdBoneSpec("foreign", index=1, maya_node="|other|joint")
     try:
         backend.begin_bone_register("|root", foreign)
     except Exception as exc:

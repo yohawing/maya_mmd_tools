@@ -356,13 +356,13 @@ def build_report(
             case["error"] = "model or motion missing"
             report["blockers"].append("PMX+VMD runtime import fixture is missing")
         else:
-            import_result = _run(
+            import_run = _run(
                 [str(cli), "import", str(model_path), str(motion_path), "--frames", "0", "--json"],
                 root,
                 timeout,
             )
-            case["commands"] = [import_result]
-            import_error = _command_evidence_error(import_result, "runtime_import", "summary")
+            case["commands"] = [import_run]
+            import_error = _command_evidence_error(import_run, "runtime_import", "summary")
             if import_error:
                 _record_case_failure(report, case, "PMX+VMD runtime import failed", [import_error])
             else:

@@ -199,7 +199,7 @@ def probe(config_path, phase):
         tolerance = float(config.get("tolerance", 1e-5))
         if phase == "save":
             from mmd_tools.core.mmd_parser import parse_pmx_file
-            from mmd_tools.io.mmd_importer import import_mmd_file
+            from mmd_tools.io import import_model
             from mmd_tools.services.settings_service import SettingsService
 
             cmds.file(new=True, force=True)
@@ -207,8 +207,7 @@ def probe(config_path, phase):
             options = SettingsService().build_pmx_import_options()
             options.update(import_physics=False, separate_meshes_by_material=bool(config.get("split", False)))
             options.update(config.get("options", {}))
-            root = import_mmd_file(config["model"], options=options)
-            root = cmds.ls(root, long=True)[0]
+            root = import_model(config["model"], **options).model_root
             controller = (cmds.listConnections(root + ".mmd_morph_controller", source=True, destination=False) or [])[0]
             pmx = parse_pmx_file(config["model"])
             index = next(i for i, morph in enumerate(pmx.morphs) if int(morph.morph_type) == 1 and morph.offsets)

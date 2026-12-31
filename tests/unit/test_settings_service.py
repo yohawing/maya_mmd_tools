@@ -259,7 +259,6 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertEqual(options["scale"], 2.0)
         self.assertTrue(options["use_namespace"])
         self.assertEqual(options["custom_namespace"], "ns")
-        self.assertTrue(options["import_models"])
         self.assertFalse(options["import_physics"])
         self.assertNotIn("enable_maya_bullet_preview", options)
         # Separate Meshes By Material is a normal-mode import option.  Its
@@ -271,16 +270,8 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertNotIn("auto_classify_transparency", options)
         self.assertTrue(options["auto_resolve_textures"])
         self.assertTrue(options["disable_backface_culling"])
-        self.assertFalse(options["add_semi_standard_bones"])
-        self.assertTrue(options["translate_names"])
         self.assertNotIn("setup_rig", options)
         self.assertNotIn("setup_bone_orientation", options)
-        self.assertNotIn("use_cpp_fast_load", options)
-        self.assertFalse(options["cpp_fast_load_mesh_only"])
-        self.assertTrue(options["use_cpp_vp2_ownership"])
-        self.assertFalse(options["use_native_pmx_parse"])
-        self.assertFalse(options["require_native_pmx_parse"])
-        self.assertFalse(options["use_cpp_rig_nodes"])
         # Policy forces scale 1.0 without mutating the stored value.
         self.assertEqual(self.service.get("import.general.scale_factor"), 2.0)
 
@@ -291,7 +282,6 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         options = self.service.build_pmx_import_options()
 
         self.assertEqual(options["scale"], 2.0)
-        self.assertFalse(options["import_models"])
         self.assertTrue(options["import_physics"])
         self.assertNotIn("enable_maya_bullet_preview", options)
         self.assertTrue(options["separate_meshes_by_material"])
@@ -300,51 +290,8 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertNotIn("auto_classify_transparency", options)
         self.assertTrue(options["auto_resolve_textures"])
         self.assertFalse(options["disable_backface_culling"])
-        self.assertTrue(options["add_semi_standard_bones"])
-        self.assertFalse(options["translate_names"])
-        self.assertNotIn("use_cpp_fast_load", options)
-        self.assertFalse(options["cpp_fast_load_mesh_only"])
-        self.assertTrue(options["use_cpp_vp2_ownership"])
-        self.assertTrue(options["use_native_pmx_parse"])
-        self.assertTrue(options["use_cpp_rig_nodes"])
         self.assertNotIn("setup_rig", options)
         self.assertNotIn("setup_bone_orientation", options)
-
-    def test_build_pmx_import_options_defaults_native_render_routes_on(self):
-        self.service.set("ui.general.development_mode", False)
-        native = self.store.data["import"]["native"]
-        native.pop("use_cpp_fast_load")
-        native.pop("use_cpp_vp2_ownership")
-
-        options = self.service.build_pmx_import_options()
-
-        self.assertNotIn("use_cpp_fast_load", options)
-        self.assertTrue(options["use_cpp_vp2_ownership"])
-
-    def test_saved_native_switches_do_not_select_import_route(self):
-        for development_mode in (False, True):
-            for fast in (False, True):
-                for vp2 in (False, True):
-                    with self.subTest(development_mode=development_mode, fast=fast, vp2=vp2):
-                        self.service.set("ui.general.development_mode", development_mode)
-                        self.service.set("import.native.use_cpp_fast_load", fast)
-                        self.service.set("import.native.use_cpp_vp2_ownership", vp2)
-                        options = self.service.build_pmx_import_options()
-                        self.assertNotIn("use_cpp_fast_load", options)
-                        self.assertTrue(options["use_cpp_vp2_ownership"])
-
-    def test_opengl_ui_uses_fast_load_without_render_override(self):
-        from mmd_tools.converters.material_morph_runtime import VP2_API_OPENGL, VP2_API_OPENGL_CORE
-
-        for api in (VP2_API_OPENGL, VP2_API_OPENGL_CORE):
-            with self.subTest(api=api), patch(
-                "mmd_tools.converters.material_morph_runtime.detect_effective_vp2_draw_api",
-                return_value=api,
-            ):
-                options = self.service.build_pmx_import_options()
-                self.assertNotIn("use_cpp_fast_load", options)
-                self.assertFalse(options["use_cpp_vp2_ownership"])
-                self.assertTrue(self.service.get("import.native.use_cpp_vp2_ownership"))
 
     def test_model_control_rig_setting_feeds_pmx_and_vmd_options(self):
         self.service.set("import.model.create_mmd_control_rig", True)
@@ -353,7 +300,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         vmd_options = self.service.build_vmd_import_options()
 
         self.assertTrue(pmx_options["create_mmd_control_rig"])
-        self.assertTrue(vmd_options["create_mmd_control_rig"])
+        self.assertTrue(vmd_options["use_mmd_control_rig"])
 
     def test_vmd_bake_mode_overrides_model_control_rig_import_route(self):
         """Bake Motion wins only for VMD while PMX still creates its rig."""
@@ -365,8 +312,8 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         vmd_options = self.service.build_vmd_import_options(target_model="model")
 
         self.assertTrue(pmx_options["create_mmd_control_rig"])
-        self.assertTrue(vmd_options["bake_mode"])
-        self.assertFalse(vmd_options["create_mmd_control_rig"])
+        self.assertTrue(vmd_options["bake_motion"])
+        self.assertFalse(vmd_options["use_mmd_control_rig"])
         self.assertFalse(vmd_options["use_vmd_rotation_time_curve"])
 
     def test_rotation_time_curve_option_requires_dev_mode_and_control_rig(self):
@@ -415,33 +362,19 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.service.set("import.animation.use_animation_layers", False)
         self.assertFalse(self.service.build_vmd_import_options()["use_animation_layers"])
 
-    def test_build_vmd_import_options_forces_resample_curves_in_normal_mode(self):
+    def test_build_vmd_import_options_reads_saved_values(self):
         options = self.service.build_vmd_import_options(target_model="model")
 
-        self.assertEqual(options["start_frame"], 12)
-        self.assertEqual(options["vmd_fps"], 60)
-        self.assertFalse(options["import_bone_animation"])
-        self.assertFalse(options["import_morph_animation"])
+        self.assertEqual(options["scene_fps"], 60)
         self.assertFalse(options["import_camera_animation"])
         self.assertFalse(options["import_light_animation"])
         self.assertEqual(options["motion_scale"], 2.5)
         self.assertTrue(options["clear_existing_motion"])
         self.assertNotIn("enable_maya_bullet_preview", options)
-        self.assertFalse(options["resample_curves"])
-        self.assertFalse(options["bake_mode"])
-        self.assertTrue(options["use_native_physics_bake"])
-        self.assertEqual(options["target_model"], "model")
-
-    def test_build_vmd_import_options_preserves_resample_curves_in_dev_mode(self):
-        self.service.set("ui.general.development_mode", True)
-
-        options = self.service.build_vmd_import_options()
-
-        self.assertTrue(options["resample_curves"])
-        self.assertNotIn("enable_maya_bullet_preview", options)
-        self.assertFalse(options["bake_mode"])
-        self.assertTrue(options["use_native_physics_bake"])
-        self.assertIsNone(options["target_model"])
+        self.assertFalse(options["bake_motion"])
+        self.assertTrue(options["bake_physics"])
+        self.assertEqual(options["model_root"], "model")
+        self.assertIsNone(self.service.build_vmd_import_options()["model_root"])
 
     def test_reduce_bake_keys_is_bake_only_and_quality_resolves_tolerances(self):
         self.service.set("import.animation.reduce_bake_keys", True)
@@ -451,7 +384,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         normal = self.service.build_vmd_import_options()
         self.assertFalse(normal["reduce_bake_keys"])
         self.assertEqual(normal["reduce_translate_tolerance"], expected["translate"])
-        self.assertEqual(normal["reduce_rotate_tolerance"], expected["rotate"])
+        self.assertEqual(normal["reduce_rotate_tolerance_radians"], expected["rotate"])
         self.assertEqual(normal["reduce_morph_tolerance"], expected["morph"])
 
         self.service.set("import.rig.bake_mode", True)
@@ -459,7 +392,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         dev = self.service.build_vmd_import_options()
         self.assertTrue(dev["reduce_bake_keys"])
         self.assertEqual(dev["reduce_translate_tolerance"], expected["translate"])
-        self.assertEqual(dev["reduce_rotate_tolerance"], expected["rotate"])
+        self.assertEqual(dev["reduce_rotate_tolerance_radians"], expected["rotate"])
         self.assertEqual(dev["reduce_morph_tolerance"], expected["morph"])
 
     def test_reduce_quality_is_persisted_in_both_modes(self):

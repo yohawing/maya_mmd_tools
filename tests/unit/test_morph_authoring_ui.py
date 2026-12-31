@@ -6,9 +6,9 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.model_authoring_spec import (  # noqa: E402
-    MmdModelAuthoringSpec,
+from mmd_tools.core.model_spec import (  # noqa: E402
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.ui.presenters.morph_presenter import MorphPresenter  # noqa: E402
@@ -23,7 +23,7 @@ from tests.unit.test_morph_presenter_headless import (  # noqa: E402
 
 @dataclass
 class _Coordinator:
-    spec: MmdModelAuthoringSpec
+    spec: MmdModelSpec
     calls: list[tuple[str, tuple]] = field(default_factory=list)
 
     def read_spec(self, root):
@@ -36,8 +36,16 @@ class _Coordinator:
     def create_morph(self, *args):
         self.calls.append(("create", args))
 
-    def replace_morph(self, *args):
-        self.calls.append(("replace", args))
+    def read_morph_value(self, _root, index, binding):
+        return next(
+            morph
+            for morph in self.spec.morphs
+            if (morph.index, morph.maya_node) == (index, binding)
+        )
+
+    def update_morph(self, *args):
+        self.calls.append(("update", args))
+        return args[1]
 
     def replace_morph_offsets(self, *args):
         self.calls.append(("offsets", args))
@@ -53,8 +61,8 @@ class _Coordinator:
 
 
 def _spec(kind="bone", offsets=()):
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name="Model"),
+    return MmdModelSpec(
+        model=MmdModelInfo(name="Model"),
         morphs=(
             MmdMorphSpec(
                 name="Morph",
@@ -63,7 +71,7 @@ def _spec(kind="bone", offsets=()):
                 panel=4,
                 morph_type=kind,
                 offsets=offsets,
-                binding_identity="morphNode",
+                maya_node="morphNode",
                 runtime_capability="unsupported" if kind in {"flip", "impulse"} else "supported",
                 loss_policy="reject" if kind in {"flip", "impulse"} else "none",
             ),
@@ -135,7 +143,7 @@ def test_injected_coordinator_enables_semantic_controls_and_metadata_replace():
 
     assert view.authoring_enabled == (True, "")
     operation, args = coordinator.calls[-1]
-    assert operation == "replace"
+    assert operation == "update"
     assert args[0] == "|Model"
     assert args[1].name == "更新"
     assert args[1].panel == 2

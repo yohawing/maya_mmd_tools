@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "docs/**"
+      - "mmd_tools/**"
+      - "tools/docs_api_reference.py"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -38,6 +40,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
 
       - name: Check docs content
         run: npm run check

@@ -23,8 +23,8 @@ from mmd_tools.core.constants import (  # noqa: E402
 )
 from mmd_tools.core.settings import settings  # noqa: E402
 from mmd_tools.actions.create_model_action import CreateModelRequest  # noqa: E402
-from mmd_tools.actions.import_model_action import ImportModelResult  # noqa: E402
-from mmd_tools.actions.import_vmd_action import ImportVmdResult  # noqa: E402
+from mmd_tools.core.exceptions import MMDImportException  # noqa: E402
+from mmd_tools.io import ImportResult  # noqa: E402
 from mmd_tools.ui.presenters.import_export_presenter import (  # noqa: E402
     ImportExportPresenter,
 )
@@ -165,7 +165,7 @@ class _FakeSceneModelService:
         self.attrs = dict(attrs or {})
         self._object_exists = object_exists
 
-    def list_mmd_models(self):
+    def list_model_roots(self):
         if self.error:
             raise self.error
         return list(self.models)
@@ -237,50 +237,25 @@ class _FakeMayaAdapter:
         return node in self.existing
 
 
-class _RecordingImportModelAction:
-    def __init__(self, result):
-        self.result = result
-        self.requests = []
-
-    def execute(self, request):
-        self.requests.append(request)
-        return self.result
+def _importer(root="|model_root", warnings=(), profile=None):
+    """Return a recording stand-in for import_model / import_vmd."""
+    return MagicMock(return_value=ImportResult(root, list(warnings), profile or {}))
 
 
-class _FailingImportModelAction:
-    def execute(self, _request):
-        raise AssertionError("model action must not be used")
+def _unexpected_import(*_args, **_kwargs):
+    raise AssertionError("the other import function must not be used")
 
 
-class _RecordingImportVmdAction:
-    def __init__(self, result):
-        self.result = result
-        self.requests = []
-
-    def execute(self, request):
-        self.requests.append(request)
-        return self.result
-
-
-class _RecordingReducedImportVmdAction(_RecordingImportVmdAction):
-    def execute(self, request):
-        self.requests.append(request)
-        request.options["profile"] = {
-            "vmd_converter": {
-                "reduced_bake_keys": {
-                    "used": True,
-                    "source_key_count": 100,
-                    "reduced_key_count": 60,
-                    "reduction_ratio": 0.4,
-                }
-            }
+_REDUCED_PROFILE = {
+    "vmd_converter": {
+        "reduced_bake_keys": {
+            "used": True,
+            "source_key_count": 100,
+            "reduced_key_count": 60,
+            "reduction_ratio": 0.4,
         }
-        return self.result
-
-
-class _FailingImportVmdAction:
-    def execute(self, _request):
-        raise AssertionError("vmd action must not be used")
+    }
+}
 
 
 class TestImportExportPresenter(unittest.TestCase):
@@ -601,8 +576,8 @@ class TestImportExportPresenter(unittest.TestCase):
     def test_vmd_success_appends_reduction_summary_and_keeps_generic_status_without_profile(self):
         view = _FakeView()
         app_state = _FakeAppState()
-        action = _RecordingReducedImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer(profile=_REDUCED_PROFILE)
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
@@ -613,8 +588,8 @@ class TestImportExportPresenter(unittest.TestCase):
 
         view = _FakeView()
         app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
@@ -624,15 +599,8 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         view.import_path_edit = _FakeLineEdit("motion.vmd")
         app_state = _FakeAppState()
-        action = _RecordingReducedImportVmdAction(
-            ImportVmdResult(
-                root_node=True,
-                succeeded=True,
-                warnings=[{"message": "runtime fallback"}],
-                outcome="partial",
-            )
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer(warnings=[{"message": "runtime fallback"}], profile=_REDUCED_PROFILE)
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_file()
 
@@ -645,15 +613,8 @@ class TestImportExportPresenter(unittest.TestCase):
     def test_import_vmd_file_partial_keeps_reduction_summary_once(self):
         view = _FakeView()
         app_state = _FakeAppState()
-        action = _RecordingReducedImportVmdAction(
-            ImportVmdResult(
-                root_node=True,
-                succeeded=True,
-                warnings=[{"message": "runtime fallback"}],
-                outcome="partial",
-            )
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer(warnings=[{"message": "runtime fallback"}], profile=_REDUCED_PROFILE)
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
@@ -664,38 +625,32 @@ class TestImportExportPresenter(unittest.TestCase):
         self.assertFalse(any("VMD import complete:" in status for status in app_state.statuses))
 
     def test_import_file_leaves_rig_options_unset_when_bake_mode_enabled(self):
-        # bake_mode only controls VMD animation import; model import still builds rig by default.
+        # bake_motion only controls VMD animation import; model import still builds rig by default.
         settings.set("ui.general.development_mode", True)
         settings.set("import.rig.bake_mode", True)
         view = _FakeView()
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_model=importer)
 
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            return_value="model_root",
-        ) as mock_import:
-            presenter.import_file()
+        presenter.import_file()
 
-        options = mock_import.call_args.kwargs["options"]
+        options = importer.call_args.kwargs
         self.assertNotIn("setup_rig", options)
         self.assertNotIn("setup_bone_orientation", options)
 
     def test_import_file_leaves_rig_options_unset_by_default(self):
-        # In dev mode with bake_mode=False the rig setup keys must be absent.
+        # In dev mode with bake_motion=False the rig setup keys must be absent.
         settings.set("ui.general.development_mode", True)
         settings.set("import.rig.bake_mode", False)
         view = _FakeView()
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_model=importer)
 
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            return_value="model_root",
-        ) as mock_import:
-            presenter.import_file()
+        presenter.import_file()
 
-        options = mock_import.call_args.kwargs["options"]
+        options = importer.call_args.kwargs
         self.assertNotIn("setup_rig", options)
         self.assertNotIn("setup_bone_orientation", options)
 
@@ -704,31 +659,24 @@ class TestImportExportPresenter(unittest.TestCase):
         view.import_path_edit = _FakeLineEdit("motion.vmd")
         app_state = _FakeAppState(_FakeSceneModelService(models=["model_root"]))
         app_state.current_model_root = "model_root"
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_file()
 
-        self.assertEqual(len(action.requests), 1)
-        options = action.requests[0].options
-        self.assertEqual(options["target_model"], "model_root")
+        importer.assert_called_once()
+        options = importer.call_args.kwargs
+        self.assertEqual(options["model_root"], "model_root")
 
-    def test_import_file_passes_profile_and_shows_texture_issue_dialog(self):
+    def test_import_file_shows_texture_issue_dialog(self):
         settings.set("import.model.show_texture_issue_dialog", True)
         view = _FakeView()
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
         issue = {"file_node": "file1", "material": "mat1", "reason": "non_ascii_path"}
-
-        def fake_import(_path, options=None, progress_callback=None):
-            self.assertEqual(progress_callback, app_state.emit_progress)
-            options["profile"]["texture_issues"] = [issue]
-            return "model_root"
+        importer = _importer(warnings=[issue], profile={"texture_issues": [issue]})
+        presenter = ImportExportPresenter(view, app_state, import_model=importer)
 
         with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            side_effect=fake_import,
-        ) as mock_import, patch(
             "mmd_tools.ui.texture_issue_dialog.TextureIssueDialog",
         ) as mock_dialog, patch.object(
             presenter,
@@ -736,8 +684,6 @@ class TestImportExportPresenter(unittest.TestCase):
         ) as mock_generic:
             presenter.import_file()
 
-        options = mock_import.call_args.kwargs["options"]
-        self.assertIn("profile", options)
         # Texture-only partial: one texture repair modal, no generic partial modal.
         mock_dialog.assert_called_once_with([issue], model_path="model.pmx", app_state=app_state, parent=view)
         mock_dialog.return_value.exec.assert_called_once()
@@ -749,17 +695,11 @@ class TestImportExportPresenter(unittest.TestCase):
         settings.set("import.model.show_texture_issue_dialog", False)
         view = _FakeView()
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
+        issue = {"file_node": "file1"}
+        importer = _importer(warnings=[issue], profile={"texture_issues": [issue]})
+        presenter = ImportExportPresenter(view, app_state, import_model=importer)
 
-        def fake_import(_path, options=None, progress_callback=None):
-            self.assertEqual(progress_callback, app_state.emit_progress)
-            options["profile"]["texture_issues"] = [{"file_node": "file1"}]
-            return "model_root"
-
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            side_effect=fake_import,
-        ), patch("mmd_tools.ui.texture_issue_dialog.TextureIssueDialog") as mock_dialog, patch.object(
+        with patch("mmd_tools.ui.texture_issue_dialog.TextureIssueDialog") as mock_dialog, patch.object(
             presenter,
             "_show_import_partial_warning",
         ) as mock_generic:
@@ -957,103 +897,30 @@ class TestImportExportPresenter(unittest.TestCase):
 
         view = _RecordingView()
         app_state = _FakeAppState()
-        action = _RecordingImportModelAction(
-            ImportModelResult(root_node="model_root", succeeded=True, outcome="success")
-        )
+        importer = _importer()
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
         )
 
         presenter.import_file()
 
-        self.assertEqual(len(action.requests), 1)
-        self.assertEqual(action.requests[0].file_path, "model.pmx")
-        self.assertIn("profile", action.requests[0].options)
-        self.assertFalse(action.requests[0].create_new_scene)
-        self.assertEqual(action.requests[0].progress_callback, app_state.emit_progress)
-        self.assertEqual(app_state.current_model_root, "model_root")
+        importer.assert_called_once()
+        self.assertEqual(importer.call_args.args[0], "model.pmx")
+        self.assertEqual(importer.call_args.kwargs["progress_callback"], app_state.emit_progress)
+        self.assertEqual(app_state.current_model_root, "|model_root")
         self.assertIn("Import complete: model_root", app_state.statuses)
         self.assertIn(100, app_state.progress)
         self.assertEqual(recorded_history, ["model.pmx"])
-
-    @patch("mmd_tools.converters.material_morph_runtime.detect_effective_vp2_draw_api", return_value="directx11")
-    def test_import_file_forwards_native_route_flags_in_normal_mode(self, _api_probe):
-        """Normal mode forwards the persisted native route."""
-        keys = (
-            "ui.general.development_mode",
-            "import.native.use_cpp_fast_load",
-            "import.native.cpp_fast_load_mesh_only",
-            "import.native.use_cpp_vp2_ownership",
-        )
-        saved = {key: settings.get(key) for key in keys}
-        try:
-            for key, value in zip(keys, (False, True, False, True)):
-                settings.set(key, value)
-            action = _RecordingImportModelAction(
-                ImportModelResult(root_node="model_root", succeeded=True, outcome="success")
-            )
-            presenter = ImportExportPresenter(
-                _FakeView(),
-                _FakeAppState(),
-                import_model_action=action,
-                import_vmd_action=_FailingImportVmdAction(),
-            )
-
-            presenter.import_file()
-
-            options = action.requests[0].options
-            self.assertNotIn("use_cpp_fast_load", options)
-            self.assertFalse(options["cpp_fast_load_mesh_only"])
-            self.assertTrue(options["use_cpp_vp2_ownership"])
-            self.assertFalse(options["use_native_pmx_parse"])
-            self.assertFalse(options["require_native_pmx_parse"])
-        finally:
-            for key, value in saved.items():
-                settings.set(key, value)
-
-    @patch("mmd_tools.converters.material_morph_runtime.detect_effective_vp2_draw_api", return_value="directx11")
-    def test_import_file_preserves_native_route_flags_in_development_mode(self, _api_probe):
-        """Development Mode forwards its explicitly persisted native route."""
-        keys = (
-            "ui.general.development_mode",
-            "import.native.use_cpp_fast_load",
-            "import.native.cpp_fast_load_mesh_only",
-            "import.native.use_cpp_vp2_ownership",
-        )
-        saved = {key: settings.get(key) for key in keys}
-        try:
-            for key, value in zip(keys, (True, True, True, True)):
-                settings.set(key, value)
-            action = _RecordingImportModelAction(
-                ImportModelResult(root_node="model_root", succeeded=True, outcome="success")
-            )
-            presenter = ImportExportPresenter(
-                _FakeView(),
-                _FakeAppState(),
-                import_model_action=action,
-                import_vmd_action=_FailingImportVmdAction(),
-            )
-
-            presenter.import_file()
-
-            options = action.requests[0].options
-            self.assertNotIn("use_cpp_fast_load", options)
-            self.assertFalse(options["cpp_fast_load_mesh_only"])
-            self.assertTrue(options["use_cpp_vp2_ownership"])
-            self.assertTrue(options["use_native_pmx_parse"])
-        finally:
-            for key, value in saved.items():
-                settings.set(key, value)
 
     def test_import_file_success_shows_japanese_and_english_model_readme_once(self):
         view = _FakeView()
         app_state = _FakeAppState(
             _FakeSceneModelService(
                 attrs={
-                    "model_root": {
+                    "|model_root": {
                         "mmd_comment": "JP comment",
                         "mmd_comment_en": "EN comment",
                     }
@@ -1064,10 +931,8 @@ class TestImportExportPresenter(unittest.TestCase):
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=_RecordingImportModelAction(
-                ImportModelResult(root_node="model_root", succeeded=True, outcome="success")
-            ),
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=_importer(),
+            import_vmd=_unexpected_import,
             model_readme_adapter=adapter,
         )
 
@@ -1084,17 +949,15 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState(
             _FakeSceneModelService(
-                attrs={"model_root": {"mmd_comment": " \n", "mmd_comment_en": "\t"}}
+                attrs={"|model_root": {"mmd_comment": " \n", "mmd_comment_en": "\t"}}
             )
         )
         adapter = _RecordingReadmeAdapter()
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=_RecordingImportModelAction(
-                ImportModelResult(root_node="model_root", succeeded=True, outcome="success")
-            ),
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=_importer(),
+            import_vmd=_unexpected_import,
             model_readme_adapter=adapter,
         )
 
@@ -1109,26 +972,17 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState(
             _FakeSceneModelService(
-                attrs={"model_root": {"mmd_comment": "JP", "mmd_comment_en": "EN"}}
+                attrs={"|model_root": {"mmd_comment": "JP", "mmd_comment_en": "EN"}}
             )
         )
 
-        class _PartialAction:
-            def execute(self, request):
-                request.options.setdefault("profile", {})["texture_issues"] = [texture]
-                return ImportModelResult(
-                    root_node="model_root",
-                    succeeded=True,
-                    warnings=[non_texture, texture],
-                    outcome="partial",
-                )
-
+        importer = _importer(warnings=[non_texture, texture], profile={"texture_issues": [texture]})
         adapter = _RecordingReadmeAdapter(events)
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=_PartialAction(),
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
             model_readme_adapter=adapter,
         )
         with patch.object(
@@ -1148,17 +1002,15 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState(
             _FakeSceneModelService(
-                attrs={"model_root": {"mmd_comment": "JP", "mmd_comment_en": "EN"}}
+                attrs={"|model_root": {"mmd_comment": "JP", "mmd_comment_en": "EN"}}
             )
         )
         adapter = _RecordingReadmeAdapter()
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=_RecordingImportModelAction(
-                ImportModelResult(root_node=None, succeeded=False, outcome="fatal")
-            ),
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=MagicMock(side_effect=MMDImportException("bad")),
+            import_vmd=_unexpected_import,
             model_readme_adapter=adapter,
         )
 
@@ -1177,25 +1029,18 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _RecordingView()
         app_state = _FakeAppState()
         app_state.current_model_root = "previous_root"
-        action = _RecordingImportModelAction(
-            ImportModelResult(
-                root_node="model_root",
-                succeeded=True,
-                warnings=warnings,
-                outcome="partial",
-            )
-        )
+        importer = _importer(warnings=warnings)
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
         )
 
         with patch.object(presenter, "_present_import_partial_outcome", return_value="partial-msg") as mock_partial:
             presenter.import_file()
 
-        self.assertEqual(app_state.current_model_root, "model_root")
+        self.assertEqual(app_state.current_model_root, "|model_root")
         self.assertEqual(recorded_history, ["model.pmx"])
         self.assertIn(100, app_state.progress)
         self.assertFalse(any(s.startswith("Import complete:") for s in app_state.statuses))
@@ -1205,6 +1050,7 @@ class TestImportExportPresenter(unittest.TestCase):
             root_node="model_root",
             kind="model",
             show_dialog=True,
+            profile={},
         )
 
     def test_import_file_model_partial_texture_only_shows_texture_dialog_only(self):
@@ -1213,27 +1059,12 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState()
 
-        class _TexturePartialAction:
-            def __init__(self):
-                self.requests = []
-
-            def execute(self, request):
-                self.requests.append(request)
-                # Mirror real importers: write texture issues into the shared profile.
-                request.options.setdefault("profile", {})["texture_issues"] = [issue]
-                return ImportModelResult(
-                    root_node="model_root",
-                    succeeded=True,
-                    warnings=[issue],
-                    outcome="partial",
-                )
-
-        action = _TexturePartialAction()
+        importer = _importer(warnings=[issue], profile={"texture_issues": [issue]})
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
         )
 
         with patch.object(presenter, "_show_import_partial_warning") as mock_generic, patch.object(
@@ -1254,30 +1085,12 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState()
 
-        class _MixedPartialAction:
-            def __init__(self):
-                self.requests = []
-
-            def execute(self, request):
-                self.requests.append(request)
-                # Mixed warnings need the generic summary and the actionable
-                # texture repair dialog.
-                profile = request.options.setdefault("profile", {})
-                profile["texture_issues"] = [texture]
-                profile["bone_morph_runtime"] = {"warnings": [non_texture]}
-                return ImportModelResult(
-                    root_node="model_root",
-                    succeeded=True,
-                    warnings=[non_texture, texture],
-                    outcome="partial",
-                )
-
-        action = _MixedPartialAction()
+        importer = _importer(warnings=[non_texture, texture], profile={"texture_issues": [texture]})
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
         )
 
         with patch.object(presenter, "_show_import_partial_warning") as mock_generic, patch.object(
@@ -1296,26 +1109,12 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState()
 
-        class _NonTexturePartialAction:
-            def __init__(self):
-                self.requests = []
-
-            def execute(self, request):
-                self.requests.append(request)
-                request.options.setdefault("profile", {})["texture_issues"] = [{"file_node": "file1"}]
-                return ImportModelResult(
-                    root_node="model_root",
-                    succeeded=True,
-                    warnings=[non_texture],
-                    outcome="partial",
-                )
-
-        action = _NonTexturePartialAction()
+        importer = _importer(warnings=[non_texture], profile={"texture_issues": [{"file_node": "file1"}]})
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
         )
 
         with patch.object(presenter, "_show_import_partial_warning") as mock_generic, patch.object(
@@ -1327,7 +1126,7 @@ class TestImportExportPresenter(unittest.TestCase):
         mock_generic.assert_called_once()
         mock_texture.assert_not_called()
 
-    def test_import_file_model_fatal_does_not_update_model_or_history(self):
+    def test_import_file_model_failure_keeps_model_and_history(self):
         recorded_history = []
 
         class _RecordingView(_FakeView):
@@ -1337,48 +1136,19 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _RecordingView()
         app_state = _FakeAppState()
         app_state.current_model_root = "previous_root"
-        action = _RecordingImportModelAction(
-            ImportModelResult(root_node=None, succeeded=False, outcome="fatal")
-        )
+        importer = MagicMock(side_effect=MMDImportException("boom"))
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
+            import_model=importer,
+            import_vmd=_unexpected_import,
         )
 
         with patch.object(presenter, "_present_import_partial_outcome") as mock_partial:
             presenter.import_file()
 
-        self.assertEqual(app_state.current_model_root, "previous_root")
-        self.assertEqual(recorded_history, [])
-        self.assertIn("Import failed", app_state.statuses)
-        self.assertFalse(any(s.startswith("Import complete:") for s in app_state.statuses))
-        self.assertIn(0, app_state.progress)
         mock_partial.assert_not_called()
-
-    def test_import_file_model_fatal_error_does_not_emit_success(self):
-        recorded_history = []
-
-        class _RecordingView(_FakeView):
-            def add_import_path_to_history(self, path):
-                recorded_history.append(path)
-
-        view = _RecordingView()
-        app_state = _FakeAppState()
-        app_state.current_model_root = "previous_root"
-        action = _RecordingImportModelAction(
-            ImportModelResult(error=RuntimeError("boom"), outcome="fatal")
-        )
-        presenter = ImportExportPresenter(
-            view,
-            app_state,
-            import_model_action=action,
-            import_vmd_action=_FailingImportVmdAction(),
-        )
-
-        presenter.import_file()
-
+        self.assertEqual(app_state.progress, [0, 0])
         self.assertEqual(app_state.current_model_root, "previous_root")
         self.assertEqual(recorded_history, [])
         self.assertTrue(any("Import error: boom" in s for s in app_state.statuses))
@@ -1395,19 +1165,12 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _RecordingView()
         view.import_path_edit = _FakeLineEdit("motion.vmd")
         app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(
-                root_node=True,
-                succeeded=True,
-                warnings=warnings,
-                outcome="partial",
-            )
-        )
+        importer = _importer(warnings=warnings)
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=_FailingImportModelAction(),
-            import_vmd_action=action,
+            import_model=_unexpected_import,
+            import_vmd=importer,
         )
 
         with patch.object(presenter, "_present_import_partial_outcome", return_value="partial-vmd") as mock_partial:
@@ -1419,9 +1182,10 @@ class TestImportExportPresenter(unittest.TestCase):
         mock_partial.assert_called_once_with(
             warnings,
             file_path="motion.vmd",
-            root_node=True,
+            root_node=None,
             kind="vmd",
             show_dialog=True,
+            profile={},
         )
 
     def test_present_import_partial_outcome_emits_status_and_one_dialog(self):
@@ -1468,51 +1232,52 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         view.import_path_edit = _FakeLineEdit("motion.vmd")
         app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
+        importer = _importer()
         presenter = ImportExportPresenter(
             view,
             app_state,
-            import_model_action=_FailingImportModelAction(),
-            import_vmd_action=action,
+            import_model=_unexpected_import,
+            import_vmd=importer,
         )
 
         presenter.import_file()
 
-        self.assertEqual(len(action.requests), 1)
-        self.assertEqual(action.requests[0].file_path, "motion.vmd")
-        self.assertEqual(action.requests[0].progress_callback, app_state.emit_progress)
+        importer.assert_called_once()
+        self.assertEqual(importer.call_args.args[0], "motion.vmd")
+        self.assertEqual(importer.call_args.kwargs["progress_callback"], app_state.emit_progress)
 
-    def test_import_file_vmd_branch_passes_create_new_scene_to_action(self):
+    def test_import_file_vmd_creates_new_scene_before_import(self):
         view = _FakeView()
         view.import_path_edit = _FakeLineEdit("motion.vmd")
         view.new_file_check = _FakeCheckBox(True)
         app_state = _FakeAppState()
         app_state.current_model_root = "model_removed_by_new_scene"
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer(root=None)
+        maya_adapter = MagicMock()
+        maya_adapter.new_scene.side_effect = lambda force: importer.assert_not_called()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer, maya_adapter=maya_adapter)
 
         presenter.import_file()
 
-        self.assertEqual(len(action.requests), 1)
-        self.assertTrue(action.requests[0].create_new_scene)
-        self.assertNotIn("target_model", action.requests[0].options)
-        self.assertEqual(action.requests[0].progress_callback, app_state.emit_progress)
+        maya_adapter.new_scene.assert_called_once_with(force=True)
+        importer.assert_called_once()
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
+        self.assertEqual(importer.call_args.kwargs["progress_callback"], app_state.emit_progress)
 
     def test_import_vmd_auto_detect_uses_current_model_root(self):
         view = _FakeView()
         app_state = _FakeAppState(_FakeSceneModelService(models=["model_root"]))
         app_state.current_model_root = "model_root"
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
-        self.assertEqual(len(action.requests), 1)
-        options = action.requests[0].options
-        self.assertEqual(options["target_model"], "model_root")
+        importer.assert_called_once()
+        options = importer.call_args.kwargs
+        self.assertEqual(options["model_root"], "model_root")
 
     def test_vmd_blocked_by_time_editor_shows_how_to_message(self):
-        from mmd_tools.core.exceptions import MMDImportException
         from mmd_tools.ui.presenters.list_presenter_helpers import tr_message
 
         try:
@@ -1529,34 +1294,32 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState(_FakeSceneModelService(models=["explicit_model_root"]))
         app_state.current_model_root = "current_model_root"
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
-        self.assertEqual(len(action.requests), 1)
-        options = action.requests[0].options
-        self.assertNotIn("target_model", options)
+        importer.assert_called_once()
+        options = importer.call_args.kwargs
+        self.assertIsNone(options["model_root"])
 
     def test_import_vmd_drops_deleted_current_model_before_options_build(self):
         view = _FakeView()
         service = _FakeSceneModelService(models=["deleted_model"], object_exists=False)
         app_state = _FakeAppState(service)
         app_state.current_model_root = "deleted_model"
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(root_node=True, succeeded=True)
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         with patch.object(
-            presenter,
-            "_build_vmd_import_options",
-            wraps=presenter._build_vmd_import_options,
+            presenter.settings_service,
+            "build_vmd_import_options",
+            wraps=presenter.settings_service.build_vmd_import_options,
         ) as build_options:
             presenter.import_vmd_file()
 
         build_options.assert_called_once_with(None)
-        self.assertNotIn("target_model", action.requests[0].options)
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
 
     def test_import_vmd_ignores_cached_model_list_after_scene_replacement(self):
         view = _FakeView()
@@ -1564,102 +1327,43 @@ class TestImportExportPresenter(unittest.TestCase):
         app_state = _FakeAppState(service)
         app_state.available_models = ["reused_model_path"]
         app_state.current_model_root = "reused_model_path"
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(root_node=True, succeeded=True)
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
         self.assertIsNone(presenter._get_vmd_target_model())
-        self.assertNotIn("target_model", action.requests[0].options)
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
 
 
 class TestImportFileGuards(unittest.TestCase):
-    """import_file の早期 return とエラー処理の分岐を検証する。"""
+    """import_file の早期 return と新規シーンの分岐を検証する。"""
 
     def test_empty_path_emits_status_and_does_not_import(self):
         view = _FakeView()
         view.import_path_edit = _FakeLineEdit("   ")  # 空白のみ → strip 後は空
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_model=importer)
 
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-        ) as mock_import:
-            presenter.import_file()
+        presenter.import_file()
 
-        mock_import.assert_not_called()
+        importer.assert_not_called()
         self.assertIn("Please enter a file path", app_state.statuses)
 
-    def test_successful_import_updates_app_state(self):
-        view = _FakeView()
-        app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
-
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            return_value="returned_root",
-        ):
-            presenter.import_file()
-
-        self.assertEqual(app_state.current_model_root, "returned_root")
-        self.assertIn(100, app_state.progress)
-        self.assertTrue(any("Import complete" in s for s in app_state.statuses))
-
-    def test_import_returning_none_emits_failure(self):
-        view = _FakeView()
-        app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
-
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            return_value=None,
-        ):
-            presenter.import_file()
-
-        # current_model_root は更新されず、失敗ステータスが出る
-        self.assertIsNone(app_state.current_model_root)
-        self.assertIn("Import failed", app_state.statuses)
-
-    def test_import_exception_is_caught_and_reported(self):
-        view = _FakeView()
-        app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
-
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            side_effect=RuntimeError("boom"),
-        ):
-            # 例外は presenter 内で捕捉される
-            presenter.import_file()
-
-        self.assertTrue(any("Import error" in s for s in app_state.statuses))
-
-    def test_new_file_check_triggers_cmds_file_new(self):
-        # import_file 内の ``from maya import cmds; cmds.file(new=True, ...)`` の検証は
-        # スタブ済み maya.cmds (MagicMock) を前提とする。実 maya (mayapy) では
-        # cmds.file が本物になり呼び出し検証ができないためスキップする。
-        from maya import cmds
-
-        if not isinstance(getattr(cmds, "file", None), MagicMock):
-            self.skipTest("real maya.cmds present; new-file call assertion is mayapy-irrelevant")
-
+    def test_new_scene_failure_is_reported_without_import(self):
         view = _FakeView()
         view.new_file_check = _FakeCheckBox(True)
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
+        importer = _importer()
+        maya_adapter = MagicMock()
+        maya_adapter.new_scene.side_effect = RuntimeError("new scene failed")
+        presenter = ImportExportPresenter(view, app_state, import_model=importer, maya_adapter=maya_adapter)
 
-        # 共有 MagicMock のため、他テストの呼び出し履歴をリセットしてから検証する。
-        cmds.file.reset_mock()
+        presenter.import_file()
 
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            return_value="root",
-        ):
-            presenter.import_file()
-
-        cmds.file.assert_called_with(new=True, force=True)
+        importer.assert_not_called()
+        self.assertIn("Import error: new scene failed", app_state.statuses)
 
 
 class TestVmdImportOptions(unittest.TestCase):
@@ -1670,49 +1374,17 @@ class TestVmdImportOptions(unittest.TestCase):
         app_state = app_state or _FakeAppState()
         return ImportExportPresenter(view, app_state), view, app_state
 
-    def test_vmd_branch_includes_animation_keys(self):
+    def test_vmd_branch_passes_only_motion_options(self):
         view = _FakeView()
         view.import_path_edit = _FakeLineEdit("motion.VMD")  # 大文字拡張子も許容
-        app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
+        importer = _importer(root=None)
+        presenter = ImportExportPresenter(view, _FakeAppState(), import_vmd=importer)
 
-        with patch(
-            "mmd_tools.actions.import_vmd_action.import_mmd_file",
-            return_value=True,
-        ) as mock_import:
-            presenter.import_file()
+        presenter.import_file()
 
-        options = mock_import.call_args.kwargs["options"]
-        for key in (
-            "start_frame",
-            "vmd_fps",
-            "import_bone_animation",
-            "import_morph_animation",
-            "import_camera_animation",
-            "import_light_animation",
-            "motion_scale",
-            "clear_existing_motion",
-            "resample_curves",
-        ):
-            self.assertIn(key, options)
-        self.assertNotIn("scene_animation_only", options)
-        self.assertNotIn("target_model", options)
-
-    def test_pmx_branch_excludes_animation_keys(self):
-        view = _FakeView()
-        view.import_path_edit = _FakeLineEdit("model.pmx")
-        app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
-
-        with patch(
-            "mmd_tools.actions.import_model_action.import_mmd_file",
-            return_value="root",
-        ) as mock_import:
-            presenter.import_file()
-
-        options = mock_import.call_args.kwargs["options"]
-        self.assertNotIn("start_frame", options)
-        self.assertNotIn("vmd_fps", options)
+        options = dict(importer.call_args.kwargs)
+        options.pop("progress_callback")
+        self.assertEqual(options, presenter.settings_service.build_vmd_import_options(None))
 
     def test_get_vmd_target_model_uses_only_current_root(self):
         view = _FakeView()
@@ -1745,24 +1417,24 @@ class TestVmdImportOptions(unittest.TestCase):
     def test_no_current_model_defers_content_validation_to_importer(self):
         view = _FakeView()
         app_state = _FakeAppState(_FakeSceneModelService(models=["model_a", "model_b"]))
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
-        self.assertEqual(len(action.requests), 1)
-        self.assertNotIn("target_model", action.requests[0].options)
+        importer.assert_called_once()
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
 
     def test_import_vmd_empty_path_guard(self):
         view = _FakeView()
         view.vmd_path_edit = _FakeLineEdit("")
         app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
-        self.assertEqual(action.requests, [])
+        importer.assert_not_called()
         self.assertIn("Please enter a VMD file path", app_state.statuses)
 
     def test_import_vmd_success_adds_history(self):
@@ -1775,15 +1447,14 @@ class TestVmdImportOptions(unittest.TestCase):
         view = _RecordingView()
         view.vmd_path_edit = _FakeLineEdit("dance.vmd")
         app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         presenter.import_vmd_file()
 
-        self.assertEqual(len(action.requests), 1)
-        self.assertEqual(action.requests[0].file_path, "dance.vmd")
-        self.assertFalse(action.requests[0].create_new_scene)
-        self.assertEqual(action.requests[0].progress_callback, app_state.emit_progress)
+        importer.assert_called_once()
+        self.assertEqual(importer.call_args.args[0], "dance.vmd")
+        self.assertEqual(importer.call_args.kwargs["progress_callback"], app_state.emit_progress)
         self.assertEqual(recorded, ["dance.vmd"])
         self.assertIn(100, app_state.progress)
 
@@ -1792,8 +1463,8 @@ class TestVmdImportOptions(unittest.TestCase):
         view.vmd_path_edit = _FakeLineEdit("dance.vmd")
         app_state = _FakeAppState(_FakeSceneModelService(models=["current_model"]))
         app_state.current_model_root = "current_model"
-        action = _RecordingImportVmdAction(ImportVmdResult(root_node=True, succeeded=True))
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer()
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         with patch("mmd_tools.ui.presenters.import_export_presenter.logger") as mock_logger:
             presenter.import_vmd_file()
@@ -1804,43 +1475,6 @@ class TestVmdImportOptions(unittest.TestCase):
         self.assertNotIn("Current model: current_model", info_messages)
         self.assertIn("Importing VMD file: dance.vmd", info_messages)
         self.assertIn("VMD import successful.", info_messages)
-
-    def test_import_vmd_failure_result_emits_failure_and_skips_history(self):
-        recorded = []
-
-        class _RecordingView(_FakeView):
-            def add_vmd_path_to_history(self, path):
-                recorded.append(path)
-
-        view = _RecordingView()
-        view.vmd_path_edit = _FakeLineEdit("dance.vmd")
-        app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(root_node=None, succeeded=False, outcome="fatal")
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
-
-        presenter.import_vmd_file()
-
-        self.assertEqual(len(action.requests), 1)
-        self.assertEqual(recorded, [])
-        self.assertIn("VMD import failed", app_state.statuses)
-        self.assertIn(0, app_state.progress)
-
-    def test_import_vmd_error_result_is_reported(self):
-        view = _FakeView()
-        view.vmd_path_edit = _FakeLineEdit("dance.vmd")
-        app_state = _FakeAppState()
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(error=RuntimeError("boom"), outcome="fatal")
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
-
-        presenter.import_vmd_file()
-
-        self.assertEqual(len(action.requests), 1)
-        self.assertTrue(any("VMD import error: boom" in s for s in app_state.statuses))
-        self.assertIn(0, app_state.progress)
 
     def test_import_vmd_partial_retains_history_and_one_warning_outcome(self):
         recorded = []
@@ -1854,15 +1488,8 @@ class TestVmdImportOptions(unittest.TestCase):
         view.vmd_path_edit = _FakeLineEdit("dance.vmd")
         app_state = _FakeAppState()
         app_state.current_model_root = "model_root"
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(
-                root_node=True,
-                succeeded=True,
-                warnings=warnings,
-                outcome="partial",
-            )
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = _importer(warnings=warnings)
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         with patch.object(presenter, "_present_import_partial_outcome", return_value="partial-vmd") as mock_partial:
             presenter.import_vmd_file()
@@ -1874,11 +1501,11 @@ class TestVmdImportOptions(unittest.TestCase):
         mock_partial.assert_called_once_with(
             warnings,
             file_path="dance.vmd",
-            root_node=True,
             kind="vmd",
+            profile={},
         )
 
-    def test_import_vmd_fatal_leaves_current_model_unchanged(self):
+    def test_import_vmd_failure_leaves_current_model_unchanged(self):
         recorded = []
 
         class _RecordingView(_FakeView):
@@ -1889,16 +1516,15 @@ class TestVmdImportOptions(unittest.TestCase):
         view.vmd_path_edit = _FakeLineEdit("dance.vmd")
         app_state = _FakeAppState()
         app_state.current_model_root = "model_root"
-        action = _RecordingImportVmdAction(
-            ImportVmdResult(root_node=None, succeeded=False, error=RuntimeError("bad"), outcome="fatal")
-        )
-        presenter = ImportExportPresenter(view, app_state, import_vmd_action=action)
+        importer = MagicMock(side_effect=MMDImportException("bad"))
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
 
         with patch.object(presenter, "_present_import_partial_outcome") as mock_partial:
             presenter.import_vmd_file()
 
         self.assertEqual(app_state.current_model_root, "model_root")
         self.assertEqual(recorded, [])
+        self.assertEqual(app_state.progress, [0, 0])
         self.assertTrue(any("VMD import error: bad" in s for s in app_state.statuses))
         self.assertFalse(any("VMD import complete" in s for s in app_state.statuses))
         mock_partial.assert_not_called()
@@ -1910,15 +1536,11 @@ class TestDevModeBehaviorGating(unittest.TestCase):
     _KEYS_TO_PRESERVE = (
         "ui.general.development_mode",
         "import.general.scale_factor",
-        "import.model.import_models",
         "import.physics.import_physics",
         "import.model.separate_meshes_by_material",
         "import.model.auto_resolve_textures",
         "import.model.disable_backface_culling",
-        "import.rig.add_semi_standard_bones",
-        "import.naming.translate_names",
         "import.rig.bake_mode",
-        "import.animation.resample_curves",
     )
 
     def setUp(self):
@@ -1932,18 +1554,9 @@ class TestDevModeBehaviorGating(unittest.TestCase):
         view = _FakeView()
         view.import_path_edit = _FakeLineEdit(path)
         app_state = _FakeAppState()
-        presenter = ImportExportPresenter(view, app_state)
-        mock_target = (
-            "mmd_tools.actions.import_vmd_action.import_mmd_file"
-            if path.lower().endswith(".vmd")
-            else "mmd_tools.actions.import_model_action.import_mmd_file"
-        )
-        with patch(
-            mock_target,
-            return_value="root",
-        ) as mock_import:
-            presenter.import_file()
-        return mock_import.call_args.kwargs["options"]
+        importer = _importer()
+        ImportExportPresenter(view, app_state, import_model=importer).import_file()
+        return importer.call_args.kwargs
 
     def test_normal_mode_preserves_import_scale(self):
         settings.set("ui.general.development_mode", False)
@@ -1966,12 +1579,6 @@ class TestDevModeBehaviorGating(unittest.TestCase):
         self.assertEqual(opts["scale"], 5.0)
         self.assertEqual(settings.get("import.general.scale_factor"), 5.0)
 
-    def test_normal_mode_forces_import_models_true(self):
-        settings.set("ui.general.development_mode", False)
-        settings.set("import.model.import_models", False)
-        opts = self._run_import()
-        self.assertTrue(opts["import_models"])
-
     def test_normal_mode_preserves_separate_meshes_option(self):
         settings.set("ui.general.development_mode", False)
         settings.set("import.model.separate_meshes_by_material", True)
@@ -1979,7 +1586,7 @@ class TestDevModeBehaviorGating(unittest.TestCase):
         self.assertTrue(opts["separate_meshes_by_material"])
 
     def test_normal_mode_bake_mode_does_not_disable_model_rig_options(self):
-        # bake_mode is an animation-import setting and must not suppress model rig creation.
+        # bake_motion is an animation-import setting and must not suppress model rig creation.
         settings.set("ui.general.development_mode", False)
         settings.set("import.rig.bake_mode", True)
         opts = self._run_import()
@@ -1991,30 +1598,6 @@ class TestDevModeBehaviorGating(unittest.TestCase):
         settings.set("import.model.separate_meshes_by_material", True)
         opts = self._run_import()
         self.assertTrue(opts["separate_meshes_by_material"])
-
-    def test_normal_mode_vmd_forces_resample_curves_false(self):
-        settings.set("ui.general.development_mode", False)
-        settings.set("import.animation.resample_curves", True)
-        opts = self._run_import(path="motion.vmd")
-        self.assertFalse(opts["resample_curves"])
-
-    def test_dev_mode_vmd_preserves_resample_curves_true(self):
-        settings.set("ui.general.development_mode", True)
-        settings.set("import.animation.resample_curves", True)
-        opts = self._run_import(path="motion.vmd")
-        self.assertTrue(opts["resample_curves"])
-
-    def test_normal_mode_forces_add_semi_standard_bones_false(self):
-        settings.set("ui.general.development_mode", False)
-        settings.set("import.rig.add_semi_standard_bones", True)
-        opts = self._run_import()
-        self.assertFalse(opts["add_semi_standard_bones"])
-
-    def test_normal_mode_forces_translate_names_true(self):
-        settings.set("ui.general.development_mode", False)
-        settings.set("import.naming.translate_names", False)
-        opts = self._run_import()
-        self.assertTrue(opts["translate_names"])
 
     def test_normal_mode_forces_disable_backface_culling_true(self):
         settings.set("ui.general.development_mode", False)

@@ -11,11 +11,11 @@ from mmd_tools.converters.authoring_export_bridge import (
     AuthoringExportIntegrationError,
     project_authoring_spec,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 from mmd_tools.core.pmx_data import PmxData
@@ -23,9 +23,9 @@ from mmd_tools.io.pmx_exporter import PmxExporter
 from mmd_tools.validation.export_validator import validate_model_data
 
 
-def _spec(*, morphs=(), binding_identity="|root", material=None):
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("新しいモデル", "New Model", "コメント", "Comment"),
+def _spec(*, morphs=(), maya_node="|root", material=None):
+    return MmdModelSpec(
+        model=MmdModelInfo("新しいモデル", "New Model", "コメント", "Comment"),
         bones=(
             MmdBoneSpec(
                 name="Root JP",
@@ -33,7 +33,7 @@ def _spec(*, morphs=(), binding_identity="|root", material=None):
                 index=0,
                 flags=30,
                 tail_offset=(0.0, 1.0, 0.0),
-                binding_identity=binding_identity,
+                maya_node=maya_node,
             ),
         ),
         materials=(material or MmdMaterialSpec(name="Mat JP", name_english="Mat EN", index=0),),
@@ -251,7 +251,7 @@ def test_collection_provenance_mismatch_fails_closed(mutator) -> None:
 
 def test_binding_identity_and_count_are_strict() -> None:
     with pytest.raises(AuthoringExportIntegrationError, match="source_joint"):
-        project_authoring_spec(_spec(binding_identity="|other"), _oracle())
+        project_authoring_spec(_spec(maya_node="|other"), _oracle())
     oracle = _oracle()
     oracle["materials"].append({"source_material_index": 1, "face_count": 0})
     with pytest.raises(AuthoringExportIntegrationError, match="material count|out of range"):
@@ -264,7 +264,7 @@ def test_sparse_material_provenance_fills_leading_middle_and_tail_holes() -> Non
         MmdMaterialSpec(name=f"Mat {index}", name_english=f"Mat {index}", index=index)
         for index in range(4)
     )
-    spec = MmdModelAuthoringSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
+    spec = MmdModelSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
     oracle = _oracle()
     oracle["materials"] = [
         {"source_material_index": 2, "face_count": 3, "texture_index": 2},
@@ -294,7 +294,7 @@ def test_sparse_material_provenance_rejects_duplicate_or_invalid_indices(source_
         MmdMaterialSpec(name=f"Mat {index}", name_english=f"Mat {index}", index=index)
         for index in range(4)
     )
-    spec = MmdModelAuthoringSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
+    spec = MmdModelSpec(model=base.model, bones=base.bones, materials=materials, morphs=base.morphs)
     oracle = _oracle()
     oracle["materials"] = [{"source_material_index": index, "face_count": 0} for index in source_indices]
     with pytest.raises(AuthoringExportIntegrationError):
@@ -304,7 +304,7 @@ def test_sparse_material_provenance_rejects_duplicate_or_invalid_indices(source_
 def test_unassigned_extra_material_gets_zero_face_placeholder_and_exports(tmp_path: Path) -> None:
     base = _spec()
     extra = MmdMaterialSpec(name="未割当", name_english="Unassigned", index=1)
-    spec = MmdModelAuthoringSpec(
+    spec = MmdModelSpec(
         model=base.model,
         bones=base.bones,
         materials=(base.materials[0], extra),

@@ -440,9 +440,9 @@ def _fresh_eye_import_parity(
         options={
             "target_model": fresh_root,
             "pmx_path": str(model_path),
-            "bake_mode": False,
+            "bake_motion": False,
             "clear_existing_motion": True,
-            "create_mmd_control_rig": False,
+            "use_mmd_control_rig": False,
         },
     )
     if not imported:
@@ -533,15 +533,15 @@ def _run_eye_ctrl_oracle_at_30fps(
 
     from mmd_tools.core.vmd_data import VmdData
     from mmd_tools.core.mmd_control_rig_motion import (
-        enter_mmd_control_rig_edit,
+        activate_mmd_control_rig,
         restore_mmd_control_rig_attached,
     )
     from mmd_tools.adapters.maya_vmd_prepare_backend import (
         create_maya_bake_timeline_vmd_action,
     )
-    from mmd_tools.services.export_workflow_service import (
-        ExportWorkflowRequest,
-        ExportWorkflowService,
+    from mmd_tools.io.exporter import (
+        ExportRequest,
+        Exporter,
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -570,7 +570,7 @@ def _run_eye_ctrl_oracle_at_30fps(
     cleanup_errors = []
 
     try:
-        edit = enter_mmd_control_rig_edit(root, cmds_module=cmds)
+        edit = activate_mmd_control_rig(root, cmds_module=cmds)
         if str(edit.get("state")) != "EDIT" or str(edit.get("owner")) != "CONTROL_OWNED":
             raise RuntimeError("EyeCtrl oracle could not establish CONTROL_OWNED EDIT")
         eye_ctrl = _eye_ctrl_joint(root, cmds)
@@ -689,24 +689,19 @@ def _run_eye_ctrl_oracle_at_30fps(
             return True
 
         progress = []
-        published = ExportWorkflowService(
+        published = Exporter(
             vmd_action=create_maya_bake_timeline_vmd_action()
-        ).execute(
-            ExportWorkflowRequest(
+        ).export(
+            ExportRequest(
                 str(output_path),
-                {
-                    "export_format": "vmd",
-                    "export_strategy": "bake_timeline",
-                    "current_model_root": root,
-                    "target_model": root,
-                    "require_current_model": True,
-                    "require_target": True,
-                    "frame_range": (0.0, 10.0),
-                    "frame_step": 1.0,
-                },
+                export_format="vmd",
+                export_strategy="bake_timeline",
+                model_root=root,
+                require_model=True,
+                frame_range=(0.0, 10.0),
             ),
             warning_callback=approve_warnings,
-            progress_callback=progress.append,
+            stage_callback=progress.append,
         )
         curve_snapshot_after = {
             "times": [
@@ -1011,7 +1006,7 @@ def run_probe(log_path: str, model_path: str, report_path: str) -> None:
         )
         from mmd_tools.core.mmd_control_rig_motion import (
             bake_mmd_control_rig,
-            enter_mmd_control_rig_edit,
+            activate_mmd_control_rig,
             restore_mmd_control_rig_attached,
         )
         from mmd_tools.converters.bone_morph_runtime import probe_bone_morph_accum_availability
@@ -1082,7 +1077,7 @@ def run_probe(log_path: str, model_path: str, report_path: str) -> None:
             )
             if rig.state != CONTROL_RIG_ATTACHED:
                 raise RuntimeError(f"unexpected build state: {rig.state}")
-            edit = enter_mmd_control_rig_edit(root, cmds_module=cmds)
+            edit = activate_mmd_control_rig(root, cmds_module=cmds)
             report["ownership"]["afterEnter"] = {"state": edit.get("state"), "owner": edit.get("owner")}
             if edit.get("owner") != CONTROL_RIG_CONTROL_OWNED or edit.get("state") != CONTROL_RIG_EDIT:
                 raise RuntimeError("enter EDIT did not establish CONTROL_OWNED")

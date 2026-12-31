@@ -185,7 +185,7 @@ def main() -> int:
     root = import_mmd_file(str(pmx_path), options=_import_options(args.mode))
     if not root:
         raise RuntimeError(f"PMX import failed: {pmx_path}")
-    ok = import_mmd_file(str(vmd_path), options={"target_model": root, "pmx_path": str(pmx_path), "vmd_fps": 30})
+    ok = import_mmd_file(str(vmd_path), options={"target_model": root, "pmx_path": str(pmx_path), "scene_fps": 30})
     if not ok:
         raise RuntimeError(f"VMD import failed: {vmd_path}")
     cmds.currentTime(args.frame, edit=True)

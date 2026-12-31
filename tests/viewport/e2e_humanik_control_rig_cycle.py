@@ -20,7 +20,7 @@ detector for that path, not an auto-adopter, so this script only verifies
 the two paths that still matter:
 
 * ``transaction_frontend`` (gates ``status``) -- exercises
-  ``HumanIkFrontendSession.create_control_rig()``, which wraps
+  ``HumanIkSession.create_control_rig()``, which wraps
   ``hikCreateControlRig()`` in ``humanik_control_rig.begin_humanik_control_rig()``
   (restore_state -> isolate MMD writers -> pre-cycle gate -> create -> re-scan/
   re-isolate -> post-cycle gate). Asserts the control-rig-related cycle
@@ -142,7 +142,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             get_active_control_rig_transaction,
             new_cycle_plugs,
         )
-        from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
+        from mmd_tools.core.humanik_session import HumanIkSession
         from mmd_tools.core.humanik_retarget import (
             collect_humanik_incoming_writer_census,
             diff_humanik_connections,
@@ -255,7 +255,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             return {"controlRigRelated": sorted(control_rig), "physicsRelated": sorted(physics)}
 
         def _run_transaction_frontend_stage() -> dict:
-            """Exercise the FIXED ``HumanIkFrontendSession.create_control_rig()``.
+            """Exercise the FIXED ``HumanIkSession.create_control_rig()``.
 
             Every check below raises (recorded by the caller as a script
             error, not a mere "found a cycle" finding) on failure: this path
@@ -279,7 +279,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
                 **baseline_bucket,
             }
 
-            session = HumanIkFrontendSession(cmds_module=cmds, mel_module=mel)
+            session = HumanIkSession(cmds_module=cmds, mel_module=mel)
             binding = session.setup_and_characterize(model_root)
             character = binding.character
             stage_report["character"] = character
@@ -487,7 +487,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             if not result.assignments:
                 raise RuntimeError(f"[{mode}] no HumanIK assignments resolved for {model_root}")
 
-            session = HumanIkFrontendSession(cmds_module=cmds, mel_module=mel)
+            session = HumanIkSession(cmds_module=cmds, mel_module=mel)
             humanik_menu_actions.set_humanik_session(session)
             binding = session.setup_and_characterize(model_root)
             character = binding.character

@@ -8,11 +8,11 @@ from typing import Any
 import pytest
 
 from mmd_tools.adapters.scene_metadata_adapter import SceneMetadataAdapter, SceneMetadataError
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
@@ -85,7 +85,7 @@ class FakeBackend:
 
 
 def _backend(*, reverse: bool = False) -> FakeBackend:
-    model = MmdModelSpec("モデル_日本語", "Model", "コメント", "Comment").to_mapping()
+    model = MmdModelInfo("モデル_日本語", "Model", "コメント", "Comment").to_mapping()
     bones = [
         MmdBoneSpec(name="root", index=0).to_mapping(),
         MmdBoneSpec(name="child", index=2, parent_index=0).to_mapping(),
@@ -277,10 +277,10 @@ def test_invalid_write_input_causes_zero_backend_writes() -> None:
     assert backend.calls == []
 
 
-def _unsorted_spec() -> MmdModelAuthoringSpec:
+def _unsorted_spec() -> MmdModelSpec:
     """Build an intentionally unsorted spec for write-order assertions."""
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("モデル_日本語", "Model", "コメント", "Comment"),
+    return MmdModelSpec(
+        model=MmdModelInfo("モデル_日本語", "Model", "コメント", "Comment"),
         bones=(
             MmdBoneSpec(name="child", index=2, parent_index=0),
             MmdBoneSpec(name="root", index=0),

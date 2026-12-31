@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from ..core.exceptions import rig_refusal
 from ..core.logger import get_logger
-from ..services.scene_model_service import SceneModelService
+from ..scene import SceneModels
 from .combo_box_utils import add_combo_item_with_tooltip, configure_model_combo_width
 from .qt_compat import (
     QLabel,
@@ -77,7 +77,7 @@ class ControlRigManagerWindow(QWidget):
         self._app_state = app_state
         self._cmds = cmds_module
         self._scene_model_service = scene_model_service or (
-            getattr(app_state, "scene_model_service", None) or SceneModelService(cmds_module=cmds_module)
+            getattr(app_state, "scene_model_service", None) or SceneModels(cmds_module=cmds_module)
         )
         self._model_records: list[dict[str, str]] = []
         self._translator = UITranslator.instance()
@@ -243,7 +243,7 @@ class ControlRigManagerWindow(QWidget):
 
         selected_uuid = self.selected_uuid()
         try:
-            roots = self._scene_model_service.list_mmd_models() or []
+            roots = self._scene_model_service.list_model_roots() or []
         except Exception:
             logger.debug("Control Rig Manager model listing failed", exc_info=True)
             roots = []
@@ -328,7 +328,7 @@ class ControlRigManagerWindow(QWidget):
         try:
             from ..core.mmd_control_rig_builder import _undo_chunk, build_mmd_control_rig, remove_mmd_control_rig
             from ..core.mmd_control_rig_motion import (
-                enter_mmd_control_rig_edit,
+                activate_mmd_control_rig,
                 restore_and_remove_mmd_control_rig,
                 restore_mmd_control_rig_attached,
             )
@@ -349,7 +349,7 @@ class ControlRigManagerWindow(QWidget):
                 with _undo_chunk(cmds, "Setup MMD Control Rig"):
                     rig = build_mmd_control_rig(root)
                     try:
-                        metadata = enter_mmd_control_rig_edit(root)
+                        metadata = activate_mmd_control_rig(root)
                     except Exception:
                         if rig.created:
                             remove_mmd_control_rig(root)
@@ -467,8 +467,8 @@ class ControlRigManagerWindow(QWidget):
         if not root:
             return
         try:
-            from ..core import secondary_bone_controls
-            secondary_bone_controls.set_physics_enabled(root, enabled, cmds_module=self._maya_cmds())
+            from ..core import physics
+            physics.set_physics_enabled(root, enabled)
         except Exception as exc:
             logger.error("Physics toggle failed", exc_info=True)
             self._set_status("status_error", error=exc)

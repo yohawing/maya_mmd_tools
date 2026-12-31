@@ -11,10 +11,10 @@ from mmd_tools.adapters.maya_material_morph_work import (
     MayaMaterialMorphWork,
     MayaMaterialMorphWorkError,
 )
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
     MmdMorphSpec,
 )
 
@@ -37,8 +37,8 @@ def _offset(operation=1, material_index=0):
 
 
 def _spec(offset=None):
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec(name="モデル"),
+    return MmdModelSpec(
+        model=MmdModelInfo(name="モデル"),
         materials=(
             MmdMaterialSpec(
                 name="材質",
@@ -49,7 +49,7 @@ def _spec(offset=None):
                 ambient=(0.1, 0.2, 0.3),
                 edge_color=(0.0, 0.1, 0.2, 1.0),
                 edge_size=1.5,
-                binding_identity="material0",
+                maya_node="material0",
             ),
         ),
         morphs=(
@@ -59,7 +59,7 @@ def _spec(offset=None):
                 panel=4,
                 morph_type="material",
                 offsets=(offset or _offset(),),
-                binding_identity="morph0",
+                maya_node="morph0",
             ),
         ),
     )
@@ -67,7 +67,7 @@ def _spec(offset=None):
 
 @dataclass
 class FakeCoordinator:
-    spec: MmdModelAuthoringSpec
+    spec: MmdModelSpec
     replacements: list[tuple[str, int, list[dict[str, Any]]]] = field(default_factory=list)
 
     def read_spec(self, _root):

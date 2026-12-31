@@ -22,7 +22,7 @@ from mmd_tools.core.material_read_projection import (
     MaterialAssignmentSummary,
     MaterialTextureSlot,
 )
-from mmd_tools.core.model_authoring_spec import MmdMaterialSpec
+from mmd_tools.core.model_spec import MmdMaterialSpec
 
 
 class FakeMayaAdapter:
@@ -156,7 +156,7 @@ def test_detail_projection_uses_only_exact_hardware_texture_slots():
     material = MmdMaterialSpec(
         "Material",
         index=0,
-        binding_identity="matA",
+        maya_node="matA",
         draw_flags=0x10,
         texture_path="textures/body.png",
         resolved_texture_path="C:/model/body.png",
@@ -199,7 +199,7 @@ def test_detail_projection_reads_legacy_dx11_technique_and_rejects_ambiguous_slo
         return old_get_attr(plug)
 
     maya.get_attr = get_attr
-    material = MmdMaterialSpec("Material", index=0, binding_identity="matA")
+    material = MmdMaterialSpec("Material", index=0, maya_node="matA")
     adapter = MayaMaterialReadProjectionAdapter(maya)
     detail = adapter.read_detail_projection(
         "root",
@@ -223,7 +223,7 @@ def test_detail_projection_stock_shader_exposes_main_slot_only_and_canonicalizes
     material = MmdMaterialSpec(
         "Material",
         index=2,
-        binding_identity="matB",
+        maya_node="matB",
         texture_path="body.png",
         resolved_texture_path="C:/model/body.png",
     )
@@ -255,7 +255,7 @@ def test_detail_projection_rejects_non_integral_outline_preview_value():
     with pytest.raises(MayaMaterialReadProjectionError, match="bool or integer 0/1"):
         MayaMaterialReadProjectionAdapter(maya).read_detail_projection(
             "root",
-            MmdMaterialSpec("Material", index=0, binding_identity="matA"),
+            MmdMaterialSpec("Material", index=0, maya_node="matA"),
             MaterialAssignmentSummary(MaterialAssignmentKind.EMPTY, 0, 0),
         )
 
@@ -268,7 +268,7 @@ def test_registry_projection_orders_semantics_and_classifies_mixed_and_faces():
     assert projection.root_identity == "|root"
     assert tuple(item.index for item in projection.items) == (0, 2)
     first, second = projection.items
-    assert first.binding_identity == "matA"
+    assert first.maya_node == "matA"
     assert first.assignment.kind is MaterialAssignmentKind.MIXED
     assert first.assignment.mesh_count == 1
     assert first.assignment.face_count == 3
@@ -332,7 +332,7 @@ def test_legacy_discovery_is_limited_to_root_mesh_shading_inputs():
 
     projection = _read(maya)
 
-    assert tuple(item.binding_identity for item in projection.items) == ("matA", "matB")
+    assert tuple(item.maya_node for item in projection.items) == ("matA", "matB")
     assert not any(
         call[0] == "ls" and call[1] == "*"
         for call in maya.calls

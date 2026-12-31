@@ -1,7 +1,7 @@
 """Maya menu actions for the staged HumanIK frontend workflow.
 
 The module keeps Maya menu callbacks thin and delegates lifecycle decisions to
-``HumanIkFrontendSession``.  Dependencies are injectable so menu hierarchy and
+``HumanIkSession``.  Dependencies are injectable so menu hierarchy and
 action behavior can be tested without opening a Maya HumanIK panel.
 """
 
@@ -10,15 +10,15 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Mapping, Optional
 
-from mmd_tools.core.humanik_frontend import (
+from mmd_tools.core.humanik_session import (
     FRONTEND_ASSIGNMENT_PROFILE,
     FULL_ASSIGNMENT_PROFILE,
     REASON_NOT_CHARACTERIZED,
-    HumanIkFrontendSession,
+    HumanIkSession,
 )
 from mmd_tools.core.logger import get_logger, install_maya_script_editor_handler
 from mmd_tools.core.humanik_retarget import find_humanik_character_for_model
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
 
 HUMANIK_MENU_NAME = "MMDHumanIKMenu"
@@ -33,7 +33,7 @@ DIAGNOSTICS_WINDOW_NAME = "MMDHumanIKDiagnosticsWindow"
 SOURCE_KIND_MMD = "mmd"
 SOURCE_KIND_EXTERNAL = "external"
 
-_session: Optional[HumanIkFrontendSession] = None
+_session: Optional[HumanIkSession] = None
 _cmds_module = None
 _mel_module = None
 _confirm_dialog: Optional[Callable[..., str]] = None
@@ -51,12 +51,12 @@ def _maya_cmds():
 
 def configure_humanik_actions(
     *,
-    session: Optional[HumanIkFrontendSession] = None,
+    session: Optional[HumanIkSession] = None,
     cmds_module=None,
     mel_module=None,
     confirm_dialog: Optional[Callable[..., str]] = None,
     error_reporter: Optional[Callable[[str], None]] = None,
-) -> Optional[HumanIkFrontendSession]:
+) -> Optional[HumanIkSession]:
     """Inject menu dependencies and optionally replace the shared session."""
     global _session, _cmds_module, _mel_module
     global _confirm_dialog, _error_reporter
@@ -73,15 +73,15 @@ def configure_humanik_actions(
     return _session
 
 
-def get_humanik_session() -> HumanIkFrontendSession:
+def get_humanik_session() -> HumanIkSession:
     """Return the process-owned frontend session, creating it lazily."""
     global _session
     if _session is None:
-        _session = HumanIkFrontendSession(cmds_module=_cmds_module, mel_module=_mel_module)
+        _session = HumanIkSession(cmds_module=_cmds_module, mel_module=_mel_module)
     return _session
 
 
-def set_humanik_session(session: HumanIkFrontendSession) -> HumanIkFrontendSession:
+def set_humanik_session(session: HumanIkSession) -> HumanIkSession:
     """Replace the shared session for tests or an explicitly managed host."""
     global _session
     _session = session
@@ -127,7 +127,7 @@ def _resolve_selected_mmd_roots(cmds, service) -> set:
     selection-to-root mapping rules live in exactly one place.
     """
     try:
-        available_models = set(service.list_mmd_models())
+        available_models = set(service.list_model_roots())
     except Exception:
         available_models = set()
     selected_roots = set()
@@ -161,9 +161,9 @@ def resolve_model_root(
        raised with a message explaining what to select.
     """
     cmds = cmds_module or _maya_cmds()
-    service = SceneModelService(cmds_module=cmds)
+    service = SceneModels(cmds_module=cmds)
     try:
-        available_models = set(service.list_mmd_models())
+        available_models = set(service.list_model_roots())
     except Exception:
         available_models = set()
     selected_roots = _resolve_selected_mmd_roots(cmds, service)
@@ -191,8 +191,8 @@ def list_scene_mmd_models(*, cmds_module=None) -> list:
     """
     try:
         cmds = cmds_module or _maya_cmds()
-        service = SceneModelService(cmds_module=cmds)
-        return sorted(str(root) for root in service.list_mmd_models())
+        service = SceneModels(cmds_module=cmds)
+        return sorted(str(root) for root in service.list_model_roots())
     except Exception:
         return []
 
@@ -234,7 +234,7 @@ def resolve_selected_model_root_for_display(*, cmds_module=None) -> Optional[str
     ``None``, which callers should treat as "no model implied by selection".
     """
     cmds = cmds_module or _maya_cmds()
-    service = SceneModelService(cmds_module=cmds)
+    service = SceneModels(cmds_module=cmds)
     selected_roots = _resolve_selected_mmd_roots(cmds, service)
     if len(selected_roots) == 1:
         return next(iter(selected_roots))
@@ -320,24 +320,24 @@ def setup_and_characterize(model_root: Optional[str] = None):
     return _run_action("Setup / Characterize", lambda: _setup_and_characterize(model_root))
 
 
-def enter_source_mode(model_root: Optional[str] = None):
+def set_source(model_root: Optional[str] = None):
     """Select a previously characterized model as the HumanIK source.
 
     Args:
         model_root: Explicit model to act on (skips Maya-selection
             resolution). ``None`` falls back to ``resolve_model_root``.
     """
-    return _run_action("Enter Source Mode", lambda: _enter_source_mode(model_root))
+    return _run_action("Enter Source Mode", lambda: _set_source(model_root))
 
 
-def enter_target_mode(model_root: Optional[str] = None):
+def start_preview(model_root: Optional[str] = None):
     """Show ownership facts and start target preview only when unblocked.
 
     Args:
         model_root: Explicit model to act on (skips Maya-selection
             resolution). ``None`` falls back to ``resolve_model_root``.
     """
-    return _run_action("Enter Target Mode", lambda: _enter_target_mode(model_root))
+    return _run_action("Enter Target Mode", lambda: _start_preview(model_root))
 
 
 def create_control_rig(model_root: Optional[str] = None):
@@ -350,20 +350,20 @@ def create_control_rig(model_root: Optional[str] = None):
     return _run_action("Create Control Rig", lambda: _create_control_rig(model_root))
 
 
-def enter_external_source_mode(character: Optional[str] = None):
+def set_external_source(character: Optional[str] = None):
     """Select a scene HIK character (not MMD-driven) already locked as SOURCE.
 
-    HUMANIK-EXTERNAL-SOURCE-1 ES-3: unlike ``enter_source_mode`` this never
+    HUMANIK-EXTERNAL-SOURCE-1 ES-3: unlike ``set_source`` this never
     auto-characterizes anything -- an external character (mocap performer,
     plain HumanIK UI use, ...) is never mutated by mmd_tools.
     """
-    return _run_action("Enter External Source Mode", lambda: _enter_external_source_mode(character))
+    return _run_action("Enter External Source Mode", lambda: _set_external_source(character))
 
 
-def _enter_external_source_mode(character: Optional[str] = None):
+def _set_external_source(character: Optional[str] = None):
     if not character:
         raise ValueError("HumanIK external source requires a character name")
-    return get_humanik_session().enter_external_source_mode(character)
+    return get_humanik_session().set_external_source(character)
 
 
 def connect_retarget(source, target_model_root: str):
@@ -408,16 +408,16 @@ def _connect_retarget(source, target_model_root: str):
     if kind == SOURCE_KIND_EXTERNAL:
         if not _confirm_clear_existing_target_animation(target_model_root):
             return None
-        if enter_external_source_mode(character=value) is None:
-            # enter_external_source_mode already reported its own failure;
+        if set_external_source(character=value) is None:
+            # set_external_source already reported its own failure;
             # do not proceed to target mode with no SOURCE actually bound.
             return None
     else:
         if value == target_model_root:
             raise ValueError("HumanIK Source and Character models must differ")
-        if enter_source_mode(model_root=value) is None:
+        if set_source(model_root=value) is None:
             return None
-    return enter_target_mode(model_root=target_model_root)
+    return start_preview(model_root=target_model_root)
 
 
 def _confirm_clear_existing_target_animation(target_model_root: str) -> bool:
@@ -461,7 +461,7 @@ def _find_target_animcurves(session, target_model_root: str) -> list:
     Uses ``inspect_model`` (a pure resolve, no characterization required) so
     this works whether or not ``target_model_root`` is characterized yet.
     Fails soft to an empty list on any query error, matching every other
-    scene-fact helper this module and ``humanik_frontend`` use.
+    scene-fact helper this module and ``humanik_session`` use.
     """
     try:
         report = session.inspect_model(target_model_root)
@@ -549,36 +549,36 @@ def _has_baked_control_rig(session) -> bool:
     return any(bool(row.get("baked", False)) for row in _active_control_rig_rows(session))
 
 
-def bake_to_mmd_rig(start=None, end=None):
+def bake_to_mmd_rig(start_frame=None, end_frame=None):
     """Bake the active target preview over an explicit or playback frame range.
 
     Args:
-        start: Optional explicit integer start frame. When ``None`` (the
+        start_frame: Optional explicit integer start frame. When ``None`` (the
             menu path), Maya's current integer playback range is used.
-        end: Optional explicit integer end frame; same default as ``start``.
+        end_frame: Optional explicit integer end frame; same default as ``start_frame``.
     """
-    return _run_action("Bake to MMD Rig", lambda: _bake_to_mmd_rig(start=start, end=end))
+    return _run_action("Bake to MMD Rig", lambda: _bake_to_mmd_rig(start_frame=start_frame, end_frame=end_frame))
 
 
-def bake_to_control_rig(start=None, end=None):
+def bake_to_control_rig(start_frame=None, end_frame=None):
     """Bake the active SOURCE/VMD retarget onto the target Control Rig.
 
-    ``start``/``end`` are explicit when called from a future range-aware UI;
+    ``start_frame``/``end_frame`` are explicit when called from a future range-aware UI;
     the menu callback falls back to Maya's current integer playback range.
     The frontend keeps the preview and transaction active after success so
     the resulting Control Rig remains editable until Restore MMD Rig.
     """
     return _run_action(
         "Bake to Control Rig",
-        lambda: _bake_to_control_rig(start=start, end=end),
+        lambda: _bake_to_control_rig(start_frame=start_frame, end_frame=end_frame),
     )
 
 
-def bake_from_control_rig(start=None, end=None):
+def bake_from_control_rig(start_frame=None, end_frame=None):
     """Bake edited target Control Rig output back to the MMD rig."""
     return _run_action(
         "Bake From Control Rig",
-        lambda: _bake_from_control_rig(start=start, end=end),
+        lambda: _bake_from_control_rig(start_frame=start_frame, end_frame=end_frame),
     )
 
 
@@ -626,7 +626,7 @@ def _ensure_characterized(session, root: str, action: str) -> None:
     """Auto-characterize ``root`` with the default profile if ``action`` needs it.
 
     ``describe_frontend_state`` mirrors the same not-characterized guard that
-    ``enter_source_mode``/``enter_target_mode``/``create_control_rig`` would
+    ``set_source``/``start_preview``/``create_control_rig`` would
     otherwise raise on, so a missing characterization is treated as a
     recoverable state rather than an error: this runs ``setup_and_characterize``
     with the default profile and notifies the user, then lets the caller
@@ -755,16 +755,16 @@ def _stance_warning_message(binding: Any) -> Optional[str]:
     )
 
 
-def _enter_source_mode(model_root: Optional[str] = None):
+def _set_source(model_root: Optional[str] = None):
     root = model_root if model_root is not None else resolve_model_root(cmds_module=_cmds_module)
     if root is None:
         return None
     session = get_humanik_session()
-    _ensure_characterized(session, root, "enter_source_mode")
-    return session.enter_source_mode(root)
+    _ensure_characterized(session, root, "set_source")
+    return session.set_source(root)
 
 
-def _enter_target_mode(model_root: Optional[str] = None):
+def _start_preview(model_root: Optional[str] = None):
     """Start a TARGET preview after ownership/profile preflight; no confirmation (Phase B6).
 
     The ownership summary that used to gate a "Continue/Cancel" dialog is now
@@ -774,7 +774,7 @@ def _enter_target_mode(model_root: Optional[str] = None):
     if root is None:
         return None
     session = get_humanik_session()
-    _ensure_characterized(session, root, "enter_target_mode")
+    _ensure_characterized(session, root, "start_preview")
     report = session.inspect_target_ownership(root)
     diagnostics_fn = getattr(session, "diagnostics", None)
     lifecycle_diagnostics = diagnostics_fn() if callable(diagnostics_fn) else {}
@@ -794,7 +794,7 @@ def _enter_target_mode(model_root: Optional[str] = None):
             f"{row.get('node', '')}:{row.get('classification', '')}" for row in blockers
         )
         raise RuntimeError(f"HumanIK target preview blocked: {labels}")
-    result = session.enter_target_mode(root)
+    result = session.start_preview(root)
     _display_info(_target_preview_summary_message(root, report))
     return result
 
@@ -809,28 +809,28 @@ def _create_control_rig(model_root: Optional[str] = None):
     return session.create_control_rig(root)
 
 
-def _bake_to_mmd_rig(start=None, end=None):
+def _bake_to_mmd_rig(start_frame=None, end_frame=None):
     """Bake the active target preview; no confirmation (Phase B6, no configurable options)."""
     session = get_humanik_session()
-    result = session.bake_to_mmd_rig(start, end)
+    result = session.bake_to_mmd_rig(start_frame, end_frame)
     result_dict = result.to_dict() if hasattr(result, "to_dict") else dict(result)
     _display_info("HumanIK bake complete: " + json.dumps(result_dict, sort_keys=True))
     return result
 
 
-def _bake_to_control_rig(start=None, end=None):
+def _bake_to_control_rig(start_frame=None, end_frame=None):
     """Bake the active target Control Rig over an optional frame range."""
     session = get_humanik_session()
-    result = session.bake_to_control_rig(start, end)
+    result = session.bake_to_control_rig(start_frame, end_frame)
     result_dict = result.to_dict() if hasattr(result, "to_dict") else dict(result)
     _display_info("HumanIK Control Rig bake complete: " + json.dumps(result_dict, sort_keys=True))
     return result
 
 
-def _bake_from_control_rig(start=None, end=None):
+def _bake_from_control_rig(start_frame=None, end_frame=None):
     """Bake edited Control Rig output using the fail-safe MMD authoring path."""
     session = get_humanik_session()
-    result = session.bake_from_control_rig(start, end)
+    result = session.bake_from_control_rig(start_frame, end_frame)
     result_dict = result.to_dict() if hasattr(result, "to_dict") else dict(result)
     _display_info("HumanIK Bake From Control Rig complete: " + json.dumps(result_dict, sort_keys=True))
     return result
@@ -1056,8 +1056,8 @@ def _ui_exists(cmds, name):
 _ACTION_FUNCTIONS = {
     "open_humanik_editor": open_humanik_editor,
     "setup_and_characterize": setup_and_characterize,
-    "enter_source_mode": enter_source_mode,
-    "enter_target_mode": enter_target_mode,
+    "set_source": set_source,
+    "start_preview": start_preview,
     "create_control_rig": create_control_rig,
     "bake_to_mmd_rig": bake_to_mmd_rig,
     "bake_to_control_rig": bake_to_control_rig,

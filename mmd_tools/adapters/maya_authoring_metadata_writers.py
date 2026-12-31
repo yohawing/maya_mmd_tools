@@ -133,11 +133,11 @@ class BoneMetadataWriter:
         context.require_same_bindings(items, transaction["bone_bindings"], "bone")
         target_by_index = {item["index"]: item for item in items}
         for item in items:
-            node = item["binding_identity"]
+            node = item["maya_node"]
             context.set_string(node, ATTR_MMD_BONE_NAME, item["name"])
             context.set_string(node, ATTR_MMD_BONE_NAME_EN, item["name_english"])
             context.set_scalar(node, ATTR_MMD_BONE_PARENT_INDEX, item["parent_index"])
-            context.set_vector(node, ATTR_MMD_PMX_REST_POSITION, item["rest_position"])
+            context.set_vector(node, ATTR_MMD_PMX_REST_POSITION, item["pmx_rest_position"])
             context.set_scalar(node, ATTR_MMD_DEFORM_LAYER, item["transform_layer"])
             context.set_scalar(node, ATTR_MMD_BONE_FLAGS, item["flags"])
             context.write_optional_bone_reference(
@@ -200,11 +200,11 @@ class BoneMetadataWriter:
             )
             if item["ik_target_index"] is not None:
                 context.set_optional_scalar(node, ATTR_MMD_IK_LOOP, item["ik_loop_count"], "long")
-            if item["ik_target_index"] is not None and item["ik_limit_radian"] is not None:
+            if item["ik_target_index"] is not None and item["ik_limit_radians"] is not None:
                 context.set_optional_scalar(
                     node,
                     ATTR_MMD_IK_LIMIT_ANGLE,
-                    item["ik_limit_radian"],
+                    item["ik_limit_radians"],
                     "double",
                 )
             if item["ik_target_index"] is not None:
@@ -249,7 +249,7 @@ class MaterialMetadataWriter:
                     f"material {item['index']} texture path changes require a binding transaction: {changed_paths!r}"
                 )
         for item in items:
-            node = item["binding_identity"]
+            node = item["maya_node"]
             context.set_string(node, ATTR_MMD_MATERIAL_NAME, item["name"])
             context.set_string(node, ATTR_MMD_MATERIAL_NAME_EN, item["name_english"])
             context.set_vector(node, ATTR_MMD_DIFFUSE_COLOR, item["diffuse"][:3])
@@ -288,7 +288,7 @@ class MorphMetadataWriter:
                         f"morph {item['index']} {field} changes require a binding transaction"
                     )
         for item in items:
-            node = item["binding_identity"]
+            node = item["maya_node"]
             context.set_string(node, "mmd_morph_name", item["name"])
             context.set_string(node, "mmd_morph_name_en", item["name_english"])
             context.set_scalar(node, "mmd_morph_panel", item["panel"])

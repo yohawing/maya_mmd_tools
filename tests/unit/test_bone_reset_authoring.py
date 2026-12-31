@@ -4,26 +4,26 @@ from dataclasses import replace
 
 import pytest
 
-from mmd_tools.adapters.maya_model_authoring_coordinator import (
-    MayaModelAuthoringCoordinator,
-    MayaModelAuthoringCoordinatorError,
+from mmd_tools.model_editor import (
+    ModelEditor,
+    ModelEditorError,
 )
 from mmd_tools.core.bone_authoring import BoneResetPlan, make_bone_reset_plan
-from mmd_tools.core.model_authoring_spec import (
+from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
-    MmdModelAuthoringSpec,
     MmdModelSpec,
+    MmdModelInfo,
 )
 from mmd_tools.adapters.maya_bone_authoring import plan_bone_reset
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
-def _spec() -> MmdModelAuthoringSpec:
-    return MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
-        bones=(MmdBoneSpec("root", index=0, binding_identity="|root|joint"),),
-        materials=(MmdMaterialSpec("Material", index=0, binding_identity="mat"),),
+def _spec() -> MmdModelSpec:
+    return MmdModelSpec(
+        model=MmdModelInfo("Model"),
+        bones=(MmdBoneSpec("root", index=0, maya_node="|root|joint"),),
+        materials=(MmdMaterialSpec("Material", index=0, maya_node="mat"),),
     )
 
 
@@ -40,7 +40,7 @@ class _Backend:
 
     def rebase_write_bindings(self, _root, target):
         self.events.append("rebase")
-        assert {b.binding_identity for b in self.scene.bones} == {b.binding_identity for b in target.bones}
+        assert {b.maya_node for b in self.scene.bones} == {b.maya_node for b in target.bones}
 
     def apply_model_metadata(self, *_args):
         self.events.append("model")
@@ -162,7 +162,7 @@ class _Bones:
     def plan_bone_reset(self, _root, current, _cmds, **_kwargs):
         target = replace(
             current,
-            bones=(replace(current.bones[0], rest_position=(1.0, 2.0, -3.0)),),
+            bones=(replace(current.bones[0], pmx_rest_position=(1.0, 2.0, -3.0)),),
         )
         return BoneResetPlan(
             current_spec=current,
@@ -226,7 +226,7 @@ class _BrokenIdentityAdapter(_DerivedSceneAdapter):
 
 
 def _coordinator(backend, bones):
-    return MayaModelAuthoringCoordinator(
+    return ModelEditor(
         _Metadata(backend), backend, _Materials(), _Cmds(),
         bone_api=bones,
     )
@@ -236,7 +236,7 @@ def test_reset_uses_one_structural_transaction_and_one_rebase():
     backend = _Backend(_spec())
     bones = _Bones(backend)
     result = _coordinator(backend, bones).reset_bones("|root", bones.plan_bone_reset("|root", backend.scene, _Cmds()))
-    assert result.bones[0].rest_position == (1.0, 2.0, -3.0)
+    assert result.bones[0].pmx_rest_position == (1.0, 2.0, -3.0)
     assert bones.events == ["reset"]
     assert backend.events.count("begin") == 1
     assert backend.events.count("rebase") == 1
@@ -248,21 +248,21 @@ def test_reset_rejects_stale_plan_without_opening_transaction():
     bones = _Bones(backend)
     coordinator = _coordinator(backend, bones)
     plan = coordinator.plan_bone_reset("|root")
-    backend.scene = replace(backend.scene, model=MmdModelSpec("Changed"))
-    with pytest.raises(MayaModelAuthoringCoordinatorError, match="stale"):
+    backend.scene = replace(backend.scene, model=MmdModelInfo("Changed"))
+    with pytest.raises(ModelEditorError, match="stale"):
         coordinator.reset_bones("|root", plan)
     assert backend.events == []
 
 
 def test_core_plan_blocks_referenced_removal_before_target():
-    spec = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
+    spec = MmdModelSpec(
+        model=MmdModelInfo("Model"),
         bones=(
-            MmdBoneSpec("a", index=0, connect_bone_index=1, flags=8, binding_identity="a"),
-            MmdBoneSpec("b", index=1, binding_identity="b"),
+            MmdBoneSpec("a", index=0, connect_bone_index=1, flags=8, maya_node="a"),
+            MmdBoneSpec("b", index=1, maya_node="b"),
         ),
     )
-    plan = make_bone_reset_plan(spec, (replace(spec.bones[0], rest_position=(1.0, 0.0, 0.0)),))
+    plan = make_bone_reset_plan(spec, (replace(spec.bones[0], pmx_rest_position=(1.0, 0.0, 0.0)),))
     assert not plan.is_valid
     assert plan.target_spec is None
 
@@ -273,29 +273,29 @@ def test_structural_failure_rolls_back_and_preserves_original_fingerprint():
     bones = _Bones(backend)
     coordinator = _coordinator(backend, bones)
     original = backend.scene.fingerprint()
-    with pytest.raises(MayaModelAuthoringCoordinatorError):
+    with pytest.raises(ModelEditorError):
         coordinator.reset_bones("|root", coordinator.plan_bone_reset("|root"))
     assert backend.events.count("rollback") == 1
     assert backend.scene.fingerprint() == original
 
 
 def test_plan_adds_descendant_updates_rest_and_compacts_indices():
-    current = MmdModelAuthoringSpec(
-        model=MmdModelSpec("Model"),
-        bones=(MmdBoneSpec("existing", index=2, binding_identity="existing"),),
+    current = MmdModelSpec(
+        model=MmdModelInfo("Model"),
+        bones=(MmdBoneSpec("existing", index=2, maya_node="existing"),),
     )
     plan = make_bone_reset_plan(
         current,
         (
-            MmdBoneSpec("new", rest_position=(3.0, 4.0, 5.0), binding_identity="new"),
-            replace(current.bones[0], rest_position=(1.0, 2.0, 3.0)),
+            MmdBoneSpec("new", pmx_rest_position=(3.0, 4.0, 5.0), maya_node="new"),
+            replace(current.bones[0], pmx_rest_position=(1.0, 2.0, 3.0)),
         ),
         requested_order=("existing",),
     )
     assert plan.is_valid
     assert plan.added_bindings == ("new",)
     assert [bone.index for bone in plan.target_spec.bones] == [0, 1]
-    assert plan.target_spec.bones[0].rest_position == (1.0, 2.0, 3.0)
+    assert plan.target_spec.bones[0].pmx_rest_position == (1.0, 2.0, 3.0)
 
 
 @pytest.mark.parametrize("marked", [True, False])

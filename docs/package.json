@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "api": "python ../tools/docs_api_reference.py",
+    "predev": "npm run api",
+    "prebuild": "npm run api",
+    "precheck": "npm run api",
     "dev": "blume dev",
     "dev:host": "blume dev --host=0.0.0.0",
     "build": "blume build",

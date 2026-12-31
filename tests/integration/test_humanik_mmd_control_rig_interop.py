@@ -30,7 +30,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
     read_mmd_control_rig_metadata,
 )
 from mmd_tools.core.mmd_control_rig_motion import (
-    enter_mmd_control_rig_edit,
+    activate_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
 )
 from mmd_tools.io.mmd_importer import import_mmd_file
@@ -107,7 +107,7 @@ class TestHumanIkMmdControlRigInterop(MayaTestBase):
         """Use the real transition, with a 2026 basis-safe fallback."""
         maya_major = str(cmds.about(version=True)).split(".", 1)[0]
         try:
-            enter_mmd_control_rig_edit(self.root)
+            activate_mmd_control_rig(self.root)
         except MmdControlRigBuildError:
             if maya_major != "2026":
                 raise

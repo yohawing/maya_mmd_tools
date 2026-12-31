@@ -1,7 +1,7 @@
 """Maya 2024 Citlali HumanIK setup/restore regression gate.
 
 Imports the ASCII-path Citlali PMX fixture through the production importer and
-runs :class:`HumanIkFrontendSession` setup/characterize.  The report preserves
+runs :class:`HumanIkSession` setup/characterize.  The report preserves
 rotate, jointOrient, and JO-aware skin-product restore evidence when the strict
 transaction fails.
 """
@@ -125,9 +125,9 @@ def main() -> int:
 
         resolved = resolve_scene_humanik_assignments(root, cmds_module=cmds)
         before_state = _transform_snapshot(resolved.assignments)
-        from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
+        from mmd_tools.core.humanik_session import HumanIkSession
 
-        session = HumanIkFrontendSession()
+        session = HumanIkSession()
         try:
             binding = session.setup_and_characterize(root, profile=args.profile)
         except Exception as error:

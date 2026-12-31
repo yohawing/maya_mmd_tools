@@ -180,7 +180,7 @@ class TestPmdImporter(MayaTestBase):
             vmd_path,
             options={
                 "target_model": root,
-                "bake_mode": False,
+                "bake_motion": False,
             },
         )
         self.assertTrue(result, "VMD import failed for imported PMD model")

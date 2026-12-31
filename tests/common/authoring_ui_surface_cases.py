@@ -7,6 +7,7 @@ import importlib
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, Mapping, Tuple
+from unittest.mock import patch
 
 from mmd_tools.ui.qt_compat import (
     QAbstractSpinBox,
@@ -289,10 +290,12 @@ def _prepare_surface(window: Any, surface: Mapping[str, Any], widget: QWidget) -
         view.set_physics_details_enabled(True)
         window.physics_presenter._set_apply_reset_enabled(True)
         if surface["id"] == "physics.enable_physics":
-            presenter = window.physics_presenter
-            presenter._find_physics_world_shape = lambda: "|matrixWorld|matrixWorldShape"
-            presenter._world_solvers = lambda _world: ("matrixSolver",)
-            presenter._sync_physics_enable_checkbox()
+            with patch.multiple(
+                "mmd_tools.core.physics",
+                find_physics_world_shape=lambda _root: "|matrixWorld|matrixWorldShape",
+                world_solvers=lambda _root, _world: ("matrixSolver",),
+            ):
+                window.physics_presenter._sync_physics_enable_checkbox()
     elif tab == "settings":
         window.settings_presenter._refresh_dev_tools_visibility(True)
 

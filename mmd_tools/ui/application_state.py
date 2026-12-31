@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from ..core.logger import get_logger
-from ..services.scene_model_service import SceneModelService
+from ..scene import SceneModels
 from .qt_compat import QObject, Signal
 
 logger = get_logger(__name__)
@@ -38,7 +38,7 @@ class ApplicationState(QObject):
 
     def __init__(self, scene_model_service=None):
         super().__init__()
-        self._scene_model_service = scene_model_service if scene_model_service is not None else SceneModelService()
+        self._scene_model_service = scene_model_service if scene_model_service is not None else SceneModels()
         self._current_model_root = None
         self._available_models = []
         self._model_info_cache = {}  # モデル情報のキャッシュ
@@ -135,7 +135,7 @@ class ApplicationState(QObject):
 
         try:
             old_models = self._available_models.copy()
-            self._available_models = self._scene_model_service.list_mmd_models()
+            self._available_models = self._scene_model_service.list_model_roots()
 
             if old_models != self._available_models:
                 logger.debug(f"Model list updated: {len(self._available_models)} models found")
@@ -168,7 +168,7 @@ class ApplicationState(QObject):
         old_generation = self._refresh_generation
         self.clear_cache()
         try:
-            models = list(self._scene_model_service.list_mmd_models())
+            models = list(self._scene_model_service.list_model_roots())
         except Exception as exc:
             logger.error("Failed to refresh model list: %s", exc, exc_info=True)
             self._available_models = old_models
@@ -208,7 +208,7 @@ class ApplicationState(QObject):
             replacement = None
             if models:
                 try:
-                    replacement = self._scene_model_service.resolve_model_from_selection(models)
+                    replacement = self._scene_model_service.get_selected_model_root(models)
                 except Exception:
                     logger.debug("Could not resolve model from Maya selection", exc_info=True)
                 replacement = replacement or models[0]
@@ -234,7 +234,7 @@ class ApplicationState(QObject):
 
     def select_model_from_maya_selection(self):
         """Mayaの選択からモデルを推測して選択"""
-        model_root = self._scene_model_service.resolve_model_from_selection(self._available_models)
+        model_root = self._scene_model_service.get_selected_model_root(self._available_models)
         if not model_root:
             return False
 

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from mmd_tools.core.humanik_bake import HumanIkBakeResult
 from mmd_tools.core.humanik_control_rig import HumanIkControlRigBakeResult
-from mmd_tools.core.humanik_frontend import REASON_NOT_CHARACTERIZED
+from mmd_tools.core.humanik_session import REASON_NOT_CHARACTERIZED
 from mmd_tools.ui import humanik_menu_actions as actions
 
 
@@ -50,12 +50,12 @@ class _FakeSession:
         self.calls.append(("setup_and_characterize", root, kwargs))
         return {"modelRoot": root}
 
-    def enter_source_mode(self, root):
-        self.calls.append(("enter_source_mode", root))
+    def set_source(self, root):
+        self.calls.append(("set_source", root))
         return root
 
-    def enter_target_mode(self, root):
-        self.calls.append(("enter_target_mode", root))
+    def start_preview(self, root):
+        self.calls.append(("start_preview", root))
         return root
 
     def create_control_rig(self, root):
@@ -85,8 +85,8 @@ class _FakeSession:
         self.calls.append(("disconnect_retarget",))
         return True
 
-    def enter_external_source_mode(self, character):
-        self.calls.append(("enter_external_source_mode", character))
+    def set_external_source(self, character):
+        self.calls.append(("set_external_source", character))
         return {"character": character, "external": True, "locked": True}
 
     def list_source_candidates(self):
@@ -101,8 +101,8 @@ class _FakeSession:
         self.calls.append(("describe_frontend_state", model_root))
         return {
             "actions": {
-                "enter_source_mode": {"reasonCode": None},
-                "enter_target_mode": {"reasonCode": None},
+                "set_source": {"reasonCode": None},
+                "start_preview": {"reasonCode": None},
                 "create_control_rig": {"reasonCode": None},
             }
         }
@@ -121,7 +121,7 @@ class _FakeModelService:
     def object_exists(self, node):
         return bool(node)
 
-    def list_mmd_models(self):
+    def list_model_roots(self):
         return list(self.models)
 
 
@@ -219,7 +219,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
         menu_call.kwargs["command"]("ignored")
         self.assertEqual(calls, ["open_humanik_editor"])
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_model_resolution_uses_selected_root_only(self):
         _FakeModelService.models = ["|selected_root"]
         _FakeModelService.selected_parent = {"|selected|joint": "|selected_root"}
@@ -231,7 +231,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Select an MMD model root"):
             actions.resolve_model_root(cmds_module=self.cmds)
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_model_resolution_rejects_ambiguous_selection_and_unresolved_selection(self):
         _FakeModelService.models = ["|a_root", "|b_root"]
         _FakeModelService.selected_parent = {
@@ -247,7 +247,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Select an MMD model root"):
             actions.resolve_model_root(cmds_module=self.cmds)
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_model_resolution_auto_adopts_the_single_scene_model_without_a_dialog(self):
         _FakeModelService.models = ["|model_root"]
         _FakeModelService.selected_parent = {}
@@ -258,7 +258,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
         self.assertEqual(actions.resolve_model_root(cmds_module=self.cmds), "|model_root")
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_model_resolution_shows_picker_dialog_for_multiple_scene_models(self):
         _FakeModelService.models = ["|model_a", "|model_b"]
         _FakeModelService.selected_parent = {}
@@ -274,7 +274,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
         self.assertEqual(actions.resolve_model_root(cmds_module=self.cmds), "|model_b")
         self.assertEqual(dialog["button"], ["model_a", "model_b", "Cancel"])
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_model_resolution_picker_cancel_returns_none_without_error(self):
         _FakeModelService.models = ["|model_a", "|model_b"]
         _FakeModelService.selected_parent = {}
@@ -288,17 +288,17 @@ class TestHumanIkMenuActions(unittest.TestCase):
         self.assertIn("cancelled", display_info.call_args.args[0])
 
     @patch.object(actions, "resolve_model_root", return_value="|model_root")
-    def test_enter_source_mode_auto_characterizes_when_not_characterized(self, resolve):
+    def test_set_source_auto_characterizes_when_not_characterized(self, resolve):
         class UncharacterizedSession(_FakeSession):
             def describe_frontend_state(self, model_root=None):
                 self.calls.append(("describe_frontend_state", model_root))
-                return {"actions": {"enter_source_mode": {"reasonCode": REASON_NOT_CHARACTERIZED}}}
+                return {"actions": {"set_source": {"reasonCode": REASON_NOT_CHARACTERIZED}}}
 
         session = UncharacterizedSession()
         actions.set_humanik_session(session)
 
         with patch.object(actions, "_display_info") as display_info:
-            result = actions.enter_source_mode()
+            result = actions.set_source()
 
         self.assertEqual(result, "|model_root")
         self.assertIn(
@@ -309,15 +309,15 @@ class TestHumanIkMenuActions(unittest.TestCase):
             ),
             session.calls,
         )
-        self.assertIn(("enter_source_mode", "|model_root"), session.calls)
+        self.assertIn(("set_source", "|model_root"), session.calls)
         display_info.assert_called_once()
         self.assertIn("auto-characterizing", display_info.call_args.args[0])
         self.assertIn("Full", display_info.call_args.args[0])
 
     @patch.object(actions, "resolve_model_root", return_value="|model_root")
-    def test_enter_source_mode_skips_auto_characterize_when_already_characterized(self, resolve):
+    def test_set_source_skips_auto_characterize_when_already_characterized(self, resolve):
         with patch.object(actions, "_display_info") as display_info:
-            actions.enter_source_mode()
+            actions.set_source()
 
         self.assertNotIn(
             (
@@ -330,15 +330,15 @@ class TestHumanIkMenuActions(unittest.TestCase):
         display_info.assert_not_called()
 
     @patch.object(actions, "resolve_model_root", return_value="|model_root")
-    def test_enter_target_mode_auto_characterizes_when_not_characterized(self, resolve):
+    def test_start_preview_auto_characterizes_when_not_characterized(self, resolve):
         class UncharacterizedSession(_FakeSession):
             def describe_frontend_state(self, model_root=None):
-                return {"actions": {"enter_target_mode": {"reasonCode": REASON_NOT_CHARACTERIZED}}}
+                return {"actions": {"start_preview": {"reasonCode": REASON_NOT_CHARACTERIZED}}}
 
         session = UncharacterizedSession()
         actions.set_humanik_session(session)
 
-        result = actions.enter_target_mode()
+        result = actions.start_preview()
 
         self.assertEqual(result, "|model_root")
         self.assertIn(
@@ -349,7 +349,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
             ),
             session.calls,
         )
-        self.assertIn(("enter_target_mode", "|model_root"), session.calls)
+        self.assertIn(("start_preview", "|model_root"), session.calls)
 
     @patch.object(actions, "resolve_model_root", return_value="|model_root")
     def test_create_control_rig_auto_characterizes_when_not_characterized(self, resolve):
@@ -552,9 +552,9 @@ class TestHumanIkMenuActions(unittest.TestCase):
             "blockers": [{"node": "physics", "classification": "physics_blocker"}],
         }
 
-        self.assertIsNone(actions.enter_target_mode())
+        self.assertIsNone(actions.start_preview())
         self.assertTrue(any("blocked" in message for message in self._errors))
-        self.assertNotIn(("enter_target_mode", "|model_root"), self.session.calls)
+        self.assertNotIn(("start_preview", "|model_root"), self.session.calls)
 
     @patch.object(actions, "resolve_model_root", return_value="|model_root")
     def test_target_profile_mismatch_is_rejected_before_confirmation(self, resolve):
@@ -571,9 +571,9 @@ class TestHumanIkMenuActions(unittest.TestCase):
             AssertionError("confirmation should not be shown")
         )
 
-        self.assertIsNone(actions.enter_target_mode())
+        self.assertIsNone(actions.start_preview())
         self.assertTrue(any("profile mismatch" in message for message in self._errors))
-        self.assertNotIn(("enter_target_mode", "|model_root"), self.session.calls)
+        self.assertNotIn(("start_preview", "|model_root"), self.session.calls)
 
     @patch.object(actions, "resolve_model_root", return_value="|model_root")
     def test_target_mode_starts_immediately_without_a_confirmation_dialog(self, resolve):
@@ -584,9 +584,9 @@ class TestHumanIkMenuActions(unittest.TestCase):
             AssertionError("no dialog should be shown for Enter Target Mode")
         )
 
-        self.assertEqual(actions.enter_target_mode(), "|model_root")
+        self.assertEqual(actions.start_preview(), "|model_root")
         self.assertIn(("inspect_target_ownership", "|model_root"), self.session.calls)
-        self.assertIn(("enter_target_mode", "|model_root"), self.session.calls)
+        self.assertIn(("start_preview", "|model_root"), self.session.calls)
 
     def test_bake_actions_forward_optional_endpoints_without_confirmation(self):
         actions._confirm_dialog = lambda **kwargs: (_ for _ in ()).throw(
@@ -597,9 +597,9 @@ class TestHumanIkMenuActions(unittest.TestCase):
                 action = getattr(actions, name)
                 action()
                 self.assertIn((name, None, None), self.session.calls)
-                action(start=0, end=10)
+                action(start_frame=0, end_frame=10)
                 self.assertIn((name, 0, 10), self.session.calls)
-                action(end=9)
+                action(end_frame=9)
                 self.assertIn((name, None, 9), self.session.calls)
         self.cmds.playbackOptions.assert_not_called()
 
@@ -645,8 +645,8 @@ class TestHumanIkMenuActions(unittest.TestCase):
     def test_selection_free_model_actions_report_error_without_session_mutation(self):
         for function in (
             actions.setup_and_characterize,
-            actions.enter_source_mode,
-            actions.enter_target_mode,
+            actions.set_source,
+            actions.start_preview,
             actions.create_control_rig,
         ):
             function()
@@ -681,13 +681,13 @@ class TestHumanIkMenuActions(unittest.TestCase):
         with patch.object(actions, "resolve_model_root") as resolve:
             resolve.side_effect = AssertionError("resolve_model_root must not be called")
             self.assertTrue(actions.create_control_rig(model_root="|explicit_root"))
-            actions.enter_source_mode(model_root="|explicit_root")
-            actions.enter_target_mode(model_root="|explicit_root")
+            actions.set_source(model_root="|explicit_root")
+            actions.start_preview(model_root="|explicit_root")
             actions.setup_and_characterize(model_root="|explicit_root")
         resolve.assert_not_called()
         self.assertIn(("create_control_rig", "|explicit_root"), self.session.calls)
-        self.assertIn(("enter_source_mode", "|explicit_root"), self.session.calls)
-        self.assertIn(("enter_target_mode", "|explicit_root"), self.session.calls)
+        self.assertIn(("set_source", "|explicit_root"), self.session.calls)
+        self.assertIn(("start_preview", "|explicit_root"), self.session.calls)
         self.assertIn(
             (
                 "setup_and_characterize",
@@ -705,7 +705,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
     # -- HUMANIK-FRONTEND-1 Phase B4: list_scene_mmd_models ------------------
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_list_scene_mmd_models_returns_sorted_scene_roots(self):
         _FakeModelService.models = ["|b_root", "|a_root"]
         self.assertEqual(
@@ -714,10 +714,10 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
     def test_list_scene_mmd_models_fails_soft_to_empty_list(self):
         cmds = MagicMock()
-        with patch.object(actions, "SceneModelService", side_effect=RuntimeError("boom")):
+        with patch.object(actions, "SceneModels", side_effect=RuntimeError("boom")):
             self.assertEqual(actions.list_scene_mmd_models(cmds_module=cmds), [])
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_list_characterized_mmd_models_filters_by_scene_hik_connection(self):
         _FakeModelService.models = ["|ready_root", "|plain_root"]
         with patch.object(
@@ -731,7 +731,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
         self.assertEqual(result, ["|ready_root"])
 
-    @patch.object(actions, "SceneModelService", _FakeModelService)
+    @patch.object(actions, "SceneModels", _FakeModelService)
     def test_list_characterized_mmd_models_excludes_query_failures(self):
         _FakeModelService.models = ["|broken_root"]
         with patch.object(
@@ -751,15 +751,15 @@ class TestHumanIkMenuActions(unittest.TestCase):
         result = actions.connect_retarget("|source_root", "|target_root")
 
         self.assertEqual(result, "|target_root")
-        source_index = self.session.calls.index(("enter_source_mode", "|source_root"))
-        target_index = self.session.calls.index(("enter_target_mode", "|target_root"))
+        source_index = self.session.calls.index(("set_source", "|source_root"))
+        target_index = self.session.calls.index(("start_preview", "|target_root"))
         self.assertLess(source_index, target_index)
 
     def test_connect_retarget_rejects_identical_source_and_target(self):
         actions.connect_retarget("|same_root", "|same_root")
 
         self.assertTrue(any("must differ" in message for message in self._errors))
-        self.assertNotIn(("enter_source_mode", "|same_root"), self.session.calls)
+        self.assertNotIn(("set_source", "|same_root"), self.session.calls)
 
     def test_connect_retarget_rejects_missing_models(self):
         actions.connect_retarget("", "|target_root")
@@ -769,7 +769,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
     def test_connect_retarget_stops_before_target_when_source_step_fails(self):
         class FailingSourceSession(_FakeSession):
-            def enter_source_mode(self, root):
+            def set_source(self, root):
                 raise RuntimeError("source failed")
 
         actions.set_humanik_session(FailingSourceSession())
@@ -779,7 +779,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
         self.assertIsNone(result)
         self.assertTrue(any("Enter Source Mode failed" in message for message in self._errors))
-        self.assertNotIn(("enter_target_mode", "|target_root"), self.session.calls)
+        self.assertNotIn(("start_preview", "|target_root"), self.session.calls)
 
     # -- HUMANIK-EXTERNAL-SOURCE-1 ES-3: external (non-MMD) HIK source ------
 
@@ -789,8 +789,8 @@ class TestHumanIkMenuActions(unittest.TestCase):
         result = actions.connect_retarget(("mmd", "|source_root"), "|target_root")
 
         self.assertEqual(result, "|target_root")
-        self.assertIn(("enter_source_mode", "|source_root"), self.session.calls)
-        self.assertNotIn(("enter_external_source_mode", "|source_root"), self.session.calls)
+        self.assertIn(("set_source", "|source_root"), self.session.calls)
+        self.assertNotIn(("set_external_source", "|source_root"), self.session.calls)
 
     def test_connect_retarget_external_skips_auto_characterize_of_the_source(self):
         self.cmds.listConnections.return_value = []
@@ -798,11 +798,11 @@ class TestHumanIkMenuActions(unittest.TestCase):
         result = actions.connect_retarget(("external", "MocapChar"), "|target_root")
 
         self.assertEqual(result, "|target_root")
-        self.assertIn(("enter_external_source_mode", "MocapChar"), self.session.calls)
-        self.assertNotIn(("enter_source_mode", "MocapChar"), self.session.calls)
+        self.assertIn(("set_external_source", "MocapChar"), self.session.calls)
+        self.assertNotIn(("set_source", "MocapChar"), self.session.calls)
         # No dialog is shown when there is no existing animation to warn about.
-        source_index = self.session.calls.index(("enter_external_source_mode", "MocapChar"))
-        target_index = self.session.calls.index(("enter_target_mode", "|target_root"))
+        source_index = self.session.calls.index(("set_external_source", "MocapChar"))
+        target_index = self.session.calls.index(("start_preview", "|target_root"))
         self.assertLess(source_index, target_index)
 
     def test_connect_retarget_external_rejects_missing_character(self):
@@ -835,7 +835,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
         self.cmds.undoInfo.assert_any_call(openChunk=True)
         self.cmds.delete.assert_called_once_with(["curveA", "curveB"])
         self.cmds.undoInfo.assert_any_call(closeChunk=True)
-        self.assertIn(("enter_external_source_mode", "MocapChar"), session.calls)
+        self.assertIn(("set_external_source", "MocapChar"), session.calls)
 
     def test_connect_retarget_external_connect_anyway_keeps_existing_animation(self):
         class SessionWithJoints(_FakeSession):
@@ -851,7 +851,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
         self.assertEqual(result, "|target_root")
         self.cmds.delete.assert_not_called()
-        self.assertIn(("enter_external_source_mode", "MocapChar"), session.calls)
+        self.assertIn(("set_external_source", "MocapChar"), session.calls)
 
     def test_connect_retarget_external_cancel_on_existing_animation_stops(self):
         class SessionWithJoints(_FakeSession):
@@ -867,7 +867,7 @@ class TestHumanIkMenuActions(unittest.TestCase):
 
         self.assertIsNone(result)
         self.cmds.delete.assert_not_called()
-        self.assertNotIn(("enter_external_source_mode", "MocapChar"), session.calls)
+        self.assertNotIn(("set_external_source", "MocapChar"), session.calls)
 
     def test_connect_retarget_mmd_source_never_scans_for_existing_animation(self):
         # ES-3: "MMD source connection keeps current behavior" -- the
@@ -880,14 +880,14 @@ class TestHumanIkMenuActions(unittest.TestCase):
         self.assertEqual(result, "|target_root")
         self.cmds.delete.assert_not_called()
 
-    def test_enter_external_source_mode_dispatches_to_the_session(self):
-        result = actions.enter_external_source_mode("MocapChar")
+    def test_set_external_source_dispatches_to_the_session(self):
+        result = actions.set_external_source("MocapChar")
 
         self.assertEqual(result, {"character": "MocapChar", "external": True, "locked": True})
-        self.assertIn(("enter_external_source_mode", "MocapChar"), self.session.calls)
+        self.assertIn(("set_external_source", "MocapChar"), self.session.calls)
 
-    def test_enter_external_source_mode_requires_a_character(self):
-        result = actions.enter_external_source_mode("")
+    def test_set_external_source_requires_a_character(self):
+        result = actions.set_external_source("")
 
         self.assertIsNone(result)
         self.assertTrue(any("requires a character" in message for message in self._errors))

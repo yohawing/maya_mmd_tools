@@ -51,7 +51,7 @@ class TestVmdRuntimeBakeStrategy(unittest.TestCase):
             pmx_path=None,
             has_runtime=True,
             runtime_available=lambda: True,
-            bake_mode=True,
+            bake_motion=True,
         )
 
         self.assertTrue(strategy.use_runtime_bake)
@@ -64,7 +64,7 @@ class TestVmdRuntimeBakeStrategy(unittest.TestCase):
             pmx_path="model.pmx",
             has_runtime=True,
             runtime_available=lambda: True,
-            bake_mode=True,
+            bake_motion=True,
             path_exists=lambda path: path == "model.pmx",
         )
 
@@ -78,7 +78,7 @@ class TestVmdRuntimeBakeStrategy(unittest.TestCase):
             pmx_path=None,
             has_runtime=True,
             runtime_available=lambda: True,
-            bake_mode=False,
+            bake_motion=False,
         )
 
         self.assertFalse(strategy.use_runtime_bake)
@@ -91,7 +91,7 @@ class TestVmdRuntimeBakeStrategy(unittest.TestCase):
             pmx_path=None,
             has_runtime=True,
             runtime_available=lambda: False,
-            bake_mode=True,
+            bake_motion=True,
         )
 
         self.assertFalse(strategy.use_runtime_bake)
@@ -104,7 +104,7 @@ class TestVmdRuntimeBakeStrategy(unittest.TestCase):
             pmx_path="model.pmd",
             has_runtime=True,
             runtime_available=lambda: True,
-            bake_mode=True,
+            bake_motion=True,
             path_exists=lambda _path: True,
         )
 

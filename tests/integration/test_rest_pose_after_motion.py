@@ -13,7 +13,7 @@ from mmd_tools.converters.vmd_import_state import (
 )
 from mmd_tools.converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.core.pose_authoring import resolve_uncontrolled_pose_plugs
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
@@ -77,7 +77,7 @@ class TestRestPoseAfterMotion(MayaTestBase):
         root = cmds.ls("*.mmd_model_name", objectsOnly=True, long=True)[0]
         import_mmd_file(
             str(DATA / "yw_test_model_control_rig_vmd.vmd"),
-            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_mode": False, "target_model": root},
+            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_motion": False, "target_model": root},
         )
         proxied = [
             destination
@@ -111,10 +111,10 @@ class TestRestPoseAfterMotion(MayaTestBase):
         joints = cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True)
         rest = {joint: cmds.xform(joint, query=True, worldSpace=True, matrix=True) for joint in joints}
         build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         import_mmd_file(
             str(DATA / "yw_test_model_control_rig_vmd.vmd"),
-            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_mode": False, "target_model": root},
+            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_motion": False, "target_model": root},
         )
         plugs = resolve_uncontrolled_pose_plugs(root, cmds)
         ankles = [joint for joint, inputs in plugs.items() if "inputRotateElement" in inputs[0]]

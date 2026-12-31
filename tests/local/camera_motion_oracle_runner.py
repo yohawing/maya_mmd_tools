@@ -180,7 +180,7 @@ def _camera_keyframes(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return []
 
 
-def _import_camera(vmd_path: Path, *, bake_mode: bool) -> str:
+def _import_camera(vmd_path: Path, *, bake_motion: bool) -> str:
     from mmd_tools.core.vmd_data import VmdData
     from mmd_tools.converters.vmd_converter import VmdConverter
 
@@ -191,7 +191,7 @@ def _import_camera(vmd_path: Path, *, bake_mode: bool) -> str:
     converter.use_animation_layers = False
     if not converter.convert(
         vmd_data,
-        bake_mode=bake_mode,
+        bake_motion=bake_motion,
         vmd_bytes=vmd_bytes,
         scene_animation_only=True,
     ):
@@ -756,10 +756,10 @@ def _run_parity_vmd(vmd_path: Path, args: argparse.Namespace) -> dict[str, Any]:
         result.update({"status": "skipped", "reason": "camera VMD has no camera frames"})
         return result
 
-    sparse_camera = _import_camera(vmd_path, bake_mode=False)
+    sparse_camera = _import_camera(vmd_path, bake_motion=False)
     rig_structure = _check_sparse_camera_rig_structure(sparse_camera)
     sparse_states = {frame: _maya_camera_state(sparse_camera, frame) for frame in frames}
-    bake_camera = _import_camera(vmd_path, bake_mode=True)
+    bake_camera = _import_camera(vmd_path, bake_motion=True)
     bake_states = {frame: _maya_camera_state(bake_camera, frame) for frame in frames}
     drift_rows = _parity_drift_rows(frames, set(frame_numbers), sparse_states, bake_states)
     drift_summary = _summarize_parity_drift(drift_rows)
@@ -872,7 +872,7 @@ def _run_case(manifest_dir: Path, case: dict[str, Any], args: argparse.Namespace
     modes = ["sparse", "bake"] if args.mode == "both" else [args.mode]
     failed = False
     for mode in modes:
-        camera = _import_camera(vmd_path, bake_mode=(mode == "bake"))
+        camera = _import_camera(vmd_path, bake_motion=(mode == "bake"))
         mode_checks: dict[str, Any] = {}
         if keyframes:
             mode_checks["keyframes"] = _compare_keyframes(camera, keyframes, mode=mode, epsilon=epsilon)

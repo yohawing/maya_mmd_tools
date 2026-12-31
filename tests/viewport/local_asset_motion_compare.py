@@ -354,7 +354,7 @@ def _import_pmx_vmd(
     setup_rig: bool,
     setup_bone_orientation: bool,
     *,
-    bake_mode: bool,
+    bake_motion: bool,
 ) -> str:
     _repo_imports()
     from mmd_tools.core import settings
@@ -379,7 +379,7 @@ def _import_pmx_vmd(
         options={
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": bake_mode,
+            "bake_motion": bake_motion,
         },
     )
     if not ok:
@@ -452,7 +452,7 @@ def _run_case(
         vmd_path,
         setup_rig=False,
         setup_bone_orientation=False,
-        bake_mode=True,
+        bake_motion=True,
     )
     bake_vertices = _capture_vertices(root, frames)
 
@@ -461,7 +461,7 @@ def _run_case(
         vmd_path,
         setup_rig=True,
         setup_bone_orientation=True,
-        bake_mode=False,
+        bake_motion=False,
     )
     rig_vertices = _capture_vertices(root, frames)
     result["bake_vs_rig_mesh"] = _compare_frames(

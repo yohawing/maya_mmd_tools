@@ -122,9 +122,9 @@ def _semantic_topology(window, root):
     return {
         "root_type": cmds.nodeType(root),
         "registry_type": cmds.nodeType(registry),
-        "bone_types": [cmds.nodeType(item.binding_identity) for item in spec.bones],
-        "material_types": [cmds.nodeType(item.binding_identity) for item in spec.materials],
-        "morph_types": [cmds.nodeType(item.binding_identity) for item in spec.morphs],
+        "bone_types": [cmds.nodeType(item.maya_node) for item in spec.bones],
+        "material_types": [cmds.nodeType(item.maya_node) for item in spec.materials],
+        "morph_types": [cmds.nodeType(item.maya_node) for item in spec.morphs],
         "registry_members": categories,
         "mesh_shapes": len(cmds.listRelatives(root, allDescendents=True, type="mesh", fullPath=True) or []),
     }
@@ -386,13 +386,13 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
     def test_material_delete_confirmation_yes_deletes_only_hidden_identity(self):
         presenter, view, coordinator, identity = self._prepare_material_delete_fixture()
         before = coordinator.read_spec(self.root)
-        survivor = before.materials[0].binding_identity
+        survivor = before.materials[0].maya_node
         with patch.object(coordinator, "delete_material", wraps=coordinator.delete_material) as delete_action:
             self._drive_material_delete_confirmation(view.delete_btn, confirm=True)
             self.assertEqual(delete_action.call_count, 1)
         after = coordinator.read_spec(self.root)
-        self.assertNotIn(identity, tuple(item.binding_identity for item in after.materials))
-        self.assertIn(survivor, tuple(item.binding_identity for item in after.materials))
+        self.assertNotIn(identity, tuple(item.maya_node for item in after.materials))
+        self.assertIn(survivor, tuple(item.maya_node for item in after.materials))
         self.assertEqual(view.material_list.count(), 1)
         cmds.undo()
         self.assertEqual(coordinator.read_spec(self.root), before)
@@ -449,7 +449,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         cmds.xform(joint, translation=(0.0, 2.0, 0.0), worldSpace=True)
         cmds.select(joint, replace=True)
         registered = coordinator.register_selected_joint(self.root, joint)
-        self.assertEqual(registered.binding_identity, cmds.ls(joint, long=True)[0])
+        self.assertEqual(registered.maya_node, cmds.ls(joint, long=True)[0])
         presenter.load_bones()
         QApplication.processEvents()
         self.assertEqual(len(presenter.all_bones), 2)
@@ -482,20 +482,20 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         cmds.xform(joint, translation=(0.0, -2.0, 0.0), worldSpace=True)
         cmds.select(joint, replace=True)
         registered = coordinator.register_selected_joint(self.root, joint)
-        self.assertEqual(registered.binding_identity, cmds.ls(joint, long=True)[0])
+        self.assertEqual(registered.maya_node, cmds.ls(joint, long=True)[0])
         presenter.load_bones()
         QApplication.processEvents()
         self.assertEqual(len(presenter.all_bones), 3)
         self.assertEqual(len(presenter._registered_indices), 3)
-        bindings.append(registered.binding_identity)
+        bindings.append(registered.maya_node)
         return tuple(bindings)
 
     def _bone_maya_fingerprint(self):
         spec = self.window.authoring_composition.coordinator.read_spec(self.root)
         return {
-            bone.binding_identity: _node_footprint(bone.binding_identity)
+            bone.maya_node: _node_footprint(bone.maya_node)
             for bone in spec.bones
-            if bone.binding_identity
+            if bone.maya_node
         }
 
     def _emit_surface_witness(
@@ -596,7 +596,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
                     "interaction": (
                         f"Qt edit({selector}); QTest.mouseClick(objectName=boneApplyButton, Qt.LeftButton)"
                     ),
-                    "fired_action": "MayaModelAuthoringCoordinator.apply_bone_value_patch",
+                    "fired_action": "ModelEditor.update_bone",
                     "oracle": oracle,
                     "action_count": action_count,
                 },
@@ -640,7 +640,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
                     "interaction": (
                         f"Qt edit({selector}); QTest.mouseClick(objectName=boneApplyButton, Qt.LeftButton)"
                     ),
-                    "fired_action": "MayaModelAuthoringCoordinator.replace_bone_semantic",
+                    "fired_action": "ModelEditor.update_bone",
                     "oracle": oracle,
                     "action_count": action_count,
                 },
@@ -748,7 +748,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         # Import now authors standardSurface only.  Recreate a legacy DX11
         # material with the production replacement helpers.
         coordinator = self.window.authoring_composition.coordinator
-        standard = coordinator.read_spec(self.root).materials[0].binding_identity
+        standard = coordinator.read_spec(self.root).materials[0].maya_node
         destinations = {
             attr: cmds.listConnections(
                 f"{standard}.{attr}", source=False, destination=True, plugs=True
@@ -773,7 +773,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.material_list.setCurrentRow(0)
         QApplication.processEvents()
         material = self.window.authoring_composition.coordinator.read_spec(self.root).materials[0]
-        shader = material.binding_identity
+        shader = material.maya_node
         self.assertEqual(cmds.nodeType(shader), "dx11Shader")
         self.assertFalse(cmds.attributeQuery("baseColor", node=shader, exists=True))
         self.assertTrue(cmds.attributeQuery("DiffuseColorRGB", node=shader, exists=True))
@@ -1025,7 +1025,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         self.assertEqual(root_a.rsplit("|", 1)[-1], root_b.rsplit("|", 1)[-1])
 
         service = self.window.app_state.scene_model_service
-        available = service.list_mmd_models()
+        available = service.list_model_roots()
         self.assertIn(root_a, available)
         self.assertIn(root_b, available)
 
@@ -1036,8 +1036,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         self.window.app_state._available_models = list(available)
         self.window.app_state._current_model_root = root_a
         coordinator = composition.coordinator
-        binding_a = coordinator.read_spec(root_a).bones[0].binding_identity
-        binding_b = coordinator.read_spec(root_b).bones[0].binding_identity
+        binding_a = coordinator.read_spec(root_a).bones[0].maya_node
+        binding_b = coordinator.read_spec(root_b).bones[0].maya_node
         before_a = _canonical_payload(self.window, root_a)
         before_b = _canonical_payload(self.window, root_b)
         before_b_binding = _node_footprint(binding_b)
@@ -1118,7 +1118,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         selected = tuple(cmds.ls(selection=True, long=True) or ())
         self.assertEqual(selected, (second_identity,))
         self.assertEqual(self.window.app_state.current_model_root, self.root)
-        resolved_root = self.window.app_state.scene_model_service.resolve_model_from_selection(
+        resolved_root = self.window.app_state.scene_model_service.get_selected_model_root(
             (self.root,)
         )
         self.assertEqual(resolved_root, self.root)
@@ -1131,8 +1131,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         coordinator = self.window.authoring_composition.coordinator
         with patch.object(
             coordinator,
-            "apply_bone_value_patch",
-            wraps=coordinator.apply_bone_value_patch,
+            "update_bone",
+            wraps=coordinator.update_bone,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1175,8 +1175,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         QApplication.processEvents()
         bone_a = coordinator.read_spec(root_a).bones[0]
         bone_b = coordinator.read_spec(root_b).bones[0]
-        self.assertTrue(bone_a.binding_identity.startswith("|"))
-        self.assertTrue(bone_b.binding_identity.startswith("|"))
+        self.assertTrue(bone_a.maya_node.startswith("|"))
+        self.assertTrue(bone_b.maya_node.startswith("|"))
 
         def select_bone(root, binding):
             cmds.select(binding, replace=True)
@@ -1188,27 +1188,27 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
             self.assertEqual(presenter.current_bone, binding)
             self.assertEqual(tuple(cmds.ls(selection=True, long=True) or ()), (binding,))
 
-        select_bone(root_a, bone_a.binding_identity)
+        select_bone(root_a, bone_a.maya_node)
         before_a_name = bone_a.name_english
         pending_a_name = "Pending Model A Bone"
         view.bone_name_en_edit.setText(pending_a_name)
         QApplication.processEvents()
         self.assertTrue(presenter._has_pending_refresh_work())
 
-        select_bone(root_b, bone_b.binding_identity)
+        select_bone(root_b, bone_b.maya_node)
         before_b_name = bone_b.name_english
 
         def assert_b_routing():
             self.assertEqual(self.window.app_state.current_model_root, root_b)
-            self.assertEqual(presenter.current_bone, bone_b.binding_identity)
+            self.assertEqual(presenter.current_bone, bone_b.maya_node)
             self.assertEqual(presenter.current_bone_index, bone_b.index)
             self.assertEqual(
                 tuple(cmds.ls(selection=True, long=True) or ()),
-                (bone_b.binding_identity,),
+                (bone_b.maya_node,),
             )
-            self.assertEqual(set(presenter._registered_indices), {bone_b.binding_identity})
-            self.assertEqual(set(presenter.bone_list_items), {bone_b.binding_identity})
-            self.assertNotIn(bone_a.binding_identity, presenter.all_bones)
+            self.assertEqual(set(presenter._registered_indices), {bone_b.maya_node})
+            self.assertEqual(set(presenter.bone_list_items), {bone_b.maya_node})
+            self.assertNotIn(bone_a.maya_node, presenter.all_bones)
 
         assert_b_routing()
         self.assertEqual(view.bone_name_en_edit.text(), before_b_name)
@@ -1218,8 +1218,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.bone_name_en_edit.setText(edited_b_name)
         with patch.object(
             coordinator,
-            "apply_bone_value_patch",
-            wraps=coordinator.apply_bone_value_patch,
+            "update_bone",
+            wraps=coordinator.update_bone,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1236,11 +1236,11 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         self.assertEqual(coordinator.read_spec(root_b).bones[0].name_english, edited_b_name)
         assert_b_routing()
 
-        select_bone(root_a, bone_a.binding_identity)
+        select_bone(root_a, bone_a.maya_node)
         self.assertEqual(presenter.current_bone_index, bone_a.index)
-        self.assertEqual(set(presenter._registered_indices), {bone_a.binding_identity})
-        self.assertEqual(set(presenter.bone_list_items), {bone_a.binding_identity})
-        self.assertNotIn(bone_b.binding_identity, presenter.all_bones)
+        self.assertEqual(set(presenter._registered_indices), {bone_a.maya_node})
+        self.assertEqual(set(presenter.bone_list_items), {bone_a.maya_node})
+        self.assertNotIn(bone_b.maya_node, presenter.all_bones)
         self.assertEqual(view.bone_name_en_edit.text(), before_a_name)
         self.assertNotEqual(view.bone_name_en_edit.text(), pending_a_name)
 
@@ -1254,9 +1254,9 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         coordinator.create_material(self.root)
         cmds.namespace(add="uiMaterialSelection")
         for material in coordinator.read_spec(self.root).materials:
-            leaf = material.binding_identity.rsplit(":", 1)[-1]
+            leaf = material.maya_node.rsplit(":", 1)[-1]
             cmds.rename(
-                material.binding_identity,
+                material.maya_node,
                 "uiMaterialSelection:{}".format(leaf),
             )
         presenter.load_materials()
@@ -1272,15 +1272,15 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         for row, item in zip(rows, projected):
             identity = row.data(Qt.UserRole)
             index = row.data(Qt.UserRole + 1)
-            self.assertEqual(identity, item.binding_identity)
+            self.assertEqual(identity, item.maya_node)
             self.assertEqual(index, item.index)
             self.assertTrue(identity.startswith("uiMaterialSelection:"), identity)
             self.assertNotIn(identity, row.text())
             self.assertNotEqual(row.toolTip(), identity)
 
         first_item, second_item = rows
-        first_identity = projected[0].binding_identity
-        second_identity = projected[1].binding_identity
+        first_identity = projected[0].maya_node
+        second_identity = projected[1].maya_node
         view.material_list.scrollToItem(first_item)
         QApplication.processEvents()
         first_rect = view.material_list.visualItemRect(first_item)
@@ -1310,8 +1310,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.material_en_name_edit.setText(edited_name)
         with patch.object(
             coordinator,
-            "apply_material_value_patch",
-            wraps=coordinator.apply_material_value_patch,
+            "update_material",
+            wraps=coordinator.update_material,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1377,10 +1377,10 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         before_a_name = material_a.name_english
         projection_a = presenter._material_list_projection
         self.assertEqual(projection_a.root_identity, root_a)
-        self.assertEqual(presenter.current_material, material_a.binding_identity)
+        self.assertEqual(presenter.current_material, material_a.maya_node)
         self.assertEqual(
-            presenter.material_data["_authoring_material"]["binding_identity"],
-            material_a.binding_identity,
+            presenter.material_data["_authoring_material"]["maya_node"],
+            material_a.maya_node,
         )
 
         pending_a_name = "Pending Model A Material"
@@ -1396,11 +1396,11 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         projection_b = presenter._material_list_projection
         self.assertIsNot(projection_b, projection_a)
         self.assertEqual(projection_b.root_identity, root_b)
-        self.assertEqual(presenter.current_material, material_b.binding_identity)
+        self.assertEqual(presenter.current_material, material_b.maya_node)
         self.assertEqual(presenter.current_material_index, material_b.index)
         self.assertEqual(
-            presenter.material_data["_authoring_material"]["binding_identity"],
-            material_b.binding_identity,
+            presenter.material_data["_authoring_material"]["maya_node"],
+            material_b.maya_node,
         )
         self.assertEqual(view.material_en_name_edit.text(), before_b_name)
         self.assertFalse(presenter.has_unsaved_changes)
@@ -1409,8 +1409,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.material_en_name_edit.setText(edited_b_name)
         with patch.object(
             coordinator,
-            "apply_material_value_patch",
-            wraps=coordinator.apply_material_value_patch,
+            "update_material",
+            wraps=coordinator.update_material,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1441,11 +1441,11 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         projection_a_reselected = presenter._material_list_projection
         self.assertIsNot(projection_a_reselected, projection_b)
         self.assertEqual(projection_a_reselected.root_identity, root_a)
-        self.assertEqual(presenter.current_material, material_a.binding_identity)
+        self.assertEqual(presenter.current_material, material_a.maya_node)
         self.assertEqual(presenter.current_material_index, material_a.index)
         self.assertEqual(
-            presenter.material_data["_authoring_material"]["binding_identity"],
-            material_a.binding_identity,
+            presenter.material_data["_authoring_material"]["maya_node"],
+            material_a.maya_node,
         )
         self.assertEqual(view.material_en_name_edit.text(), before_a_name)
         self.assertNotEqual(view.material_en_name_edit.text(), pending_a_name)
@@ -1572,9 +1572,9 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         )
         self.assertEqual(len(runtime_before), 1)
         dg_before = {
-            "material": _node_footprint(spec.materials[0].binding_identity),
-            "bone": _node_footprint(spec.bones[0].binding_identity),
-            "morph": _node_footprint(spec.morphs[-1].binding_identity),
+            "material": _node_footprint(spec.materials[0].maya_node),
+            "bone": _node_footprint(spec.bones[0].maya_node),
+            "morph": _node_footprint(spec.morphs[-1].maya_node),
             "display": _node_footprint(self.root),
         }
         with tempfile.TemporaryDirectory(prefix="mmd_ui_smoke_") as temp_dir:
@@ -1583,7 +1583,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
             cmds.file(save=True, type="mayaAscii", force=True)
             cmds.file(new=True, force=True)
             cmds.file(str(scene_path), open=True, force=True)
-        roots = self.window.app_state.scene_model_service.list_mmd_models()
+        roots = self.window.app_state.scene_model_service.list_model_roots()
         self.assertEqual(len(roots), 1)
         reopened_root = roots[0]
         self.window.app_state.current_model_root = reopened_root
@@ -1593,9 +1593,9 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         self.assertEqual(_semantic_topology(self.window, reopened_root), topology)
         reopened_spec = self.window.authoring_composition.coordinator.read_spec(reopened_root)
         dg_after = {
-            "material": _node_footprint(reopened_spec.materials[0].binding_identity),
-            "bone": _node_footprint(reopened_spec.bones[0].binding_identity),
-            "morph": _node_footprint(reopened_spec.morphs[-1].binding_identity),
+            "material": _node_footprint(reopened_spec.materials[0].maya_node),
+            "bone": _node_footprint(reopened_spec.bones[0].maya_node),
+            "morph": _node_footprint(reopened_spec.morphs[-1].maya_node),
             "display": _node_footprint(reopened_root),
         }
         for domain in ("material", "bone", "morph", "display"):
@@ -1616,21 +1616,21 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
             reopened_material.index
         )
         self.assertEqual(
-            projected_material.binding_identity,
-            reopened_material.binding_identity,
+            projected_material.maya_node,
+            reopened_material.maya_node,
         )
-        self.assertTrue(cmds.objExists(projected_material.binding_identity))
+        self.assertTrue(cmds.objExists(projected_material.maya_node))
         material_view.material_list.setCurrentRow(reopened_material.index)
         QApplication.processEvents()
         self.assertEqual(
             material_presenter.current_material,
-            reopened_material.binding_identity,
+            reopened_material.maya_node,
         )
         rendered_material = material_presenter.material_data["_authoring_material"]
         self.assertEqual(rendered_material["index"], reopened_material.index)
         self.assertEqual(
-            rendered_material["binding_identity"],
-            reopened_material.binding_identity,
+            rendered_material["maya_node"],
+            reopened_material.maya_node,
         )
         self.assertEqual(
             rendered_material["name_english"],
@@ -1653,10 +1653,10 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         self.assertIsNot(group_data_after, group_data_before)
         self.assertEqual(group_data_after["mmd_morph_type"], "group")
         self.assertEqual(
-            group_data_after["binding_identity"],
-            reopened_group.binding_identity,
+            group_data_after["maya_node"],
+            reopened_group.maya_node,
         )
-        self.assertTrue(cmds.objExists(group_data_after["binding_identity"]))
+        self.assertTrue(cmds.objExists(group_data_after["maya_node"]))
         runtime_after = tuple(
             (plug, cmds.getAttr(plug))
             for plug in tuple(group_data_after.get("runtime_targets") or ())
@@ -1674,8 +1674,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         QApplication.processEvents()
         self.assertEqual(morph_presenter.current_morph, group_key_after)
         self.assertEqual(
-            morph_presenter.morph_data[group_key_after]["binding_identity"],
-            reopened_group.binding_identity,
+            morph_presenter.morph_data[group_key_after]["maya_node"],
+            reopened_group.maya_node,
         )
         self.root = reopened_root
         evidence.update(

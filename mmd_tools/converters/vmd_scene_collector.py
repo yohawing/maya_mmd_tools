@@ -1455,7 +1455,7 @@ class VmdSceneCollector:
         self._source_omission_identities = set()
         self._bake_timeline_physics_output_excluded_targets = set()
         self._diagnostics["track_selection"] = _new_track_selection()
-        exact_run_reduction = bool(options.get("bake_timeline_exact_run_reduction", True))
+        exact_run_reduction = bool(options.get("reduce_constant_keys", True))
         key_reduction = _new_key_reduction_report(exact_run_reduction)
         self._diagnostics["key_reduction"] = key_reduction
         section_counts = {

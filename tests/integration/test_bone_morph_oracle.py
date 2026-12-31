@@ -119,14 +119,14 @@ class TestBoneMorphOracle(MayaTestBase):
     @unittest.skipUnless(os.path.exists(PMX_FILE), "test_bone_morph.pmx not found")
     def test_bone_morph_world_positions_match_oracle(self):
         """Rig mode bone morph 適用後の joint world position が mmd-anim oracle と一致。"""
-        self._assert_bone_morph_world_positions_match_oracle(bake_mode=False)
+        self._assert_bone_morph_world_positions_match_oracle(bake_motion=False)
 
     @unittest.skipUnless(os.path.exists(PMX_FILE), "test_bone_morph.pmx not found")
     def test_bake_mode_bone_morph_world_positions_match_oracle(self):
         """Bake mode の runtime final pose に bone morph が反映される。"""
-        self._assert_bone_morph_world_positions_match_oracle(bake_mode=True)
+        self._assert_bone_morph_world_positions_match_oracle(bake_motion=True)
 
-    def _assert_bone_morph_world_positions_match_oracle(self, bake_mode=False):
+    def _assert_bone_morph_world_positions_match_oracle(self, bake_motion=False):
         if not is_mmd_runtime_available():
             self.skipTest("mmd-anim runtime not available")
 
@@ -145,8 +145,8 @@ class TestBoneMorphOracle(MayaTestBase):
         vmd_data = VmdData()
         vmd_data.parse_file(VMD_FILE)
         converter = VmdConverter()
-        kwargs = {"pmx_path": PMX_FILE, "bake_mode": bake_mode, "target_model": root}
-        if bake_mode:
+        kwargs = {"pmx_path": PMX_FILE, "bake_motion": bake_motion, "target_model": root}
+        if bake_motion:
             with open(VMD_FILE, "rb") as file:
                 kwargs["vmd_bytes"] = file.read()
         self.assertTrue(converter.convert(vmd_data, **kwargs))
@@ -256,7 +256,7 @@ class TestBoneMorphOracle(MayaTestBase):
 
         vmd_data = VmdData()
         vmd_data.parse_file(VMD_FILE)
-        self.assertTrue(VmdConverter().convert(vmd_data, pmx_path=pmx_path, bake_mode=False, target_model=root))
+        self.assertTrue(VmdConverter().convert(vmd_data, pmx_path=pmx_path, bake_motion=False, target_model=root))
 
         failures = []
         for frame in frames:

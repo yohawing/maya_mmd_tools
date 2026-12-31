@@ -74,7 +74,7 @@ def test_material_writer_rejects_texture_path_changes_before_attribute_writes() 
     context = _context()
     original = {
         "index": 0,
-        "binding_identity": "mat",
+        "maya_node": "mat",
         "texture_path": "old.png",
         "resolved_texture_path": None,
         "sphere_texture_path": None,
@@ -97,7 +97,7 @@ def test_morph_writer_rejects_immutable_fields_before_attribute_writes() -> None
     context = _context()
     original = {
         "index": 0,
-        "binding_identity": "morph",
+        "maya_node": "morph",
         "morph_type": "group",
         "offsets": [{"morph_index": 0, "morph_rate": 1.0}],
         "runtime_capability": "supported",
@@ -118,11 +118,11 @@ def test_bone_writer_delegates_optional_reference_writes_and_updates_target() ->
     context = _context()
     item = {
         "index": 0,
-        "binding_identity": "joint",
+        "maya_node": "joint",
         "name": "Bone",
         "name_english": "Bone",
         "parent_index": -1,
-        "rest_position": (0.0, 0.0, 0.0),
+        "pmx_rest_position": (0.0, 0.0, 0.0),
         "transform_layer": 0,
         "flags": 0,
         "connect_bone_index": None,
@@ -135,7 +135,7 @@ def test_bone_writer_delegates_optional_reference_writes_and_updates_target() ->
         "external_parent_key": None,
         "ik_target_index": None,
         "ik_loop_count": 0,
-        "ik_limit_radian": None,
+        "ik_limit_radians": None,
         "ik_links": (),
     }
     transaction = _transaction(bones=[])

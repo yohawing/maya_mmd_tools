@@ -43,7 +43,7 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
     def _import_motion(self):
         import_mmd_file(
             str(DATA / "yw_test_model_control_rig_vmd.vmd"),
-            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_mode": False, "target_model": self.root},
+            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_motion": False, "target_model": self.root},
         )
         cmds.currentTime(10)
 

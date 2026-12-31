@@ -15,7 +15,7 @@ from mmd_tools.adapters.maya_morph_authoring import (  # noqa: E402
     apply_morph_create,
 )
 from mmd_tools.adapters.maya_scene_metadata_backend import MayaSceneMetadataBackend  # noqa: E402
-from mmd_tools.core.model_authoring_spec import MmdMorphSpec  # noqa: E402
+from mmd_tools.core.model_spec import MmdMorphSpec  # noqa: E402
 from mmd_tools.ui.presenters.morph_presenter import MorphPresenter  # noqa: E402
 from tests.unit.test_maya_morph_authoring import FakeAdapter, FakeRegistry  # noqa: E402
 from tests.unit.test_maya_model_authoring_coordinator import _coordinator  # noqa: E402
@@ -42,10 +42,10 @@ def test_empty_create_writes_one_binding_and_one_controller_slot() -> None:
     morph = MmdMorphSpec("New", name_english="New EN", morph_type="bone", panel=2)
     result = apply_morph_create("|Model", morph, adapter, registry_api=registry)
     assert result.index == 1
-    assert result.binding_identity is not None
-    assert registry.members[-1] == result.binding_identity
+    assert result.maya_node is not None
+    assert registry.members[-1] == result.maya_node
     assert adapter.aliases["controller.inputWeight[1]"] == "New"
-    assert adapter.connections["controller.outputWeight[1]"] == [f"{result.binding_identity}.weight"]
+    assert adapter.connections["controller.outputWeight[1]"] == [f"{result.maya_node}.weight"]
 
 
 def test_create_syncs_imported_list_and_recovers_missing_tail() -> None:
@@ -149,7 +149,7 @@ def test_presenter_append_created_row_without_reload() -> None:
     presenter._morphs_by_index = {}
     presenter.view = SimpleNamespace(morph_list=_List())
     presenter.current_morph = None
-    created = MmdMorphSpec("Created", morph_type="bone", index=0, binding_identity="morph0")
+    created = MmdMorphSpec("Created", morph_type="bone", index=0, maya_node="morph0")
     presenter._append_created_morph_row(created)
     assert len(presenter.view.morph_list.items) == 1
     assert presenter.current_morph == "Created"
