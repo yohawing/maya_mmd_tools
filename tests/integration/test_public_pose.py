@@ -4,6 +4,7 @@ from pathlib import Path
 
 from maya import cmds
 
+from mmd_tools.core.leg_ik import inspect_leg_ik, resolve_leg_ik_switches, set_leg_ik_enabled
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.core.morph_weights import get_morph_weight_plugs
@@ -121,3 +122,36 @@ class TestPublicPose(MayaTestBase):
                 self._assert_rotation(left, (10, 20, 30))
                 with self.assertRaises(ValueError):
                     mirror_pose(self.root, [self.root])
+
+    def test_leg_ik(self):
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                self._load("yw_test_model_control_rig_bone_morph.pmx")
+                if control_rig:
+                    self._build_control_rig()
+                switches = resolve_leg_ik_switches(self.root)
+                foot, toe = switches.foot["left"], switches.toe["left"]
+                self.assertTrue(foot.endswith(".ikEnabled" if control_rig else ".enabled"))
+                self.assertEqual(inspect_leg_ik(self.root), {"left": True, "right": True})
+
+                # Only a switch that already has keys is keyed.
+                cmds.setKeyframe(foot, time=1)
+                cmds.currentTime(5)
+                set_leg_ik_enabled(self.root, "left", False)
+                self.assertEqual(inspect_leg_ik(self.root), {"left": False, "right": True})
+                self.assertFalse(cmds.getAttr(toe))
+                self.assertEqual(cmds.keyframe(foot, query=True, timeChange=True), [1, 5])
+                self.assertFalse(cmds.keyframe(toe, query=True))
+                cmds.undo()
+                self.assertEqual(inspect_leg_ik(self.root), {"left": True, "right": True})
+                self.assertTrue(cmds.getAttr(toe))
+                self.assertEqual(cmds.keyframe(foot, query=True, timeChange=True), [1])
+
+                # A refused switch leaves the whole leg as it was.
+                cmds.setAttr(toe, lock=True)
+                with self.assertRaises(RuntimeError):
+                    set_leg_ik_enabled(self.root, "left", False)
+                self.assertTrue(inspect_leg_ik(self.root)["left"])
+                self.assertEqual(cmds.keyframe(foot, query=True, timeChange=True), [1])
+                with self.assertRaises(ValueError):
+                    set_leg_ik_enabled(self.root, "center", False)

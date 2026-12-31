@@ -12,6 +12,7 @@ from ...core.constants import (
     ATTR_MMD_DISPLAY_FRAMES_JSON,
 )
 from ...core.display_frame_resolver import PickerGroup, resolve_display_frames
+from ...core.leg_ik import LegIkSwitches, resolve_leg_ik_switches, set_leg_ik_enabled
 from ...core.logger import get_logger
 from ...core.mmd_bone_names import normalize_mmd_bone_name
 from ...core.name_display import morph_name_fallback, preferred_pmx_display_name
@@ -46,24 +47,11 @@ _USER_ROLE = 0x0100  # Qt.UserRole
 _SELECTION_VISIBLE = "visible"
 _SELECTION_BLOCKED = "blocked"
 _SELECTION_UNKNOWN = "unknown"
-_IK_AUTHORITY_UNKNOWN = "UNKNOWN"
+# Ownership is unknown until the model metadata has been read. A failed read
+# must not make the legacy solver look authoritative.
+_UNKNOWN_LEG_IK = LegIkSwitches("UNKNOWN", {}, {})
 
-_IK_BONE_NAMES = {
-    "left": "左足ＩＫ",
-    "right": "右足ＩＫ",
-}
-_TOE_IK_BONE_NAMES = {
-    "left": "左つま先ＩＫ",
-    "right": "右つま先ＩＫ",
-}
-_CONTROL_IK_ROLES = {
-    "left": "left_foot_ik",
-    "right": "right_foot_ik",
-}
-_CONTROL_TOE_IK_ROLES = {
-    "left": "left_toe_ik",
-    "right": "right_toe_ik",
-}
+_SIDES = ("left", "right")
 _LEG_FK_REGIONS = {
     "left": {"left_lower_leg", "left_foot"},
     "right": {"right_lower_leg", "right_foot"},
@@ -142,14 +130,8 @@ class AnimationPresenter:
         self._last_morph_refresh_time: float | None = None
         self._pose_clipboard: dict | None = None
         self._all_model_joints: list[str] = []
-        self._ik_nodes_by_side: dict[str, str] = {}
-        self._toe_ik_nodes_by_side: dict[str, str] = {}
-        self._control_ik_nodes_by_side: dict[str, str] = {}
-        self._control_toe_ik_nodes_by_side: dict[str, str] = {}
-        # Ownership is unknown until the model metadata has been read.  A
-        # failed read must not make the legacy solver look authoritative.
-        self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
-        self._ik_authority_model_root: str | None = None
+        self._leg_ik = _UNKNOWN_LEG_IK
+        self._leg_ik_model_root: str | None = None
         self._last_ik_states: dict[str, bool] = {}
         self._arm_ik_by_side: dict[str, dict] = {}
         self._visibility_history_jobs: list[int] = []
@@ -414,10 +396,8 @@ class AnimationPresenter:
         # A scene replacement may reuse the same DAG path.  Do not let the
         # same-root transient-failure preservation below carry UUID-owned
         # controls from the previous scene into the new one.
-        self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
-        self._ik_authority_model_root = None
-        self._control_ik_nodes_by_side = {}
-        self._control_toe_ik_nodes_by_side = {}
+        self._leg_ik = _UNKNOWN_LEG_IK
+        self._leg_ik_model_root = None
         self._last_ik_states = {}
         self._arm_ik_by_side = {}
         try:
@@ -461,19 +441,17 @@ class AnimationPresenter:
         self._set_status_text("")
 
     def on_ik_toggled(self, side: str, enabled: bool) -> None:
-        """Set one leg IK solver state and key only already animated switches."""
+        """Set the foot IK switch of one leg without keying it."""
 
         side_label = {"left": "L", "right": "R"}.get(side, side.upper())
-        node = self._active_ik_nodes_by_side().get(side)
-        if not node:
+        plug = self._leg_ik.foot.get(side)
+        if not plug:
             self._set_status("ik_not_found", side=side_label)
             return
         try:
-            self.maya_adapter.set_attr(
-                f"{node}.{self._active_ik_attribute()}", bool(enabled)
-            )
+            self.maya_adapter.set_attr(plug, bool(enabled))
         except Exception as exc:
-            logger.warning("IK toggle failed for %s: %s", node, exc)
+            logger.warning("IK toggle failed for %s: %s", plug, exc)
             self._set_status("ik_toggle_failed", error=exc)
             return
         self._sync_ik_picker_state(force=True)
@@ -483,62 +461,23 @@ class AnimationPresenter:
         """Toggle one side's foot and toe IK and key only already animated switches."""
 
         side_label = "L" if side == "left" else "R"
-        nodes = tuple(
-            dict.fromkeys(
-                node
-                for node in (
-                    self._active_ik_nodes_by_side().get(side),
-                    self._active_toe_ik_nodes_by_side().get(side),
-                )
-                if node
-            )
-        )
-        if not nodes:
+        states = [
+            states[side]
+            for states in map(self._read_ik_enabled_states, (self._leg_ik.foot, self._leg_ik.toe))
+            if side in states
+        ]
+        if not states:
             self._set_status("ik_not_found", side=side_label)
             return
-        current_states = {}
-        for node in nodes:
-            try:
-                current_states[node] = bool(
-                    self.maya_adapter.get_attr(
-                        f"{node}.{self._active_ik_attribute()}"
-                    )
-                )
-            except Exception:
-                current_states[node] = False
-        enabled = not all(current_states.values())
-        updated_nodes = []
+        enabled = not all(states)
         try:
-            cmds = getattr(self.maya_adapter, "_cmds", None)
-            plugs = [f"{node}.{self._active_ik_attribute()}" for node in nodes]
-            keyed = set()
-            if self._ik_authority_owner == "CONTROL_OWNED" and hasattr(cmds, "connectionInfo"):
-                for plug in plugs:
-                    src = cmds.connectionInfo(plug, sourceFromDestination=True)
-                    if src and cmds.nodeType(src.split(".")[0]) == "animCurveTU":
-                        keyed.add(plug)
-            if keyed:
-                from ...core.mmd_control_rig_ik_common import _transaction
-
-                with _transaction(cmds, "Toggle Leg IK"):
-                    for plug in plugs:
-                        if plug in keyed:
-                            if not cmds.setKeyframe(plug, value=enabled, outTangentType="step"):
-                                raise RuntimeError(plug)
-                        else:
-                            cmds.setAttr(plug, enabled)
-            else:
-                for node, plug in zip(nodes, plugs):
-                    self.maya_adapter.set_attr(plug, enabled)
-                    updated_nodes.append(node)
+            set_leg_ik_enabled(
+                self.app_state.current_model_root,
+                side,
+                enabled,
+                cmds_module=getattr(self.maya_adapter, "_cmds", None),
+            )
         except Exception as exc:
-            for node in reversed(updated_nodes):
-                try:
-                    self.maya_adapter.set_attr(
-                        f"{node}.{self._active_ik_attribute()}", current_states[node]
-                    )
-                except Exception:
-                    logger.debug("Failed to restore IK Enable for %s", node)
             logger.warning("Leg IK toggle failed (%s): %s", side, exc)
             self._sync_ik_picker_state(force=True)
             self._set_status("ik_toggle_failed", error=exc)
@@ -1336,37 +1275,20 @@ class AnimationPresenter:
     # -- Internal ------------------------------------------------------
 
     def _reload_for_model(self, model_root: str):
-        previous_owner = self._ik_authority_owner
-        previous_model_root = self._ik_authority_model_root
-        previous_control_ik = self._control_ik_nodes_by_side
-        previous_control_toe_ik = self._control_toe_ik_nodes_by_side
         bone_map = self._build_bone_index_map(model_root)
         self._all_model_joints = [bone_map[index] for index in sorted(bone_map)]
         self._bone_name_to_joint = self._build_bone_name_map(model_root)
-        self._ik_nodes_by_side = self._collect_ik_nodes_by_side(model_root, _IK_BONE_NAMES, "IK")
-        self._toe_ik_nodes_by_side = self._collect_ik_nodes_by_side(
-            model_root, _TOE_IK_BONE_NAMES, "toe IK"
-        )
-        (
-            control_ik_nodes,
-            control_toe_ik_nodes,
-            authority_owner,
-        ) = self._collect_control_rig_ik_nodes(model_root)
+        leg_ik = self._resolve_leg_ik(model_root)
         # If a known Control-owned model temporarily loses readable metadata,
         # retain that authority and its UUID-resolved controls for this same
         # model. Never carry those nodes across a model-root replacement.
         if (
-            authority_owner == _IK_AUTHORITY_UNKNOWN
-            and previous_owner == "CONTROL_OWNED"
-            and previous_model_root == model_root
+            leg_ik is not _UNKNOWN_LEG_IK
+            or self._leg_ik.owner != "CONTROL_OWNED"
+            or self._leg_ik_model_root != model_root
         ):
-            control_ik_nodes = previous_control_ik
-            control_toe_ik_nodes = previous_control_toe_ik
-            authority_owner = previous_owner
-        self._control_ik_nodes_by_side = control_ik_nodes
-        self._control_toe_ik_nodes_by_side = control_toe_ik_nodes
-        self._ik_authority_owner = authority_owner
-        self._ik_authority_model_root = model_root
+            self._leg_ik = leg_ik
+        self._leg_ik_model_root = model_root
         self._last_ik_states = {}
         self._sync_picker_regions()
         self._sync_ik_picker_state(force=True)
@@ -1420,13 +1342,8 @@ class AnimationPresenter:
                 "fingers_right",
             }
         )
-        for side in _IK_BONE_NAMES:
-            if (
-                side in self._ik_nodes_by_side
-                or side in self._toe_ik_nodes_by_side
-                or side in self._control_ik_nodes_by_side
-                or side in self._control_toe_ik_nodes_by_side
-            ):
+        for side in _SIDES:
+            if side in self._leg_ik.foot or side in self._leg_ik.toe:
                 body_ids.add(f"ik_enable_{side}")
         for side in self._arm_ik_by_side:
             body_ids.update({f"arm_ik_enable_{side}", f"{side}_arm_ik"})
@@ -1443,127 +1360,16 @@ class AnimationPresenter:
         if hasattr(self.view.finger_picker, "set_enabled_regions"):
             self.view.finger_picker.set_enabled_regions(finger_ids)
 
-    def _collect_ik_nodes_by_side(
-        self, model_root: str, bone_names: dict[str, str], label: str
-    ) -> dict[str, str]:
-        """Resolve the current model's owned left/right IK solvers."""
+    def _resolve_leg_ik(self, model_root: str) -> LegIkSwitches:
+        """Resolve the leg IK switches, or the unknown state when that fails."""
 
         try:
-            from ...converters.vmd_ik_enabled_animation import collect_ik_nodes_by_bone_name
-
-            nodes = collect_ik_nodes_by_bone_name(target_model=model_root)
-        except Exception as exc:
-            logger.debug("Failed to collect %s nodes for %s: %s", label, model_root, exc)
-            return {}
-        normalized = {
-            normalize_mmd_bone_name(name) or name: node for name, node in nodes.items()
-        }
-        return {
-            side: normalized[name]
-            for side, raw_name in bone_names.items()
-            if (name := normalize_mmd_bone_name(raw_name) or raw_name) in normalized
-        }
-
-    def _collect_control_rig_ik_nodes(
-        self, model_root: str
-    ) -> tuple[dict[str, str], dict[str, str], str]:
-        """Resolve owned Control Rig IK controls without changing the scene.
-
-        Legacy ``mmdCcdIk.enabled`` remains authoritative for MMD-owned
-        scenes.  Once the metadata owner is ``CONTROL_OWNED``, the control's
-        ``ikEnabled`` plug is the only accepted source; falling back to a
-        legacy solver in that state would violate the single-writer contract.
-        """
-
-        # A model without Control Rig metadata is the normal MMD-owned route.
-        # Once metadata has been read successfully, a known CONTROL_OWNED
-        # value is retained even if a later topology inspection fails.
-        owner = _IK_AUTHORITY_UNKNOWN
-        try:
-            from ...core.mmd_control_rig_builder import (
-                CONTROL_RIG_CONTROL_OWNED,
-                inspect_mmd_control_rig,
-                read_mmd_control_rig_metadata,
-            )
-
-            metadata = read_mmd_control_rig_metadata(model_root)
-            # ``None`` is a successful read for a model without a Control
-            # Rig; only an exception means that ownership is unknown.
-            owner = str((metadata or {}).get("owner") or "MMD_OWNED")
-            if owner not in {"MMD_OWNED", CONTROL_RIG_CONTROL_OWNED}:
-                return {}, {}, _IK_AUTHORITY_UNKNOWN
-            if owner != CONTROL_RIG_CONTROL_OWNED:
-                return {}, {}, owner
-            rig = inspect_mmd_control_rig(model_root)
-            bindings = (metadata or {}).get("bindings") or {}
-            if rig is None or not isinstance(bindings, dict):
-                return {}, {}, owner
-
-            from ...core.mmd_control_rig_analyzer import INPUT_IK_CONTROLLER
-
-            def resolve_roles(role_map):
-                resolved = {}
-                for side, role in role_map.items():
-                    binding = bindings.get(role)
-                    control = getattr(rig, "controls", {}).get(role)
-                    if (
-                        isinstance(binding, dict)
-                        and binding.get("inputKind") == INPUT_IK_CONTROLLER
-                        and control
-                    ):
-                        try:
-                            if self.maya_adapter.attribute_exists("ikEnabled", control):
-                                resolved[side] = str(control)
-                        except Exception:
-                            continue
-                return resolved
-
-            return (
-                resolve_roles(_CONTROL_IK_ROLES),
-                resolve_roles(_CONTROL_TOE_IK_ROLES),
-                owner,
+            return resolve_leg_ik_switches(
+                model_root, cmds_module=getattr(self.maya_adapter, "_cmds", None)
             )
         except Exception as exc:
-            logger.debug(
-                "Failed to collect Control Rig IK controls for %s: %s",
-                model_root,
-                exc,
-            )
-            # Preserve a known CONTROL_OWNED authority on transient
-            # inspection failures; using a legacy solver here would violate
-            # the single-writer contract.  The next refresh retries.
-            return {}, {}, (
-                owner
-                if owner == CONTROL_RIG_CONTROL_OWNED
-                else _IK_AUTHORITY_UNKNOWN
-            )
-
-    def _active_ik_nodes_by_side(self) -> dict[str, str]:
-        """Return the IK source selected by the persisted motion owner."""
-
-        if self._ik_authority_owner == "CONTROL_OWNED":
-            return self._control_ik_nodes_by_side
-        if self._ik_authority_owner == "MMD_OWNED":
-            return self._ik_nodes_by_side
-        return {}
-
-    def _active_toe_ik_nodes_by_side(self) -> dict[str, str]:
-        """Return the toe IK source selected by the persisted motion owner."""
-
-        if self._ik_authority_owner == "CONTROL_OWNED":
-            return self._control_toe_ik_nodes_by_side
-        if self._ik_authority_owner == "MMD_OWNED":
-            return self._toe_ik_nodes_by_side
-        return {}
-
-    def _active_ik_attribute(self) -> str | None:
-        """Return the read/write plug attribute for the active owner."""
-
-        if self._ik_authority_owner == "CONTROL_OWNED":
-            return "ikEnabled"
-        if self._ik_authority_owner == "MMD_OWNED":
-            return "enabled"
-        return None
+            logger.debug("Failed to resolve leg IK for %s: %s", model_root, exc)
+            return _UNKNOWN_LEG_IK
 
     def _refresh_ik_authority(self) -> set[str]:
         """Re-read ownership metadata and return available control roles."""
@@ -1577,15 +1383,13 @@ class AnimationPresenter:
             metadata = read_mmd_control_rig_metadata(model_root)
             owner = str((metadata or {}).get("owner") or "MMD_OWNED")
             if owner not in {"MMD_OWNED", "CONTROL_OWNED"}:
-                owner = _IK_AUTHORITY_UNKNOWN
+                owner = _UNKNOWN_LEG_IK.owner
         except Exception:
             # A failed metadata read is not evidence that the scene is
             # MMD-owned. Keep a known Control-owned authority safe, but
             # disable legacy writes for every other prior state.
-            if self._ik_authority_owner != "CONTROL_OWNED":
-                self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
-                self._control_ik_nodes_by_side = {}
-                self._control_toe_ik_nodes_by_side = {}
+            if self._leg_ik.owner != "CONTROL_OWNED":
+                self._leg_ik = _UNKNOWN_LEG_IK
                 self._arm_ik_by_side = {}
                 self._last_ik_states = {}
                 self._sync_picker_regions()
@@ -1593,18 +1397,11 @@ class AnimationPresenter:
         arm_states = _arm_ik_states_from_metadata(metadata)
         arm_sides_changed = set(arm_states) != set(self._arm_ik_by_side)
         self._arm_ik_by_side = arm_states
-        if owner != self._ik_authority_owner or (
-            owner == "CONTROL_OWNED"
-            and not (
-                self._control_ik_nodes_by_side or self._control_toe_ik_nodes_by_side
-            )
+        if owner != self._leg_ik.owner or (
+            owner == "CONTROL_OWNED" and not (self._leg_ik.foot or self._leg_ik.toe)
         ):
-            (
-                self._control_ik_nodes_by_side,
-                self._control_toe_ik_nodes_by_side,
-                self._ik_authority_owner,
-            ) = self._collect_control_rig_ik_nodes(model_root)
-            self._ik_authority_model_root = model_root
+            self._leg_ik = self._resolve_leg_ik(model_root)
+            self._leg_ik_model_root = model_root
             self._last_ik_states = {}
             self._sync_picker_regions()
         elif arm_sides_changed:
@@ -1612,12 +1409,12 @@ class AnimationPresenter:
 
         return set((metadata or {}).get("controls") or {})
 
-    def _read_ik_enabled_states(self, nodes: dict[str, str], attribute: str) -> dict[str, bool]:
+    def _read_ik_enabled_states(self, plugs: dict[str, str]) -> dict[str, bool]:
         """Read each side's IK enabled flag, treating unreadable plugs as disabled."""
         states = {}
-        for side, node in nodes.items():
+        for side, plug in plugs.items():
             try:
-                states[side] = bool(self.maya_adapter.get_attr(f"{node}.{attribute}"))
+                states[side] = bool(self.maya_adapter.get_attr(plug))
             except Exception:
                 states[side] = False
         return states
@@ -1626,13 +1423,10 @@ class AnimationPresenter:
         """Hide a side's FK controls while its evaluated leg IK is enabled."""
 
         roles = self._refresh_ik_authority()
-        active_foot_nodes = self._active_ik_nodes_by_side()
-        active_toe_nodes = self._active_toe_ik_nodes_by_side()
-        attribute = self._active_ik_attribute()
-        states = self._read_ik_enabled_states(active_foot_nodes, attribute)
-        toe_states = self._read_ik_enabled_states(active_toe_nodes, attribute)
+        states = self._read_ik_enabled_states(self._leg_ik.foot)
+        toe_states = self._read_ik_enabled_states(self._leg_ik.toe)
         combined_states = {
-            **{f"{side}_shoulder_p": f"{side}_shoulder_p" in roles for side in _IK_BONE_NAMES},
+            **{f"{side}_shoulder_p": f"{side}_shoulder_p" in roles for side in _SIDES},
             **{f"foot:{side}": enabled for side, enabled in states.items()},
             **{f"toe:{side}": enabled for side, enabled in toe_states.items()},
             **{f"arm:{side}": state["active"] for side, state in self._arm_ik_by_side.items()},
@@ -1641,7 +1435,7 @@ class AnimationPresenter:
             return
         self._last_ik_states = combined_states
         hidden = set()
-        for side in _IK_BONE_NAMES:
+        for side in _SIDES:
             foot_enabled = states.get(side, False)
             toe_enabled = toe_states.get(side, False)
             if foot_enabled:
@@ -1656,9 +1450,9 @@ class AnimationPresenter:
                 hidden.update(_ARM_FK_REGIONS[side])
             else:
                 hidden.add(f"{side}_arm_ik")
-        if self._ik_authority_owner == "CONTROL_OWNED":
+        if self._leg_ik.owner == "CONTROL_OWNED":
             hidden.update(("left_eye", "right_eye"))
-            for side in _IK_BONE_NAMES:
+            for side in _SIDES:
                 if not combined_states[f"{side}_shoulder_p"]:
                     hidden.add(f"{side}_shoulder_p")
         # The common action bar owns Reset Pose. Hide the legacy Body SVG hit
@@ -1669,7 +1463,7 @@ class AnimationPresenter:
             self.view.body_picker.set_hidden_regions(hidden)
         if hasattr(self.view.body_picker, "set_region_dim_levels"):
             dim_levels = {}
-            for side in _IK_BONE_NAMES:
+            for side in _SIDES:
                 values = [
                     enabled
                     for key, enabled in (
@@ -1741,12 +1535,8 @@ class AnimationPresenter:
     def _clear_all(self):
         self._picker_groups = []
         self._all_model_joints = []
-        self._ik_nodes_by_side = {}
-        self._toe_ik_nodes_by_side = {}
-        self._control_ik_nodes_by_side = {}
-        self._control_toe_ik_nodes_by_side = {}
-        self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
-        self._ik_authority_model_root = None
+        self._leg_ik = _UNKNOWN_LEG_IK
+        self._leg_ik_model_root = None
         self._last_ik_states = {}
         self._arm_ik_by_side = {}
         self._bone_name_to_joint.clear()

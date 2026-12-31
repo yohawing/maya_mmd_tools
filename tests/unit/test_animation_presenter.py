@@ -9,6 +9,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
 from mmd_tools.core.morph_weights import read_morph_infos, resolve_morph_weights  # noqa: E402
 from mmd_tools.core.pose import NoPoseTargetError, PoseTransform  # noqa: E402
 from mmd_tools.core.pose_authoring import resolve_model_pose_plugs  # noqa: E402
@@ -703,10 +704,12 @@ class TestAnimationPresenter(unittest.TestCase):
 
     def test_scene_change_drops_same_path_control_authority_on_metadata_failure(self):
         presenter, _, _, _ = self._make(model_root="test_model")
-        presenter._ik_authority_owner = "CONTROL_OWNED"
-        presenter._ik_authority_model_root = "test_model"
-        presenter._control_ik_nodes_by_side = {"left": "old_scene_left_ctrl"}
-        presenter._control_toe_ik_nodes_by_side = {"left": "old_scene_left_toe_ctrl"}
+        presenter._leg_ik = LegIkSwitches(
+            "CONTROL_OWNED",
+            {"left": "old_scene_left_ctrl.ikEnabled"},
+            {"left": "old_scene_left_toe_ctrl.ikEnabled"},
+        )
+        presenter._leg_ik_model_root = "test_model"
 
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
@@ -714,9 +717,7 @@ class TestAnimationPresenter(unittest.TestCase):
         ):
             presenter.refresh_for_scene_change()
 
-        self.assertEqual(presenter._ik_authority_owner, "UNKNOWN")
-        self.assertEqual(presenter._active_ik_nodes_by_side(), {})
-        self.assertEqual(presenter._active_toe_ik_nodes_by_side(), {})
+        self.assertEqual(presenter._leg_ik, LegIkSwitches("UNKNOWN", {}, {}))
 
     def test_undo_redo_jobs_read_back_visibility_and_are_removed(self):
         presenter, _, _, adapter = self._make(model_root="test_model")
@@ -1303,10 +1304,11 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
     def test_leg_ik_toggle_hides_only_that_sides_fk_regions(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-            "right": "right_leg_ik_solver",
-        }
+        presenter._leg_ik = LegIkSwitches(
+            "MMD_OWNED",
+            {"left": "left_leg_ik_solver.enabled", "right": "right_leg_ik_solver.enabled"},
+            {},
+        )
         adapter._attrs["left_leg_ik_solver", "enabled"] = False
         adapter._attrs["right_leg_ik_solver", "enabled"] = False
 
@@ -1335,10 +1337,11 @@ class TestBodyPickerPresenter(unittest.TestCase):
     def test_leg_ik_refresh_hides_and_restores_both_knee_regions_read_only(self):
         presenter, view, _, adapter = self._make_with_bones()
         adapter._set_attrs.clear()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-            "right": "right_leg_ik_solver",
-        }
+        presenter._leg_ik = LegIkSwitches(
+            "MMD_OWNED",
+            {"left": "left_leg_ik_solver.enabled", "right": "right_leg_ik_solver.enabled"},
+            {},
+        )
         adapter._attrs["left_leg_ik_solver", "enabled"] = True
         adapter._attrs["right_leg_ik_solver", "enabled"] = True
 
@@ -1373,10 +1376,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
     def test_control_owned_ik_picker_uses_control_ik_enabled_without_legacy_mutation(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {"left": "legacy_left_solver"}
-        presenter._toe_ik_nodes_by_side = {"left": "legacy_left_toe_solver"}
-        adapter._attrs["legacy_left_solver", "enabled"] = False
-        adapter._attrs["legacy_left_toe_solver", "enabled"] = False
+        adapter._cmds = MagicMock()
         adapter._attrs["left_foot_ctrl", "ikEnabled"] = True
         adapter._attrs["left_toe_ctrl", "ikEnabled"] = True
         metadata = {
@@ -1422,49 +1422,30 @@ class TestBodyPickerPresenter(unittest.TestCase):
             )
             self.assertEqual(adapter._set_attrs, {})
 
-            view.body_picker.ik_enable_toggle_clicked.emit("left")
+            with patch(
+                "mmd_tools.ui.presenters.animation_presenter.set_leg_ik_enabled"
+            ) as switch:
+                view.body_picker.ik_enable_toggle_clicked.emit("left")
 
-        self.assertFalse(adapter._attrs["left_foot_ctrl", "ikEnabled"])
-        self.assertFalse(adapter._attrs["left_toe_ctrl", "ikEnabled"])
-        self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
-        self.assertFalse(adapter._attrs["legacy_left_toe_solver", "enabled"])
-
-    def test_keyed_leg_switch_updates_only_animated_channels(self):
-        presenter, _, _, adapter = self._make_with_bones()
-        presenter._ik_authority_owner = "CONTROL_OWNED"
-        cmds = adapter._cmds = MagicMock()
-        cmds.connectionInfo.side_effect = ["curve.output", ""]
-        cmds.nodeType.return_value = "animCurveTU"
-        adapter._attrs["foot", "ikEnabled"] = True
-        adapter._attrs["toe", "ikEnabled"] = True
-        with patch.object(presenter, "_active_ik_nodes_by_side", return_value={"left": "foot"}), \
-                patch.object(presenter, "_active_toe_ik_nodes_by_side", return_value={"left": "toe"}), \
-                patch.object(presenter, "_sync_ik_picker_state"):
-            presenter.on_ik_enable_toggle_clicked("left")
-        cmds.setKeyframe.assert_called_once_with("foot.ikEnabled", value=False, outTangentType="step")
-        cmds.setAttr.assert_called_once_with("toe.ikEnabled", False)
+        switch.assert_called_once_with("test_model", "left", False, cmds_module=adapter._cmds)
 
     def test_metadata_read_failure_disables_legacy_ik_writer(self):
         presenter, _view, _, adapter = self._make_with_bones()
-        adapter._attrs["legacy_left_solver", "enabled"] = False
-
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("metadata unavailable"),
         ):
             presenter._reload_for_model("test_model")
-            presenter._ik_nodes_by_side = {"left": "legacy_left_solver"}
+            adapter._set_attrs.clear()
             presenter.on_ik_toggled("left", True)
 
-        self.assertEqual(presenter._ik_authority_owner, "UNKNOWN")
-        self.assertEqual(presenter._active_ik_nodes_by_side(), {})
-        self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
-        self.assertNotIn("legacy_left_solver.enabled", adapter._set_attrs)
+        self.assertEqual(presenter._leg_ik, LegIkSwitches("UNKNOWN", {}, {}))
+        self.assertEqual(adapter._set_attrs, {})
 
     def test_control_owned_authority_survives_later_metadata_read_failure(self):
         presenter, _view, _, adapter = self._make_with_bones()
         adapter._attrs["left_foot_ctrl", "ikEnabled"] = True
-        adapter._attrs["legacy_left_solver", "enabled"] = False
+        adapter._cmds = MagicMock()
         metadata = {
             "owner": "CONTROL_OWNED",
             "bindings": {
@@ -1491,28 +1472,29 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter._sync_ik_picker_state(force=True)
             presenter.on_ik_toggled("left", False)
 
-        self.assertEqual(presenter._ik_authority_owner, "CONTROL_OWNED")
+        self.assertEqual(presenter._leg_ik.owner, "CONTROL_OWNED")
         self.assertEqual(adapter._attrs["left_foot_ctrl", "ikEnabled"], False)
-        self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
-        self.assertNotIn("legacy_left_solver.enabled", adapter._set_attrs)
 
     def test_ik_enable_toggle_switches_one_sides_solvers_without_hiding_thighs(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-            "right": "right_leg_ik_solver",
-        }
-        presenter._toe_ik_nodes_by_side = {
-            "left": "left_toe_ik_solver",
-            "right": "right_toe_ik_solver",
-        }
+        presenter._leg_ik = LegIkSwitches(
+            "MMD_OWNED",
+            {"left": "left_leg_ik_solver.enabled", "right": "right_leg_ik_solver.enabled"},
+            {"left": "left_toe_ik_solver.enabled", "right": "right_toe_ik_solver.enabled"},
+        )
         adapter._attrs["left_leg_ik_solver", "enabled"] = False
         adapter._attrs["right_leg_ik_solver", "enabled"] = False
         adapter._attrs["left_toe_ik_solver", "enabled"] = False
         adapter._attrs["right_toe_ik_solver", "enabled"] = False
 
-        with self._mmd_owned_metadata():
-            presenter._refresh_ik_authority()
+        def switch(_root, side, enabled, **_kwargs):
+            for plugs in (presenter._leg_ik.foot, presenter._leg_ik.toe):
+                adapter.set_attr(plugs[side], enabled)
+
+        switched = patch(
+            "mmd_tools.ui.presenters.animation_presenter.set_leg_ik_enabled", side_effect=switch
+        )
+        with self._mmd_owned_metadata(), switched:
             view.body_picker.ik_enable_toggle_clicked.emit("left")
 
         self.assertTrue(adapter._attrs["left_leg_ik_solver", "enabled"])
@@ -1533,7 +1515,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         )
         self.assertEqual(view.body_picker.region_dim_levels, {"ik_enable_right": 0.65})
 
-        with self._mmd_owned_metadata():
+        with self._mmd_owned_metadata(), switched:
             view.body_picker.ik_enable_toggle_clicked.emit("left")
 
         self.assertFalse(adapter._attrs["left_leg_ik_solver", "enabled"])
@@ -1549,33 +1531,18 @@ class TestBodyPickerPresenter(unittest.TestCase):
             {"ik_enable_left": 0.65, "ik_enable_right": 0.65},
         )
 
-    def test_ik_enable_toggle_rolls_back_when_one_solver_update_fails(self):
+    def test_ik_enable_toggle_reports_a_failed_switch(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-        }
-        presenter._toe_ik_nodes_by_side = {"left": "left_toe_ik_solver"}
+        presenter._leg_ik = LegIkSwitches("MMD_OWNED", {"left": "left_leg_ik_solver.enabled"}, {})
         adapter._attrs["left_leg_ik_solver", "enabled"] = False
-        adapter._attrs["left_toe_ik_solver", "enabled"] = False
-        set_attr = adapter.set_attr
 
-        def fail_toe_solver(attr_path, value):
-            if attr_path == "left_toe_ik_solver.enabled":
-                raise RuntimeError("toe solver is not settable")
-            set_attr(attr_path, value)
-
-        adapter.set_attr = fail_toe_solver
-
-        with self._mmd_owned_metadata():
-            presenter._refresh_ik_authority()
+        with self._mmd_owned_metadata(), patch(
+            "mmd_tools.ui.presenters.animation_presenter.set_leg_ik_enabled",
+            side_effect=RuntimeError("solver is not settable"),
+        ):
             view.body_picker.ik_enable_toggle_clicked.emit("left")
 
-        self.assertFalse(adapter._attrs["left_leg_ik_solver", "enabled"])
-        self.assertFalse(adapter._attrs["left_toe_ik_solver", "enabled"])
-        self.assertEqual(
-            view.body_picker.hidden_regions,
-            {"left_arm_ik", "right_arm_ik", "left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
-        )
+        self.assertIn("left_ik", view.body_picker.hidden_regions)
         self.assertIn("IK toggle failed", view.status_label.text())
 
     @staticmethod
