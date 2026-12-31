@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 import json
 import math
 from typing import TYPE_CHECKING
@@ -116,8 +116,20 @@ def _arm_ik_states_from_metadata(metadata) -> dict[str, dict]:
     return states
 
 
+@dataclass
+class _RigLookup:
+    """Operation-local DAG identities. None maps pass their input through."""
+
+    cmds: object = None
+    controls_by_joint: dict[str, set[str]] | None = None
+    joints_by_uuid: dict[str, set[str]] | None = None
+    bound_paths: set[str] = field(default_factory=set)
+
+
 class AnimationPresenter:
     """Drives the AnimationTab (Body/Finger/Morph/Display picker + tools)."""
+
+    _ik_metadata_cache = None
 
     def __init__(
         self,
@@ -430,6 +442,7 @@ class AnimationPresenter:
         # same-root transient-failure preservation below carry UUID-owned
         # controls from the previous scene into the new one.
         self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
+        self._ik_metadata_cache = None
         self._ik_authority_model_root = None
         self._control_ik_nodes_by_side = {}
         self._control_toe_ik_nodes_by_side = {}
@@ -717,16 +730,17 @@ class AnimationPresenter:
     def on_select_all(self):
         """Select every indexed joint belonging to the current MMD model."""
 
+        lookup = self._rig_lookup()
         joints = [
             preferred
             for joint in self._all_model_joints
-            if (preferred := self._preferred_rig_control(joint))
+            if (preferred := self._preferred_rig_control(joint, lookup))
         ]
         if not joints:
             self._set_status("no_selectable_bones")
             return
         try:
-            accepted = self._select_nodes(joints)
+            accepted = self._select_nodes(joints, lookup=lookup)
             if accepted:
                 self._set_status("selected_all_bones", count=len(accepted))
             else:
@@ -798,6 +812,7 @@ class AnimationPresenter:
         arm_ik_nodes = self._arm_ik_region_nodes() if picker == "body" else {}
         labels = []
         joints = []
+        lookup = self._rig_lookup()
         for region_id in region_ids:
             arm_ik_node = arm_ik_nodes.get(region_id)
             if arm_ik_node:
@@ -813,7 +828,7 @@ class AnimationPresenter:
             normalized = normalize_mmd_bone_name(label) or label
             joint = self._bone_name_to_joint.get(normalized)
             if joint and joint not in joints:
-                preferred = self._preferred_rig_control(joint)
+                preferred = self._preferred_rig_control(joint, lookup)
                 if preferred:
                     joints.append(preferred)
 
@@ -823,22 +838,22 @@ class AnimationPresenter:
                 self._set_status("unassigned_bones", names="、".join(labels))
             try:
                 self._set_picker_selection_from_nodes(
-                    self.maya_adapter.ls(selection=True) or []
+                    self.maya_adapter.ls(selection=True) or [], lookup
                 )
             except Exception:
                 pass
             return
         try:
             if subtractive:
-                self._deselect_nodes(joints)
+                self._deselect_nodes(joints, lookup)
                 return
-            accepted = self._select_nodes(joints, replace=not additive)
+            accepted = self._select_nodes(joints, replace=not additive, lookup=lookup)
             if not accepted:
                 self._set_status("no_selectable_bones")
         except Exception:
             self._set_status("selection_failed", names="、".join(labels))
 
-    def _set_picker_selection_from_nodes(self, nodes: list[str]) -> None:
+    def _set_picker_selection_from_nodes(self, nodes: list[str], lookup=None) -> None:
         """Reflect Maya joint names as strong picker highlights synchronously."""
 
         from ..widgets.body_picker_widget import _BODY_REGIONS
@@ -847,9 +862,11 @@ class AnimationPresenter:
         active_plugs = tuple(
             self._canonical_morph_selection_plug(node) for node in (nodes or [])
         )
+        if active_plugs and lookup is None:
+            lookup = self._rig_lookup()
         resolved_nodes = []
         for node in active_plugs:
-            joint = self._joint_for_rig_control(node)
+            joint = self._joint_for_rig_control(node, lookup)
             if joint:
                 resolved_nodes.append(joint)
         nodes = resolved_nodes
@@ -920,7 +937,7 @@ class AnimationPresenter:
             if callable(set_multi_key_mode):
                 set_multi_key_mode(multi and name in selected)
 
-    def _select_nodes(self, nodes: list[str], *, replace: bool = True) -> list[str]:
+    def _select_nodes(self, nodes: list[str], *, replace: bool = True, lookup=None) -> list[str]:
         """Select only candidates inside currently visible model boundaries.
 
         Selection is deliberately guarded at this single write point so body,
@@ -938,7 +955,7 @@ class AnimationPresenter:
         requested = list(nodes or [])
         if not requested:
             self._write_selection([], replace=True)
-            self._sync_picker_to_actual_selection()
+            self._sync_picker_to_actual_selection(lookup)
             return []
 
         boundaries, known_joints = self._selection_visibility_boundaries()
@@ -958,10 +975,10 @@ class AnimationPresenter:
         # guard the requested candidates, then preserve the current selection.
         if accepted:
             self._write_selection(accepted, replace=replace)
-        self._sync_picker_to_actual_selection()
+        self._sync_picker_to_actual_selection(lookup)
         return accepted
 
-    def _deselect_nodes(self, nodes: list[str]) -> list[str]:
+    def _deselect_nodes(self, nodes: list[str], lookup=None) -> list[str]:
         """Remove resolved picker targets while preserving every other selection."""
 
         accepted = []
@@ -979,7 +996,7 @@ class AnimationPresenter:
                 deselect_fast(accepted)
             else:
                 self.maya_adapter.deselect(accepted)
-        self._sync_picker_to_actual_selection()
+        self._sync_picker_to_actual_selection(lookup)
         return accepted
 
     def _write_selection(self, nodes: list[str], *, replace: bool = True) -> None:
@@ -991,14 +1008,14 @@ class AnimationPresenter:
         else:
             self.maya_adapter.select(nodes, replace=replace)
 
-    def _sync_picker_to_actual_selection(self) -> None:
+    def _sync_picker_to_actual_selection(self, lookup=None) -> None:
         """Read Maya's selection after a guard decision and update highlights."""
 
         try:
             actual = self.maya_adapter.ls(selection=True) or []
         except Exception:
             actual = []
-        self._set_picker_selection_from_nodes(actual)
+        self._set_picker_selection_from_nodes(actual, lookup)
 
     def _canonical_morph_selection_plug(self, item: str) -> str:
         """Resolve Maya's alias spelling back to the authored plug path."""
@@ -1176,11 +1193,10 @@ class AnimationPresenter:
             return True
         return False
 
-    def _preferred_rig_control(self, joint: str) -> str | None:
-        """Prefer the owned curve corresponding to a picker joint."""
+    def _rig_lookup(self, metadata=None) -> _RigLookup:
         root = self.app_state.current_model_root
         if not root:
-            return joint
+            return _RigLookup()
         adapter_cmds = getattr(self.maya_adapter, "_cmds", None)
         try:
             cmds = adapter_cmds
@@ -1192,93 +1208,75 @@ class AnimationPresenter:
                 resolve_mmd_control_rig_binding_joint,
             )
 
-            metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
-            # Picker selection follows the motion owner.  In MMD-owned mode,
-            # joints remain the authoring surface; only Control-owned mode may
-            # select UUID-backed controller transforms.
-            owner = metadata.get("owner") if metadata else None
-            if owner is None and metadata:
-                # Older presenter extensions supplied only ``controls`` and
-                # ``bindings``.  Keep that compatibility path; validated
-                # scene metadata always includes the explicit owner field.
-                owner = "CONTROL_OWNED"
-            if not metadata or owner not in {"MMD_OWNED", "CONTROL_OWNED"}:
-                return joint
-            target_nodes = cmds.ls(joint, long=True) or []
-            if len(target_nodes) != 1:
-                return None
-            target = str(target_nodes[0])
-            matched_controls = []
+            if metadata is None:
+                metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
+            # Legacy presenter extensions omitted owner.
+            if not metadata or metadata.get("owner") not in {None, "MMD_OWNED", "CONTROL_OWNED"}:
+                return _RigLookup()
+
+            controls = metadata.get("controls", {})
+            forward = {}
+            lookup = _RigLookup(cmds, forward, {})
             for role, binding in metadata.get("bindings", {}).items():
-                bound = resolve_mmd_control_rig_binding_joint(cmds, binding)
-                if bound != target:
+                # Reverse lookup only considers controls with a binding.
+                reverse = role in controls and bool(binding)
+                try:
+                    joint = resolve_mmd_control_rig_binding_joint(cmds, binding)
+                except Exception:
+                    if reverse:
+                        raise
+                    # An orphan binding invalidates only the forward scan.
+                    lookup.controls_by_joint = None if adapter_cmds is None else {}
                     continue
-                control_uuid = metadata.get("controls", {}).get(role)
-                nodes = cmds.ls(control_uuid, long=True) if control_uuid else []
-                if len(nodes) == 1:
-                    if str(nodes[0]) not in matched_controls:
-                        matched_controls.append(str(nodes[0]))
-            if len(matched_controls) == 1:
-                return matched_controls[0]
-            # A stale/ambiguous UUID must not silently select a same-named
-            # joint or another character's controller.
-            return None
+                uuid = controls.get(role)
+                if uuid:
+                    forward.setdefault(joint, set()).add(uuid)
+                if reverse:
+                    lookup.joints_by_uuid.setdefault(uuid, set()).add(joint)
+                    lookup.bound_paths.add(joint)
+            return lookup
         except Exception:
             logger.debug("MMD Control Rig picker lookup failed", exc_info=True)
-        # Lightweight presenter test adapters do not expose a cmds module;
-        # their model has no UUID-backed Control Rig authority to resolve.
-        return joint if adapter_cmds is None else None
+            return _RigLookup() if adapter_cmds is None else _RigLookup(adapter_cmds, {}, {})
 
-    def _joint_for_rig_control(self, node: str) -> str | None:
-        """Map an active Control Rig node to one UUID-owned binding joint.
-
-        A malformed or ambiguous Control Rig selection must not fall through
-        to a same-named joint.  Returning ``None`` is the fail-closed signal
-        consumed by ``_set_picker_selection_from_nodes``.
-        """
-        root = self.app_state.current_model_root
-        if not root:
-            return node
-        adapter_cmds = getattr(self.maya_adapter, "_cmds", None)
+    def _preferred_rig_control(self, joint: str, lookup: _RigLookup | None = None) -> str | None:
+        """Prefer the unique owned curve corresponding to a picker joint."""
+        lookup = lookup or self._rig_lookup()
+        if lookup.controls_by_joint is None:
+            return joint
         try:
-            cmds = adapter_cmds
-            if cmds is None:
-                from maya import cmds
-
-            from ...core.mmd_control_rig_builder import (
-                read_mmd_control_rig_metadata,
-                resolve_mmd_control_rig_binding_joint,
-            )
-
-            metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
-            owner = metadata.get("owner") if metadata else None
-            if owner is None and metadata:
-                owner = "CONTROL_OWNED"
-            if not metadata or owner not in {"MMD_OWNED", "CONTROL_OWNED"}:
-                return node
-            selected_uuids = cmds.ls(node, uuid=True) or []
-            if len(selected_uuids) != 1:
+            paths = lookup.cmds.ls(joint, long=True) or []
+            if len(paths) != 1:
                 return None
-            selected = str(selected_uuids[0])
-            selected_paths = cmds.ls(node, long=True) or []
-            if len(selected_paths) != 1:
+            matches = set()
+            for uuid in lookup.controls_by_joint.get(str(paths[0]), ()):
+                nodes = lookup.cmds.ls(uuid, long=True)
+                if len(nodes) == 1:
+                    matches.add(str(nodes[0]))
+            return matches.pop() if len(matches) == 1 else None
+        except Exception:
+            logger.debug("MMD Control Rig picker lookup failed", exc_info=True)
+            return joint if getattr(self.maya_adapter, "_cmds", None) is None else None
+
+    def _joint_for_rig_control(self, node: str, lookup: _RigLookup | None = None) -> str | None:
+        """Match both control UUIDs and directly selected binding joints."""
+        lookup = lookup or self._rig_lookup()
+        if lookup.joints_by_uuid is None:
+            return node
+        try:
+            uuids = lookup.cmds.ls(node, uuid=True) or []
+            if len(uuids) != 1:
                 return None
-            selected_path = str(selected_paths[0])
-            matched_joints = []
-            for role, uuid in metadata.get("controls", {}).items():
-                binding = metadata.get("bindings", {}).get(role)
-                if not binding:
-                    continue
-                joint = resolve_mmd_control_rig_binding_joint(cmds, binding)
-                if uuid == selected or joint == selected_path:
-                    if joint not in matched_joints:
-                        matched_joints.append(joint)
-            if len(matched_joints) == 1:
-                return matched_joints[0]
-            return None
+            paths = lookup.cmds.ls(node, long=True) or []
+            if len(paths) != 1:
+                return None
+            matches = set(lookup.joints_by_uuid.get(str(uuids[0]), ()))
+            if str(paths[0]) in lookup.bound_paths:
+                matches.add(str(paths[0]))
+            return matches.pop() if len(matches) == 1 else None
         except Exception:
             logger.debug("MMD Control Rig reverse picker lookup failed", exc_info=True)
-        return node if adapter_cmds is None else None
+            return node if getattr(self.maya_adapter, "_cmds", None) is None else None
 
     def on_goto_finger(self):
         self.view.picker_tabs.setCurrentIndex(self.view.TAB_FINGER)
@@ -1434,6 +1432,7 @@ class AnimationPresenter:
 
         control_bases = {}
         if owner == "CONTROL_OWNED" and cmds is not None:
+            lookup = self._rig_lookup(metadata)
             control_bases = self._mirror_control_bases(cmds, metadata)
 
         entries = []
@@ -1473,7 +1472,7 @@ class AnimationPresenter:
                 bind_world_matrix = joint_context["bind_world_matrix"]
                 bind_parent_matrix = joint_context["bind_parent_matrix"]
             if owner == "CONTROL_OWNED":
-                node = self._preferred_rig_control(joint)
+                node = self._preferred_rig_control(joint, lookup)
                 if not node:
                     continue
                 if cmds is not None:
@@ -1631,6 +1630,7 @@ class AnimationPresenter:
     # -- Internal ------------------------------------------------------
 
     def _reload_for_model(self, model_root: str):
+        self._ik_metadata_cache = None
         previous_owner = self._ik_authority_owner
         previous_model_root = self._ik_authority_model_root
         previous_control_ik = self._control_ik_nodes_by_side
@@ -1761,7 +1761,7 @@ class AnimationPresenter:
         }
 
     def _collect_control_rig_ik_nodes(
-        self, model_root: str
+        self, model_root: str, metadata=None
     ) -> tuple[dict[str, str], dict[str, str], str]:
         """Resolve owned Control Rig IK controls without changing the scene.
 
@@ -1782,7 +1782,8 @@ class AnimationPresenter:
                 read_mmd_control_rig_metadata,
             )
 
-            metadata = read_mmd_control_rig_metadata(model_root)
+            if metadata is None:
+                metadata = read_mmd_control_rig_metadata(model_root)
             # ``None`` is a successful read for a model without a Control
             # Rig; only an exception means that ownership is unknown.
             owner = str((metadata or {}).get("owner") or "MMD_OWNED")
@@ -1861,16 +1862,34 @@ class AnimationPresenter:
             return "enabled"
         return None
 
+    def _read_ik_metadata(self, root: str):
+        from ...core.mmd_control_rig_builder import (
+            read_mmd_control_rig_metadata,
+            read_mmd_control_rig_metadata_json,
+        )
+
+        try:
+            raw = read_mmd_control_rig_metadata_json(root)
+        except Exception:
+            raw = None
+        cached = self._ik_metadata_cache
+        if isinstance(raw, str) and cached and cached[:2] == (root, raw):
+            return cached[2]
+        self._ik_metadata_cache = None
+        metadata = read_mmd_control_rig_metadata(root)
+        if isinstance(raw, str) and raw and metadata is not None:
+            self._ik_metadata_cache = (root, raw, metadata)
+        return metadata
+
     def _refresh_ik_authority(self) -> set[str]:
         """Re-read ownership metadata and return available control roles."""
 
         model_root = self.app_state.current_model_root
         if not model_root:
+            self._ik_metadata_cache = None
             return set()
         try:
-            from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-
-            metadata = read_mmd_control_rig_metadata(model_root)
+            metadata = self._read_ik_metadata(model_root)
             owner = str((metadata or {}).get("owner") or "MMD_OWNED")
             if owner not in {"MMD_OWNED", "CONTROL_OWNED"}:
                 owner = _IK_AUTHORITY_UNKNOWN
@@ -1899,7 +1918,7 @@ class AnimationPresenter:
                 self._control_ik_nodes_by_side,
                 self._control_toe_ik_nodes_by_side,
                 self._ik_authority_owner,
-            ) = self._collect_control_rig_ik_nodes(model_root)
+            ) = self._collect_control_rig_ik_nodes(model_root, metadata)
             self._ik_authority_model_root = model_root
             self._last_ik_states = {}
             self._sync_picker_regions()
@@ -2042,6 +2061,7 @@ class AnimationPresenter:
         self._control_ik_nodes_by_side = {}
         self._control_toe_ik_nodes_by_side = {}
         self._ik_authority_owner = _IK_AUTHORITY_UNKNOWN
+        self._ik_metadata_cache = None
         self._ik_authority_model_root = None
         self._last_ik_states = {}
         self._arm_ik_by_side = {}

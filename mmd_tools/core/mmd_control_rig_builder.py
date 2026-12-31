@@ -639,6 +639,12 @@ def remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
     return True
 
 
+def read_mmd_control_rig_metadata_json(model_root: str, *, cmds_module=None) -> Optional[str]:
+    """Return the stored JSON for change detection only."""
+    cmds = cmds_module or maya_cmds()
+    return _raw_metadata(cmds, _canonical_node(cmds, model_root))
+
+
 def read_mmd_control_rig_metadata(model_root: str, *, cmds_module=None) -> Optional[Dict[str, Any]]:
     """Return validated scene metadata without exposing mutable internal state."""
     cmds = cmds_module or maya_cmds()
