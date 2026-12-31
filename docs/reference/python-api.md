@@ -1,24 +1,147 @@
-# Maya MMD Toolsの公開Python API
+---
+title: Python API
+description: MayaのPythonからMMDモデルを読み込み、骨を取得し、VMDを適用・書き出しする方法とHumanIKのベイク手順です。
+---
 
-Mayaのメインスレッドで各クラスを引数なしで生成し、以下のメソッドを呼びます。実行スレッドの切り替えは呼び出し側で行います。Requestの作成とResultの参照だけならシーンに触れません。
+## 使う前に
 
-`file_path`はファイル名を含む文字列です。`options`には操作ごとに新しい辞書を渡します。既定値を使う場合も`{}`が必要です。
+[Maya 2024〜2027](/reference/compatibility)にMaya MMD Toolsを[インストール](/getting-started/installation)します。プラグインマネージャーで`mmd_tools_plugin.py`の`ロード`にチェックを入れます。シーンを操作するクラスの生成とメソッドの呼び出しは、Mayaのメインスレッドで行ってください。別スレッドからの切り替えは呼び出し側で行います。
 
-未知のキーがあるとシーン操作前に失敗し、`result.error`の`ValueError`に未知のキーと公開キー一覧が入ります。キー検査では値の型や組み合わせを検査しません。
+`mayapy`ではMaya MMD Toolsを検索パスに含めます。最初に`import maya.standalone`、`maya.standalone.initialize(name="python")`の順に実行します。続いて`from maya import cmds`でコマンドを読み込みます。`cmds.loadPlugin("mmd_tools_plugin.py")`でプラグインをロードします。
 
-## モデルの検索と骨の取得
+公開APIはこのページの一覧に載せた入口だけです。0.xでは呼び出し方や戻り値が変わることがあります。
+
+## モデル一覧を表示する
+
+MayaのスクリプトエディタのPythonタブで実行します。空のシーンでは`[]`と表示されます。
 
 ```python
 from mmd_tools.services.scene_model_service import SceneModelService
+
+print(SceneModelService().list_mmd_models())
 ```
+
+## 目的別の例
+
+各例は個別に実行できます。ファイルを使う例では、先頭のパスを変更してください。
+
+### モデルを読み込む
+
+現在のシーンにPMXモデルを追加し、モデルルートの名前を表示します。
+
+```python
+from mmd_tools.actions.import_model_action import ImportModelAction, ImportModelRequest
+
+pmx_path = "C:/work/model.pmx"
+
+result = ImportModelAction().execute(ImportModelRequest(pmx_path, {}))
+if not result.succeeded:
+    raise RuntimeError(result.outcome, result.error, result.warnings)
+print(result.root_node, result.outcome, result.warnings)
+```
+
+### 選択したモデルの骨を取得する
+
+ここからの例では、MMDモデルのルートかその子ノードを選択します。骨の例では、PMXの骨番号と日本語名、対応するMayaジョイントのパスを表示します。
+
+```python
+from mmd_tools.services.scene_model_service import SceneModelService
+
+scene = SceneModelService()
+root = scene.resolve_model_from_selection()
+if root is None:
+    raise ValueError("MMDモデルを1つ選択してください")
+for bone in scene.get_model_skeleton(root)["bones"]:
+    print(bone["index"], bone["name"], bone["joint"])
+```
+
+### VMDを適用する
+
+選択したモデルにキャラクター用のモーションを適用します。警告があっても読み込みが完了することがあります。
+
+```python
+from mmd_tools.actions.import_vmd_action import ImportVmdAction, ImportVmdRequest
+from mmd_tools.services.scene_model_service import SceneModelService
+
+vmd_path = "C:/work/motion.vmd"
+
+root = SceneModelService().resolve_model_from_selection()
+if root is None:
+    raise ValueError("VMDを適用するMMDモデルを1つ選択してください")
+result = ImportVmdAction().execute(ImportVmdRequest(vmd_path, {"target_model": root}))
+if not result.succeeded:
+    raise RuntimeError(result.outcome, result.error, result.warnings)
+print(result.outcome, result.warnings)
+```
+
+### VMDを書き出す
+
+選択したモデルの0〜120フレームをベイクします。保存先には既存のフォルダを指定してください。承認が必要な警告で停止した場合は、`report.issues`で内容を確認します。
+
+```python
+from mmd_tools.services.export_workflow_service import ExportWorkflowRequest, ExportWorkflowService
+from mmd_tools.services.scene_model_service import SceneModelService
+
+output_path = "C:/work/export.vmd"
+
+root = SceneModelService().resolve_model_from_selection()
+if root is None:
+    raise ValueError("書き出すMMDモデルを1つ選択してください")
+request = ExportWorkflowRequest(output_path, {
+    "current_model_root": root,
+    "export_target": "character",
+    "frame_range": (0, 120),
+})
+result = ExportWorkflowService().execute(request)
+if not result.succeeded:
+    print(result.report.issues)
+    raise RuntimeError(result.state, result.error)
+print(result.state, output_path)
+```
+
+### HumanIKで再生範囲をベイクする
+
+HumanIKのキャラクターとして登録できるMMDモデルを2体だけ読み込み、モーションを渡す側を選択します。もう一方のMMDリグに再生範囲のキーを書き込みます。
+
+```python
+from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
+from mmd_tools.services.scene_model_service import SceneModelService
+
+scene = SceneModelService()
+models = scene.list_mmd_models()
+source = scene.resolve_model_from_selection(models)
+if len(models) != 2 or source is None:
+    raise ValueError("MMDモデルを2体読み込み、ソースだけを選択してください")
+target = next(root for root in models if root != source)
+
+session = HumanIkFrontendSession()
+session.setup_and_characterize(source)
+session.enter_source_mode(source)
+session.setup_and_characterize(target)
+session.enter_target_mode(target)
+bake = session.bake_to_mmd_rig()
+print(bake.start, bake.end, bake.key_count, bake.warnings)
+```
+
+## API一覧と共通の引数
+
+表ではメソッド名の前にクラス名を記載しています。サービス、アクション、セッションは引数なしで生成し、インスタンスから呼び出します。Requestの作成とResultの参照だけならシーンに触れません。
+
+`file_path`はファイル名を含む文字列です。`options`には操作ごとに新しい辞書を渡します。既定値を使う場合も`{}`が必要です。
+
+各表に載せたキーだけを使ってください。未知のキーがあるとシーン操作前に失敗し、`result.error`の`ValueError`に未知のキーと公開キー一覧が入ります。キー検査では値の型や組み合わせを検査しません。
+
+## モデルの検索と骨の取得
+
+`mmd_tools.services.scene_model_service`
 
 | 呼び出し | 戻り値 |
 |---|---|
 | `SceneModelService.list_mmd_models()` | モデルルートのフルパスを重複なく名前順に並べた文字列リスト。該当なしは空リスト |
-| `SceneModelService.resolve_model_from_selection(available_models=None)` | 選択から候補を1モデルに絞れた場合はそのパス、それ以外は`None`。候補のパス一覧を省略すると全モデル、空リストなら候補なし |
+| `SceneModelService.resolve_model_from_selection(available_models=None)` | 選択に含まれる候補が1体ならそのパス、それ以外は`None`。候補を省略すると全モデル、空リストなら候補なし |
 | `SceneModelService.get_model_skeleton(model_root)` | ルートのパスを受け、`model_root`と`bones`を持つ辞書を返す |
 
-全操作が読み取り専用です。
+この3つの操作はシーンを変更しません。`get_model_skeleton()`の戻り値はJSONに変換できます。名前や階層を変えたら取得し直してください。
 
 `bones`は`index`順で、各辞書に次の情報が入ります。
 
@@ -27,14 +150,13 @@ from mmd_tools.services.scene_model_service import SceneModelService
 - `pmx_rest_position`（PMX座標の絶対位置）
 - `bind_world_matrix`（Mayaのバインド時ワールド行列、行優先16要素、移動はcm）
 
+骨の識別にはモデル内で一意の`index`を、Mayaでの参照には`joint`を使います。`parent_index`はPMXの親を示します。基準姿勢は保存したバインド情報や読み込み時の情報から取得します。
+
 ルートが不正または曖昧なら`ValueError`が発生します。骨情報が不正なら`MayaSceneMetadataError`、バインド基底を解決できなければ`BindBasisResolutionError`が発生します。
 
 ## モデルとモーションの読み込み
 
-```python
-from mmd_tools.actions.import_model_action import ImportModelAction, ImportModelRequest, ImportModelResult
-from mmd_tools.actions.import_vmd_action import ImportVmdAction, ImportVmdRequest, ImportVmdResult
-```
+モデル用のクラスは`mmd_tools.actions.import_model_action`から、VMD用は`mmd_tools.actions.import_vmd_action`から読み込みます。
 
 | 呼び出し | 戻り値とシーンへの影響 |
 |---|---|
@@ -43,7 +165,9 @@ from mmd_tools.actions.import_vmd_action import ImportVmdAction, ImportVmdReques
 | `ImportVmdRequest(file_path, options, create_new_scene=False, progress_callback=None)` | VMDの読み込み要求 |
 | `ImportVmdAction.execute(request)` | アニメーションや時間単位を変更し、`ImportVmdResult`を返す。`root_node`は成功時に真偽値の`True` |
 
-**`create_new_scene=True`は未保存の変更を破棄します。** キー検査後、ファイルを読む前に新規シーンを強制作成します。`progress_callback`は整数の進捗値を受け取ります。読み込み中に診断情報などが辞書に書き込まれます。
+**`create_new_scene=True`は未保存の変更を破棄します。** キー検査後、ファイルを読む前に新規シーンを強制作成します。
+
+`progress_callback`は整数の進捗値を受け取ります。読み込み中に診断情報などが`options`に書き込まれます。
 
 両結果とも`succeeded`が真なら`outcome`は警告なしで`success`、警告ありで`partial`です。`warnings`は警告のリストです。例外時は`succeeded=False`、`outcome="fatal"`で`error`に例外が入ります。処理結果が偽の場合も`fatal`になり、`error`は`None`のことがあります。
 
@@ -87,15 +211,11 @@ PMXのジオメトリ読み込みにはC++プラグインが必要です。
 | `reduce_rotate_tolerance` | float | 0.0001 | キー削減時の回転許容誤差（0以上） |
 | `reduce_morph_tolerance` | float | 0.001 | キー削減時のモーフ許容誤差（0以上） |
 
-UIがモデルとモーションの設定を同じ辞書で渡すため、VMD読み込みではモデル専用の公開キー`scale`、`use_namespace`、`custom_namespace`、`setup_rig`、`setup_bone_orientation`、`import_physics`、`import_morphs`、`separate_meshes_by_material`、`auto_resolve_textures`、`disable_backface_culling`をエラーにせず無視します。モーションの移動倍率には`motion_scale`を使います。`create_mmd_control_rig`は両方の読み込みで有効です。
+VMD読み込みではモデル専用のキーを無視します。モーションの移動倍率には`motion_scale`を使います。`create_mmd_control_rig`は両方の読み込みで有効です。
 
 ## PMX・VMD・VPDの書き出し
 
-```python
-from mmd_tools.services.export_workflow_service import (
-    ExportWorkflowService, ExportWorkflowRequest, ExportWorkflowResult,
-)
-```
+`mmd_tools.services.export_workflow_service`から読み込みます。PMDの書き出しには対応していません。
 
 | 呼び出し | 戻り値とシーンへの影響 |
 |---|---|
@@ -130,15 +250,13 @@ from mmd_tools.services.export_workflow_service import (
 
 ## HumanIKのベイク
 
-```python
-from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
-```
+`mmd_tools.core.humanik_frontend`
 
-同じセッションで次の順に操作します。`model_root`にはモデルルートのパスを渡します。ソースの選択はセッションの状態を変えます。キャラクタライズ、リグ作成、プレビュー、ベイク、復元はシーンを変更します。
+同じセッションで次の順に操作します。`model_root`にはモデルルートのパスを渡します。ソースの選択はセッションの状態を変えます。キャラクターの登録、リグ作成、プレビュー、ベイク、復元はシーンを変更します。
 
 | 呼び出し | 戻り値と操作 |
 |---|---|
-| `HumanIkFrontendSession.setup_and_characterize(model_root, *, profile=None, include_fingers=None)` | MMDモデルをキャラクタライズし、HumanIkFrontendBindingを返す。両方省略でbody-only。指を含める場合はfullまたはinclude_fingers=True |
+| `HumanIkFrontendSession.setup_and_characterize(model_root, *, profile=None, include_fingers=None)` | MMDモデルをキャラクターとして登録し、HumanIkFrontendBindingを返す。両方省略でbody-only。指を含める場合はfullまたはinclude_fingers=True |
 | `HumanIkFrontendSession.enter_source_mode(model_root)` | 登録済みのMMDソースを選び、HumanIkFrontendBindingを返す |
 | `HumanIkFrontendSession.enter_external_source_mode(character)` | 外部のHumanIKキャラクター名を指定する場合はこちらを使う。結果は辞書 |
 | `HumanIkFrontendSession.create_control_rig(model_root)` | Control Rigを経由する場合だけ、プレビュー前に登録済みのターゲットに作成する。成功時はTrue |
@@ -151,10 +269,3 @@ from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
 ベイクの開始と終了は整数で個別に指定できます。省略時は再生開始を切り上げ、終了を切り下げます。`HumanIkBakeResult`には`start`、`end`、`key_count`、`routes`、`max_error`、`warnings`などが入ります。空の範囲やプロファイルの矛盾は`ValueError`、プレビューや必要なリグがない場合は`RuntimeError`になります。Maya側の例外も呼び出し側で処理してください。
 
 `bake_to_mmd_rig()`が成功するとプレビューは終了し、追加の`restore_mmd_rig()`は不要です。ほかに復元対象がなければ、`restore_mmd_rig()`は何も復元せずに`False`を返します。
-
-## 公開範囲外
-
-- SceneModelServiceのその他のメソッドはUI表示、選択変更、ノード単位の補助処理に使うため、モデル検索と骨取得の契約から除外します。
-- ExportWorkflowServiceのprepare_vmdはexecuteと同じ書き込みを行う内部経路です。PMD出力は事前検査の対象形式に含まれません。
-- HumanIKの診断や状態照会などはベイクの実行に必須ではないため対象外です。
-- UI設定の持ち回り、診断の受け渡し、実験用スイッチ、収集済みデータの注入に使うキーは互換性のため受け付けます。外部からは各表のキーだけを使ってください。

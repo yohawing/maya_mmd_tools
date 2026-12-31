@@ -89,7 +89,7 @@ def test_export_accepts_known_keys():
     preflight.run.assert_called_once()
 
 
-DOC = (Path(__file__).resolve().parents[2] / "docs-dev/public-api.md").read_text(encoding="utf-8")
+DOC = (Path(__file__).resolve().parents[2] / "docs/reference/python-api.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("module,request_type", [
