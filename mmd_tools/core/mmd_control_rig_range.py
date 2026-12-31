@@ -104,7 +104,19 @@ def key_samples(cmds, samples):
 def _read(cmds, plugs, span):
     times = cmds.keyframe(list(plugs), query=True, timeChange=True, time=span) if plugs else []
     grid = _dense_sample_times(times or [], span)
-    return {plug: [(t, cmds.getAttr(plug, time=t)) for t in grid] for plug in plugs}
+    samples = dict.fromkeys(plugs)
+    for plug in samples:
+        if samples[plug] is not None:
+            continue
+        # One evaluation per frame serves all three axes.
+        parent = plug[:-1]
+        axes = [parent + axis for axis in "XYZ"]
+        if parent.endswith((".rotate", ".translate")) and all(axis in samples for axis in axes):
+            columns = zip(*(cmds.getAttr(parent, time=t)[0] for t in grid))
+            samples.update((axis, list(zip(grid, values))) for axis, values in zip(axes, columns))
+        else:
+            samples[plug] = [(t, cmds.getAttr(plug, time=t)) for t in grid]
+    return samples
 
 
 def _to_mmd(cmds, root, metadata, span):
