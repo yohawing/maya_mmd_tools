@@ -477,11 +477,11 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
         QApplication.processEvents()
         coordinator = self.window.authoring_composition.coordinator
         apply_spy = ActionInvocationSpy.wrap(
-            "ModelEditor.write_display_frames",
-            coordinator.write_display_frames,
+            "ModelEditor.replace_display_frames",
+            coordinator.replace_display_frames,
             view.apply_btn,
         )
-        coordinator.write_display_frames = apply_spy
+        coordinator.replace_display_frames = apply_spy
         clicked_spy = QSignalSpy(view.apply_btn.clicked)
         QTest.mouseClick(view.apply_btn, Qt.LeftButton)
         QApplication.processEvents()
@@ -561,11 +561,11 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
         QApplication.processEvents()
         coordinator = self.window.authoring_composition.coordinator
         apply_spy = ActionInvocationSpy.wrap(
-            "ModelEditor.write_display_frames.two_model",
-            coordinator.write_display_frames,
+            "ModelEditor.replace_display_frames.two_model",
+            coordinator.replace_display_frames,
             view.apply_btn,
         )
-        coordinator.write_display_frames = apply_spy
+        coordinator.replace_display_frames = apply_spy
         QTest.mouseClick(view.apply_btn, Qt.LeftButton)
         QApplication.processEvents()
         self.assertEqual(apply_spy.action_count, 1)

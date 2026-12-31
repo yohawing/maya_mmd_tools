@@ -163,7 +163,7 @@ class TestPastePose(unittest.TestCase):
         self.assertEqual(adapter._transforms["j1"], ([1, 2, 3], [10, 20, 30]))
         self.assertEqual(adapter._transforms["j2"][0], [2, 0, 0])
         self.assertEqual(len(adapter._undo_chunks), 1)
-        self.assertTrue(adapter._undo_chunks[0].startswith("Paste Pose "))
+        self.assertEqual(adapter._undo_chunks[0], "Paste Pose")
         self.assertEqual(adapter._undo_closed, 1)
 
     def test_paste_keys_without_creating_an_animation_layer(self):

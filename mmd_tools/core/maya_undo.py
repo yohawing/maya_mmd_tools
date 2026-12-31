@@ -1,7 +1,6 @@
 """Undo grouping shared by the functions that edit the Maya scene."""
 
 from contextlib import contextmanager
-from uuid import uuid4
 
 
 @contextmanager
@@ -10,7 +9,8 @@ def undo_chunk_or_revert(cmds, name):
 
     Nothing is undone while Undo is off.
     """
-    chunk = f"{name} {uuid4().hex}"
+    # The name has to differ from the preceding action's, so that an empty chunk can be told apart below.
+    chunk = f"{name} " if cmds.undoInfo(query=True, undoName=True) == name else name
     cmds.undoInfo(openChunk=True, chunkName=chunk)
     failed = False
     try:
