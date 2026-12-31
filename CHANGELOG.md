@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Select All, Mirror Pose, and picker selection in the Animator Toolset respond much faster on models that have an MMD Control Rig.
 - VMD export, range bakes between the Control Rig and MMD bones, and PMX import are faster. The exported and baked motion is unchanged.
 
+### Fixed
+
+- Renaming a bone that IK, grants, or bone connections refer to no longer makes later Bone tab edits, bone sync, and PMX export fail. Models already in that state work again.
+
 ## [0.9.4] - 2026-12-30
 
 ### Changed

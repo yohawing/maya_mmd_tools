@@ -221,7 +221,7 @@ class MayaBoneMetadataRepository:
     ) -> None:
         attrs = (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_CONNECT_BONE_INDEX)
         if flags & PmxBoneFlag.CONNECT_BONE:
-            if self._connect_target_is_deleted(joint, attrs, references, indices):
+            if self._connect_target_is_deleted(joint, attrs, indices):
                 data["connect_bone_index"] = -1
             else:
                 data["connect_bone_index"] = self._resolve_reference(
@@ -245,17 +245,11 @@ class MayaBoneMetadataRepository:
         self,
         joint: str,
         attrs: tuple[str, ...],
-        references: Mapping[str, set[int]],
         indices: set[int],
     ) -> bool:
-        """Return whether both the stored index and name point at no bone."""
+        """Return whether the stored index points at no bone."""
         numeric = self._agreed_int_alias(joint, attrs, minimum=-1, required=False)
-        if numeric in (None, -1) or numeric in indices:
-            return False
-        return not (
-            self._read.has_attr(joint, ATTR_MMD_CONNECTION_BONE)
-            and self._read.required_string(joint, ATTR_MMD_CONNECTION_BONE) in references
-        )
+        return numeric not in (None, -1) and numeric not in indices
 
     def _read_grant(
         self,
@@ -355,26 +349,26 @@ class MayaBoneMetadataRepository:
         *,
         minimum: int = 0,
     ) -> int:
+        """Resolve one bone reference, taking the stored index over the name.
+
+        The name copy goes stale when the referenced bone is renamed, so it is
+        only read when no index is stored.
+        """
         numeric = self._agreed_int_alias(joint, numeric_attrs, minimum=minimum, required=False)
+        if numeric is not None:
+            return numeric
         name_value = None
         if self._read.has_attr(joint, name_attr):
             name_value = self._read.required_string(joint, name_attr)
             if not name_value:
                 name_value = None
-        named = None
-        if name_value is not None:
-            matches = references.get(name_value, set())
-            if len(matches) != 1:
-                problem = "unknown" if not matches else "ambiguous"
-                raise self._error(
-                    f"{joint}.{name_attr} has {problem} bone alias {name_value!r}"
-                )
-            named = next(iter(matches))
-        if numeric is None and named is None:
+        if name_value is None:
             raise self._error(f"{joint}: missing required bone reference")
-        if numeric is not None and named is not None and numeric != named:
-            raise self._error(f"{joint}: conflicting numeric and name bone references")
-        return numeric if numeric is not None else named  # type: ignore[return-value]
+        matches = references.get(name_value, set())
+        if len(matches) != 1:
+            problem = "unknown" if not matches else "ambiguous"
+            raise self._error(f"{joint}.{name_attr} has {problem} bone alias {name_value!r}")
+        return next(iter(matches))
 
     def _agreed_int_alias(
         self,

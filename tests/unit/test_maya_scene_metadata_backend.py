@@ -855,7 +855,6 @@ def test_all_conditional_flags_and_aliases() -> None:
     [
         (lambda cmds: cmds.attrs.__setitem__(("|root|joint", "mmd_connect_bone_index"), 2), "conflicting"),
         (lambda cmds: cmds.attrs.__setitem__(("|root|joint", "mmd_axis_direction"), [(0.0, 1.0, 0.0)]), "conflicting"),
-        (lambda cmds: cmds.attrs.__setitem__(("|root|joint", "mmd_ik_target"), "missing"), "unknown"),
     ],
 )
 def test_alias_conflicts_fail_closed(change: Any, error: str) -> None:
@@ -918,6 +917,22 @@ def test_connect_bone_missing_target_sentinel_is_allowed() -> None:
         list(backend.iter_bone_metadata("|root"))
 
 
+@pytest.mark.parametrize("stale_name", ["renamed away", "bone2"])
+def test_stored_index_wins_over_a_stale_reference_name(stale_name: str) -> None:
+    """Renaming a bone, or giving its old name to another, keeps references."""
+    cmds, backend = _backend()
+    _bone(cmds, "|root|source", 0, int(PmxBoneFlag.IK | PmxBoneFlag.GRANT_PARENT_ROTATE))
+    _bone(cmds, "|root|target", 1)
+    _bone(cmds, "|root|other", 2)
+    for attr in ("mmd_ik_target", "mmd_grant_parent"):
+        cmds.attrs[("|root|source", f"{attr}_index")] = 1
+        cmds.attrs[("|root|source", attr)] = stale_name
+
+    source = list(backend.iter_bone_metadata("|root"))[0]
+
+    assert (source["ik_target_index"], source["grant_parent_index"]) == (1, 1)
+
+
 def test_name_only_and_full_path_references_resolve_but_ambiguity_fails() -> None:
     cmds, backend = _backend()
     _bone(cmds, "|root|source", 0, int(PmxBoneFlag.IK))
@@ -930,6 +945,10 @@ def test_name_only_and_full_path_references_resolve_but_ambiguity_fails() -> Non
     cmds.attrs[("|root|target", "mmd_bone_name_en")] = "bone0"
     cmds.attrs[("|root|source", "mmd_ik_target")] = "bone0"
     with pytest.raises(MayaSceneMetadataError, match="ambiguous"):
+        list(backend.iter_bone_metadata("|root"))
+
+    cmds.attrs[("|root|source", "mmd_ik_target")] = "missing"
+    with pytest.raises(MayaSceneMetadataError, match="unknown"):
         list(backend.iter_bone_metadata("|root"))
 
 
