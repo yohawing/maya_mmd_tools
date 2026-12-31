@@ -39,6 +39,7 @@ VMDファイルをMayaのウィンドウへドラッグ＆ドロップしても�
 | 3 | `Bake Physics`（物理をベイク） | 物理演算の結果もキーにベイクします。`Bake Motion`が有効なときに使えます。詳しくは[物理](/guides/physics)を参照してください。 |
 | 4 | `Reduce Bake Keys`（ベイクキーを削減） | ベイクしたキーを許容誤差の範囲で間引きます。`Bake Motion`が有効なときに使えます。 |
 | — | `Reduce Quality`（削減品質） | 削減の強さです（1.0が最高精度、0.0が最大削減）。`Bake Motion`と`Reduce Bake Keys`が有効なときに表示されます。 |
+| — | `Use Animation Layers`（アニメーションレイヤーを使う） | モーションをアニメーションレイヤーに読み込みます。既定で有効です。 |
 | 5 | `Clear Existing Motion`（既存モーションをクリア） | 読み込み前に、対象モデルの既存のVMDキーと`VMD_Motion`レイヤーを削除します。 |
 
 ![Bake Motionを有効にするとBake PhysicsとReduce Bake Keysが選べるようになり、Reduce Bake Keysを有効にするとReduce Qualityが表示される操作の様子](../assets/screenshots/ui/animation-bake-options.gif)
@@ -63,6 +64,8 @@ v0.9.0以降の機能です。複数のモーションをつなげたり、体�
 
 ### 既存のキーをクリップへ変換する
 
+アニメーションレイヤーにある動きは変換できません。`Use Animation Layers`は既定で有効なので、変換するVMDは無効にして読み込んでおきます。
+
 1. `MMD > Tools > Time Editor > Convert Animation to Clip`を選びます。
 2. `Target`で対象モデルまたは`MMD Camera`を選びます。
 3. `Convert`をクリックします。
@@ -81,7 +84,7 @@ v0.9.0以降の機能です。複数のモーションをつなげたり、体�
 
 ### クリップを追加できないとき
 
-アニメーションレイヤーにある動きは直接クリップに変換できません。元のシーンを残したまま別のシーンにモデルを読み込み、`Import VMD as Clip...`からVMDを追加します。
+VMDをアニメーションレイヤーに読み込み済みの場合は、元のシーンを残したまま別のシーンにモデルを読み込み、`Import VMD as Clip...`からVMDを追加します。
 
 スクリプトなどからの通常読み込みは、クリップで動いているモデルやMMDカメラには使えません。メニューの`Import VMD as Clip...`またはUIから読み込みます。
 
@@ -114,5 +117,5 @@ VMDのIKオン／オフ切り替えも読み込まれます。`Bake Motion`が�
 - 基本的なMMDリグに対応していますが、複雑なギミックを持つモデルには未対応です。
 - UVモーフのアニメーションは未検証です。
 - 材質モーフは、通常のビューポート表示では色と不透明度を近似して表示します。
-- HumanIKのターゲットプレビューやコントロールリグが有効なモデルには、VMDを読み込めません。先に[HumanIK](/guides/humanik)で`Restore MMD Rig`（MMDリグを復元）してください。
+- HumanIKのターゲットプレビューやHumanIKのコントロールリグが有効なモデルには、VMDを読み込めません。先に[HumanIK](/guides/humanik)で`Restore MMD Rig`（MMDリグを復元）してください。
 - UIからの読み込みで`Create MMD Control Rig`（MMDコントロールリグを作成）と`Bake Motion`を両方有効にすると、`Bake Motion`が優先され、コントロールリグには読み込まれません。

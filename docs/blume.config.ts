@@ -15,7 +15,7 @@ export default defineConfig({
   github: {
     owner: "yohawing",
     repo: "maya_mmd_tools",
-    branch: "main"
+    branch: "develop/docs"
   },
   // 日本語を正本とし、npm run translate で翻訳を更新する。
   i18n: {
