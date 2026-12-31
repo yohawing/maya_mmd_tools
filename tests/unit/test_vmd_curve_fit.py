@@ -180,6 +180,19 @@ class TestVmdCurveFit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "key precision"):
             fit_scene_track("bone", [0], lambda t:((100000.004, 0., 0.), (0.,0.,0.,1.)))
 
+    def test_subdivision_reuses_parent_samples(self):
+        seen = set()
+
+        def sample(t):
+            self.assertNotIn((type(t), t), seen)
+            seen.add((type(t), t))
+            return (abs(t - 2), -abs(t - 2) * 0.5, 0.), (0., 0., 0., 2.)
+
+        frames = fit_scene_track("bone", [0, 4], sample)
+        self.assertEqual([frame["frame_number"] for frame in frames], [0, 2, 4])
+        self.assertEqual(math.copysign(1, frames[1]["position"][1]), 1)
+        self.assertEqual(len(seen), 66)
+
     def test_dense_witnesses_do_not_force_requantized_output_keys(self):
         def sample(t):
             value = bezier_value((64, 0, 64, 127), t / 5.)

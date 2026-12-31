@@ -265,6 +265,20 @@ class TestSceneRevisionService(unittest.TestCase):
         self.assertEqual(self.service.revision, 2)
         self.assertTrue(watch.stale)
 
+    def test_configured_masks_survive_repeated_evaluation(self):
+        flags = self.om.MNodeMessage
+        service = SceneRevisionService(
+            self.om, self.oma,
+            relevant_attribute_flags=iter(("kAttributeSet", flags.kAttributeEval)),
+            ignored_attribute_flags=iter(("kAttributeEval",)),
+        )
+        watch = service.arm([self.node])
+        for message in (flags.kAttributeEval, flags.kAttributeEval | flags.kAttributeRemoved):
+            service._attribute_changed_callback(message, client_data=watch)
+            self.assertTrue(watch.current)
+        service._attribute_changed_callback(flags.kAttributeEval | flags.kAttributeSet, client_data=watch)
+        self.assertTrue(watch.stale)
+
     def test_configured_ignored_mutation_bits_do_not_fail_open(self):
         callback = self.om.MNodeMessage
         service = SceneRevisionService(

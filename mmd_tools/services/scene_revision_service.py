@@ -144,6 +144,8 @@ class SceneRevisionService:
         self._session_id_factory = session_id_factory or (lambda: str(uuid.uuid4()))
         self._relevant_attribute_flags = relevant_attribute_flags
         self._ignored_attribute_flags = ignored_attribute_flags
+        self._mutation_mask = None
+        self._array_masks = None
         self._session_id = self._session_id_factory()
         self._revision = 0
         self._handles: Set[SceneRevisionWatch] = set()
@@ -347,21 +349,16 @@ class SceneRevisionService:
                 continue
 
     def _attribute_changed_callback(self, message: Any, _plug: Any = None, _other: Any = None, client_data: Any = None) -> None:
-        watch = client_data
-        if not isinstance(watch, SceneRevisionWatch) or not watch.usable:
-            return
-        relevant = self._resolve_flags(self._relevant_attribute_flags, DEFAULT_RELEVANT_ATTRIBUTE_FLAGS)
-        ignored = self._resolve_flags(self._ignored_attribute_flags, DEFAULT_IGNORED_ATTRIBUTE_FLAGS)
         if not isinstance(message, int):
             return
-        relevant_mask = 0
-        for flag in relevant:
-            relevant_mask |= flag
-        ignored_mask = 0
-        for flag in ignored:
-            ignored_mask |= flag
-        mutation_bits = message & relevant_mask
-        effective_mutation_bits = mutation_bits & ~ignored_mask
+        mask = self._mutation_mask
+        if mask is None:
+            if not isinstance(client_data, SceneRevisionWatch) or not client_data.usable:
+                return
+            relevant = self._resolve_mask(self._relevant_attribute_flags, DEFAULT_RELEVANT_ATTRIBUTE_FLAGS)
+            ignored = self._resolve_mask(self._ignored_attribute_flags, DEFAULT_IGNORED_ATTRIBUTE_FLAGS)
+            mask = self._mutation_mask = relevant & ~ignored
+        effective_mutation_bits = message & mask
         # AttributeMessage is a bit field.  Maya combines kAttributeEval with
         # modifiers such as kIncomingDirection (2052 in Maya 2024), so an
         # exact-value comparison would let evaluation callbacks through.
@@ -370,10 +367,14 @@ class SceneRevisionService:
         # not explicitly configured as ignored.
         if not effective_mutation_bits:
             return
-        incoming_direction = self._resolve_flags(None, ("kIncomingDirection",))
-        array_added = self._resolve_flags(None, ("kAttributeArrayAdded",))
-        incoming_mask = next(iter(incoming_direction), 0)
-        array_added_mask = next(iter(array_added), 0)
+        if not isinstance(client_data, SceneRevisionWatch) or not client_data.usable:
+            return
+        if self._array_masks is None:
+            self._array_masks = (
+                self._resolve_mask(None, ("kIncomingDirection",)),
+                self._resolve_mask(None, ("kAttributeArrayAdded",)),
+            )
+        incoming_mask, array_added_mask = self._array_masks
         # Runtime array nodes can materialize an incoming element while Maya
         # evaluates a frame (6144 = kIncomingDirection | kAttributeArrayAdded).
         # Connection callbacks still cover topology edits; a standalone array
@@ -458,20 +459,20 @@ class SceneRevisionService:
             return False
         return self._node_matches_watch(node, watch)
 
-    def _resolve_flags(self, configured: Optional[Iterable[Any]], defaults: Iterable[str]) -> Set[int]:
+    def _resolve_mask(self, configured: Optional[Iterable[Any]], defaults: Iterable[str]) -> int:
         values = configured if configured is not None else defaults
-        result: Set[int] = set()
+        mask = 0
         om = None
         for value in values:
             if isinstance(value, int):
-                result.add(value)
+                mask |= value
             else:
                 if om is None:
                     om = self._get_om()
                 flag = getattr(om.MNodeMessage, str(value), None)
                 if flag is not None:
-                    result.add(int(flag))
-        return result
+                    mask |= int(flag)
+        return mask
 
 
 __all__ = [
