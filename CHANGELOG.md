@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Export settings are now named, typed fields of `mmd_tools.io.ExportRequest` instead of an `options` dictionary. A misspelled name raises `TypeError`.
 - Public Python names now say what they do: models are passed as `model_root` everywhere, `import_vmd()` takes `bake_motion` and `bake_physics`, `ImportResult.profile` is `diagnostics`, and `SceneModelService` is `mmd_tools.scene.SceneModels`. The old names are gone; saved settings and scenes are not affected.
 - More of what the windows do can be called from Python: switching arms and legs between IK and FK and baking a range on the Control Rig, physics controls, Time Editor clips, creating a model from a template, translating names, and the MMD light and camera. `parse_mmd_file()` reads PMX, PMD, VMD and VPD files without importing them.
+- VPD poses can be applied from Python with `mmd_tools.io.import_vpd()`. Dropping a VPD on a model that the MMD Control Rig drives is now refused instead of posing only a few bones.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ### Fixed

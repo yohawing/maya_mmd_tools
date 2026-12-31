@@ -11,6 +11,7 @@ PUBLIC = [
     ("io.mmd_importer", {
         "import_model": "", "import_vmd": "", "ImportResult": "model_root warnings diagnostics",
     }),
+    ("io.vpd_importer", {"import_vpd": ""}),
     ("io.exporter", {
         "ExportRequest": "file_path model_root export_format require_model source_path "
         "validation_report_dir validation_report_evidence authoring_semantics export_target export_strategy "
@@ -138,7 +139,7 @@ EXPERIMENTAL = {
 # Injection points for tests and the UI; scripts never pass these.
 HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data", "use_native_pmx_parse", "require_native_pmx_parse"}
 # Shorter package path to import from, where the package re-exports the names.
-PACKAGE = {"io.mmd_importer": "io", "io.exporter": "io"}
+PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io"}
 PACKAGE.update(
     (module, module.rpartition(".")[0])
     for module, _ in PUBLIC

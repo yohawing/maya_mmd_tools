@@ -9,7 +9,7 @@ from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.converters.vpd_scene_collector import VpdSceneCollector
 from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.io.mmd_importer import import_mmd_file
-from mmd_tools.io.vpd_importer import import_vpd_file
+from mmd_tools.io.vpd_importer import import_vpd
 from tests.common.maya_test_base import MayaTestBase
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -98,7 +98,7 @@ class TestMotionLinearUnits(MayaTestBase):
                 cmds.deleteAttr(f"{joint}.mmd_vmd_bind_translate")
         path = Path(self.get_temp_filename("pose.vpd"))
         path.write_bytes(POSE.replace("\n", "\r\n").encode("cp932"))
-        import_vpd_file(parse_mmd_file(str(path)), str(path), {"target_model": root})
+        import_vpd(str(path), root)
         values = {
             name: cmds.getAttr(f"{joint}.worldMatrix[0]")[12:15] for name, joint in joints.items()
         }

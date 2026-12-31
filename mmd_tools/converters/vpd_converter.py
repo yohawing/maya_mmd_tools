@@ -31,98 +31,50 @@ class VpdConverter:
         self.use_animation_layers: bool = True  # アニメーションレイヤーの使用フラグ
         self.anim_layer: Optional[str] = None  # 現在のアニメーションレイヤー名
 
-    def convert(self, vpd_data: Any, target_namespace: Optional[str] = None, options: Optional[Dict[str, Any]] = None) -> bool:
-        """VPDデータをMayaのポーズに変換して適用
+    def convert(self, vpd_data: Any, model_root: str, *, create_keyframe: bool = True) -> int:
+        """VPDデータをモデルに適用し、適用できたボーンの数を返す。
 
         Args:
             vpd_data (VpdData): VPDデータ
-            target_namespace (str): ターゲットのネームスペース
-            options (dict): 変換オプション
-
-        Returns:
-            bool: 変換が成功したか
+            model_root (str): 対象モデルの root transform
+            create_keyframe (bool): 現在のフレームにキーを打つか
         """
-        if options is None:
-            options = {}
-
         logger.info("Starting VPD pose conversion")
 
-        target_model = options.get("target_model")
-
-        # ボーン名マッピングを構築
-        self._build_name_mappings(target_namespace, target_model)
-
-        # ジョイントのリストを取得
-        joints = self._get_target_joints(target_namespace, target_model)
+        joints = cmds.listRelatives(model_root, allDescendents=True, type="joint", fullPath=True) or []
         if not joints:
             logger.warning("Target joint not found")
-            return False
+            return 0
+        self._build_name_mappings(joints)
         try:
             self._rotation_export_context = _build_rotation_export_context(joints)
         except Exception as exc:
             raise ValueError(f"VPD rotation context could not be built: {exc}") from exc
-        self._input_plugs = resolve_vpd_input_plugs(joints, target_model)
-        self._validate_pose_conversions(vpd_data.bone_poses, joints, target_namespace)
+        self._input_plugs = resolve_vpd_input_plugs(joints, model_root)
+        self._validate_pose_conversions(vpd_data.bone_poses, joints)
 
-        # オプションからレイヤー設定を取得
-        layer_name = options.get("layer_name", "VPD_Pose")
-        create_keyframe = options.get("create_keyframe", True)
         current_frame = cmds.currentTime(query=True)
 
         # アニメーションレイヤーの作成または選択
         if self.use_animation_layers and create_keyframe:
-            self._setup_animation_layer(layer_name)
+            self._setup_animation_layer("VPD_Pose")
 
         # ボーンポーズを適用
         applied_count = 0
 
         for bone_pose in vpd_data.bone_poses:
-            joint = self._apply_bone_pose(bone_pose, joints, target_namespace, create_keyframe, current_frame)
+            joint = self._apply_bone_pose(bone_pose, joints, create_keyframe, current_frame)
             if joint:
                 applied_count += 1
 
         logger.info(f"VPD pose conversion completed: applied {applied_count}/{len(vpd_data.bone_poses)} bones")
 
-        return applied_count > 0
+        return applied_count
 
-    def _get_target_joints(self, namespace: Optional[str] = None, target_model: Optional[str] = None) -> List[str]:
-        """ターゲットのジョイントを取得
-
-        Args:
-            namespace (str): ネームスペース
-            target_model (str): 対象モデルの root transform
-
-        Returns:
-            list: ジョイントのリスト
-        """
-        if target_model and cmds.objExists(target_model):
-            joints = cmds.listRelatives(target_model, allDescendents=True, type="joint", fullPath=True) or []
-            if cmds.nodeType(target_model) == "joint":
-                joints.append(target_model)
-            return joints
-
-        if namespace:
-            pattern = f"{namespace}:*"
-        else:
-            pattern = "*"
-
-        joints = cmds.ls(pattern, type="joint")
-        return joints
-
-    def _build_name_mappings(
-        self, target_namespace: Optional[str] = None, target_model: Optional[str] = None
-    ) -> None:
-        """ボーン名マッピングを構築
-
-        Args:
-            target_namespace (str): ターゲットのネームスペース
-            target_model (str): 対象モデルの root transform
-        """
+    def _build_name_mappings(self, joints: Sequence[str]) -> None:
+        """PMX/PMDのボーン名からジョイントへの対応を作る。"""
         logger.debug("Building bone name mapping")
         self.bone_name_mapping = {}
-
-        # ジョイントのリストを取得
-        joints = self._get_target_joints(target_namespace, target_model)
 
         # CustomAttributesから元のボーン名を取得
         for joint in joints:
@@ -135,13 +87,12 @@ class VpdConverter:
 
         logger.debug(f"Built {len(self.bone_name_mapping)} bone mappings")
 
-    def _find_maya_joint(self, mmd_bone_name: str, joints: Sequence[str], namespace: Optional[str] = None) -> Optional[str]:
+    def _find_maya_joint(self, mmd_bone_name: str, joints: Sequence[str]) -> Optional[str]:
         """MMDボーン名に対応するMayaジョイントを探す
 
         Args:
             mmd_bone_name (str): MMDのボーン名
             joints (list): 検索対象のジョイントリスト
-            namespace (str): ネームスペース
 
         Returns:
             str: 見つかったジョイント名、見つからない場合はNone
@@ -163,7 +114,6 @@ class VpdConverter:
         self,
         bone_pose: BonePose,
         joints: Sequence[str],
-        namespace: Optional[str] = None,
         create_keyframe: bool = True,
         frame_time: Optional[float] = None,
     ) -> Optional[str]:
@@ -172,7 +122,6 @@ class VpdConverter:
         Args:
             bone_pose (BonePose): ボーンポーズデータ
             joints (list): ジョイントのリスト
-            namespace (str): ネームスペース
             create_keyframe (bool): キーフレームを作成するか
             frame_time (float): キーフレームを設定する時間
 
@@ -180,7 +129,7 @@ class VpdConverter:
             str: 適用したジョイント名、失敗した場合はNone
         """
         # 対応するMayaジョイントを探す
-        maya_joint = self._find_maya_joint(bone_pose.bone_name, joints, namespace)
+        maya_joint = self._find_maya_joint(bone_pose.bone_name, joints)
 
         if not maya_joint:
             logger.debug(f"No joint found for bone '{bone_pose.bone_name}'")
@@ -282,12 +231,11 @@ class VpdConverter:
         self,
         bone_poses: Sequence[BonePose],
         joints: Sequence[str],
-        namespace: Optional[str],
     ) -> None:
         """Validate every mapped pose conversion before the first scene write."""
 
         for bone_pose in bone_poses:
-            joint = self._find_maya_joint(bone_pose.bone_name, joints, namespace)
+            joint = self._find_maya_joint(bone_pose.bone_name, joints)
             if joint is None:
                 continue
             position = [float(value) for value in bone_pose.position]
