@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - More of what the windows do can be called from Python: switching arms and legs between IK and FK and baking a range on the Control Rig, physics controls, Time Editor clips, creating a model from a template, translating names, and the MMD light and camera. `parse_mmd_file()` reads PMX, PMD, VMD and VPD files without importing them.
 - VPD poses can be applied from Python with `mmd_tools.io.import_vpd()`. Dropping a VPD on a model that the MMD Control Rig drives is now refused instead of posing only a few bones.
 - Bones can be registered and unregistered, materials, bones and morphs reordered, and display frames edited from Python with `ModelEditor`.
+- Poses can be copied, pasted, reset and mirrored from Python with `mmd_tools.core.pose`, morphs keyed through `get_morph_weight_plugs()`, and leg IK switched with `set_leg_ik_enabled()`. The Animator calls the same functions.
 - Textures that Maya cannot load can be repaired from Python, one model at a time, with `mmd_tools.core.maya_material_utils.repair_texture_paths()`.
 - Scripts can check whether physics is on with `is_physics_enabled()` and list the characters HumanIK can copy motion from with `HumanIkSession.list_source_candidates()`.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
@@ -24,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Restoring or deleting the MMD Control Rig from Python is refused while Time Editor clips drive the model, as in the Control Rig window. Before, it reported success and the motion stopped.
+- Resetting the whole pose in the Animator works on models imported with physics. Joints that physics moves are left out.
+- A refused Mirror Pose no longer undoes the action before it.
+- Switching leg IK that has keys is visible right away instead of after the next time change.
 
 ## [0.9.4] - 2026-12-30
 

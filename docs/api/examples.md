@@ -173,6 +173,49 @@ set_physics_enabled(root, True)
 
 剛体どうしをつなぐ物理ジョイントは、`read_physics_joints`と`update_physics_joint`で同じように変えられます。つなぐ剛体は、`rigid_body_a_node`と`rigid_body_b_node`に剛体の`maya_node`を渡して指定します。
 
+## 表情の値を変えてキーを打つ
+
+シーンの最初のモデルで、最初のモーフに値を入れてキーを打ちます。1つのモーフが複数のアトリビュートに分かれていることがあるので、すべてに同じ値を入れます。
+
+```python
+from maya import cmds
+
+from mmd_tools.core.morph_weights import get_morph_weight_plugs
+from mmd_tools.model_editor import ModelEditor
+from mmd_tools.scene import SceneModels
+
+root = SceneModels().list_model_roots()[0]
+morph = ModelEditor().read_spec(root).morphs[0]
+plugs = get_morph_weight_plugs(root, morph.name)
+for plug in plugs:
+    cmds.setAttr(plug, 0.5)
+    cmds.setKeyframe(plug)
+print(morph.name, cmds.getAttr(plugs[0]))
+```
+
+## ポーズをコピーして反対側に写す
+
+シーンの最初のモデルで、右腕を回して左腕に写し、上半身のポーズを10フレーム先に貼り付けます。最後にモデル全体を初期ポーズに戻します。コントロールリグで編集しているときは、ジョイントの代わりにコントローラーを渡します。
+
+```python
+from maya import cmds
+
+from mmd_tools.core.pose import copy_pose, mirror_pose, paste_pose, reset_pose
+from mmd_tools.scene import SceneModels
+
+scene = SceneModels()
+root = scene.list_model_roots()[0]
+joints = {bone["name"]: bone["joint"] for bone in scene.get_model_skeleton(root)["bones"]}
+
+cmds.rotate(0, 0, 30, joints["右腕"], relative=True, objectSpace=True)
+mirror_pose(root, [joints["右腕"]])
+
+pose = copy_pose(root, [joints[name] for name in ("上半身", "右腕", "左腕")])
+cmds.currentTime(cmds.currentTime(query=True) + 10)
+print(paste_pose(root, pose))
+print(reset_pose(root))
+```
+
 ## コントロールリグで編集してベイクする
 
 シーンの最初のモデルにコントロールリグを作り、付けた動きを元のボーンへベイクしてから、コントロールリグを削除します。
