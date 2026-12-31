@@ -2,7 +2,7 @@
 title: 功能支持一览
 description: 按功能列出模型与动画的支持情况，以及 MMD 菜单的结构。
 ---
-本页汇总了 PMX・PMD 模型与 VMD・VPD 动画各项功能的支持情况。运行环境与已知限制请参阅[兼容性](/reference/compatibility)。
+运行环境与已知限制请参阅[兼容性](/reference/compatibility)。
 
 图例：✅ 支持 · ℹ️ 部分支持／有限制 · 🧪 实验性
 
@@ -15,7 +15,7 @@ description: 按功能列出模型与动画的支持情况，以及 MMD 菜单�
 | 面向 Maya 的名称解析 | ✅ | 将名称转换为 Maya 可用的名称。如果图片无法显示，请[修复纹理路径](/guides/import-model#非asciiのテクスチャパスを修復する)。 |
 | 骨骼・骨架・绑定（IK・付与・局部轴） | ℹ️ | 支持 PMX 2.0 的基本 IK、付与（赋予）、轴、物理后变形等。复杂绑定存在已知问题。 |
 | [显示框](/guides/editing#表示枠を編集する) | ✅ | 可编辑显示框的名称、特殊框以及骨骼／表情项目。 |
-| 表情（顶点・骨骼・材质・组・UV） | ℹ️ | 支持顶点、骨骼、材质和组表情。PMX 2.0 的 UV／附加 UV 表情（type 3～7）会保留元数据，但不会反映到 Maya 的 UV 集中。 |
+| 表情（顶点・骨骼・材质・组・UV） | ℹ️ | 支持顶点、骨骼、材质和组表情。PMX 2.0 的 UV／附加 UV 表情（type 3～7）仅保留元数据，不会反映到 Maya 的 UV 集中。 |
 | [物理（刚体・关节）](/guides/physics#剛体とジョイントの値を編集する) | ℹ️ | 性能和质量方面存在已知问题。尚不支持创建、复制、删除等操作。 |
 | 导出 | 🧪 | PMX 2.0 导出为实验性功能，尚未在大量模型上完成验证。PMD 仅支持导入。 |
 
@@ -41,7 +41,7 @@ description: 按功能列出模型与动画的支持情况，以及 MMD 菜单�
 | --- | --- |
 | `MMD Editor` | 打开主窗口，用于导入、导出，以及编辑材质、骨骼、表情、显示框和物理演算。 |
 | `Repair Texture Paths` | 修复当前模型中无法显示的纹理路径。 |
-| `Tools` | 附加工具的子菜单。包含通过词典转换 MMD 名称的 `Translate MMD Names`，以及将 VMD 作为片段处理的 `Time Editor`（`Import VMD as Clip...`、`Convert Animation to Clip`）。 |
+| `Tools` | 包含通过词典转换 MMD 名称的 `Translate MMD Names`，以及将 VMD 作为片段处理的 `Time Editor`（`Import VMD as Clip...`、`Convert Animation to Clip`）。 |
 | [`Animator Toolset`](/guides/animator-toolset) | 打开用于调整姿势和表情的工具集。 |
 | `Manage Control Rig` | 打开控制绑定的管理窗口（实验性）。 |
 | `HumanIK (Experimental)` | 打开用于 HumanIK 重定向的窗口（实验性）。 |

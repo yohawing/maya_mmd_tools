@@ -4,7 +4,7 @@ description: >-
   Support status for each model and animation feature, plus the layout of the
   MMD menu.
 ---
-This page summarizes support status by feature for PMX/PMD models and VMD/VPD animations. For system requirements and known limitations, see [Compatibility](/reference/compatibility).
+For system requirements and known limitations, see [Compatibility](/reference/compatibility).
 
 Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experimental
 
@@ -12,7 +12,7 @@ Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experiment
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| [Mesh](/guides/import-model#sdefqdefの扱い) | ℹ️ | SDEF and QDEF are imported as approximations. Deformation is equivalent to BDEF4. Additional UVs are kept as metadata. |
+| [Mesh](/guides/import-model#sdefqdefの扱い) | ℹ️ | SDEF and QDEF are imported as approximations equivalent to BDEF4. Additional UVs are kept as metadata. |
 | [Materials and textures](/guides/rendering) | ℹ️ | DirectX 11 only. Switch to it from `Renderer > MMD Render` in the viewport. |
 | Name resolution for Maya | ✅ | Converts names into names that are valid in Maya. If images don't display, [repair the texture paths](/guides/import-model#非asciiのテクスチャパスを修復する). |
 | Bones, skeleton, and rig (IK, append/grant, local axes) | ℹ️ | Supports basic PMX 2.0 IK, append (grant), axes, deform-after-physics, and more. Complex rigs have known issues. |
@@ -25,7 +25,7 @@ Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experiment
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| [Bone animation](/guides/animation) | ℹ️ | Basic MMD rigs are supported, but complex gimmicks are not. Baking uses [mmd-anim](https://github.com/yohawing/mmd-anim). Also supports loading as Time Editor clips and layering facial expression clips. |
+| [Bone animation](/guides/animation) | ℹ️ | Basic MMD rigs are supported, but complex gimmicks are not. Baking uses [mmd-anim](https://github.com/yohawing/mmd-anim). Can also be loaded as Time Editor clips and combined with facial expression clips. |
 | VPD | ✅ | Import by drag and drop. |
 | Morph animation | ℹ️ | UV morphs are untested. Material morphs are reflected in the standard material preview (color and opacity are approximated) and in MMD Render. |
 | Camera animation | ✅ | Creates `mmd_camera` and sets keys on it. Lights drive the `mmd_light` controller. |
@@ -43,7 +43,7 @@ When the plugin is enabled, an `MMD` menu is added to Maya's menu bar.
 | --- | --- |
 | `MMD Editor` | Opens the main window for importing, exporting, and editing materials, bones, morphs, display frames, and physics. |
 | `Repair Texture Paths` | Repairs texture paths that can't be displayed in the current model. |
-| `Tools` | Submenu for additional tools. Includes `Translate MMD Names`, which converts MMD names using a dictionary, and `Time Editor` (`Import VMD as Clip...`, `Convert Animation to Clip`) for working with VMDs as clips. |
+| `Tools` | Includes `Translate MMD Names`, which converts MMD names using a dictionary, and `Time Editor` (`Import VMD as Clip...`, `Convert Animation to Clip`) for working with VMDs as clips. |
 | [`Animator Toolset`](/guides/animator-toolset) | Opens a toolset for adjusting poses and morphs. |
 | `Manage Control Rig` | Opens the control rig management window (experimental). |
 | `HumanIK (Experimental)` | Opens the window for retargeting with HumanIK (experimental). |
