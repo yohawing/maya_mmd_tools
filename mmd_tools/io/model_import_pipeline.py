@@ -8,7 +8,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 from maya import cmds
 
 from .. import settings
-from ..converters.light_converter import create_mmd_light_controller, wire_mmd_shaders_to_mmd_light
+from ..converters.light_converter import get_or_create_mmd_light, wire_mmd_shaders_to_mmd_light
 from ..converters.mesh_converter import sync_dx11_generated_uniforms
 from ..core import maya_attribute_utils, maya_viewport_utils, settings_keys as setting_keys
 from ..core.constants import DEFAULT_IMPORT_PHYSICS, SCENE_ROOT_SUFFIX
@@ -276,7 +276,7 @@ class ModelImportPipeline:
         if not settings.get(setting_keys.IMPORT_LIGHT_CREATE_CONTROLLER, True):
             return None
         try:
-            return create_mmd_light_controller()
+            return get_or_create_mmd_light()
         except Exception:
             self.logger.debug("Failed to create MMD light controller", exc_info=True)
             return None

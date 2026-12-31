@@ -20,6 +20,9 @@ from mmd_tools.core.maya_name_utils import sanitize_bone_name, sanitize_text, sa
 from mmd_tools.core.unicode_converter import get_converter
 
 
+DEFAULT_TRANSLATION_DICTIONARY_PATH = (
+    Path(__file__).resolve().parents[1] / "config" / "name_translation_presets" / "mmd_standard_names.csv"
+)
 _TRANSLATION_SUFFIX_TOKEN = re.compile(r"^[A-Za-z0-9]+$")
 
 
@@ -29,7 +32,10 @@ class NameTranslationError(ValueError):
 
 @dataclass(frozen=True)
 class NameEntry:
-    """One MMD name-bearing scene element."""
+    """A model, bone, material, morph, rigid body or joint that has an MMD name.
+
+    ``node`` is the Maya node before any renaming.
+    """
 
     kind: str
     node: str
@@ -42,7 +48,7 @@ class NameEntry:
 
 @dataclass(frozen=True)
 class NameChange:
-    """The planned changes for one :class:`NameEntry`."""
+    """The new names of one item. ``english_name`` and ``maya_name`` are None where nothing changes."""
 
     entry: NameEntry
     translated_name: Optional[str]
@@ -432,6 +438,45 @@ def _bone_morph_targets_under_renamed_paths(cmds, paths: Sequence[str]) -> Tuple
     return tuple(targets)
 
 
+def translate_names(
+    model_root: str,
+    dictionary_path: Optional[str] = None,
+    *,
+    dry_run: bool = False,
+    set_english: bool = True,
+    overwrite: bool = False,
+    rename_nodes: bool = False,
+    exact_only: bool = False,
+    cmds_module=None,
+) -> Tuple[NameChange, ...]:
+    """Fill in the English names of a model from a dictionary and return the changes.
+
+    ``dictionary_path`` is a UTF-8 CSV file with the columns Japanese and English; without one, the bundled
+    dictionary is used. Existing English names are kept unless ``overwrite`` is true. ``rename_nodes`` also
+    renames the Maya nodes. ``exact_only`` skips names that are not in the dictionary as they are.
+    ``dry_run`` returns the changes without making them.
+
+    Raises:
+        NameTranslationError: The model or the dictionary cannot be read.
+    """
+    cmds = cmds_module or _maya_cmds()
+    entries = collect_name_entries(model_root, cmds_module=cmds)
+    target_names = {_node_leaf(entry.node) for entry in entries if entry.rename_allowed}
+    scene_names = {_node_leaf(node) for node in (cmds.ls(long=True) or [])}
+    plan = build_translation_plan(
+        entries,
+        load_translation_dictionary(dictionary_path or str(DEFAULT_TRANSLATION_DICTIONARY_PATH)),
+        set_english=set_english,
+        overwrite=overwrite,
+        rename_nodes=rename_nodes,
+        exact_only=exact_only,
+        used_names=scene_names - target_names,
+    )
+    if dry_run:
+        return tuple(change for change in plan if change.has_changes)
+    return apply_translation_plan(plan, cmds_module=cmds)
+
+
 def run(
     *_args,
     dictionary_path: Optional[str] = None,
@@ -455,25 +500,19 @@ def run(
         if not selected:
             return tuple()
         dictionary_path = selected[0]
-    root = resolve_model_root(model_root, cmds_module=cmds)
-    entries = collect_name_entries(root, cmds_module=cmds)
-    target_names = {_node_leaf(entry.node) for entry in entries if entry.rename_allowed}
-    scene_names = {_node_leaf(node) for node in (cmds.ls(long=True) or [])}
-    plan = build_translation_plan(
-        entries,
-        load_translation_dictionary(dictionary_path),
+    changes = translate_names(
+        resolve_model_root(model_root, cmds_module=cmds),
+        dictionary_path,
+        dry_run=dry_run,
         set_english=set_english,
         overwrite=overwrite,
         rename_nodes=rename_nodes,
         exact_only=exact_only,
-        used_names=scene_names - target_names,
+        cmds_module=cmds,
     )
-    changes = tuple(change for change in plan if change.has_changes)
     for line in format_preview(changes):
         print(line)
-    if dry_run:
-        return changes
-    return apply_translation_plan(changes, cmds_module=cmds)
+    return changes
 
 
 def format_preview(plan: Sequence[NameChange]) -> Tuple[str, ...]:

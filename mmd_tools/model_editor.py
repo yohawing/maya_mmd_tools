@@ -601,6 +601,22 @@ class ModelEditor:
             raise ModelEditorError("selected-morph reader returned the wrong binding")
         return morph
 
+    def create_model(self, template_id: str, name: str, name_english: str = "") -> str:
+        """Create a model from a bundled template and return its root.
+
+        ``list_model_templates`` returns the template IDs.
+
+        Raises:
+            ValueError: The template does not exist.
+        """
+        from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
+
+        return MayaModelTemplateInitializer(
+            self._cmds,
+            metadata_backend_factory=lambda _adapter: self._backend,
+            material_authoring_factory=lambda _adapter: self._materials,
+        ).create(template_id, name, name_english).root
+
     # Material operations -------------------------------------------------
     def create_material(
         self,

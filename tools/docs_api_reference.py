@@ -72,9 +72,10 @@ PUBLIC = [
         "SceneModels": "list_model_roots get_selected_model_root get_model_skeleton",
     }),
     ("model_editor", {
-        "ModelEditor": "read_spec update_material update_bone update_morph "
+        "ModelEditor": "create_model read_spec update_material update_bone update_morph "
         "create_material duplicate_material delete_material create_morph replace_morph_offsets delete_morph",
     }),
+    ("core.model_template", {"list_model_templates": "", "ModelTemplateOption": "template_id label"}),
     ("core.model_spec", {
         "MmdModelSpec": "materials bones morphs",
         "MmdMaterialSpec": "index name name_english diffuse specular specular_coefficient ambient draw_flags "
@@ -91,6 +92,12 @@ PUBLIC = [
         "pmx_rotation_degrees translation_limit_min translation_limit_max rotation_limit_min_degrees "
         "rotation_limit_max_degrees spring_translation spring_rotation maya_node",
     }),
+    ("core.name_translation", {
+        "translate_names": "", "NameChange": "entry translated_name english_name maya_name",
+        "NameEntry": "kind node source_name english_name index",
+    }),
+    ("converters.light_converter", {"get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
+    ("converters.vmd_camera_animation", {"get_or_create_mmd_camera": ""}),
     ("core.physics", {
         "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
@@ -244,7 +251,10 @@ def generate(output=OUTPUT):
             index += ["", f"## [mmd_tools.{public_name}]({link})"]
             pages[page] = ["---", f"title: {page.split('/')[-1]}", "---"]
             pages[page] += code(import_line(public_name, exports[public_name]))
-        index += ["", *note]
+            index.append("")
+        elif note:
+            index.append("")
+        index += note
         lines = pages[page]
         lines += ["", *note]
         for name, members in names.items():

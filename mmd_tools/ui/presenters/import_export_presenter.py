@@ -31,9 +31,9 @@ logger = get_logger(__name__)
 def _get_or_create_mmd_camera():
     """Load the Maya camera helper only when the user requests a camera."""
 
-    from ...converters.vmd_camera_animation import get_or_create_camera
+    from ...converters.vmd_camera_animation import get_or_create_mmd_camera
 
-    return get_or_create_camera()
+    return get_or_create_mmd_camera()
 
 
 class ImportExportPresenter(QObject):

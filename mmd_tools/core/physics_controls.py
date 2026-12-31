@@ -496,7 +496,7 @@ def bake_physics_controls(
 ) -> Dict[str, Any]:
     """Key the simulated motion on the physics controls and turn physics off.
 
-    Physics also stops for other models that share the same physics world. Bones that an active IK
+    Physics must be on. It also stops for other models that share the same physics world. Bones that an active IK
     drives are not baked; the result names them in ``skipped_ik_bones``.
     """
     # Even PMX-locked translation is baked to preserve simulated displacement.

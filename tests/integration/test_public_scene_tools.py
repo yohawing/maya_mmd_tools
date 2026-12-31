@@ -1,0 +1,55 @@
+"""Maya checks for model creation, name translation and the MMD light called from Python."""
+from pathlib import Path
+
+from maya import cmds
+
+from mmd_tools.converters.light_converter import find_mmd_light, set_mmd_light_direction
+from mmd_tools.core.model_template import list_model_templates
+from mmd_tools.core.name_translation import translate_names
+from mmd_tools.model_editor import ModelEditor
+from mmd_tools.scene import SceneModels
+from tests.common.maya_test_base import MayaTestBase
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class TestPublicSceneTools(MayaTestBase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
+
+    def test_create_model_from_every_template(self):
+        editor = ModelEditor()
+        roots = [editor.create_model(item.template_id, "モデル", "model") for item in list_model_templates()]
+        self.assertEqual(sorted(roots), SceneModels().list_model_roots())
+        self.assertEqual(editor.read_spec(roots[0]).model.name, "モデル")
+        with self.assertRaises(ValueError):
+            editor.create_model("missing", "モデル")
+        self.assertEqual(sorted(roots), SceneModels().list_model_roots())
+
+    def test_translate_names_with_the_bundled_dictionary(self):
+        editor = ModelEditor()
+        root = editor.create_model("pmx20-semistandard-v1", "モデル")
+        bone = next(bone for bone in editor.read_spec(root).bones if bone.name == "センター")
+        cmds.setAttr(f"{bone.maya_node}.mmd_bone_name_en", "", type="string")
+
+        def english():
+            return cmds.getAttr(f"{bone.maya_node}.mmd_bone_name_en") or ""
+
+        planned = translate_names(root, dry_run=True)
+        self.assertEqual(english(), "")
+        self.assertEqual(translate_names(root), planned)
+        change = next(item for item in planned if item.entry.source_name == "センター")
+        self.assertEqual(english(), change.english_name)
+        cmds.undo()
+        self.assertEqual(english(), "")
+
+    def test_light_is_created_and_points_along_the_direction(self):
+        self.assertIsNone(find_mmd_light())
+        light = set_mmd_light_direction((1.0, 0.0, 0.0), color=(0.5, 0.25, 1.0))
+        axis = cmds.xform(light, query=True, worldSpace=True, matrix=True)[8:11]
+        for actual, expected in zip(axis, (-1.0, 0.0, 0.0)):
+            self.assertAlmostEqual(actual, expected, places=5)
+        self.assertEqual(cmds.getAttr(f"{light}.mmd_light_color")[0], (0.5, 0.25, 1.0))
+        self.assertEqual(set_mmd_light_direction((0.0, -1.0, 0.0)), light)

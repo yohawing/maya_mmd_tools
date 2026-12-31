@@ -23,6 +23,7 @@ worldMatrix（→ `MMDLightDirection`）と `mmd_light_color`（→ `MMDLightCol
 from __future__ import annotations
 
 import math
+from typing import Optional, Sequence
 
 from maya import cmds
 
@@ -119,8 +120,8 @@ def _add_arrow_shape(parent: str, length: float = 8.0) -> None:
     cmds.delete(crv)
 
 
-def create_mmd_light_controller() -> str:
-    """MMD ライトコントローラを get-or-create し、transform 名を返す。"""
+def get_or_create_mmd_light() -> str:
+    """Return the transform of the scene's MMD light, which is created if there is none."""
     existing = find_mmd_light()
     if existing:
         ensure_mmd_light_shadow_attrs(existing)
@@ -175,31 +176,19 @@ def create_mmd_light_controller() -> str:
     return matches[0] if matches else ctrl
 
 
-def set_mmd_light_direction(direction, color=None) -> str:
-    """MMD ライトコントローラの向き（と色）を *direction* に合わせる。
+def set_mmd_light_direction(direction: Sequence[float], color: Optional[Sequence[float]] = None) -> str:
+    """Point the scene's MMD light and return its transform. The light is created if there is none.
 
-    *direction* は「光が進む向き」（Maya 空間のベクトル）。コントローラのワールド
-    -Z をそれに向けると、結線済みの vectorProduct 経由で各シェーダーの
-    ``MMDLightDirection`` がライブに更新される（= 本番と同じ駆動経路）。
-
-    シェーダー側の ``MMDLightDirection`` は結線済みで setAttr 不可なので、向きは
-    必ずコントローラ経由で与えること。色は ``mmd_light_color`` 経由。
-
-    Returns:
-        str | None: コントローラ transform 名（無ければ None）。
+    ``direction`` is the way the light travels, as a vector in Maya world space. ``color`` is RGB from 0 to 1.
     """
-    ctrl = find_mmd_light()
-    if not ctrl or not cmds.objExists(ctrl):
-        return None
+    # Connected shaders cannot be set directly; they follow the rotation of this transform.
+    ctrl = get_or_create_mmd_light()
     rx, ry, rz = _direction_to_euler(direction[0], direction[1], direction[2])
     cmds.setAttr(f"{ctrl}.rotateX", rx)
     cmds.setAttr(f"{ctrl}.rotateY", ry)
     cmds.setAttr(f"{ctrl}.rotateZ", rz)
     if color is not None:
-        try:
-            cmds.setAttr(f"{ctrl}.mmd_light_color", float(color[0]), float(color[1]), float(color[2]), type="float3")
-        except Exception:
-            logger.debug("Failed to set mmd_light_color", exc_info=True)
+        cmds.setAttr(f"{ctrl}.mmd_light_color", float(color[0]), float(color[1]), float(color[2]), type="float3")
     return ctrl
 
 
