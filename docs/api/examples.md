@@ -153,15 +153,13 @@ set_physics_enabled(root, True)
 シーンの最初のモデルにコントロールリグを作り、付けた動きを元のボーンへベイクしてから、コントロールリグを削除します。
 
 ```python
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
 from mmd_tools.core.mmd_control_rig_motion import (
-    activate_mmd_control_rig, bake_mmd_control_rig, restore_and_remove_mmd_control_rig,
+    bake_mmd_control_rig, restore_and_remove_mmd_control_rig, setup_mmd_control_rig,
 )
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
-rig = build_mmd_control_rig(root)
-activate_mmd_control_rig(root)
+rig = setup_mmd_control_rig(root)
 print(rig.control_group, len(rig.controls))
 
 # ここでコントローラーを動かします。
@@ -169,6 +167,8 @@ print(rig.control_group, len(rig.controls))
 bake_mmd_control_rig(root)
 restore_and_remove_mmd_control_rig(root)
 ```
+
+コントロールリグを残したまま元の操作に戻すには`restore_mmd_control_rig`を使い、`setup_mmd_control_rig`でもう一度つなぎます。Time Editorのクリップで動いているモデルでは、先にクリップを削除してください。
 
 ## 両腕をIKに切り替える
 
@@ -178,14 +178,12 @@ restore_and_remove_mmd_control_rig(root)
 from maya import cmds
 
 from mmd_tools.core.mmd_control_rig_arm_ik import inspect_arm_ik
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_motion import setup_mmd_control_rig
 from mmd_tools.core.mmd_control_rig_range import bake_limbs
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
-build_mmd_control_rig(root)
-activate_mmd_control_rig(root)
+setup_mmd_control_rig(root)
 frame_range = (
     int(cmds.playbackOptions(query=True, minTime=True)),
     int(cmds.playbackOptions(query=True, maxTime=True)),
@@ -201,15 +199,13 @@ print(inspect_arm_ik(root, "left")["target"])
 シーンの最初のモデルに、物理で動くボーンのコントローラーを作り、1〜30フレームの揺れをキーにします。ベイクが終わると物理は止まります。
 
 ```python
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.core.mmd_control_rig_motion import setup_mmd_control_rig
 from mmd_tools.core.physics import set_physics_enabled
 from mmd_tools.core.physics_controls import bake_physics_controls, build_physics_controls
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
-build_mmd_control_rig(root)
-activate_mmd_control_rig(root)
+setup_mmd_control_rig(root)
 state = build_physics_controls(root)
 print(len(state["controls"]))
 set_physics_enabled(root, True)

@@ -103,10 +103,13 @@ PUBLIC = [
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
         "delete_rigid_body": "", "delete_physics_joint": "", "set_physics_enabled": "",
     }),
-    ("core.mmd_control_rig_builder", {"build_mmd_control_rig": ""}),
     ("core.mmd_control_rig_motion", {
-        "activate_mmd_control_rig": "", "bake_mmd_control_rig": "",
+        "setup_mmd_control_rig": "", "bake_mmd_control_rig": "", "restore_mmd_control_rig": "",
         "restore_and_remove_mmd_control_rig": "",
+    }),
+    ("core.mmd_control_rig_builder", {
+        "inspect_mmd_control_rig": "",
+        "MmdControlRigBuildResult": "model_root control_group selection_set controls state",
     }),
     ("core.mmd_control_rig_range", {"bake_rig_range": "", "bake_limbs": ""}),
     ("core.mmd_control_rig_arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),

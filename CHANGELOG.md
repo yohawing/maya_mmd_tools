@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - More of what the windows do can be called from Python: switching arms and legs between IK and FK and baking a range on the Control Rig, physics controls, Time Editor clips, creating a model from a template, translating names, and the MMD light and camera. `parse_mmd_file()` reads PMX, PMD, VMD and VPD files without importing them.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
+### Fixed
+
+- Restoring or deleting the MMD Control Rig from Python is refused while Time Editor clips drive the model, as in the Control Rig window. Before, it reported success and the motion stopped.
+
 ## [0.9.4] - 2026-12-30
 
 ### Changed

@@ -340,7 +340,7 @@ class TestControlRigRefusals(MayaTestBase):
                 with patch.object(motion, "activate_mmd_control_rig",
                                   side_effect=MmdControlRigBuildError("EDIT failed")) as enter:
                     message = manager_action(root, "setup")
-                enter.assert_called_once_with(root)
+                enter.assert_called_once()
                 self.assertIn("EDIT failed", message)
                 self.assertEqual(set(cmds.ls(long=True)), nodes)
                 self.assertEqual(scene_state(root), before)

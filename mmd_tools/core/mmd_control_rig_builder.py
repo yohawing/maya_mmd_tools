@@ -82,7 +82,11 @@ class MmdControlRigBuildError(RuntimeError):
 
 @dataclass(frozen=True)
 class MmdControlRigBuildResult:
-    """Stable scene nodes returned by a successful control-rig build."""
+    """The nodes and state of a model's Control Rig.
+
+    ``controls`` maps a role such as ``left_wrist`` to its control. ``state`` is ``EDIT`` while the rig drives
+    the model, ``BAKED`` after a bake and ``ATTACHED`` when the model uses its own controls.
+    """
 
     model_root: str
     control_group: str
@@ -652,13 +656,10 @@ def inspect_mmd_control_rig(
     *,
     cmds_module=None,
 ) -> Optional[MmdControlRigBuildResult]:
-    """Resolve an existing UUID-owned Control Rig without mutating the scene.
+    """Return the Control Rig of a model, or None when there is none.
 
-    A model with no control-rig metadata returns ``None``.  Any malformed,
-    stale, ambiguous, or model-root-mismatched metadata raises the same
-    :class:`MmdControlRigBuildError` used by build/remove recovery paths.  The
-    result is produced through ``_result_from_metadata`` so inspection and
-    idempotent build share one ownership invariant implementation.
+    Raises:
+        MmdControlRigBuildError: Nodes of the rig were deleted or changed.
     """
 
     cmds = cmds_module or maya_cmds()

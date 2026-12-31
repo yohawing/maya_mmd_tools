@@ -99,15 +99,10 @@ def test_refresh_is_read_only_and_does_not_call_lifecycle_core(monkeypatch):
 
 def test_action_dispatch_uses_selected_uuid_root_and_core_transaction():
     manager = _manager()
-    metadata = {"state": "EDIT", "owner": "CONTROL_OWNED"}
-    with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
-        "mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig",
-        return_value=metadata,
-    ) as enter:
+    with patch("mmd_tools.core.mmd_control_rig_motion.setup_mmd_control_rig") as setup:
         manager.perform_action("setup")
 
-    build.assert_called_once_with("|character|MMDModel")
-    enter.assert_called_once_with("|character|MMDModel")
+    setup.assert_called_once_with("|character|MMDModel")
     manager._set_status.assert_called_once()
     manager.state_changed.emit.assert_called_once_with("|character|MMDModel", "setup")
 
@@ -117,7 +112,7 @@ def test_delete_restores_mmd_graph_before_removing_control_rig():
     with patch(
         "mmd_tools.core.mmd_control_rig_motion.restore_and_remove_mmd_control_rig",
         return_value=True,
-    ) as restore_and_remove, patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=False):
+    ) as restore_and_remove:
         manager.perform_action("delete")
 
     restore_and_remove.assert_called_once_with("|character|MMDModel")
@@ -125,12 +120,12 @@ def test_delete_restores_mmd_graph_before_removing_control_rig():
 
 
 def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
-    for action, core in (("restore", "restore_mmd_control_rig_attached"),
-                         ("delete", "restore_and_remove_mmd_control_rig")):
+    motion = "mmd_tools.core.mmd_control_rig_motion"
+    for action in ("restore", "delete"):
         manager = _manager()
-        with patch(f"mmd_tools.core.mmd_control_rig_motion.{core}") as call, patch(
-            "mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True
-        ):
+        with patch(f"{motion}.restore_mmd_control_rig_attached") as call, patch(f"{motion}.maya_cmds"), patch(
+            f"{motion}.read_mmd_control_rig_metadata", return_value={"state": "EDIT"}
+        ), patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True):
             manager.perform_action(action)
         call.assert_not_called()
         error = manager._set_status.call_args.kwargs["error"]
@@ -139,7 +134,8 @@ def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
 
 def test_setup_is_refused_while_humanik_drives_the_model():
     manager = _manager()
-    with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
+    motion = "mmd_tools.core.mmd_control_rig_motion"
+    with patch(f"{motion}.build_mmd_control_rig") as build, patch(f"{motion}.maya_cmds"), patch(
         "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
         return_value=SimpleNamespace(blocked="control_rig"),
     ):
