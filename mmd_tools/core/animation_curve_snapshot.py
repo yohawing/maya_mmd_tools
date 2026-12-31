@@ -155,22 +155,36 @@ def capture_animation_curve_payload(cmds, node: str) -> Dict[str, Any]:
             )
         except Exception:
             pass
+        keys = payload["keys"]
         for index, time in enumerate(times):
-            query = {"time": (time, time), "query": True}
-            key = {"time": time, "value": values[index] if index < len(values) else None}
-            for option, name in (
-                ("inTangentType", "inType"),
-                ("outTangentType", "outType"),
-                ("inAngle", "inAngle"),
-                ("outAngle", "outAngle"),
-                ("inWeight", "inWeight"),
-                ("outWeight", "outWeight"),
-                ("lock", "lock"),
-                ("weightLock", "weightLock"),
-            ):
-                result = cmds.keyTangent(node, **query, **{option: True}) or []
-                key[name] = _scalar(result)
-            payload["keys"].append(key)
+            keys.append({"time": time, "value": values[index] if index < len(values) else None})
+        if not keys:
+            return payload
+        for option, name in (
+            ("inTangentType", "inType"),
+            ("outTangentType", "outType"),
+            ("inAngle", "inAngle"),
+            ("outAngle", "outAngle"),
+            ("inWeight", "inWeight"),
+            ("outWeight", "outWeight"),
+            ("lock", "lock"),
+            ("weightLock", "weightLock"),
+        ):
+            # Query the same ordered key set as keyframe. Some Maya versions
+            # may return incomplete columns, so retain the exact-time fallback.
+            try:
+                column = cmds.keyTangent(node, query=True, **{option: True})
+            except (RuntimeError, TypeError):
+                column = None
+            if isinstance(column, (list, tuple)) and len(column) == len(keys):
+                for key, value in zip(keys, column):
+                    key[name] = value
+            else:
+                for key in keys:
+                    time = key["time"]
+                    key[name] = _scalar(cmds.keyTangent(
+                        node, query=True, time=(time, time), **{option: True}
+                    ))
         return payload
     except Exception:
         # Keep the result mapping distinct from a successful empty curve.  The

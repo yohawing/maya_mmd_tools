@@ -42,6 +42,48 @@ def _fake_vmd_data(bone_frames=None, ik_show_hide_frames=None):
     )()
 
 
+class TestCurvePayloadQueries(unittest.TestCase):
+    def test_tangent_columns_follow_key_order(self):
+        maya = MagicMock()
+        maya.keyframe.side_effect = [[1.0, 2.5], [4.0, 9.0]]
+        columns = {
+            "weightedTangents": [True],
+            "inTangentType": ["flat", "linear"], "outTangentType": ["auto", "fixed"],
+            "inAngle": [1, 2], "outAngle": [3, 4],
+            "inWeight": [5, 6], "outWeight": [7, 8],
+            "lock": [False, True], "weightLock": [True, False],
+        }
+
+        def tangents(node, query, **flags):
+            option, = flags
+            return columns[option]
+
+        maya.keyTangent.side_effect = tangents
+        payload = animation_curve_snapshot.capture_animation_curve_payload(maya, "curve")
+        self.assertEqual(maya.keyTangent.call_count, 9)
+        self.assertTrue(payload["weightedTangents"])
+        self.assertEqual(payload["keys"], [
+            dict(time=1.0, value=4.0, inType="flat", outType="auto", inAngle=1,
+                 outAngle=3, inWeight=5, outWeight=7, lock=False, weightLock=True),
+            dict(time=2.5, value=9.0, inType="linear", outType="fixed", inAngle=2,
+                 outAngle=4, inWeight=6, outWeight=8, lock=True, weightLock=False),
+        ])
+
+    def test_partial_tangent_column_retries_only_that_field(self):
+        maya = MagicMock()
+        maya.keyframe.side_effect = [[1.0, 2.5], [4.0, 9.0]]
+
+        def tangents(node, query, time=None, **flags):
+            if "inAngle" in flags:
+                return [time[0] * 2] if time else [99]
+            return [False, False]
+
+        maya.keyTangent.side_effect = tangents
+        payload = animation_curve_snapshot.capture_animation_curve_payload(maya, "curve")
+        self.assertEqual([key["inAngle"] for key in payload["keys"]], [2.0, 5.0])
+        self.assertEqual(maya.keyTangent.call_count, 11)
+
+
 class TestControlRigImportPreflight(unittest.TestCase):
     def setUp(self):
         self.converter = VmdConverter()

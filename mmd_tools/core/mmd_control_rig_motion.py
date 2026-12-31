@@ -3508,15 +3508,13 @@ def _rebase_new_control_curves(
             first_frame = int(math.ceil(times[0]))
             last_frame = int(math.floor(times[-1]))
             times = sorted(set(times).union(range(first_frame, last_frame + 1)))
-        raw_samples = [
-            tuple(
-                _animation_curve_value_at_time(cmds, node, time)
-                if node
-                else float(rows_by_attr[attr]["value"])
-                for attr, node in zip(attrs, curve_nodes)
-            )
-            for time in times
-        ]
+        unit = om.MTime.uiUnit()
+        sample_times = [om.MTime(float(time), unit) for time in times]
+        raw_samples = zip(*(
+            _animation_curve_values(cmds, node, sample_times)
+            if node else [float(rows_by_attr[attr]["value"])] * len(times)
+            for attr, node in zip(attrs, curve_nodes)
+        ))
         for index, (attr, node) in enumerate(zip(attrs, curve_nodes)):
             if node:
                 continue
@@ -3537,27 +3535,29 @@ def _rebase_new_control_curves(
                 source,
                 cmds,
             )
+        source_order = _rotation_order(cmds, target_node)
+        destination_order = _rotation_order(cmds, control_node)
         for time, raw_values in zip(times, raw_samples):
-            converted = _convert_rotation_values_between_bases(
-                cmds,
-                raw_values,
-                basis,
-                source_node=target_node,
-                destination_node=control_node,
-            )
+            converted = _convert_rotation(raw_values, basis, source_order, destination_order)
             for node, value in zip(curve_nodes, converted):
                 cmds.setKeyframe(node, time=(time, time), value=value)
         _apply_quaternion_interpolation_to_plugs(cmds, curve_nodes)
 
 
-def _animation_curve_value_at_time(cmds, node: str, time: float) -> float:
-    """Evaluate one time-input animCurve in Maya UI units, bypassing time warps."""
-
+def _animation_curve_values(cmds, node, sample_times):
+    """Read all samples before rewriting any axis, bypassing time warps."""
     selection = om.MSelectionList()
     selection.add(node)
     curve = oma.MFnAnimCurve(selection.getDependNode(0))
-    value = float(curve.evaluate(om.MTime(float(time), om.MTime.uiUnit())))
-    return math.degrees(value) if str(cmds.nodeType(node)) == "animCurveTA" else value
+    convert = math.degrees if str(cmds.nodeType(node)) == "animCurveTA" else float
+    return [convert(curve.evaluate(time)) for time in sample_times]
+
+
+def _rotation_order(cmds, node):
+    try:
+        return int(cmds.getAttr(f"{node}.rotateOrder"))
+    except Exception:
+        return 0
 
 
 def _convert_rotation_values_between_bases(
@@ -3570,14 +3570,12 @@ def _convert_rotation_values_between_bases(
 ) -> Tuple[float, float, float]:
     """Convert one solver-local Euler tuple into the persisted control basis."""
 
-    try:
-        source_order = int(cmds.getAttr(f"{source_node}.rotateOrder"))
-    except Exception:
-        source_order = 0
-    try:
-        destination_order = int(cmds.getAttr(f"{destination_node}.rotateOrder"))
-    except Exception:
-        destination_order = 0
+    return _convert_rotation(
+        values, basis, _rotation_order(cmds, source_node), _rotation_order(cmds, destination_node)
+    )
+
+
+def _convert_rotation(values, basis, source_order, destination_order):
     quaternion = quaternion_from_euler_degrees(values, rotate_order=source_order)
     converted = bone_to_control(quaternion, basis)
     return euler_degrees_from_quaternion(

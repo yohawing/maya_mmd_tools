@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- MMD Control Rig setup now makes fewer Maya queries when working with keyed motion, with or without animation layers.
+
 ## [0.9.4] - 2026-12-30
 
 ### Changed
