@@ -9,7 +9,7 @@ from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_m
 from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.core.morph_weights import get_morph_weight_plugs
 from mmd_tools.core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
-from mmd_tools.io import import_model
+from mmd_tools.io import import_model, import_vmd
 from tests.common.maya_test_base import MayaTestBase
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -67,6 +67,18 @@ class TestPublicPose(MayaTestBase):
         self.assertIn(f"{blend_shape}.weight[{weight}]", plugs)
         with self.assertRaises(ValueError):
             get_morph_weight_plugs(self.root, "missing")
+
+    def test_paste_pose_on_a_leg_that_imported_ik_drives(self):
+        self._load("mmt_test_model.pmx", import_physics=False)
+        import_vmd(str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"), model_root=self.root)
+        leg = self.joints["右足"]
+        cmds.currentTime(1)
+        pose = copy_pose(self.root, [leg])
+        cmds.currentTime(30)
+        self.assertEqual(paste_pose(self.root, pose), 1)
+        pasted = copy_pose(self.root, [leg])
+        for actual, expected in zip(pasted[leg].authoring.values, pose[leg].authoring.values):
+            self.assertAlmostEqual(actual, expected, places=4)
 
     def test_copy_and_paste_pose(self):
         for control_rig in (False, True):

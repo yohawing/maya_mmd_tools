@@ -42,6 +42,14 @@ def _scalar_plugs(cmds, plug):
     return (plug,)
 
 
+def _keyable_plug(cmds, plug):
+    """Return the transform channel that feeds an input of an imported VMD, or the input itself."""
+    sources = cmds.listConnections(plug, source=True, destination=False, plugs=True, skipConversionNodes=True) or []
+    if len(sources) == 1 and cmds.attributeQuery("mmd_vmd_authoring_proxy", node=sources[0].split(".", 1)[0], exists=True):
+        return sources[0]
+    return plug
+
+
 def resolve_pose_routes(cmds, targets, model_root=None):
     """Resolve selected joints/controllers without bypassing their current owner."""
     owner = "DIRECT"
@@ -88,7 +96,9 @@ def resolve_pose_routes(cmds, targets, model_root=None):
         )
         if not authored:
             raise RuntimeError(f"Pose authoring inputs are unavailable: {target}")
-        plugs = tuple(dict.fromkeys(child for plug in authored for child in _scalar_plugs(cmds, plug)))
+        plugs = tuple(dict.fromkeys(
+            _keyable_plug(cmds, child) for plug in authored for child in _scalar_plugs(cmds, plug)
+        ))
         routes[target] = PoseAuthoringRoute(
             target_uuid, model_uuid, owner, plugs,
             tuple(_uuid(cmds, plug.split(".", 1)[0]) for plug in plugs),

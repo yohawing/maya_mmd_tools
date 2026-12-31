@@ -312,7 +312,9 @@ def _key_pose(cmds, layer, routes, writes) -> None:
 def _release_ik_override_outputs(cmds, layer, routes):
     """Keep an empty joint override from masking the newly keyed IK input."""
     for joint, route in routes.items():
-        if route.owner != "MMD_OWNED" or not any(".inputRotate[" in p for p in route.plugs):
+        inputs = [plug for p in route.plugs for plug in (p, *(cmds.listConnections(
+            p, source=False, destination=True, plugs=True, skipConversionNodes=True) or []))]
+        if route.owner != "MMD_OWNED" or not any(".inputRotate[" in plug for plug in inputs):
             continue
         outputs = [f"{joint}.rotate{axis}" for axis in "XYZ"]
         members = []
