@@ -141,6 +141,7 @@ def reset_pose(model_root: str, nodes: Optional[Sequence[str]] = None, *, cmds_m
 
     Channels without keys keep the rest value, and Undo restores them in one
     step. Channels with keys follow their animation again when the time changes.
+    Resetting the whole model leaves out joints that physics moves.
 
     Args:
         model_root: Full path of the model root.
@@ -164,8 +165,9 @@ def reset_pose(model_root: str, nodes: Optional[Sequence[str]] = None, *, cmds_m
     targets = _pose_targets(model_root, nodes, metadata, cmds)
     if not targets:
         raise NoPoseTargetError("No joints or controllers to reset")
-    plugs = resolve_model_pose_plugs(model_root, targets, cmds)
+    plugs = resolve_model_pose_plugs(model_root, targets, cmds, skip_driven=nodes is None)
     if plugs is not None:
+        targets = list(plugs)
         translations = _bind_translations(targets)
     else:
         # Controllers are authored relative to their ZERO groups. A bound

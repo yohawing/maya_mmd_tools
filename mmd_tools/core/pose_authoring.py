@@ -135,8 +135,13 @@ def resolve_model_pose_plugs(
     root: str,
     targets: list[str],
     cmds,
+    *,
+    skip_driven: bool = False,
 ) -> dict[str, tuple[str, ...]] | None:
-    """Resolve MMD-owned semantic joints to their safe authoring inputs."""
+    """Resolve MMD-owned semantic joints to their safe authoring inputs.
+
+    ``skip_driven`` leaves out joints driven by something else, such as physics.
+    """
 
     from .mmd_control_rig_analyzer import (
         INPUT_SOLVER_OUTPUT,
@@ -185,6 +190,8 @@ def resolve_model_pose_plugs(
                 )
             )
         routes = tuple(dict.fromkeys(candidates))
+        if not routes and skip_driven:
+            continue
         if len(routes) != 1:
             raise RuntimeError(
                 f"Reset Pose authoring route is unavailable: {resolved}"

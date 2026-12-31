@@ -90,7 +90,7 @@ class TestPublicPose(MayaTestBase):
     def test_reset_pose(self):
         for control_rig in (False, True):
             with self.subTest(control_rig=control_rig):
-                self._load("yw_test_model_control_rig_bone_morph.pmx", import_physics=False)
+                self._load("yw_test_model_control_rig_bone_morph.pmx")
                 left, right = self._arms(control_rig)
                 for node in (left, right):
                     cmds.setAttr(f"{node}.rotate", 10, 20, 30)
