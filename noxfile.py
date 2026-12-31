@@ -1573,7 +1573,7 @@ def native_physics_bake_capture(session: nox.Session) -> None:
     Requires a physics-feature-enabled mmd-anim-ffi via ``--ffi-path`` (sets
     ``MMD_ANIM_FFI_PATH``). Uses mayapy only — no Maya GUI.
 
-    The runner imports with ``bake_mode=True, use_native_physics_bake=True``,
+    The runner imports with ``bake_motion=True, bake_physics=True``,
     writes a non-empty PNG playblast and a JSON report with feature flags,
     physics routing outcome, joint matrix samples, and output paths.
 
@@ -1606,8 +1606,8 @@ def native_physics_bake_route_e2e(session: nox.Session) -> None:
     Requires a physics-feature-enabled mmd-anim-ffi via ``--ffi-path`` (sets
     ``MMD_ANIM_FFI_PATH``). Imports a real physics PMX twice in clean scenes:
 
-    1. baseline: ``bake_mode=True``, ``use_native_physics_bake=False``
-    2. native:   ``bake_mode=True``, ``use_native_physics_bake=True``
+    1. baseline: ``bake_motion=True``, ``bake_physics=False``
+    2. native:   ``bake_motion=True``, ``bake_physics=True``
 
     Fails unless native routing was used and at least one physics-controlled
     bone has a measurable local-transform delta vs baseline.

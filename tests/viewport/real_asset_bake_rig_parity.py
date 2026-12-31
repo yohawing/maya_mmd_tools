@@ -646,7 +646,7 @@ def _run_child(args: argparse.Namespace) -> int:
         root = str(root)
         if not import_mmd_file(
             str(Path(args.vmd).resolve()),
-            options={"target_model": root, "pmx_path": str(Path(args.pmx).resolve()), "bake_mode": False},
+            options={"target_model": root, "pmx_path": str(Path(args.pmx).resolve()), "bake_motion": False},
         ):
             raise RuntimeError("pre-imported VMD route returned no result")
         baseline = _capture_worlds(cmds, root, frames)
@@ -670,7 +670,7 @@ def _run_child(args: argparse.Namespace) -> int:
                 )
                 if not root or not import_mmd_file(
                     str(Path(args.vmd).resolve()),
-                    options={"target_model": str(root), "pmx_path": str(Path(args.pmx).resolve()), "bake_mode": False},
+                    options={"target_model": str(root), "pmx_path": str(Path(args.pmx).resolve()), "bake_motion": False},
                 ):
                     raise RuntimeError(f"re-import failed for setup frame {setup_frame}")
                 root = str(root)
@@ -883,7 +883,7 @@ def _run_child(args: argparse.Namespace) -> int:
             raise RuntimeError("VMD export produced no bone frames")
         cmds.file(new=True, force=True)
         fresh_root = import_mmd_file(str(Path(args.pmx).resolve()), options={"setup_rig": True, "setup_bone_orientation": True, "import_physics": False, "create_mmd_shaders": False})
-        if not fresh_root or not import_mmd_file(str(exported_path), options={"target_model": str(fresh_root), "pmx_path": str(Path(args.pmx).resolve()), "bake_mode": False}):
+        if not fresh_root or not import_mmd_file(str(exported_path), options={"target_model": str(fresh_root), "pmx_path": str(Path(args.pmx).resolve()), "bake_motion": False}):
             raise RuntimeError("fresh PMX/VMD import failed")
         fresh_world = _capture_worlds(cmds, str(fresh_root), frames)
         fresh_error = _world_delta(saved_world, fresh_world)

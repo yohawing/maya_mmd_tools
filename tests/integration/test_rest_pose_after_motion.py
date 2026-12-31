@@ -77,7 +77,7 @@ class TestRestPoseAfterMotion(MayaTestBase):
         root = cmds.ls("*.mmd_model_name", objectsOnly=True, long=True)[0]
         import_mmd_file(
             str(DATA / "yw_test_model_control_rig_vmd.vmd"),
-            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_mode": False, "target_model": root},
+            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_motion": False, "target_model": root},
         )
         proxied = [
             destination
@@ -114,7 +114,7 @@ class TestRestPoseAfterMotion(MayaTestBase):
         activate_mmd_control_rig(root)
         import_mmd_file(
             str(DATA / "yw_test_model_control_rig_vmd.vmd"),
-            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_mode": False, "target_model": root},
+            options={"pmx_path": str(DATA / "yw_test_model.pmx"), "bake_motion": False, "target_model": root},
         )
         plugs = resolve_uncontrolled_pose_plugs(root, cmds)
         ankles = [joint for joint, inputs in plugs.items() if "inputRotateElement" in inputs[0]]

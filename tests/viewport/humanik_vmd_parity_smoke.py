@@ -172,7 +172,7 @@ def _import_model(path: Path) -> str:
 
 
 def _import_motion(motion: Path, model: Path, target_model: str) -> None:
-    """Import a VMD in rig mode (not bake_mode) so the live CCDIK rig is exercised."""
+    """Import a VMD in rig mode (not bake_motion) so the live CCDIK rig is exercised."""
     from mmd_tools.io.mmd_importer import import_mmd_file
 
     if not import_mmd_file(
@@ -180,7 +180,7 @@ def _import_motion(motion: Path, model: Path, target_model: str) -> None:
         options={
             "target_model": target_model,
             "pmx_path": str(model),
-            "bake_mode": False,
+            "bake_motion": False,
             "clear_existing_motion": True,
             "use_native_pmx_parse": False,
             "require_native_pmx_parse": False,

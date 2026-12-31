@@ -902,7 +902,7 @@ def run_e2e_check(
             "requested": bool(create_on_import),
             "options": {
                 "use_mmd_control_rig": bool(create_on_import),
-                "bake_mode": False,
+                "bake_motion": False,
                 "clear_existing_motion": bool(create_on_import),
             },
             "route": "vmd_import_control_rig"
@@ -1114,7 +1114,7 @@ def run_e2e_check(
             vmd_options.update(
                 {
                     "use_mmd_control_rig": True,
-                    "bake_mode": False,
+                    "bake_motion": False,
                     "clear_existing_motion": True,
                     "profile": vmd_profile,
                 }

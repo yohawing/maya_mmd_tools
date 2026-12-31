@@ -44,7 +44,7 @@ def should_use_mmd_runtime_bake(
     has_runtime: bool,
     runtime_available,
     live_rig_target: bool = False,
-    bake_mode: bool = False,
+    bake_motion: bool = False,
 ) -> bool:
     """Return True for Bake mode final-pose import, False for live Rig mode."""
     if live_rig_target:
@@ -55,7 +55,7 @@ def should_use_mmd_runtime_bake(
         pmx_path=pmx_path,
         has_runtime=has_runtime,
         runtime_available=runtime_available,
-        bake_mode=bake_mode,
+        bake_motion=bake_motion,
     )
     converter.logger.info("VMD import strategy: runtime_bake=%s (%s)", strategy.use_runtime_bake, strategy.reason)
     return strategy.use_runtime_bake

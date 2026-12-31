@@ -315,7 +315,7 @@ def _load_motion(path: Path, pmx: Path, target_model: str) -> None:
         options={
             "target_model": target_model,
             "pmx_path": str(pmx),
-            "bake_mode": True,
+            "bake_motion": True,
             "clear_existing_motion": True,
             "use_native_pmx_parse": False,
             "require_native_pmx_parse": False,

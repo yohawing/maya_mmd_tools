@@ -780,7 +780,7 @@ def _run_route(
     options = {
         "target_model": root,
         "pmx_path": str(model),
-        "bake_mode": False,
+        "bake_motion": False,
         "clear_existing_motion": True,
         "profile": profile,
         "use_mmd_control_rig": bool(create_control_rig),
@@ -1213,7 +1213,7 @@ def _run_export_fresh_import(
             options={
                 "target_model": str(fresh_root),
                 "pmx_path": str(model),
-                "bake_mode": False,
+                "bake_motion": False,
                 "clear_existing_motion": True,
                 "use_mmd_control_rig": False,
             },

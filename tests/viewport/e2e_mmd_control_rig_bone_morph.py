@@ -440,7 +440,7 @@ def _fresh_eye_import_parity(
         options={
             "target_model": fresh_root,
             "pmx_path": str(model_path),
-            "bake_mode": False,
+            "bake_motion": False,
             "clear_existing_motion": True,
             "use_mmd_control_rig": False,
         },

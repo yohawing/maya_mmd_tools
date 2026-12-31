@@ -312,7 +312,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         vmd_options = self.service.build_vmd_import_options(target_model="model")
 
         self.assertTrue(pmx_options["create_mmd_control_rig"])
-        self.assertTrue(vmd_options["bake_mode"])
+        self.assertTrue(vmd_options["bake_motion"])
         self.assertFalse(vmd_options["use_mmd_control_rig"])
         self.assertFalse(vmd_options["use_vmd_rotation_time_curve"])
 
@@ -371,8 +371,8 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertEqual(options["motion_scale"], 2.5)
         self.assertTrue(options["clear_existing_motion"])
         self.assertNotIn("enable_maya_bullet_preview", options)
-        self.assertFalse(options["bake_mode"])
-        self.assertTrue(options["use_native_physics_bake"])
+        self.assertFalse(options["bake_motion"])
+        self.assertTrue(options["bake_physics"])
         self.assertEqual(options["model_root"], "model")
         self.assertIsNone(self.service.build_vmd_import_options()["model_root"])
 

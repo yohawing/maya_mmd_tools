@@ -294,14 +294,14 @@ class VmdConverter:
         vmd_data: VmdData,
         target_namespace: str = None,
         layer_name: str = "VMD_Motion",
-        bake_mode: bool = False,
+        bake_motion: bool = False,
         clear_existing_motion: bool = False,
         vmd_bytes: bytes = None,
         pmx_bytes: bytes = None,
         pmx_path: str = None,
         profile: Optional[Dict[str, Any]] = None,
         progress_callback: Optional[Callable[[int], None]] = None,
-        use_native_physics_bake: bool = False,
+        bake_physics: bool = False,
         target_model: str = None,
         use_mmd_control_rig: bool = False,
         reduce_bake_keys: bool = False,
@@ -315,7 +315,7 @@ class VmdConverter:
             target_namespace=target_namespace,
             target_model=target_model,
             layer_name=layer_name,
-            bake_mode=bool(bake_mode),
+            bake_motion=bool(bake_motion),
             clear_existing_motion=bool(clear_existing_motion),
             vmd_bytes=vmd_bytes,
             pmx_bytes=pmx_bytes,
@@ -325,7 +325,7 @@ class VmdConverter:
             import_camera_animation=bool(self.import_camera_animation),
             import_light_animation=bool(self.import_light_animation),
             use_mmd_control_rig=bool(use_mmd_control_rig),
-            use_native_physics_bake=bool(use_native_physics_bake),
+            bake_physics=bool(bake_physics),
             reduce_bake_keys=bool(reduce_bake_keys),
             reduce_translate_tolerance=float(reduce_translate_tolerance),
             reduce_rotate_tolerance_radians=float(reduce_rotate_tolerance_radians),
@@ -511,14 +511,14 @@ class VmdConverter:
         vmd_data: VmdData,
         target_namespace: str = None,
         layer_name: str = "VMD_Motion",
-        bake_mode: bool = False,
+        bake_motion: bool = False,
         clear_existing_motion: bool = False,
         vmd_bytes: bytes = None,
         pmx_bytes: bytes = None,
         pmx_path: str = None,
         profile: Optional[Dict[str, Any]] = None,
         progress_callback: Optional[Callable[[int], None]] = None,
-        use_native_physics_bake: bool = False,
+        bake_physics: bool = False,
         target_model: str = None,
         scene_animation_only: bool = False,
         use_mmd_control_rig: bool = False,
@@ -539,7 +539,7 @@ class VmdConverter:
             target_model: 対象モデルのroot node（指定時はbone/morph mappingをroot配下へ限定）
             scene_animation_only: camera/light/self-shadowだけをモデル処理なしで読み込む
             layer_name: アニメーションレイヤー名
-            bake_mode: True の場合は live rig ではなく runtime final-pose bake を優先する
+            bake_motion: True の場合は live rig ではなく runtime final-pose bake を優先する
             clear_existing_motion: True の場合は既存の VMD motion keys/layer を削除してから読み込む
             use_mmd_control_rig: True の場合は MMD Control Rig を animation owner にして直接キーを作る
             vmd_bytes: 生の VMD バイナリ（runtime bake で使用）
@@ -547,9 +547,9 @@ class VmdConverter:
             pmx_path: PMX ファイルパス（pmx_bytes がない場合に読み込みに使用）
             profile: import action へ返す診断を書き込む mutable dict
             progress_callback: フェーズ進捗通知コールバック
-            use_native_physics_bake: True かつ bake_mode のとき native physics bake を試行する
+            bake_physics: True かつ bake_motion のとき native physics bake を試行する
                 （デフォルト OFF。feature 不足や失敗時は既存 runtime batch へ fallback）
-            reduce_bake_keys: True かつ bake_mode のとき runtime pose reduction を試行する
+            reduce_bake_keys: True かつ bake_motion のとき runtime pose reduction を試行する
                 （デフォルト OFF。失敗時は dense fallback せず False を返す）
             reduce_translate_tolerance / reduce_rotate_tolerance_radians / reduce_morph_tolerance: scalar tolerances
 
@@ -569,19 +569,19 @@ class VmdConverter:
                     motion_kind,
                 )
                 return False
-            if not bake_mode:
+            if not bake_motion:
                 self.logger.error(
                     "Reduce Bake Keys requires Bake Motion mode; live/legacy import was not attempted"
                 )
                 return False
         if scene_animation_only:
-            return self._convert_scene_animation_only(vmd_data, layer_name, bake_mode, vmd_bytes)
+            return self._convert_scene_animation_only(vmd_data, layer_name, bake_motion, vmd_bytes)
         if not target_model:
             self.logger.error("VMD model motion requires an explicit target model")
             return False
         self._reuse_cleared_anim_layer = False
         self._cleared_anim_layer_position = None
-        if use_mmd_control_rig and bake_mode:
+        if use_mmd_control_rig and bake_motion:
             self._record_profile_warning(
                 profile,
                 {
@@ -607,7 +607,7 @@ class VmdConverter:
             pmx_bytes=pmx_bytes,
             pmx_path=pmx_path,
             target_namespace=target_namespace,
-            bake_mode=bake_mode,
+            bake_motion=bake_motion,
         ):
             return False
         removed_follow_count = 0
@@ -629,7 +629,7 @@ class VmdConverter:
                 pmx_path=pmx_path,
                 target_namespace=target_namespace,
                 target_model=target_model,
-                bake_mode=bake_mode,
+                bake_motion=bake_motion,
                 use_mmd_control_rig=use_mmd_control_rig,
                 profile=profile,
             )
@@ -657,14 +657,14 @@ class VmdConverter:
             target_namespace=target_namespace,
             target_model=target_model,
             layer_name=layer_name,
-            bake_mode=bake_mode,
+            bake_motion=bake_motion,
             clear_existing_motion=clear_existing_motion,
             vmd_bytes=vmd_bytes,
             pmx_bytes=pmx_bytes,
             pmx_path=pmx_path,
             profile=profile,
             progress_callback=progress_callback,
-            use_native_physics_bake=use_native_physics_bake,
+            bake_physics=bake_physics,
             reduce_bake_keys=reduce_bake_keys,
             reduce_translate_tolerance=reduce_translate_tolerance,
             reduce_rotate_tolerance_radians=reduce_rotate_tolerance_radians,
@@ -755,7 +755,7 @@ class VmdConverter:
             # on a new layer. Explicit replacement retains the base-key path.
             use_animation_layers_for_import = (
                 self.use_animation_layers
-                and not import_context.bake_mode
+                and not import_context.bake_motion
                 and not (import_context.use_mmd_control_rig and import_context.clear_existing_motion)
             )
 
@@ -823,30 +823,30 @@ class VmdConverter:
                     pmx_bytes,
                     pmx_path,
                     live_rig_target,
-                    import_context.bake_mode,
+                    import_context.bake_motion,
                 )
             )
             route_plan = plan_vmd_import_route(
                 scene_animation_only=False,
                 target_model=import_context.target_model,
-                bake_mode=import_context.bake_mode,
+                bake_motion=import_context.bake_motion,
                 use_mmd_control_rig=import_context.use_mmd_control_rig,
                 runtime_bake_available=runtime_bake_available,
                 registered_sparse_available=registered_sparse_frames is not None,
             )
             if route_plan.use_runtime_bake:
                 self.logger.info("Converting with mmd-anim runtime high-precision bake path")
-                # Native physics bake is opt-in and only active when both bake_mode
-                # and use_native_physics_bake are True; otherwise existing path.
+                # Native physics bake is opt-in and only active when both bake_motion
+                # and bake_physics are True; otherwise existing path.
                 runtime_success = self._convert_using_mmd_runtime(
                     vmd_data=import_context.vmd_data,
                     vmd_bytes=vmd_bytes,
                     pmx_bytes=pmx_bytes,
                     pmx_path=pmx_path,
-                    use_native_physics_bake=bool(
-                        import_context.bake_mode and import_context.use_native_physics_bake
+                    bake_physics=bool(
+                        import_context.bake_motion and import_context.bake_physics
                     ),
-                    reduce_bake_keys=bool(import_context.bake_mode and import_context.reduce_bake_keys),
+                    reduce_bake_keys=bool(import_context.bake_motion and import_context.reduce_bake_keys),
                     reduce_translate_tolerance=import_context.reduce_translate_tolerance,
                     reduce_rotate_tolerance_radians=import_context.reduce_rotate_tolerance_radians,
                     reduce_morph_tolerance=import_context.reduce_morph_tolerance,
@@ -880,7 +880,7 @@ class VmdConverter:
                             "fallback": "legacy",
                             "registration_mode": "model_paired_registered",
                             "parity_guaranteed": False,
-                            "bake_mode": bool(import_context.bake_mode),
+                            "bake_motion": bool(import_context.bake_motion),
                             "live_rig_target": bool(live_rig_target),
                             "has_vmd_bytes": bool(vmd_bytes),
                             "has_pmx_bytes": bool(pmx_bytes),
@@ -925,7 +925,7 @@ class VmdConverter:
                 _emit_progress(82)
 
             _emit_progress(88)
-            self._convert_scene_channels(import_context.vmd_data, vmd_bytes, import_context.bake_mode)
+            self._convert_scene_channels(import_context.vmd_data, vmd_bytes, import_context.bake_motion)
             _emit_progress(94)
 
             self._restore_import_timeline_state(import_start_time)
@@ -1121,14 +1121,14 @@ class VmdConverter:
         pmx_path,
         target_namespace,
         target_model,
-        bake_mode,
+        bake_motion,
         use_mmd_control_rig,
         profile,
     ) -> Optional[tuple]:
         """Compile registered sparse bone frames unless the runtime bake path takes over."""
         registered_sparse_frames = None
         runtime_bake_requested = False
-        if not bake_mode and getattr(vmd_data, "bone_frames", None):
+        if not bake_motion and getattr(vmd_data, "bone_frames", None):
             # Resolve the imported PMX index table before any Control Rig or
             # clear-existing transaction mutates the scene. Missing native
             # introspection fails closed instead of falling back to raw keys.
@@ -1164,7 +1164,7 @@ class VmdConverter:
                     sparse_pmx_bytes,
                     sparse_pmx_path,
                     self._has_live_mmd_rig_for_runtime_target(),
-                    bake_mode,
+                    bake_motion,
                 )
             )
             if not runtime_bake_requested and (
@@ -2552,21 +2552,21 @@ class VmdConverter:
         """Suppress Maya undo recording and viewport refresh during VMD import."""
         return suspend_import_scene_updates(self._import_state_context())
 
-    def _convert_scene_channels(self, vmd_data, vmd_bytes, bake_mode) -> None:
+    def _convert_scene_channels(self, vmd_data, vmd_bytes, bake_motion) -> None:
         """Convert camera, light, and self-shadow animation in scene order."""
         if self.import_camera_animation and getattr(vmd_data, "camera_frames", None):
             self.logger.info(f"Converting camera animation: {len(vmd_data.camera_frames)} frames")
             self._clear_existing_camera_motion()
             self._convert_camera_animation(
                 vmd_data.camera_frames,
-                vmd_bytes=vmd_bytes if bake_mode else None,
+                vmd_bytes=vmd_bytes if bake_motion else None,
             )
         if self.import_light_animation and getattr(vmd_data, "light_frames", None):
             self.logger.info(f"Converting light animation: {len(vmd_data.light_frames)} frames")
             self._clear_existing_light_motion()
             self._convert_light_animation(
                 vmd_data.light_frames,
-                vmd_bytes=vmd_bytes if bake_mode else None,
+                vmd_bytes=vmd_bytes if bake_motion else None,
             )
         if self.import_light_animation and getattr(vmd_data, "shadow_frames", None):
             if not getattr(vmd_data, "light_frames", None):
@@ -2574,7 +2574,7 @@ class VmdConverter:
             if not self._convert_self_shadow_animation(vmd_data.shadow_frames):
                 raise RuntimeError("VMD self-shadow animation conversion failed")
 
-    def _convert_scene_animation_only(self, vmd_data, layer_name, bake_mode, vmd_bytes) -> bool:
+    def _convert_scene_animation_only(self, vmd_data, layer_name, bake_motion, vmd_bytes) -> bool:
         """Convert camera/light channels without entering any model or IK path."""
         if any(
             getattr(vmd_data, attr, None)
@@ -2601,7 +2601,7 @@ class VmdConverter:
             else:
                 self.anim_layer = None
             self._setup_timeline(vmd_data)
-            self._convert_scene_channels(vmd_data, vmd_bytes, bake_mode)
+            self._convert_scene_channels(vmd_data, vmd_bytes, bake_motion)
             self._restore_import_timeline_state(current_time)
             return True
         except Exception as exc:
@@ -2716,7 +2716,7 @@ class VmdConverter:
         pmx_bytes: bytes,
         pmx_path: str,
         live_rig_target: bool = False,
-        bake_mode: bool = False,
+        bake_motion: bool = False,
     ) -> bool:
         """Return True for Bake mode final-pose import, False for live Rig mode."""
         return should_use_mmd_runtime_bake(
@@ -2727,7 +2727,7 @@ class VmdConverter:
             HAS_MMD_RUNTIME,
             is_mmd_runtime_available,
             live_rig_target,
-            bake_mode,
+            bake_motion,
         )
 
     def _compiled_registered_sparse_frames(
@@ -2824,7 +2824,7 @@ class VmdConverter:
         pmx_bytes: bytes,
         pmx_path: str,
         target_namespace: Optional[str],
-        bake_mode: bool,
+        bake_motion: bool,
     ) -> bool:
         """Reject unsupported reduction requests before mutating the scene.
 
@@ -2835,8 +2835,8 @@ class VmdConverter:
         mapping, rig disconnect, key clearing, and timeline changes happen
         only after this method succeeds.
         """
-        if not bake_mode:
-            self.logger.error("Reduce Bake Keys requires bake_mode=True")
+        if not bake_motion:
+            self.logger.error("Reduce Bake Keys requires bake_motion=True")
             return False
 
         resolved_vmd_bytes, resolved_pmx_bytes, resolved_pmx_path = self._resolve_runtime_bake_sources(
@@ -2949,7 +2949,7 @@ class VmdConverter:
         vmd_bytes: bytes,
         pmx_bytes: bytes,
         pmx_path: str,
-        use_native_physics_bake: bool = False,
+        bake_physics: bool = False,
         profile: Optional[Dict[str, Any]] = None,
         reduce_bake_keys: bool = False,
         reduce_translate_tolerance: float = 5.0e-4,
@@ -2961,7 +2961,7 @@ class VmdConverter:
         mmd-anim runtime を使って全フレームを評価し、正確なポーズをベイクする。
         付与変形・IK・MMDベジェ補間はすべて runtime 側で解決済み。
 
-        ``use_native_physics_bake`` が True のときは、feature flags / world 作成が
+        ``bake_physics`` が True のときは、feature flags / world 作成が
         成功しサンプルが一様な場合に限って sequential physics bake を試行し、
         結果は既存の matrix/morph キャッシュ適用経路へ流す。失敗時は物理なし
         runtime batch へ silent fallback する（例外にしない）。
@@ -3072,14 +3072,14 @@ class VmdConverter:
                 self._build_runtime_bind_world_maps()
 
             physics_routing: Dict[str, Any] = {
-                "requested": bool(use_native_physics_bake),
+                "requested": bool(bake_physics),
                 "used": False,
                 "feature_flags": int(get_runtime_feature_flags()) if HAS_MMD_RUNTIME else 0,
                 "fps": float(self.fps),
             }
             physics_world = (
                 self._create_runtime_physics_world(target_model, resolved_pmx_bytes, physics_routing)
-                if use_native_physics_bake else None
+                if bake_physics else None
             )
 
             # キャッシュ収集: 評価結果を API 配列へ直接保持（cmds.xform / setKeyframe を内側ループから排除）
@@ -3091,7 +3091,7 @@ class VmdConverter:
                 bake_samples,
                 physics_world=physics_world,
                 fps=float(self.fps),
-                use_native_physics_bake=bool(use_native_physics_bake and physics_world is not None),
+                bake_physics=bool(bake_physics and physics_world is not None),
             )
             if getattr(runtime_cache, "physics_bake", None):
                 physics_routing.update(runtime_cache.physics_bake)

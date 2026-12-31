@@ -57,7 +57,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 )
                 motion.write_bytes(original[:50] + struct.pack("<I", 8) + keys + bytes(20))
                 options = dict(target_model=root, pmx_path=str(model), use_animation_layers=True,
-                               clear_existing_motion=False, bake_mode=False, start_frame=1)
+                               clear_existing_motion=False, bake_motion=False, start_frame=1)
                 self.assertTrue(import_mmd_file(str(motion), options=options))
                 build_mmd_control_rig(root)
                 if secondary:
@@ -113,7 +113,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                     "import_physics": False, "create_mmd_shaders": False, "setup_rig": True,
                 })
                 options = dict(target_model=root, pmx_path=str(model), use_animation_layers=False,
-                               clear_existing_motion=False, bake_mode=False, start_frame=1)
+                               clear_existing_motion=False, bake_motion=False, start_frame=1)
                 if rigged:
                     self.assertTrue(import_mmd_file(str(motions[0]), options=options))
                     build_mmd_control_rig(root)

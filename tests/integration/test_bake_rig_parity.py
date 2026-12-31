@@ -236,13 +236,13 @@ def _capture_vertex_positions(mesh_transforms, frames):
     return result
 
 
-def _import_model_with_options(pmx_path, vmd_path, setup_rig, setup_bone_orientation, bake_mode=None):
+def _import_model_with_options(pmx_path, vmd_path, setup_rig, setup_bone_orientation, bake_motion=None):
     """PMX+VMD を指定オプションでインポートし root を返す。
 
-    bake_mode が None の場合、setup_rig=False なら自動的に True にする。
+    bake_motion が None の場合、setup_rig=False なら自動的に True にする。
     """
-    if bake_mode is None:
-        bake_mode = not setup_rig
+    if bake_motion is None:
+        bake_motion = not setup_rig
 
     settings.set("import.model.create_mmd_shaders", False)
     settings.set("import.rig.add_semi_standard_bones", False)
@@ -258,7 +258,7 @@ def _import_model_with_options(pmx_path, vmd_path, setup_rig, setup_bone_orienta
     import_mmd_file(vmd_path, options={
         "target_model": root,
         "pmx_path": pmx_path,
-        "bake_mode": bake_mode,
+        "bake_motion": bake_motion,
     })
     return root
 
@@ -346,7 +346,7 @@ class TestBakeRigBoneParity(MayaTestBase):
         converter.use_animation_layers = False
         self.assertTrue(converter.convert(
             vmd_data,
-            bake_mode=True,
+            bake_motion=True,
             pmx_path=PMX_FILE,
             target_model=root,
         ))
@@ -577,7 +577,7 @@ class TestRigModeAcceptance(MayaTestBase):
         _import_model_with_options(
             PMX_FILE, VMD_FILE,
             setup_rig=True, setup_bone_orientation=True,
-            bake_mode=False,
+            bake_motion=False,
         )
 
         actual = _capture_bone_world_transforms_by_index(FRAMES)
@@ -596,7 +596,7 @@ class TestRigModeAcceptance(MayaTestBase):
         _import_model_with_options(
             PMX_FILE, VMD_FILE,
             setup_rig=True, setup_bone_orientation=True,
-            bake_mode=False,
+            bake_motion=False,
         )
 
         actual = _capture_bone_world_transforms_by_index(FRAMES)
@@ -634,7 +634,7 @@ class TestRigModeAcceptance(MayaTestBase):
 
     def test_pre_ik_connections_survive_scene_reload_and_reverse_seek(self):
         """Saved authored-input connections remain live, without evaluation history."""
-        _import_model_with_options(PMX_FILE, VMD_FILE, True, True, bake_mode=False)
+        _import_model_with_options(PMX_FILE, VMD_FILE, True, True, bake_motion=False)
         nodes = cmds.ls(type="mmdCcdIk") or []
         connections = [
             (node, slot)
@@ -662,7 +662,7 @@ class TestRigModeAcceptance(MayaTestBase):
         _import_model_with_options(
             PMX_FILE, VMD_FILE,
             setup_rig=True, setup_bone_orientation=True,
-            bake_mode=False,
+            bake_motion=False,
         )
 
         joints = [j for j in (cmds.ls(type="joint") or [])
@@ -705,7 +705,7 @@ class TestRigModeAcceptance(MayaTestBase):
         _import_model_with_options(
             PMX_FILE, VMD_FILE,
             setup_rig=True, setup_bone_orientation=True,
-            bake_mode=False,
+            bake_motion=False,
         )
 
         ik_nodes = cmds.ls(type="mmdCcdIk") or []

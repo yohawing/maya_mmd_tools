@@ -238,11 +238,11 @@ def _collect_runtime_bake_cache(
     *,
     physics_world=None,
     fps: float = 30.0,
-    use_native_physics_bake: bool = False,
+    bake_physics: bool = False,
 ) -> RuntimeBakeCache:
     """Evaluate runtime frames and collect Maya channel arrays without scene writes.
 
-    When ``use_native_physics_bake`` is True and ``physics_world`` is provided,
+    When ``bake_physics`` is True and ``physics_world`` is provided,
     prefer sequential ``bake_clip_frames_with_physics`` and reuse the same
     batch-result → channel-array pipeline. On feature/world/sample/bake failure
     fall back to the existing non-physics ``evaluate_clip_frame_batch`` path.
@@ -261,7 +261,7 @@ def _collect_runtime_bake_cache(
     batch_unpack_elapsed = 0.0
     local_elapsed = 0.0
     append_elapsed = 0.0
-    physics_bake: Dict[str, Any] = {"requested": bool(use_native_physics_bake), "used": False}
+    physics_bake: Dict[str, Any] = {"requested": bool(bake_physics), "used": False}
 
     try:
         if not context.outer_refresh_suspended:
@@ -274,7 +274,7 @@ def _collect_runtime_bake_cache(
         batch_result = None
         if bake_samples:
             batch_start = time.perf_counter()
-            if use_native_physics_bake:
+            if bake_physics:
                 batch_result, physics_bake = _try_native_physics_batch(
                     context,
                     physics_world,
@@ -398,7 +398,7 @@ def collect_runtime_bake_cache(
     *,
     physics_world=None,
     fps: float = 30.0,
-    use_native_physics_bake: bool = False,
+    bake_physics: bool = False,
 ) -> RuntimeBakeCache:
     """Evaluate runtime frames and collect Maya channel arrays without scene writes."""
     context = _resolve_runtime_cache_collect_context(converter_or_context)
@@ -409,5 +409,5 @@ def collect_runtime_bake_cache(
         bake_samples,
         physics_world=physics_world,
         fps=fps,
-        use_native_physics_bake=use_native_physics_bake,
+        bake_physics=bake_physics,
     )

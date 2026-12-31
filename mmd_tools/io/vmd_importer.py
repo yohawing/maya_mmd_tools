@@ -150,12 +150,12 @@ def import_vmd_file(
             - scene_animation_only: Camera Motion（camera/lightのみ）をモデル処理なしで読み込む
             - pmx_path: 対応する PMX ファイルのパス
             - pmx_bytes: 生 PMX バイト
-            - bake_mode: True の場合はリグ経由ではなく runtime bake を優先
+            - bake_motion: True の場合はリグ経由ではなく runtime bake を優先
             - use_mmd_control_rig: True の場合は MMD Control Rig を作成/再利用し、直接キーを作成
             - use_quaternion_interpolation: sparse回転をQuaternion slerp評価する。Control Rig直接importは既定True、legacyは既定False。
             - use_vmd_rotation_time_curve: Control Rig回転BezierをanimCurveTTとして保持するDevelopモード機能。
-            - use_native_physics_bake: True かつ bake_mode のとき native physics bake を試行する（default False）
-            - reduce_bake_keys: True かつ bake_mode のとき runtime pose reduction を試行する（default False）
+            - bake_physics: True かつ bake_motion のとき native physics bake を試行する（default False）
+            - reduce_bake_keys: True かつ bake_motion のとき runtime pose reduction を試行する（default False）
             - reduce_translate_tolerance / reduce_rotate_tolerance_radians / reduce_morph_tolerance: reduction tolerances
             - scene_fps: VMDインポート時のMayaシーンFPS (24, 30, or 60, default 30)。VMDフレーム番号はリスケールせず、シーンのタイムユニットのみ変更。
             - use_animation_layers: 通常読込でアニメーションレイヤーを使用する（既定True）。Falseでも既存レイヤーは削除しない。
@@ -275,7 +275,7 @@ def import_vmd_file(
         if not isinstance(profile, dict):
             profile = {}
             options["profile"] = profile
-        use_native_physics_bake = bool(options.get("use_native_physics_bake", False))
+        bake_physics = bool(options.get("bake_physics", False))
         reduce_bake_keys = bool(options.get("reduce_bake_keys", False))
         def _reduction_tolerance(name, default):
             try:
@@ -293,7 +293,7 @@ def import_vmd_file(
                 success = converter.convert(
                     parser,
                     target_namespace,
-                    bake_mode=options.get("bake_mode", False),
+                    bake_motion=options.get("bake_motion", False),
                     clear_existing_motion=options.get("clear_existing_motion", False),
                     use_mmd_control_rig=bool(options.get("use_mmd_control_rig", False)),
                     vmd_bytes=vmd_bytes,
@@ -301,7 +301,7 @@ def import_vmd_file(
                     pmx_path=pmx_path,
                     profile=profile,
                     progress_callback=progress_callback,
-                    use_native_physics_bake=use_native_physics_bake,
+                    bake_physics=bake_physics,
                     reduce_bake_keys=reduce_bake_keys,
                     reduce_translate_tolerance=reduce_translate_tolerance,
                     reduce_rotate_tolerance_radians=reduce_rotate_tolerance_radians,

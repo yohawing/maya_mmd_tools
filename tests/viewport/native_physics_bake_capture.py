@@ -1,16 +1,16 @@
 """mayapy runner: native physics bake VMD import + offscreen PNG + JSON report.
 
 Default mode (single-import capture):
-    Imports a PMX model, applies VMD with ``bake_mode=True`` and
-    ``use_native_physics_bake=True``, captures one frame via playblast, and
+    Imports a PMX model, applies VMD with ``bake_motion=True`` and
+    ``bake_physics=True``, captures one frame via playblast, and
     writes a machine-readable JSON report describing feature flags, routing
     outcome, joint matrix samples, PNG pixel stats, and output paths.
 
 ``--verify-bake-route`` mode (dual-import E2E gate):
     Runs two clean-scene imports of a real physics PMX + VMD:
 
-    1. baseline: ``bake_mode=True``, ``use_native_physics_bake=False``
-    2. native:   ``bake_mode=True``, ``use_native_physics_bake=True``
+    1. baseline: ``bake_motion=True``, ``bake_physics=False``
+    2. native:   ``bake_motion=True``, ``bake_physics=True``
 
     Fails (non-zero exit) unless:
     - native profile reports ``native_physics_bake.used == True``
@@ -809,7 +809,7 @@ def _import_vmd_bake(
     pmx_path: Path,
     root: str,
     fps: int,
-    use_native_physics_bake: bool,
+    bake_physics: bool,
 ) -> dict[str, Any]:
     from mmd_tools.io.mmd_importer import import_mmd_file
 
@@ -819,15 +819,15 @@ def _import_vmd_bake(
         options={
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": True,
-            "use_native_physics_bake": bool(use_native_physics_bake),
+            "bake_motion": True,
+            "bake_physics": bool(bake_physics),
             "scene_fps": int(fps),
             "profile": profile,
         },
     )
     if not ok:
         raise RuntimeError(
-            f"VMD bake import failed (use_native_physics_bake={use_native_physics_bake}): {vmd_path}"
+            f"VMD bake import failed (bake_physics={bake_physics}): {vmd_path}"
         )
     return profile
 
@@ -837,7 +837,7 @@ def _run_bake_scene(
     pmx_path: Path,
     vmd_path: Path,
     fps: int,
-    use_native_physics_bake: bool,
+    bake_physics: bool,
     eval_frames: list[int],
 ) -> dict[str, Any]:
     root = _import_pmx_with_physics(pmx_path)
@@ -847,15 +847,15 @@ def _run_bake_scene(
         pmx_path=pmx_path,
         root=root,
         fps=fps,
-        use_native_physics_bake=use_native_physics_bake,
+        bake_physics=bake_physics,
     )
     routing = _extract_native_physics_routing(profile)
     controlled = _physics_controlled_joints(root, pmx_path)
     samples = _sample_physics_bones(controlled, eval_frames)
     return {
         "root": root,
-        "bake_mode": True,
-        "use_native_physics_bake": bool(use_native_physics_bake),
+        "bake_motion": True,
+        "bake_physics": bool(bake_physics),
         "profile": profile,
         "physics_routing": routing,
         "physics_bones": controlled,
@@ -1003,12 +1003,12 @@ def main_verify_bake_route(args: argparse.Namespace) -> int:
             pmx_path=pmx_path,
             vmd_path=vmd_path,
             fps=int(args.fps),
-            use_native_physics_bake=False,
+            bake_physics=False,
             eval_frames=eval_frames,
         )
         report["baseline"] = {
-            "bake_mode": True,
-            "use_native_physics_bake": False,
+            "bake_motion": True,
+            "bake_physics": False,
             "root": baseline["root"],
             "profile": baseline["profile"],
             "physics_routing": baseline["physics_routing"],
@@ -1028,12 +1028,12 @@ def main_verify_bake_route(args: argparse.Namespace) -> int:
             pmx_path=pmx_path,
             vmd_path=vmd_path,
             fps=int(args.fps),
-            use_native_physics_bake=True,
+            bake_physics=True,
             eval_frames=eval_frames,
         )
         report["native"] = {
-            "bake_mode": True,
-            "use_native_physics_bake": True,
+            "bake_motion": True,
+            "bake_physics": True,
             "root": native["root"],
             "profile": native["profile"],
             "physics_routing": native["physics_routing"],
@@ -1114,8 +1114,8 @@ def main_capture(args: argparse.Namespace) -> int:
         "feature_flags_hex": hex(feature_flags),
         "native_physics_available": physics_available,
         "runtime_library_path": runtime_path,
-        "use_native_physics_bake": True,
-        "bake_mode": True,
+        "bake_physics": True,
+        "bake_motion": True,
         "physics_routing": {},
         "joint_matrix_samples": [],
         "png": "",
@@ -1169,8 +1169,8 @@ def main_capture(args: argparse.Namespace) -> int:
         options={
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": True,
-            "use_native_physics_bake": True,
+            "bake_motion": True,
+            "bake_physics": True,
             "scene_fps": int(args.fps),
             "profile": profile,
         },

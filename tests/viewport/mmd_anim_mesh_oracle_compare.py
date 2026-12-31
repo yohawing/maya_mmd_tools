@@ -617,7 +617,7 @@ def _import_scene(
         options={
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": mode == "bake",
+            "bake_motion": mode == "bake",
         },
     )
     if not ok:

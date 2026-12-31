@@ -121,7 +121,7 @@ class TestIkAnimationLayers(MayaTestBase):
 
         def load_motion(root, path):
             self.assertTrue(import_mmd_file(str(path), options=dict(
-                target_model=root, pmx_path=pmx, bake_mode=False, use_mmd_control_rig=True,
+                target_model=root, pmx_path=pmx, bake_motion=False, use_mmd_control_rig=True,
                 clear_existing_motion=False, use_animation_layers=True, start_frame=1,
             )))
 
@@ -172,7 +172,7 @@ class TestIkAnimationLayers(MayaTestBase):
         def load_motion(pmx, root, name):
             before = set(cmds.ls(type="animLayer") or [])
             self.assertTrue(import_mmd_file(str(data / f"{name}.vmd"), options=dict(
-                target_model=root, pmx_path=pmx, bake_mode=False, use_mmd_control_rig=True,
+                target_model=root, pmx_path=pmx, bake_motion=False, use_mmd_control_rig=True,
                 clear_existing_motion=False, use_animation_layers=True, start_frame=1,
             )))
             return set(cmds.ls(type="animLayer")) - before - {"BaseAnimation"}
@@ -213,7 +213,7 @@ class TestIkAnimationLayers(MayaTestBase):
         self.assertTrue(import_mmd_file(
             str(ROOT / "tests/data/mmt_test_model_test_motion.vmd"),
             options=dict(
-                target_model=root, pmx_path=self.pmx, bake_mode=False,
+                target_model=root, pmx_path=self.pmx, bake_motion=False,
                 use_mmd_control_rig=create_rig, clear_existing_motion=clear_existing_motion,
                 use_animation_layers=True, start_frame=1,
             ),

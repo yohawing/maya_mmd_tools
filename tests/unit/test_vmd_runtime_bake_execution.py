@@ -533,7 +533,7 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
         direct_bake.assert_not_called()
         collect_cache.assert_called_once()
         self.assertEqual(collect_cache.call_args.args[3], [(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)])
-        self.assertFalse(collect_cache.call_args.kwargs.get("use_native_physics_bake", False))
+        self.assertFalse(collect_cache.call_args.kwargs.get("bake_physics", False))
         apply_cache.assert_called_once()
         self.assertEqual(
             apply_cache.call_args.args[1:],
@@ -548,7 +548,7 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
         )
 
     def test_native_physics_bake_opt_in_dispatches_with_explicit_dt_at_60fps(self):
-        """use_native_physics_bake=True は frame_step=0.5 と dt=1/60 で physics bake を呼ぶ。"""
+        """bake_physics=True は frame_step=0.5 と dt=1/60 で physics bake を呼ぶ。"""
 
         class Frame:
             frame_number = 2
@@ -734,7 +734,7 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
                 vmd_bytes=vmd_bytes,
                 pmx_bytes=b"pmx-bytes",
                 pmx_path="",
-                use_native_physics_bake=True,
+                bake_physics=True,
                 profile=profile,
                 target_model="|scaledRoot",
             )
@@ -775,7 +775,7 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
         self.assertAlmostEqual(routing["frame_step"], 0.5)
 
     def test_native_physics_bake_default_stays_on_non_physics_batch(self):
-        """use_native_physics_bake 未指定時は既存 evaluate_clip_frame_batch を使う。"""
+        """bake_physics 未指定時は既存 evaluate_clip_frame_batch を使う。"""
 
         class Frame:
             frame_number = 2
@@ -962,7 +962,7 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
                 pmx_path="",
-                use_native_physics_bake=True,
+                bake_physics=True,
                 profile=profile,
             )
 
@@ -1074,12 +1074,12 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
                 vmd_bytes=b"vmd",
                 pmx_bytes=b"pmx",
                 pmx_path="",
-                use_native_physics_bake=True,
+                bake_physics=True,
             )
 
         self.assertTrue(result)
         collect_cache.assert_called_once()
-        self.assertTrue(collect_cache.call_args.kwargs["use_native_physics_bake"])
+        self.assertTrue(collect_cache.call_args.kwargs["bake_physics"])
         self.assertIsNotNone(collect_cache.call_args.kwargs["physics_world"])
         apply_cache.assert_called_once()
         self.assertEqual(apply_cache.call_args.args[1], runtime_cache.joint_channel_values)

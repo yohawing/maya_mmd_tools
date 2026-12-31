@@ -72,10 +72,8 @@ def _namespace_for_target(target: Optional[str]) -> Optional[str]:
 
 
 def _normalize_frame_range(options: Mapping[str, Any]) -> Optional[Tuple[int, int]]:
-    """Read an explicit frame range from either supported option shape."""
+    """Read an explicit frame range."""
     value = options.get("frame_range")
-    if value is None and "start_frame" in options and "end_frame" in options:
-        value = (options.get("start_frame"), options.get("end_frame"))
     if value is None:
         return None
     try:
@@ -202,7 +200,7 @@ class ScenePreflight:
                     )
 
         frame_range = _normalize_frame_range(options)
-        if any(key in options for key in ("frame_range", "start_frame", "end_frame")):
+        if "frame_range" in options:
             if frame_range is None or frame_range[0] < 0 or frame_range[1] < frame_range[0]:
                 issues.append(
                     blocking_issue(

@@ -236,7 +236,7 @@ class SettingsService:
     def build_vmd_import_options(self, target_model=None):
         """Build ``import_vmd`` keyword arguments from persisted settings."""
         is_dev = self.is_development_mode()
-        bake_mode = bool(self.get(setting_keys.IMPORT_RIG_BAKE_MODE, False))
+        bake_motion = bool(self.get(setting_keys.IMPORT_RIG_BAKE_MODE, False))
         create_control_rig_setting = bool(
             self.get(setting_keys.IMPORT_MODEL_CREATE_MMD_CONTROL_RIG, False)
         )
@@ -244,7 +244,7 @@ class SettingsService:
         # may legitimately remain enabled while Bake Motion is selected for a
         # VMD import.  Bake Motion owns the VMD route in that case; the explicit
         # converter API still rejects callers that directly request both modes.
-        create_control_rig = create_control_rig_setting and not bake_mode
+        create_control_rig = create_control_rig_setting and not bake_motion
         tolerances = self.resolve_reduce_bake_tolerances()
         return {
             "scene_fps": self.get(setting_keys.IMPORT_ANIMATION_VMD_FPS, 30),
@@ -260,9 +260,9 @@ class SettingsService:
                 setting_keys.IMPORT_ANIMATION_VMD_ROTATION_TIME_CURVE,
                 True,
             ),
-            "bake_mode": bake_mode,
-            "use_native_physics_bake": self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
-            "reduce_bake_keys": self.get(setting_keys.IMPORT_ANIMATION_REDUCE_BAKE_KEYS, False) if bake_mode else False,
+            "bake_motion": bake_motion,
+            "bake_physics": self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
+            "reduce_bake_keys": self.get(setting_keys.IMPORT_ANIMATION_REDUCE_BAKE_KEYS, False) if bake_motion else False,
             "reduce_translate_tolerance": tolerances["translate"],
             "reduce_rotate_tolerance_radians": tolerances["rotate"],
             "reduce_morph_tolerance": tolerances["morph"],

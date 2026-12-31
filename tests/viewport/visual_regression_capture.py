@@ -1026,7 +1026,7 @@ def _import_vmd_camera(vmd_path):
         converter.import_light_animation = False
         converted = converter.convert(
             vmd_data,
-            bake_mode=False,
+            bake_motion=False,
             vmd_bytes=path.read_bytes(),
             scene_animation_only=True,
         )

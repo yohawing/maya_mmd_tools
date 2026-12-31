@@ -50,8 +50,6 @@ class ExportRequest:
         export_target (VMD): character, camera or camera+light. Default: character.
         export_strategy (VMD): bake_timeline (default) or, for cameras, preserve_keys.
         frame_range (VMD): First and last frame, inclusive. Not with preserve_keys.
-        start_frame (VMD): The same range as two values. Set both.
-        end_frame (VMD): The same range as two values. Set both.
         motion_scale (VMD): Movement is divided by this.
         model_name (VMD): Model name in the header. Default: from the model.
         cameras (VMD): Nodes to export. Default: the tagged ones.
@@ -71,8 +69,6 @@ class ExportRequest:
     export_target: Optional[str] = None
     export_strategy: Optional[str] = None
     frame_range: Optional[Tuple[int, int]] = None
-    start_frame: Optional[int] = None
-    end_frame: Optional[int] = None
     motion_scale: float = 1.0
     model_name: Optional[str] = None
     cameras: Optional[Sequence[str]] = None

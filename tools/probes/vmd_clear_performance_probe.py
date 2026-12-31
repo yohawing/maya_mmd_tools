@@ -623,7 +623,7 @@ def _import_diagnostics(result: Any) -> Dict[str, Any]:
     """Return bounded data of one ``ImportResult``."""
     return {
         "root": result.model_root,
-        "profile_status": _profile_status_summary(result.profile),
+        "profile_status": _profile_status_summary(result.diagnostics),
         **_bounded_warnings(result.warnings),
     }
 

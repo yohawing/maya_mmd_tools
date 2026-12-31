@@ -535,7 +535,7 @@ class TestMmdTimeEditor(MayaTestBase):
     def test_bake_mode_matches_ordinary_import(self):
         if not vmd_importer.is_mmd_runtime_available():
             self.skipTest("native bake runtime unavailable")
-        self.assert_route_matches(bake_mode=True)
+        self.assert_route_matches(bake_motion=True)
 
     def test_control_rig_matches_ordinary_import(self):
         self.assert_route_matches(use_mmd_control_rig=True)

@@ -625,7 +625,7 @@ class TestImportExportPresenter(unittest.TestCase):
         self.assertFalse(any("VMD import complete:" in status for status in app_state.statuses))
 
     def test_import_file_leaves_rig_options_unset_when_bake_mode_enabled(self):
-        # bake_mode only controls VMD animation import; model import still builds rig by default.
+        # bake_motion only controls VMD animation import; model import still builds rig by default.
         settings.set("ui.general.development_mode", True)
         settings.set("import.rig.bake_mode", True)
         view = _FakeView()
@@ -640,7 +640,7 @@ class TestImportExportPresenter(unittest.TestCase):
         self.assertNotIn("setup_bone_orientation", options)
 
     def test_import_file_leaves_rig_options_unset_by_default(self):
-        # In dev mode with bake_mode=False the rig setup keys must be absent.
+        # In dev mode with bake_motion=False the rig setup keys must be absent.
         settings.set("ui.general.development_mode", True)
         settings.set("import.rig.bake_mode", False)
         view = _FakeView()
@@ -1586,7 +1586,7 @@ class TestDevModeBehaviorGating(unittest.TestCase):
         self.assertTrue(opts["separate_meshes_by_material"])
 
     def test_normal_mode_bake_mode_does_not_disable_model_rig_options(self):
-        # bake_mode is an animation-import setting and must not suppress model rig creation.
+        # bake_motion is an animation-import setting and must not suppress model rig creation.
         settings.set("ui.general.development_mode", False)
         settings.set("import.rig.bake_mode", True)
         opts = self._run_import()

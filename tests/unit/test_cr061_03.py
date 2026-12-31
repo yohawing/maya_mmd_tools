@@ -94,7 +94,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
                 self.converter.convert(
                     _fake_vmd_data(),
                     target_model="|model",
-                    bake_mode=True,
+                    bake_motion=True,
                     use_mmd_control_rig=True,
                     profile=profile,
                 )

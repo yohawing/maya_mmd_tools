@@ -34,7 +34,7 @@ class VmdImportContext:
     target_namespace: Optional[str]
     target_model: Optional[str]
     layer_name: str
-    bake_mode: bool
+    bake_motion: bool
     clear_existing_motion: bool
     vmd_bytes: Optional[bytes]
     pmx_bytes: Optional[bytes]
@@ -44,9 +44,9 @@ class VmdImportContext:
     import_camera_animation: bool
     import_light_animation: bool
     use_mmd_control_rig: bool = False
-    # Explicit opt-in only (default OFF). Requires bake_mode=True.
-    use_native_physics_bake: bool = False
-    # Explicit programmatic opt-in only (default OFF). Requires bake_mode=True.
+    # Explicit opt-in only (default OFF). Requires bake_motion=True.
+    bake_physics: bool = False
+    # Explicit programmatic opt-in only (default OFF). Requires bake_motion=True.
     reduce_bake_keys: bool = False
     reduce_translate_tolerance: float = 5.0e-4
     reduce_rotate_tolerance_radians: float = 1.0e-4

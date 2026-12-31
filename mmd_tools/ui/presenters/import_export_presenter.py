@@ -629,18 +629,18 @@ class ImportExportPresenter(QObject):
                     root_node=root_node,
                     kind="vmd" if is_vmd else "model",
                     show_dialog=not texture_only,
-                    profile=result.profile,
+                    profile=result.diagnostics,
                 )
                 if not is_vmd and any(self._is_texture_issue_warning(item) for item in result.warnings):
-                    self._maybe_show_texture_issue_dialog(result.profile, file_path)
+                    self._maybe_show_texture_issue_dialog(result.diagnostics, file_path)
             else:
                 logger.info("Import successful.")
                 if is_vmd:
-                    self.app_state.emit_status(self._vmd_import_success_status(file_path, result.profile))
+                    self.app_state.emit_status(self._vmd_import_success_status(file_path, result.diagnostics))
                 else:
                     self.app_state.emit_status(tr_message_format("import_complete_node", root_node=root_node))
                 if not is_vmd:
-                    self._maybe_show_texture_issue_dialog(result.profile, file_path)
+                    self._maybe_show_texture_issue_dialog(result.diagnostics, file_path)
             if not is_vmd:
                 self._maybe_show_model_readme(result.model_root, file_path)
         except Exception as e:
@@ -700,11 +700,11 @@ class ImportExportPresenter(QObject):
             if result.warnings:
                 logger.warning("VMD import completed with warnings.")
                 self._present_import_partial_outcome(
-                    result.warnings, file_path=file_path, kind="vmd", profile=result.profile
+                    result.warnings, file_path=file_path, kind="vmd", profile=result.diagnostics
                 )
             else:
                 logger.info("VMD import successful.")
-                self.app_state.emit_status(self._vmd_import_success_status(file_path, result.profile))
+                self.app_state.emit_status(self._vmd_import_success_status(file_path, result.diagnostics))
         except Exception as e:
             logger.error(f"VMD import failed: {e}", exc_info=True)
             self.app_state.emit_status(self._vmd_error_status(e))

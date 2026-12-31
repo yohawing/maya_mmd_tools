@@ -3282,8 +3282,7 @@ def _run_vmd_case(source_pmx: Path, source_vmd: Path, out_dir: Path) -> dict[str
         export_format="vmd",
         require_model=True,
         model_root=source_root,
-        start_frame=min(ORACLE_FRAMES),
-        end_frame=max(ORACLE_FRAMES),
+        frame_range=(min(ORACLE_FRAMES), max(ORACLE_FRAMES)),
         model_name=VmdData().parse_file(str(source_vmd)).header.model_name,
         validation_report_dir=str(report_dir),
         validation_report_evidence={
@@ -3375,8 +3374,7 @@ def _run_vmd_bake_timeline_model_tracks_case(out_dir: Path) -> dict[str, Any]:
         export_format="vmd",
         require_model=True,
         model_root=source_root,
-        start_frame=min(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES),
-        end_frame=max(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES),
+        frame_range=(min(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES), max(VMD_BAKE_TIMELINE_MODEL_TRACK_FRAMES)),
         model_name=source_data.header.model_name,
         validation_report_dir=str(report_dir),
         validation_report_evidence={
@@ -3720,8 +3718,7 @@ def _run_vmd_bake_timeline_camera_light_case(out_dir: Path) -> dict[str, Any]:
         export_target="camera+light",
         require_model=False,
         model_root=source_root,
-        start_frame=min(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES),
-        end_frame=max(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES),
+        frame_range=(min(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES), max(VMD_BAKE_TIMELINE_CAMERA_LIGHT_FRAMES)),
         model_name=source_data.header.model_name,
         validation_report_dir=str(report_dir),
         validation_report_evidence={
@@ -3919,7 +3916,7 @@ def _import_vmd_into_current_scene(
             **options,
             "target_model": root,
             "pmx_path": str(pmx_path),
-            "bake_mode": False,
+            "bake_motion": False,
         },
     )
     if not result:

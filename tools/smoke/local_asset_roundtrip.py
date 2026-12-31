@@ -2061,8 +2061,7 @@ def _export_request(
         str(output),
         model_root=target_model,
         export_format=export_format,
-        start_frame=start_frame,
-        end_frame=end_frame,
+        frame_range=None if start_frame is None else (start_frame, end_frame),
         model_name=model_name,
         validation_report_dir=str(report_dir),
         validation_report_evidence={

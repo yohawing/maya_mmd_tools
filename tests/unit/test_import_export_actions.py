@@ -95,7 +95,7 @@ class TestImportFunctions(unittest.TestCase):
         self.core.side_effect = importer
         for result in (import_model("a.pmx"), import_vmd("a.vmd", "root")):
             self.assertEqual(result.model_root, "|root")
-            self.assertEqual(result.profile, profile)
+            self.assertEqual(result.diagnostics, profile)
             self.assertEqual(
                 result.warnings, ["general", "vmd", "bone", "rig", "bone morph", "texture", "unresolved"]
             )

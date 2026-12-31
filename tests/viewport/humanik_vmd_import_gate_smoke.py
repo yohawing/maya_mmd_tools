@@ -86,7 +86,7 @@ def _import_motion(motion: Path, model: Path, target_model: str) -> None:
         options={
             "target_model": target_model,
             "pmx_path": str(model),
-            "bake_mode": False,
+            "bake_motion": False,
             "clear_existing_motion": True,
             "use_native_pmx_parse": False,
             "require_native_pmx_parse": False,

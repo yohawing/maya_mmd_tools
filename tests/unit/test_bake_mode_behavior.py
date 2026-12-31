@@ -1,4 +1,4 @@
-"""bake_mode setting behavior tests for model and VMD imports.
+"""bake_motion setting behavior tests for model and VMD imports.
 
 These tests keep Maya isolated behind stubs/mocks and verify that
 ``import.rig.bake_mode`` only affects animation import path selection.
@@ -155,7 +155,7 @@ class TestBakeModeBehavior(unittest.TestCase):
                 result = import_vmd_file(object(), str(vmd_path), options)
 
         self.assertTrue(result)
-        self.assertFalse(converter.convert.call_args.kwargs["bake_mode"])
+        self.assertFalse(converter.convert.call_args.kwargs["bake_motion"])
 
         vmd_converter = VmdConverter()
         with patch.object(vmd_converter_module, "HAS_MMD_RUNTIME", True), patch.object(
@@ -169,7 +169,7 @@ class TestBakeModeBehavior(unittest.TestCase):
                     pmx_bytes=b"pmx",
                     pmx_path=None,
                     live_rig_target=False,
-                    bake_mode=False,
+                    bake_motion=False,
                 )
             )
 
@@ -192,7 +192,7 @@ class TestBakeModeBehavior(unittest.TestCase):
                 result = import_vmd_file(object(), str(vmd_path), options)
 
         self.assertTrue(result)
-        self.assertTrue(converter.convert.call_args.kwargs["bake_mode"])
+        self.assertTrue(converter.convert.call_args.kwargs["bake_motion"])
 
         vmd_converter = VmdConverter()
         with patch.object(vmd_converter_module, "HAS_MMD_RUNTIME", True), patch.object(
@@ -206,14 +206,14 @@ class TestBakeModeBehavior(unittest.TestCase):
                     pmx_bytes=b"pmx",
                     pmx_path=None,
                     live_rig_target=True,
-                    bake_mode=True,
+                    bake_motion=True,
                 )
             )
 
     def test_vmd_bake_import_falls_back_to_raw_bytes_when_python_parse_fails(self):
         """bake mode の VMD は Python parser 失敗時も raw bytes runtime path に渡す。"""
         options = {
-            "bake_mode": True,
+            "bake_motion": True,
             "target_model": "model_root",
             "pmx_bytes": b"pmx",
         }

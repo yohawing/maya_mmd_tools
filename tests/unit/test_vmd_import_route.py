@@ -14,7 +14,7 @@ def _plan(**overrides):
     values = {
         "scene_animation_only": False,
         "target_model": "|model",
-        "bake_mode": False,
+        "bake_motion": False,
         "use_mmd_control_rig": False,
         "runtime_bake_available": False,
         "registered_sparse_available": False,
@@ -64,4 +64,4 @@ def test_missing_model_and_bake_control_conflict_fail_closed() -> None:
     with pytest.raises(VmdImportRouteError, match="explicit target model"):
         _plan(target_model="")
     with pytest.raises(VmdImportRouteError, match="cannot be combined"):
-        _plan(bake_mode=True, use_mmd_control_rig=True)
+        _plan(bake_motion=True, use_mmd_control_rig=True)

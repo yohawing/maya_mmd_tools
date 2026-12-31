@@ -444,7 +444,7 @@ def import_mmd_file(
             raise MMDImportException(f"Unsupported data type returned from parser: {type(parsed_data)}")
 
     except Exception as e:
-        if suffix == ".vmd" and options.get("bake_mode", False) and not parse_completed:
+        if suffix == ".vmd" and options.get("bake_motion", False) and not parse_completed:
             logger.warning(
                 "VMD parser failed in bake mode; attempting runtime bake from raw bytes: %s",
                 e,
@@ -469,7 +469,7 @@ class ImportResult:
 
     model_root: Optional[str]  # full DAG path of the model; None for camera/light-only motion
     warnings: List[Any]
-    profile: Dict[str, Any]  # diagnostics; keys are not guaranteed
+    diagnostics: Dict[str, Any]  # keys are not guaranteed
 
 
 def _collect_warnings(profile: Dict[str, Any]) -> List[Any]:
@@ -574,8 +574,8 @@ def import_vmd(
     use_mmd_control_rig: bool = False,
     use_quaternion_interpolation: Optional[bool] = None,
     use_vmd_rotation_time_curve: bool = False,
-    bake_mode: bool = False,
-    use_native_physics_bake: bool = False,
+    bake_motion: bool = False,
+    bake_physics: bool = False,
     reduce_bake_keys: bool = False,
     reduce_translate_tolerance: float = 5.0e-4,
     reduce_rotate_tolerance_radians: float = 1.0e-4,
@@ -607,8 +607,8 @@ def import_vmd(
         "use_mmd_control_rig": use_mmd_control_rig,
         "use_quaternion_interpolation": use_quaternion_interpolation,
         "use_vmd_rotation_time_curve": use_vmd_rotation_time_curve,
-        "bake_mode": bake_mode,
-        "use_native_physics_bake": use_native_physics_bake,
+        "bake_motion": bake_motion,
+        "bake_physics": bake_physics,
         "reduce_bake_keys": reduce_bake_keys,
         "reduce_translate_tolerance": reduce_translate_tolerance,
         "reduce_rotate_tolerance_radians": reduce_rotate_tolerance_radians,

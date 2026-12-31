@@ -9,12 +9,12 @@ import sys
 # One page per public module name: (module, {function: "" or class: public members})
 PUBLIC = [
     ("io.mmd_importer", {
-        "import_model": "", "import_vmd": "", "ImportResult": "model_root warnings profile",
+        "import_model": "", "import_vmd": "", "ImportResult": "model_root warnings diagnostics",
     }),
     ("io.exporter", {
         "ExportRequest": "file_path model_root export_format require_model source_path "
         "validation_report_dir validation_report_evidence authoring_semantics export_target export_strategy "
-        "frame_range start_frame end_frame motion_scale model_name cameras lights "
+        "frame_range motion_scale model_name cameras lights "
         "reduce_constant_keys model_file",
         "Exporter": "validate export",
         "ExportResult": "state succeeded report issues metadata error",
