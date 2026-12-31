@@ -1,9 +1,11 @@
 """Explicit interval bakes between the two owned Control Rig representations."""
 
 import math
+from typing import Any, Dict, Iterable, Tuple
 
 from .exceptions import rig_refusal
 from . import mmd_control_rig_motion as motion
+from .humanik_utils import maya_cmds
 from .mmd_control_rig_builder import MmdControlRigBuildError, read_mmd_control_rig_metadata, _write_metadata
 from .mmd_control_rig_ik_common import _transaction
 from .mmd_control_rig_rotation_bake import _dense_sample_times
@@ -220,10 +222,21 @@ def _to_control(cmds, root, metadata, span):
     return result
 
 
-def bake_rig_range(root, *, to_control, frame_range, cmds_module):
-    cmds = cmds_module
+LIMBS = ("left_arm", "right_arm", "left_leg", "right_leg")
+
+
+def bake_rig_range(
+    model_root: str, *, to_control: bool, frame_range: Tuple[int, int], cmds_module=None
+) -> Dict[str, Any]:
+    """Move the motion of a frame range between the Control Rig and the model's own controls.
+
+    ``to_control=True`` keys the Control Rig from the model and makes the rig drive the model.
+    ``to_control=False`` keys the model's own controls from the rig and lets them drive it.
+    """
     from .mmd_time_editor import require_direct_rig_edit
 
+    cmds = cmds_module or maya_cmds()
+    root = model_root
     require_direct_rig_edit(root)
     span = motion._normalize_dense_frame_range(frame_range)
     metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
@@ -238,36 +251,46 @@ def bake_rig_range(root, *, to_control, frame_range, cmds_module):
         return result
 
 
-def bake_limbs(root, targets, *, to_ik, frame_range, cmds_module):
-    """One undo step, including rollback if a later limb cannot be converted."""
+def bake_limbs(
+    model_root: str, limbs: Iterable[str], *, to_ik: bool, frame_range: Tuple[int, int], cmds_module=None
+) -> None:
+    """Switch arms and legs between IK and FK over a frame range, keeping the pose of every frame.
+
+    ``limbs`` takes ``"left_arm"``, ``"right_arm"``, ``"left_leg"`` and ``"right_leg"``.
+    Arms, and legs whose IK switch is not keyed, change outside the range too. If one limb fails, none is changed.
+    """
     from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, _edit_metadata, bake_arm_ik_to_fk
     from .mmd_control_rig_arm_ik import bake_arm_fk_to_ik, validate_arm_ik, validate_fk_arm_inputs
     from .mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk, validate_leg_bake_inputs
 
     from .mmd_time_editor import require_direct_rig_edit
 
+    cmds = cmds_module or maya_cmds()
+    root = model_root
+    targets = tuple(limbs)
+    if not set(targets) <= set(LIMBS):
+        raise ValueError(f"limbs must be chosen from {LIMBS}: {targets}")
     require_direct_rig_edit(root)
     operations = {"arm": bake_arm_fk_to_ik if to_ik else bake_arm_ik_to_fk,
                   "leg": bake_leg_fk_to_ik if to_ik else bake_leg_ik_to_fk}
-    with _transaction(cmds_module, "Bake FK to IK" if to_ik else "Bake IK to FK"):
-        targets = tuple(targets)
+    with _transaction(cmds, "Bake FK to IK" if to_ik else "Bake IK to FK"):
         # The first limb checks itself before sampling. Later limbs must not force a costly rollback.
         if len(targets) > 1:
-            metadata = _edit_metadata(cmds_module, root)
+            metadata = _edit_metadata(cmds, root)
             for target in targets[1:]:
                 side, limb = target.split("_")
                 if limb == "leg":
-                    validate_leg_bake_inputs(cmds_module, metadata, side, to_ik)
+                    validate_leg_bake_inputs(cmds, metadata, side, to_ik)
                 elif limb == "arm":
                     arm = metadata.get("armIk", {}).get(side)
                     if arm:
-                        validate_arm_ik(cmds_module, metadata, side)
+                        validate_arm_ik(cmds, metadata, side)
                     if to_ik and not (arm and arm["active"]):
-                        validate_fk_arm_inputs(cmds_module, metadata, side)
+                        validate_fk_arm_inputs(cmds, metadata, side)
         for target in targets:
             side, limb = target.split("_")
             try:
-                operations[limb](root, side, frame_range=frame_range, cmds_module=cmds_module)
+                operations[limb](root, side, frame_range=frame_range, cmds_module=cmds)
             except ArmBakeKeyConflict as exc:
                 exc.target = target
                 raise

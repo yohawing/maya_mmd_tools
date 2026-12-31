@@ -54,7 +54,7 @@ from mmd_tools.core.mmd_control_rig_motion import (
 )
 from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_names
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
-from mmd_tools.core.secondary_bone_controls import secondary_control_input_route
+from mmd_tools.core.physics_controls import secondary_control_input_route
 from mmd_tools.core.utils import copy_diagnostics
 from mmd_tools.converters.morph_scene_metadata import iter_morph_network_metadata
 from mmd_tools.converters.bone_morph_runtime import resolve_owned_bone_morph_base_routes

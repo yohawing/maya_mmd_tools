@@ -10,7 +10,7 @@ from mmd_tools.core import mmd_control_rig_arm_bake as arm_bake
 from mmd_tools.core import mmd_control_rig_arm_ik as arm_ik
 from mmd_tools.core import mmd_control_rig_leg_bake as leg_bake
 from mmd_tools.core import mmd_control_rig_motion as motion
-from mmd_tools.core import secondary_bone_controls as secondary
+from mmd_tools.core import physics_controls as secondary
 from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik, disable_arm_ik, enable_arm_ik, inspect_arm_ik
 from mmd_tools.core.mmd_control_rig_builder import (
     MmdControlRigBuildError, build_mmd_control_rig, read_mmd_control_rig_metadata,
@@ -351,10 +351,10 @@ class TestControlRigRefusals(MayaTestBase):
         })
         build_mmd_control_rig(root)
         motion.activate_mmd_control_rig(root)
-        state = secondary.build(root)
+        state = secondary.build_physics_controls(root)
         wrist = enable_arm_ik(root, "right")["target"]
         add_layer(wrist, "translateX")
         message = manager_action(root, "delete")
-        self.assertTrue(secondary.inspect(root)["exists"])
+        self.assertTrue(secondary.inspect_physics_controls(root)["exists"])
         self.assertTrue(all(cmds.objExists(node) for node in state["nodes"]))
         self.assertIn("先にレイヤーを統合するか削除してください", message)

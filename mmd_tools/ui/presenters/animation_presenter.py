@@ -587,7 +587,7 @@ class AnimationPresenter:
         self._set_status("ik_enabled" if enable else "ik_disabled", side=side_label)
 
     def _bake_state(self, root):
-        from ...core import secondary_bone_controls
+        from ...core import physics_controls
         from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
 
         cmds = self.maya_adapter._cmds
@@ -597,7 +597,7 @@ class AnimationPresenter:
             logger.warning("Cannot inspect Control Rig for %s", root, exc_info=True)
             return None, {}, False
         try:
-            physics = secondary_bone_controls.inspect(root, cmds_module=cmds)
+            physics = physics_controls.inspect_physics_controls(root, cmds_module=cmds)
         except Exception:
             logger.warning("Cannot inspect physics for %s", root, exc_info=True)
             physics = {}
@@ -616,7 +616,7 @@ class AnimationPresenter:
     def on_bake_clicked(self):
         from ..rig_bake_dialog import ask_bake_options
         from ..control_rig_manager import ControlRigManagerWindow
-        from ...core import secondary_bone_controls
+        from ...core import physics_controls
         from ...core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
         from ...core.mmd_control_rig_range import bake_limbs, bake_rig_range
 
@@ -635,7 +635,7 @@ class AnimationPresenter:
             if mode in ("to_ik", "to_fk"):
                 bake_limbs(root, targets, to_ik=mode == "to_ik", frame_range=span, cmds_module=cmds)
             elif mode == "physics":
-                result = secondary_bone_controls.bake(root, *span, cmds_module=cmds)
+                result = physics_controls.bake_physics_controls(root, frame_range=span, cmds_module=cmds)
                 skipped = result.get("skipped_ik_bones", [])
             elif mode in ("bake_control", "bake_mmd"):
                 bake_rig_range(root, to_control=mode == "bake_control", frame_range=span, cmds_module=cmds)

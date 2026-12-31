@@ -417,9 +417,9 @@ class ControlRigManagerWindow(QWidget):
         state = {"exists": False, "physics_enabled": False, "groups": []}
         try:
             if root:
-                from ..core import secondary_bone_controls
+                from ..core import physics_controls
 
-                state = secondary_bone_controls.inspect(root, cmds_module=self._maya_cmds())
+                state = physics_controls.inspect_physics_controls(root, cmds_module=self._maya_cmds())
         except Exception as exc:
             self._set_status("status_error", error=exc)
             self.secondary_status.setEnabled(False)
@@ -478,12 +478,12 @@ class ControlRigManagerWindow(QWidget):
     def _edit_secondary_group(self, root, group_id, *, visible=None, label=None) -> None:
         """Edit only the controller group's presentation metadata."""
         try:
-            from ..core import secondary_bone_controls
+            from ..core import physics_controls
 
             if visible is not None:
-                secondary_bone_controls.set_group_visibility(root, group_id, visible, cmds_module=self._maya_cmds())
+                physics_controls.set_group_visibility(root, group_id, visible, cmds_module=self._maya_cmds())
             if label is not None:
-                secondary_bone_controls.rename_group(root, group_id, label, cmds_module=self._maya_cmds())
+                physics_controls.rename_group(root, group_id, label, cmds_module=self._maya_cmds())
         except Exception as exc:
             self._set_status("status_error", error=exc)
 
@@ -494,13 +494,13 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core import secondary_bone_controls
+            from ..core import physics_controls
 
             cmds = self._maya_cmds()
             if action == "build":
-                secondary_bone_controls.build(root, cmds_module=cmds)
+                physics_controls.build_physics_controls(root, cmds_module=cmds)
             elif action == "remove":
-                secondary_bone_controls.remove(root, cmds_module=cmds)
+                physics_controls.remove_physics_controls(root, cmds_module=cmds)
             else:
                 raise ValueError(f"unknown secondary controller action: {action}")
             self._set_status("status_transition")

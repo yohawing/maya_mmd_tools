@@ -964,7 +964,7 @@ def _validate_control_rig_topology(
         for node in set(resolved.values()) - {selection_set}
         if _is_dag_node(cmds, node)
     }
-    from mmd_tools.core.secondary_bone_controls import owned_nodes
+    from mmd_tools.core.physics_controls import owned_nodes
 
     root = cmds.ls(metadata["modelRootUuid"], long=True)[0]
     try:

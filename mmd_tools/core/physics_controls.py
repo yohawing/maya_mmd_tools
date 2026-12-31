@@ -10,6 +10,7 @@ from contextlib import contextmanager
 
 import json
 import math
+from typing import Any, Dict, Tuple
 
 from .exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
@@ -136,9 +137,14 @@ def _physics_world(cmds, root):
     return next(iter(worlds), None)
 
 
-def inspect(root, cmds_module=None):
-    """Return saved controls and current display/physics state for the UI."""
+def inspect_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
+    """Return the state of a model's physics controls.
+
+    ``exists`` tells whether they were created. When they were, ``controls`` lists the ``joint`` and
+    ``control`` node of each bone.
+    """
     cmds = _cmds(cmds_module)
+    root = model_root
     data = _read(cmds, root)
     if not data:
         from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig
@@ -273,12 +279,16 @@ def _follow_world(cmds, node, source):
     cmds.connectAttr(f"{source}.worldMatrix[0]", f"{node}.offsetParentMatrix")
 
 
-def build(root, cmds_module=None):
-    """Create controls without replacing non-animation upstream ownership."""
+def build_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
+    """Create controllers for the bones that physics moves, such as hair and skirts.
+
+    Needs a Control Rig. Return the same state as ``inspect_physics_controls``.
+    """
+    # Never replace inputs that another tool, rather than animation, connected to the bones.
     cmds = _cmds(cmds_module)
-    matches = cmds.ls(root, long=True) or []
+    matches = cmds.ls(model_root, long=True) or []
     if len(matches) != 1:
-        raise ValueError(f"Expected one model root: {root}")
+        raise ValueError(f"Expected one model root: {model_root}")
     root = matches[0]
     if _read(cmds, root):
         raise rig_refusal(ValueError("Secondary controls already exist"), "secondary_exists")
@@ -365,7 +375,7 @@ def build(root, cmds_module=None):
         _write(cmds, root, data)
         refresh_editability(root, cmds, record_undo=True)
     install_callbacks(root, cmds)
-    return inspect(root, cmds)
+    return inspect_physics_controls(root, cmds_module=cmds)
 
 
 def refresh_editability(root, cmds_module=None, *_, record_undo=False):
@@ -481,17 +491,21 @@ def _active_ik_link(cmds, joint, frames):
     return False
 
 
-def bake(root, start, end, cmds_module=None):
-    """Bake local channels except active CCD IK links, then turn physics off.
+def bake_physics_controls(
+    model_root: str, *, frame_range: Tuple[float, float], cmds_module=None
+) -> Dict[str, Any]:
+    """Key the simulated motion on the physics controls and turn physics off.
 
-    The shared world is disabled, so other models in that world also stop.
-    Even PMX-locked translation is baked to preserve simulated displacement.
+    Physics also stops for other models that share the same physics world. Bones that an active IK
+    drives are not baked; the result names them in ``skipped_ik_bones``.
     """
+    # Even PMX-locked translation is baked to preserve simulated displacement.
     cmds = _cmds(cmds_module)
+    root = model_root
     data = _read(cmds, root)
     if not data or not cmds.getAttr(f"{data['world']}.enable"):
         raise rig_refusal(ValueError("Enable physics before baking secondary controls"), "secondary_physics_required")
-    start, end = float(start), float(end)
+    start, end = map(float, frame_range)
     if not math.isfinite(start) or not math.isfinite(end) or end < start:
         raise rig_refusal(ValueError("Bake end must not precede start"), "secondary_range_invalid")
     frames = [start + step for step in range(int(math.floor(end - start)) + 1)]
@@ -556,15 +570,16 @@ def bake(root, start, end, cmds_module=None):
             restoration_errors = _restore_interaction(snapshot, cmds)
         if restoration_errors:
             _LOGGER.error("Secondary bake interaction restore: %s", "; ".join(restoration_errors))
-    result = inspect(root, cmds)
+    result = inspect_physics_controls(root, cmds_module=cmds)
     if skipped:
         result["skipped_ik_bones"] = skipped
     return result
 
 
-def remove(root, cmds_module=None):
-    """Restore driver authoring routes, transferring keys instead of deleting them."""
+def remove_physics_controls(model_root: str, *, cmds_module=None) -> None:
+    """Delete the physics controls and hand their keys back to the bones."""
     cmds = _cmds(cmds_module)
+    root = model_root
     data = _read(cmds, root)
     if not data:
         return

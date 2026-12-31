@@ -52,6 +52,12 @@ PUBLIC = [
         "activate_mmd_control_rig": "", "bake_mmd_control_rig": "",
         "restore_and_remove_mmd_control_rig": "",
     }),
+    ("core.mmd_control_rig_range", {"bake_rig_range": "", "bake_limbs": ""}),
+    ("core.mmd_control_rig_arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
+    ("core.physics_controls", {
+        "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
+        "inspect_physics_controls": "",
+    }),
     ("core.humanik_session", {
         "HumanIkSession": "setup_and_characterize set_source set_external_source "
         "create_control_rig start_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
@@ -62,7 +68,8 @@ PUBLIC = [
     ("core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
 ]
 EXPERIMENTAL = {
-    "io.exporter", "core.humanik_session", "core.humanik_preview",
+    "io.exporter", "core.mmd_control_rig_builder", "core.mmd_control_rig_motion", "core.mmd_control_rig_range",
+    "core.mmd_control_rig_arm_ik", "core.physics_controls", "core.humanik_session", "core.humanik_preview",
     "core.humanik_bake", "core.humanik_control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.

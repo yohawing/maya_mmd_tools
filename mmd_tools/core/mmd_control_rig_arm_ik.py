@@ -2,6 +2,7 @@
 
 import math
 import json
+from typing import Any, Dict
 
 from .exceptions import rig_refusal
 from .mmd_control_rig_anim_layers import layer_drives
@@ -130,8 +131,11 @@ def validate_fk_arm_inputs(cmds, metadata, side):
         _require_fk_curve(cmds, plug)
 
 
-def enable_arm_ik(model_root, side, *, select_wrist=False, cmds_module=None):
-    """Match a wrist target and a pre-IK upper-arm rotation to the FK pose."""
+def enable_arm_ik(model_root: str, side: str, *, select_wrist: bool = False, cmds_module=None) -> Dict[str, Any]:
+    """Switch one arm of the Control Rig to IK, keeping the current pose.
+
+    ``side`` is ``"left"`` or ``"right"``. ``inspect_arm_ik`` returns the controls to animate.
+    """
     from maya import cmds as maya_cmds
     from maya.api import OpenMaya as om
 
@@ -405,8 +409,13 @@ def _match_fk_rotation_times(cmds, metadata, inputs, frame):
             cmds.setKeyframe(time_curve, time=frame, value=frame)
 
 
-def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds_module=None):
-    """Restore exact stashed FK inputs, optionally keying the current IK pose."""
+def disable_arm_ik(
+    model_root: str, side: str, *, match_fk: bool = False, select_wrist: bool = False, cmds_module=None
+) -> Dict[str, Any]:
+    """Switch one arm of the Control Rig back to its FK animation.
+
+    ``match_fk=True`` also keys the current IK pose on the FK controls at the current frame.
+    """
     from maya import cmds as maya_cmds
 
     cmds = cmds_module or maya_cmds
@@ -445,8 +454,11 @@ def disable_arm_ik(model_root, side, *, match_fk=False, select_wrist=False, cmds
     return row
 
 
-def inspect_arm_ik(model_root, side, *, cmds_module=None):
-    """Return the wrist and upper-arm inputs (pole is the saved API alias)."""
+def inspect_arm_ik(model_root: str, side: str, *, cmds_module=None) -> Dict[str, Any]:
+    """Return whether an arm uses IK (``active``) and the controls that drive it.
+
+    ``target`` is the wrist control and ``direction`` the control that turns the elbow.
+    """
     from maya import cmds as maya_cmds
 
     cmds = cmds_module or maya_cmds

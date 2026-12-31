@@ -1637,10 +1637,10 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter.on_bake_clicked()
             bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
             self.assertIn("Frames baked 0-685", view.status_label.text())
-            with patch("mmd_tools.core.secondary_bone_controls.bake", return_value={"physics_enabled": False}) as physics:
+            with patch("mmd_tools.core.physics_controls.bake_physics_controls", return_value={"physics_enabled": False}) as physics:
                 options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
                 presenter.on_bake_clicked()
-                physics.assert_called_once_with("test_model", 12, 48, cmds_module=cmds)
+                physics.assert_called_once_with("test_model", frame_range=(12, 48), cmds_module=cmds)
                 cmds.currentTime.assert_called_once_with(12, update=True)
                 self.assertIn("Frames baked 12-48", view.status_label.text())
                 physics.return_value["skipped_ik_bones"] = ["hairA", "hairB", "hairC", "hairD"]
