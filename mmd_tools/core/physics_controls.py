@@ -15,6 +15,7 @@ from typing import Any, Dict, Tuple
 from .exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.maya_undo import undo_chunk_or_revert
 
 _ATTR = "mmdSecondaryControls"
 _CHANNELS = tuple(f"{family}{axis}" for family in ("translate", "rotate") for axis in "XYZ")
@@ -38,22 +39,6 @@ def _without_undo(cmds):
         yield
     finally:
         cmds.undoInfo(stateWithoutFlush=enabled)
-
-
-@contextmanager
-def _undo_chunk_or_revert(cmds, name):
-    """Undo the chunk if its body raises an Exception."""
-    cmds.undoInfo(openChunk=True, chunkName=name)
-    failed = False
-    try:
-        yield
-    except Exception:
-        failed = True
-        raise
-    finally:
-        cmds.undoInfo(closeChunk=True)
-        if failed:
-            cmds.undo()
 
 
 def _sources(cmds, plug):
@@ -302,7 +287,7 @@ def build_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, An
     # Geometry is evaluated before any input connection is changed.
     points = [_shape_points(cmds, row) for row in rows]
     data = dict(version=2, world=world, controls=[], groups=[], nodes=[])
-    with _undo_chunk_or_revert(cmds, "Build secondary bone controls"):
+    with undo_chunk_or_revert(cmds, "Build secondary bone controls"):
         container = cmds.createNode("transform", name=f"{namespace}Secondary", parent=base.control_group)
         container = base.control_group + "|" + container.rsplit("|", 1)[-1]
         data["nodes"].append(container)
@@ -556,25 +541,18 @@ def bake_physics_controls(
                 if not cmds.getAttr(f"{solver}.outSolved"):
                     raise ValueError(f"Physics did not solve frame {frame}: {solver}")
             samples.append((frame, [[cmds.getAttr(f"{row['joint']}.{channel}") for channel in _CHANNELS] for row in targets]))
-        cmds.undoInfo(openChunk=True, chunkName="Bake secondary physics controls")
-        failed = False
-        try:
-            cmds.setAttr(f"{data['world']}.enable", False)
-            for row in targets:
-                for channel in _CHANNELS:
-                    cmds.setAttr(f"{row['control']}.{channel}", lock=False)
-            key_samples(cmds, {
-                f"{row['control']}.{channel}": [(frame, values[i][j]) for frame, values in samples]
-                for i, row in enumerate(targets) for j, channel in enumerate(_CHANNELS)
-            })
-        except Exception:
-            failed = True
-            raise
-        finally:
-            refresh_editability(root, cmds, record_undo=True)
-            cmds.undoInfo(closeChunk=True)
-            if failed:
-                cmds.undo()
+        with undo_chunk_or_revert(cmds, "Bake secondary physics controls"):
+            try:
+                cmds.setAttr(f"{data['world']}.enable", False)
+                for row in targets:
+                    for channel in _CHANNELS:
+                        cmds.setAttr(f"{row['control']}.{channel}", lock=False)
+                key_samples(cmds, {
+                    f"{row['control']}.{channel}": [(frame, values[i][j]) for frame, values in samples]
+                    for i, row in enumerate(targets) for j, channel in enumerate(_CHANNELS)
+                })
+            finally:
+                refresh_editability(root, cmds, record_undo=True)
     except Exception:
         with _without_undo(cmds):
             restoration_errors = _rollback_physics(data["world"], snapshot, all_solvers, cmds)
@@ -607,7 +585,7 @@ def remove_physics_controls(model_root: str, *, cmds_module=None) -> None:
                 raise ValueError(f"Secondary control route changed: {authored}")
             if len(_sources(cmds, authored)) > 1:
                 raise ValueError(f"Ambiguous controller input; preserve animation: {authored}")
-    with _undo_chunk_or_revert(cmds, "Remove secondary bone controls"):
+    with undo_chunk_or_revert(cmds, "Remove secondary bone controls"):
         for row in data["controls"]:
             for channel in _CHANNELS:
                 authored = f"{row['control']}.{channel}"

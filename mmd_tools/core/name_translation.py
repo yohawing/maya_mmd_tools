@@ -17,6 +17,7 @@ from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 from mmd_tools.core.maya_name_utils import dag_leaf_name as _node_leaf
 from mmd_tools.core.maya_name_utils import sanitize_bone_name, sanitize_text, sanitize_unique_name
+from mmd_tools.core.maya_undo import undo_chunk_or_revert
 from mmd_tools.core.unicode_converter import get_converter
 
 
@@ -365,10 +366,7 @@ def apply_translation_plan(plan: Sequence[NameChange], *, cmds_module=None) -> T
         change.entry.node for change in changes if change.maya_name is not None
     )
     accumulator_targets = _bone_morph_targets_under_renamed_paths(cmds, renamed_paths)
-    opened = False
-    try:
-        cmds.undoInfo(openChunk=True, chunkName="Translate MMD Names")
-        opened = True
+    with undo_chunk_or_revert(cmds, "Translate MMD Names"):
         for change in changes:
             if change.english_name is not None:
                 cmds.setAttr(
@@ -384,7 +382,8 @@ def apply_translation_plan(plan: Sequence[NameChange], *, cmds_module=None) -> T
             reverse=True,
         )
         for change in renames:
-            cmds.rename(change.entry.node, change.maya_name)
+            namespace = _node_leaf(change.entry.node).rpartition(":")[0]
+            cmds.rename(change.entry.node, f":{namespace}:{change.maya_name}" if namespace else change.maya_name)
         for accumulator, joint_uuid in accumulator_targets:
             matches = cmds.ls(joint_uuid, long=True) or []
             if len(matches) != 1:
@@ -392,18 +391,6 @@ def apply_translation_plan(plan: Sequence[NameChange], *, cmds_module=None) -> T
                     f"renamed bone morph target no longer resolves: {joint_uuid}"
                 )
             cmds.setAttr(f"{accumulator}.mmd_target_joint", str(matches[0]), type="string")
-    except Exception:
-        if opened:
-            cmds.undoInfo(closeChunk=True)
-            opened = False
-            try:
-                cmds.undo()
-            except Exception:
-                pass
-        raise
-    finally:
-        if opened:
-            cmds.undoInfo(closeChunk=True)
     return changes
 
 

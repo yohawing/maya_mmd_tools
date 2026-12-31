@@ -29,6 +29,7 @@ from maya import cmds
 
 from ..core.constants import ATTR_MMD_LIGHT, DEFAULT_LIGHT_NAME
 from ..core.logger import get_logger
+from ..core.maya_undo import undo_chunk_or_revert
 from ..core.namespace_utils import NamespaceUtils
 
 logger = get_logger("mmd_tools.converters.light_converter")
@@ -132,7 +133,7 @@ def get_or_create_mmd_light() -> str:
         logger.debug("Reusing existing MMD light controller: %s", existing)
         return existing
 
-    with NamespaceUtils.root_namespace_context():
+    with undo_chunk_or_revert(cmds, "Create MMD Light"), NamespaceUtils.root_namespace_context():
         # 操作ハンドルとなるヌル。
         ctrl = cmds.group(empty=True, name=DEFAULT_LIGHT_NAME)
 
@@ -165,15 +166,15 @@ def get_or_create_mmd_light() -> str:
         except Exception:
             logger.debug("Failed to connect mmd_light_color", exc_info=True)
 
-    # MMD 既定方向へ向ける（進行方向を Maya 空間 (-x, y, -z) に変換して -Z を合わせる）。
-    rx, ry, rz = _direction_to_euler(
-        -_MMD_DEFAULT_DIRECTION[0], _MMD_DEFAULT_DIRECTION[1], -_MMD_DEFAULT_DIRECTION[2]
-    )
-    cmds.setAttr(f"{ctrl}.rotateX", rx)
-    cmds.setAttr(f"{ctrl}.rotateY", ry)
-    cmds.setAttr(f"{ctrl}.rotateZ", rz)
-    # 平行光源なので位置はシェーディングに無関係。掴みやすいようモデル上方へ。
-    cmds.setAttr(f"{ctrl}.translateY", 30.0)
+        # MMD 既定方向へ向ける（進行方向を Maya 空間 (-x, y, -z) に変換して -Z を合わせる）。
+        rx, ry, rz = _direction_to_euler(
+            -_MMD_DEFAULT_DIRECTION[0], _MMD_DEFAULT_DIRECTION[1], -_MMD_DEFAULT_DIRECTION[2]
+        )
+        cmds.setAttr(f"{ctrl}.rotateX", rx)
+        cmds.setAttr(f"{ctrl}.rotateY", ry)
+        cmds.setAttr(f"{ctrl}.rotateZ", rz)
+        # 平行光源なので位置はシェーディングに無関係。掴みやすいようモデル上方へ。
+        cmds.setAttr(f"{ctrl}.translateY", 30.0)
 
     logger.info("Created MMD light controller: %s (rx=%.1f, ry=%.1f)", ctrl, rx, ry)
     matches = cmds.ls(ctrl, long=True) or []
@@ -193,12 +194,13 @@ def set_mmd_light_direction(direction: Sequence[float], color: Optional[Sequence
         raise ValueError("color needs three numbers")
     rx, ry, rz = _direction_to_euler(x, y, z)
     # Connected shaders cannot be set directly; they follow the rotation of this transform.
-    ctrl = get_or_create_mmd_light()
-    cmds.setAttr(f"{ctrl}.rotateX", rx)
-    cmds.setAttr(f"{ctrl}.rotateY", ry)
-    cmds.setAttr(f"{ctrl}.rotateZ", rz)
-    if rgb is not None:
-        cmds.setAttr(f"{ctrl}.mmd_light_color", *rgb, type="float3")
+    with undo_chunk_or_revert(cmds, "Set MMD Light"):
+        ctrl = get_or_create_mmd_light()
+        cmds.setAttr(f"{ctrl}.rotateX", rx)
+        cmds.setAttr(f"{ctrl}.rotateY", ry)
+        cmds.setAttr(f"{ctrl}.rotateZ", rz)
+        if rgb is not None:
+            cmds.setAttr(f"{ctrl}.mmd_light_color", *rgb, type="float3")
     return ctrl
 
 

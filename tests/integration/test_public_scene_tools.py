@@ -1,4 +1,5 @@
 """Maya checks for model creation, name translation and the MMD light called from Python."""
+from dataclasses import replace
 from pathlib import Path
 
 from maya import cmds
@@ -8,7 +9,14 @@ from mmd_tools.converters.vmd_camera_animation import find_mmd_camera, get_or_cr
 from mmd_tools.core.humanik_session import HumanIkSession
 from mmd_tools.core.model_template import list_model_templates
 from mmd_tools.core.name_translation import translate_names
-from mmd_tools.core.physics import is_physics_enabled, set_physics_enabled
+from mmd_tools.core.physics import (
+    delete_rigid_body,
+    is_physics_enabled,
+    read_physics_joints,
+    read_rigid_bodies,
+    set_physics_enabled,
+    update_rigid_body,
+)
 from mmd_tools.io import import_model
 from mmd_tools.model_editor import ModelEditor
 from mmd_tools.scene import SceneModels
@@ -22,6 +30,10 @@ class TestPublicSceneTools(MayaTestBase):
     def setUpClass(cls):
         super().setUpClass()
         cls.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
+
+    def setUp(self):
+        super().setUp()
+        cmds.undoInfo(state=True)
 
     def test_create_model_from_every_template(self):
         editor = ModelEditor()
@@ -49,10 +61,28 @@ class TestPublicSceneTools(MayaTestBase):
         cmds.undo()
         self.assertEqual(english(), "")
 
+    def test_translation_keeps_the_namespace_and_a_refusal_undoes_nothing_else(self):
+        root = import_model(str(ROOT / "tests/data/mmt_test_model.pmx"), use_namespace=True, import_physics=False).model_root
+        joints = cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True)
+        cube = cmds.polyCube()[0]
+        for joint in joints:
+            cmds.setAttr(f"{joint}.mmd_bone_name_en", lock=True)
+        cmds.setAttr(f"{cube}.translateX", 5)
+        with self.assertRaises(RuntimeError):
+            translate_names(root, overwrite=True)
+        self.assertEqual(cmds.getAttr(f"{cube}.translateX"), 5)
+        uuids = cmds.ls(joints, uuid=True)
+        self.assertTrue(translate_names(root, set_english=False, rename_nodes=True))
+        namespace = joints[0].rsplit("|", 1)[-1].split(":")[0]
+        self.assertEqual({name.rsplit("|", 1)[-1].split(":")[0] for name in cmds.ls(uuids, long=True)}, {namespace})
+
     def test_light_is_created_and_points_along_the_direction(self):
         for direction, color in (((1.0, 0.0), None), ((1.0, 0.0, 0.0), (0.5, 0.5)), ((1.0, 0.0, 0.0), (0.5, "x", 1.0))):
             with self.assertRaises(ValueError):
                 set_mmd_light_direction(direction, color)
+        self.assertIsNone(find_mmd_light())
+        set_mmd_light_direction((1.0, 0.0, 0.0))
+        cmds.undo()
         self.assertIsNone(find_mmd_light())
         light = set_mmd_light_direction((1.0, 0.0, 0.0), color=(0.5, 0.25, 1.0))
         axis = cmds.xform(light, query=True, worldSpace=True, matrix=True)[8:11]
@@ -63,6 +93,9 @@ class TestPublicSceneTools(MayaTestBase):
 
     def test_camera_is_found_after_it_is_created(self):
         self.assertIsNone(find_mmd_camera())
+        get_or_create_mmd_camera()
+        cmds.undo()
+        self.assertIsNone(find_mmd_camera())
         camera = get_or_create_mmd_camera()
         self.assertEqual(find_mmd_camera(), camera)
 
@@ -72,6 +105,24 @@ class TestPublicSceneTools(MayaTestBase):
             set_physics_enabled(root, enabled)
             self.assertIs(is_physics_enabled(root), enabled)
         self.assertIs(is_physics_enabled(ModelEditor().create_model("pmx20-basic-v1", "モデル")), False)
+
+    def test_failed_rigid_body_edit_changes_nothing_and_delete_clears_old_references(self):
+        root = import_model(str(ROOT / "tests/data/physics/test_hair_physics.pmx"), import_physics=True).model_root
+        joint = next(item for item in read_physics_joints(root) if item.rigid_body_a_node)
+        body = next(item for item in read_rigid_bodies(root) if item.maya_node == joint.rigid_body_a_node)
+        shape = cmds.listRelatives(body.maya_node, shapes=True, fullPath=True)[0]
+        cmds.setAttr(f"{shape}.friction", lock=True)
+        with self.assertRaises(RuntimeError):
+            update_rigid_body(root, replace(body, mass=body.mass + 5, friction=body.friction + 0.1))
+        self.assertEqual(read_rigid_bodies(root)[body.index].mass, body.mass)
+
+        # Old scenes refer to rigid bodies by index only.
+        joint_shape = cmds.listRelatives(joint.maya_node, shapes=True, fullPath=True)[0]
+        plug = f"{joint_shape}.rigidBodyA"
+        cmds.disconnectAttr(cmds.listConnections(plug, plugs=True)[0], plug)
+        self.assertEqual(read_physics_joints(root)[joint.index].rigid_body_a_node, body.maya_node)
+        delete_rigid_body(root, body)
+        self.assertEqual(cmds.getAttr(f"{plug}Index"), -1)
 
     def test_characterized_model_is_a_humanik_source(self):
         root = ModelEditor().create_model("pmx20-semistandard-v1", "モデル")

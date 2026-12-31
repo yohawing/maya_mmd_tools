@@ -322,7 +322,7 @@ class TestVpdImporter(unittest.TestCase):
             converter.return_value.convert.side_effect = RuntimeError("boom")
             with self.assertRaisesRegex(MMDImportException, "boom"):
                 vpd_importer.import_vpd("pose.vpd", "|model")
-            self.assertEqual(cmds.undoInfo.call_args[1], {"closeChunk": True})
+            cmds.undoInfo.assert_any_call(closeChunk=True)
             parse.side_effect = OSError("missing")
             with self.assertRaisesRegex(MMDImportException, "missing"):
                 vpd_importer.import_vpd("pose.vpd", "|model")

@@ -10,6 +10,7 @@ import maya.cmds as cmds
 
 from ..core.constants import ATTR_MMD_CAMERA, DEFAULT_CAMERA_NAME
 from ..core.coordinate_transform import mmd_point_to_maya
+from ..core.maya_undo import undo_chunk_or_revert
 from .vmd_bone_interpolation import VMD_CONTROL_VALUES
 from .vmd_context import VmdCameraAnimationContext, vmd_frame_value
 
@@ -403,12 +404,13 @@ def get_or_create_mmd_camera() -> str:
             return _ensure_mmd_camera_rig(camera_transform)
         return camera_transform
 
-    root = cmds.group(empty=True, name=MMD_CAMERA_RIG_ROOT_NAME)
-    camera_transform, _ = cmds.camera(name=DEFAULT_CAMERA_NAME)
-    cmds.parent(camera_transform, root)
-    cmds.addAttr(camera_transform, longName=ATTR_MMD_CAMERA, attributeType="bool")
-    cmds.setAttr(f"{camera_transform}.{ATTR_MMD_CAMERA}", True)
-    return _ensure_mmd_camera_rig(camera_transform)
+    with undo_chunk_or_revert(cmds, "Create MMD Camera"):
+        root = cmds.group(empty=True, name=MMD_CAMERA_RIG_ROOT_NAME)
+        camera_transform, _ = cmds.camera(name=DEFAULT_CAMERA_NAME)
+        cmds.parent(camera_transform, root)
+        cmds.addAttr(camera_transform, longName=ATTR_MMD_CAMERA, attributeType="bool")
+        cmds.setAttr(f"{camera_transform}.{ATTR_MMD_CAMERA}", True)
+        return _ensure_mmd_camera_rig(camera_transform)
 
 
 def _ensure_mmd_camera_rig(camera_transform: str, *, orbit_hierarchy: bool = False) -> str:
