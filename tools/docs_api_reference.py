@@ -82,14 +82,17 @@ def describe(data):
     lines = [data["summary"]]
     for name, header in (
         ("Args", "引数 | 説明"),
-        ("Options", "キー | 型 | 既定値 | 意味"),
         ("Attributes", "属性 | 説明"),
         ("Raises", "例外 | 条件"),
     ):
         if name in data:
             lines.append("| " + header + " |\n|" + "---|" * (header.count("|") + 1))
-            for key, *values in data[name]:
-                lines[-1] += f"\n| `{key}` | " + " | ".join(values) + " |"
+            for key, text in data[name]:
+                lines[-1] += f"\n| `{key}` | {text} |"
+    if "Options" in data:
+        # キー名が長く、スマートフォンでは表の右側が隠れるため箇条書きにする。
+        rows = [f"- **`{key}`**：`{kind}`、既定値 {default}<br>{text}" for key, kind, default, text in data["Options"]]
+        lines.extend(["### options", "\n".join(rows)])
     if "Returns" in data:
         lines.append("**戻り値**　" + data["Returns"])
     return lines
