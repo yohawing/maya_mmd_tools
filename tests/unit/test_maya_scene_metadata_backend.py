@@ -2062,3 +2062,39 @@ def test_rebase_write_bindings_rejects_binding_or_index_mismatch_without_writes(
         backend.rebase_write_bindings("|root", mismatched)
     assert len(cmds.write_history) == writes_before
     backend.rollback_write("|root")
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_selected_bone_structure_writes_only_one_joint_and_verifies_commit(monkeypatch, mismatch):
+    from tests.unit.test_maya_model_authoring_coordinator import (
+        MayaModelAuthoringCoordinatorError,
+        _coordinator,
+    )
+
+    cmds, backend, adapter = _writable_scene()
+    _bone(cmds, "|root|child", 1)
+    coordinator, _, _, _ = _coordinator()
+    coordinator._backend = backend
+    coordinator._metadata = adapter
+    monkeypatch.setattr(adapter, "read_spec", lambda _: pytest.fail("full read"))
+    monkeypatch.setattr(backend, "begin_write", lambda _: pytest.fail("full write"))
+    original, refs = coordinator.read_bone_for_edit("|root", 1, "|root|child")
+    assert coordinator.replace_bone_semantic("|root", original) == original
+    assert not cmds.write_history
+    target = replace(
+        original, flags=int(PmxBoneFlag.IK | PmxBoneFlag.GRANT_PARENT_ROTATE),
+        grant_parent_index=0, grant_ratio=0.5, ik_target_index=0,
+        ik_loop_count=7, ik_limit_radian=0.5, ik_links=({"bone": 0, "limit_enabled": False},),
+        transform_layer=2,
+    )
+    if mismatch:
+        cmds.ignore_set_path = "|root|child.mmd_deform_layer"
+        with pytest.raises(MayaModelAuthoringCoordinatorError, match="fingerprint mismatch") as error:
+            coordinator.replace_bone_semantic("|root", target)
+        assert "rollback failed" not in str(error.value)
+        assert cmds.undo_count == 1
+    else:
+        assert coordinator.replace_bone_semantic("|root", target) == target
+    assert {path.split(".")[0] for path in cmds.write_history} == {"|root|child"}
+    assert not cmds.undo_chunk_open
+    assert backend.read_bone_strict("|root", "|root|child", 1, refs) == (original if mismatch else target)

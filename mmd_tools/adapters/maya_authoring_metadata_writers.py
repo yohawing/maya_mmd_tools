@@ -133,93 +133,100 @@ class BoneMetadataWriter:
         context.require_same_bindings(items, transaction["bone_bindings"], "bone")
         target_by_index = {item["index"]: item for item in items}
         for item in items:
-            node = item["binding_identity"]
-            context.set_string(node, ATTR_MMD_BONE_NAME, item["name"])
-            context.set_string(node, ATTR_MMD_BONE_NAME_EN, item["name_english"])
-            context.set_scalar(node, ATTR_MMD_BONE_PARENT_INDEX, item["parent_index"])
-            context.set_vector(node, ATTR_MMD_PMX_REST_POSITION, item["rest_position"])
-            context.set_scalar(node, ATTR_MMD_DEFORM_LAYER, item["transform_layer"])
-            context.set_scalar(node, ATTR_MMD_BONE_FLAGS, item["flags"])
-            context.write_optional_bone_reference(
-                node,
-                item["connect_bone_index"],
-                (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_CONNECT_BONE_INDEX),
-                ATTR_MMD_CONNECTION_BONE,
-                target_by_index,
-            )
-            if item["connect_bone_index"] is not None:
-                context.set_optional_vector(node, ATTR_MMD_BONE_OFFSET, (0.0, -1.0, 0.0))
-            elif item["tail_offset"] is not None:
-                context.set_optional_vector(node, ATTR_MMD_BONE_OFFSET, item["tail_offset"])
-            context.write_optional_bone_reference(
-                node,
-                item["grant_parent_index"],
-                (ATTR_MMD_GRANT_PARENT_INDEX,),
-                ATTR_MMD_GRANT_PARENT,
-                target_by_index,
-            )
-            if item["grant_parent_index"] is not None:
-                context.set_optional_scalar(node, ATTR_MMD_GRANT_RATE, item["grant_ratio"], "double")
-            else:
-                context.delete_existing_attr(node, ATTR_MMD_GRANT_PARENT_INDEX)
-                context.set_existing_string(node, ATTR_MMD_GRANT_PARENT, "")
-                context.set_existing_scalar(node, ATTR_MMD_GRANT_RATE, 1.0)
-            for attr, value in (
-                (ATTR_MMD_FIXED_AXIS, item["fixed_axis"]),
-                (ATTR_MMD_AXIS_DIRECTION, item["fixed_axis"]),
-                (ATTR_MMD_LOCAL_X_AXIS, item["local_axis_x"]),
-                (ATTR_MMD_X_AXIS_DIRECTION, item["local_axis_x"]),
-                (ATTR_MMD_LOCAL_Z_AXIS, item["local_axis_z"]),
-                (ATTR_MMD_Z_AXIS_DIRECTION, item["local_axis_z"]),
-            ):
-                if value is not None:
-                    context.set_optional_vector(node, attr, value)
-            if item["fixed_axis"] is None:
-                context.set_optional_vector(node, ATTR_MMD_FIXED_AXIS, (0.0, 0.0, 1.0))
-                context.delete_existing_attr(node, ATTR_MMD_AXIS_DIRECTION)
-            if item["local_axis_x"] is None and item["local_axis_z"] is None:
-                context.set_optional_vector(node, ATTR_MMD_LOCAL_X_AXIS, (1.0, 0.0, 0.0))
-                context.set_optional_vector(node, ATTR_MMD_LOCAL_Z_AXIS, (0.0, 0.0, 1.0))
-                context.delete_existing_attr(node, ATTR_MMD_X_AXIS_DIRECTION)
-                context.delete_existing_attr(node, ATTR_MMD_Z_AXIS_DIRECTION)
-            if item["external_parent_key"] is not None:
-                context.set_optional_scalar(
-                    node,
-                    ATTR_MMD_EXTERNAL_PARENT_KEY,
-                    item["external_parent_key"],
-                    "long",
-                )
-            else:
-                context.set_existing_scalar(node, ATTR_MMD_EXTERNAL_PARENT_KEY, -1)
-            context.write_optional_bone_reference(
-                node,
-                item["ik_target_index"],
-                (ATTR_MMD_IK_TARGET_INDEX,),
-                ATTR_MMD_IK_TARGET,
-                target_by_index,
-            )
-            if item["ik_target_index"] is not None:
-                context.set_optional_scalar(node, ATTR_MMD_IK_LOOP, item["ik_loop_count"], "long")
-            if item["ik_target_index"] is not None and item["ik_limit_radian"] is not None:
-                context.set_optional_scalar(
-                    node,
-                    ATTR_MMD_IK_LIMIT_ANGLE,
-                    item["ik_limit_radian"],
-                    "double",
-                )
-            if item["ik_target_index"] is not None:
-                context.set_optional_string(
-                    node,
-                    ATTR_MMD_IK_LINKS,
-                    json.dumps(item["ik_links"], ensure_ascii=False, separators=(",", ":")),
-                )
-            else:
-                context.delete_existing_attr(node, ATTR_MMD_IK_TARGET_INDEX)
-                context.set_existing_string(node, ATTR_MMD_IK_TARGET, "")
-                context.set_existing_scalar(node, ATTR_MMD_IK_LOOP, 10)
-                context.set_existing_scalar(node, ATTR_MMD_IK_LIMIT_ANGLE, 2.0)
-                context.set_existing_string(node, ATTR_MMD_IK_LINKS, "[]")
+            self.write_bone(item, target_by_index)
         transaction["target"]["bones"] = items
+
+    def write_bone(
+        self, item: Mapping[str, Any], target_by_index: Mapping[int, Mapping[str, Any]]
+    ) -> None:
+        """Write a single joint inside the caller's transaction."""
+        context = self._context
+        node = item["binding_identity"]
+        context.set_string(node, ATTR_MMD_BONE_NAME, item["name"])
+        context.set_string(node, ATTR_MMD_BONE_NAME_EN, item["name_english"])
+        context.set_scalar(node, ATTR_MMD_BONE_PARENT_INDEX, item["parent_index"])
+        context.set_vector(node, ATTR_MMD_PMX_REST_POSITION, item["rest_position"])
+        context.set_scalar(node, ATTR_MMD_DEFORM_LAYER, item["transform_layer"])
+        context.set_scalar(node, ATTR_MMD_BONE_FLAGS, item["flags"])
+        context.write_optional_bone_reference(
+            node,
+            item["connect_bone_index"],
+            (ATTR_MMD_CONNECT_INDEX, ATTR_MMD_CONNECT_BONE_INDEX),
+            ATTR_MMD_CONNECTION_BONE,
+            target_by_index,
+        )
+        if item["connect_bone_index"] is not None:
+            context.set_optional_vector(node, ATTR_MMD_BONE_OFFSET, (0.0, -1.0, 0.0))
+        elif item["tail_offset"] is not None:
+            context.set_optional_vector(node, ATTR_MMD_BONE_OFFSET, item["tail_offset"])
+        context.write_optional_bone_reference(
+            node,
+            item["grant_parent_index"],
+            (ATTR_MMD_GRANT_PARENT_INDEX,),
+            ATTR_MMD_GRANT_PARENT,
+            target_by_index,
+        )
+        if item["grant_parent_index"] is not None:
+            context.set_optional_scalar(node, ATTR_MMD_GRANT_RATE, item["grant_ratio"], "double")
+        else:
+            context.delete_existing_attr(node, ATTR_MMD_GRANT_PARENT_INDEX)
+            context.set_existing_string(node, ATTR_MMD_GRANT_PARENT, "")
+            context.set_existing_scalar(node, ATTR_MMD_GRANT_RATE, 1.0)
+        for attr, value in (
+            (ATTR_MMD_FIXED_AXIS, item["fixed_axis"]),
+            (ATTR_MMD_AXIS_DIRECTION, item["fixed_axis"]),
+            (ATTR_MMD_LOCAL_X_AXIS, item["local_axis_x"]),
+            (ATTR_MMD_X_AXIS_DIRECTION, item["local_axis_x"]),
+            (ATTR_MMD_LOCAL_Z_AXIS, item["local_axis_z"]),
+            (ATTR_MMD_Z_AXIS_DIRECTION, item["local_axis_z"]),
+        ):
+            if value is not None:
+                context.set_optional_vector(node, attr, value)
+        if item["fixed_axis"] is None:
+            context.set_optional_vector(node, ATTR_MMD_FIXED_AXIS, (0.0, 0.0, 1.0))
+            context.delete_existing_attr(node, ATTR_MMD_AXIS_DIRECTION)
+        if item["local_axis_x"] is None and item["local_axis_z"] is None:
+            context.set_optional_vector(node, ATTR_MMD_LOCAL_X_AXIS, (1.0, 0.0, 0.0))
+            context.set_optional_vector(node, ATTR_MMD_LOCAL_Z_AXIS, (0.0, 0.0, 1.0))
+            context.delete_existing_attr(node, ATTR_MMD_X_AXIS_DIRECTION)
+            context.delete_existing_attr(node, ATTR_MMD_Z_AXIS_DIRECTION)
+        if item["external_parent_key"] is not None:
+            context.set_optional_scalar(
+                node,
+                ATTR_MMD_EXTERNAL_PARENT_KEY,
+                item["external_parent_key"],
+                "long",
+            )
+        else:
+            context.set_existing_scalar(node, ATTR_MMD_EXTERNAL_PARENT_KEY, -1)
+        context.write_optional_bone_reference(
+            node,
+            item["ik_target_index"],
+            (ATTR_MMD_IK_TARGET_INDEX,),
+            ATTR_MMD_IK_TARGET,
+            target_by_index,
+        )
+        if item["ik_target_index"] is not None:
+            context.set_optional_scalar(node, ATTR_MMD_IK_LOOP, item["ik_loop_count"], "long")
+        if item["ik_target_index"] is not None and item["ik_limit_radian"] is not None:
+            context.set_optional_scalar(
+                node,
+                ATTR_MMD_IK_LIMIT_ANGLE,
+                item["ik_limit_radian"],
+                "double",
+            )
+        if item["ik_target_index"] is not None:
+            context.set_optional_string(
+                node,
+                ATTR_MMD_IK_LINKS,
+                json.dumps(item["ik_links"], ensure_ascii=False, separators=(",", ":")),
+            )
+        else:
+            context.delete_existing_attr(node, ATTR_MMD_IK_TARGET_INDEX)
+            context.set_existing_string(node, ATTR_MMD_IK_TARGET, "")
+            context.set_existing_scalar(node, ATTR_MMD_IK_LOOP, 10)
+            context.set_existing_scalar(node, ATTR_MMD_IK_LIMIT_ANGLE, 2.0)
+            context.set_existing_string(node, ATTR_MMD_IK_LINKS, "[]")
 
 
 class MaterialMetadataWriter:

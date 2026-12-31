@@ -16,11 +16,13 @@ from typing import Any, Callable
 from mmd_tools.adapters import maya_bone_authoring
 from mmd_tools.adapters.maya_material_authoring import MaterialReindexResult
 from mmd_tools.core.bone_authoring import (
+    BoneReference,
     BoneResetPlan,
     classify_bone_change,
     reindex_bones,
     replace_bone as replace_bone_spec,
     replace_bone_semantic as replace_bone_semantic_spec,
+    replace_one_bone_semantic,
     unregister_bone,
 )
 from mmd_tools.core.material_authoring import (
@@ -552,6 +554,12 @@ class MayaModelAuthoringCoordinator:
             raise MayaModelAuthoringCoordinatorError(
                 "apply_bone_value_patch received structural fields"
             )
+        return self._write_bone_value_patch(model_root, previous, bone)
+
+    def _write_bone_value_patch(
+        self, model_root: str, previous: MmdBoneSpec, bone: MmdBoneSpec
+    ) -> MmdBoneSpec:
+        binding = previous.binding_identity
         structural_patch = getattr(self._bones, "apply_bone_value_patch", None)
         begin = getattr(self._backend, "begin_bone_value_patch", None)
         commit = getattr(self._metadata, "commit_bone_value_patch", None)
@@ -1261,76 +1269,53 @@ class MayaModelAuthoringCoordinator:
 
         return self._execute(model_root, "replace_bone", target, bind)
 
-    def replace_bone_semantic(
-        self,
-        model_root: str,
-        bone: MmdBoneSpec,
-    ) -> MmdModelAuthoringSpec:
-        """Apply editable bone metadata without touching Maya transforms.
-
-        Rest position and PMX tail semantics are preserved by the pure
-        semantic helper; only the metadata backend participates in this
-        transaction.  Reset is the sole operation that captures transforms.
-        """
-        current = self._read_current(model_root, "replace_bone_semantic")
-        if not isinstance(bone, MmdBoneSpec):
+    def read_bone_for_edit(
+        self, model_root: str, index: int, binding: str | None
+    ) -> tuple[MmdBoneSpec, tuple[BoneReference, ...]]:
+        """Resolve registered names and read only the selected bone in full."""
+        try:
+            references = self._backend.read_bone_references(model_root)
+            ref = next((item for item in references if item.index == index), None)
+            if ref is None:
+                raise ValueError(f"unknown bone index {index}")
+            if binding is not None and binding != ref.binding_identity:
+                raise ValueError(f"bone {index} binding identity cannot change")
+            bone = self._backend.read_bone_strict(model_root, ref.binding_identity, index, references)
+            return bone, references
+        except Exception as exc:
             raise MayaModelAuthoringCoordinatorError(
-                "replace_bone_semantic requires an MmdBoneSpec"
-            )
-        previous = self._bone(current, bone.index)
+                f"read_bone_for_edit failed for root {model_root!r}: {exc}"
+            ) from exc
+
+    def replace_bone_semantic(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
+        """Apply editable semantics, refreshing all reference names only for mixed renames."""
+        if not isinstance(bone, MmdBoneSpec):
+            raise MayaModelAuthoringCoordinatorError("replace_bone_semantic requires an MmdBoneSpec")
+        previous, references = self.read_bone_for_edit(model_root, bone.index, bone.binding_identity)
         if bone.binding_identity is None:
             bone = replace(bone, binding_identity=previous.binding_identity)
-        if bone.binding_identity != previous.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
-                f"bone {bone.index} binding identity cannot change"
+        try:
+            replacement = replace_one_bone_semantic(previous, bone, {ref.index for ref in references})
+        except Exception as exc:
+            raise MayaModelAuthoringCoordinatorError(f"replace_bone_semantic preflight failed: {exc}") from exc
+        route = classify_bone_change(previous, replacement)
+        if route == "noop":
+            return previous
+        if route == "value":
+            return self._write_bone_value_patch(model_root, previous, replacement)
+        if previous.name == replacement.name:
+            return self._run_transaction(
+                model_root,
+                "replace_bone_semantic",
+                (model_root, previous.binding_identity),
+                lambda _: self._backend.begin_bone_structure(model_root, previous, replacement, references),
+                lambda _: self._backend.apply_bone_structure(model_root),
+                lambda _result, _targets: self._backend.commit_bone_structure(model_root),
             )
-        target = self._pure(
-            "replace_bone_semantic",
-            lambda: replace_bone_semantic_spec(current, bone),
-        )
-        previous = self._bone(current, bone.index)
-        replacement = self._bone(target, bone.index)
-        if classify_bone_change(previous, replacement) == "value":
-            structural_patch = getattr(self._bones, "apply_bone_value_patch", None)
-            begin = getattr(self._backend, "begin_bone_value_patch", None)
-            commit = getattr(self._metadata, "commit_bone_value_patch", None)
-            if (
-                isinstance(previous.binding_identity, str)
-                and callable(structural_patch)
-                and callable(begin)
-                and callable(commit)
-            ):
-                def bind() -> MmdBoneSpec:
-                    result = structural_patch(
-                        model_root,
-                        previous,
-                        replacement,
-                        self._cmds,
-                    )
-                    if not isinstance(result, MmdBoneSpec):
-                        raise TypeError(
-                            "bone value patch binding operation returned an invalid bone"
-                        )
-                    return result
-
-                bound = self._execute_bone_value_patch(
-                    model_root,
-                    "replace_bone_semantic",
-                    previous,
-                    replacement,
-                    previous.binding_identity,
-                    begin,
-                    bind,
-                    commit,
-                )
-                return replace(
-                    current,
-                    bones=tuple(
-                        bound if item.index == bound.index else item
-                        for item in current.bones
-                    ),
-                )
-        return self._execute(model_root, "replace_bone_semantic", target, lambda: target)
+        current = self._read_current(model_root, "replace_bone_semantic")
+        target = self._pure("replace_bone_semantic", lambda: replace_bone_semantic_spec(current, bone))
+        result = self._execute(model_root, "replace_bone_semantic", target, lambda: target)
+        return self._bone(result, bone.index)
 
     # Morph operations ----------------------------------------------------
     def create_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:

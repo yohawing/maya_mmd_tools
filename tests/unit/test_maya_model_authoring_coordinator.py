@@ -13,6 +13,7 @@ from mmd_tools.adapters.maya_model_authoring_coordinator import (
     MayaModelAuthoringCoordinator,
     MayaModelAuthoringCoordinatorError,
 )
+from mmd_tools.core.bone_authoring import BoneReference
 from mmd_tools.core.model_authoring_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
@@ -164,6 +165,14 @@ class FakeBackend:
             raise RuntimeError("topology readback failed")
         assert result == self.topology_source
         self.active = False
+
+    def read_bone_references(self, root):
+        return tuple(
+            BoneReference(b.index, b.name, b.name_english, b.binding_identity) for b in self.scene.bones
+        )
+
+    def read_bone_strict(self, root, binding, index, references):
+        return next(b for b in self.scene.bones if b.index == index and b.binding_identity == binding)
 
     def begin_write(self, _root: str) -> None:
         if self.active:
@@ -1283,6 +1292,17 @@ def test_replace_bone_updates_semantics_and_world_position_in_one_transaction() 
     _assert_one_successful_transaction(backend)
 
 
+def test_structural_rename_updates_full_metadata() -> None:
+    coordinator, backend, _, _ = _coordinator()
+    original = backend.scene.bones[1]
+    target = replace(
+        original, name="renamed", flags=int(PmxBoneFlag.GRANT_PARENT_ROTATE),
+        grant_parent_index=0, grant_ratio=0.5,
+    )
+    assert coordinator.replace_bone_semantic("|root", target) == target
+    assert backend.begin_count == backend.commit_count == 1
+
+
 def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
     coordinator, backend, _, _ = _coordinator()
     original = replace(
@@ -1302,9 +1322,7 @@ def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
         rest_position=(100.0, 100.0, 100.0),
     )
 
-    result = coordinator.replace_bone_semantic("|root", replacement)
-
-    edited = result.bones[1]
+    edited = coordinator.replace_bone_semantic("|root", replacement)
     assert edited.name == "edited"
     assert edited.rest_position == (4.0, 5.0, 6.0)
     assert edited.tail_offset == (0.0, 3.0, 0.0)

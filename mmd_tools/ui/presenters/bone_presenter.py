@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import math
 import struct
 from collections.abc import Sequence
@@ -5,7 +7,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from mmd_tools.adapters import MayaCmdsAdapter
-from mmd_tools.core.bone_authoring import BoneResetPlan
+from mmd_tools.core.bone_authoring import BoneReference, BoneResetPlan
 from mmd_tools.core.model_authoring_spec import MmdBoneSpec
 from ...core.logger import get_logger
 from ...core.maya_attribute_utils import get_attribute
@@ -52,24 +54,19 @@ logger = get_logger(__name__)
 class BoneAuthoringCoordinator(Protocol):
     """Transactional semantic/binding boundary for Bone Tab registration."""
 
-    def register_bone(self, model_root: str, bone: MmdBoneSpec) -> object: ...
+    def register_selected_joint(self, model_root: str, joint: str) -> object: ...
 
     def capture_rest(self, model_root: str, bone_index: int, joint: str) -> MmdBoneSpec: ...
 
-    def read_spec(self, model_root: str) -> object: ...
+    def read_bone_for_edit(
+        self, model_root: str, index: int, binding: str
+    ) -> tuple[MmdBoneSpec, tuple[BoneReference, ...]]: ...
 
     def read_bone_value(self, model_root: str, bone_index: int, binding: str) -> MmdBoneSpec: ...
 
     def apply_bone_value_patch(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec: ...
 
-    def replace_bone(
-        self,
-        model_root: str,
-        bone: MmdBoneSpec,
-        world_position: Sequence[float],
-    ) -> object: ...
-
-    def replace_bone_semantic(self, model_root: str, bone: MmdBoneSpec) -> object: ...
+    def replace_bone_semantic(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec: ...
 
     def reindex_bones(self, model_root: str, ordered_indices: Sequence[int]) -> object: ...
 
@@ -476,7 +473,7 @@ class BonePresenter:
             return False
         if not all(
             callable(getattr(self.authoring_coordinator, method, None))
-            for method in ("read_spec", "replace_bone_semantic")
+            for method in ("read_bone_for_edit", "replace_bone_semantic", "read_bone_value", "apply_bone_value_patch")
         ):
             return False
         return all(
@@ -484,7 +481,7 @@ class BonePresenter:
             for method in ("plan_bone_reset", "reset_bones")
         ) or all(
             callable(getattr(self.authoring_coordinator, method, None))
-            for method in ("register_bone", "capture_rest", "reindex_bones", "unregister_bone")
+            for method in ("register_selected_joint", "capture_rest", "reindex_bones", "unregister_bone")
         )
 
     def _authoring_root(self):
@@ -1132,7 +1129,7 @@ class BonePresenter:
         self.view.ik_links_table.setCurrentCell(new_row, 0)
 
     def apply_changes(self):
-        """Apply selected value edits narrowly; keep structural edits on full route."""
+        """Apply edits and retain the selected joint."""
         if not self.current_bone or not self.maya_adapter.object_exists(self.current_bone):
             return
 
@@ -1140,61 +1137,53 @@ class BonePresenter:
             root = self._authoring_root()
             if root is None or type(self.current_bone_index) is not int:
                 return
-            selected_reader = getattr(self.authoring_coordinator, "read_bone_value", None)
-            selected_writer = getattr(self.authoring_coordinator, "apply_bone_value_patch", None)
-            if callable(selected_reader) and callable(selected_writer):
-                existing = selected_reader(root, self.current_bone_index, self.current_bone)
-                if not isinstance(existing, MmdBoneSpec):
-                    existing = None
-            if callable(selected_reader) and callable(selected_writer) and isinstance(existing, MmdBoneSpec):
-                ui_flags = self._calculate_bone_flags(existing.flags)
-                structural_mask = int(
-                    PmxBoneFlag.CONNECT_BONE
-                    | PmxBoneFlag.IK
-                    | PmxBoneFlag.LOCAL
-                    | PmxBoneFlag.GRANT_PARENT_ROTATE
-                    | PmxBoneFlag.GRANT_PARENT_MOVE
-                    | PmxBoneFlag.EXTERNAL_PARENT_DEFORM
-                )
-                value_mask = int(
-                    PmxBoneFlag.ROTATABLE
-                    | PmxBoneFlag.MOVABLE
-                    | PmxBoneFlag.DISPLAY
-                    | PmxBoneFlag.OPERATABLE
-                    | PmxBoneFlag.AXIS_FIXED
-                    | PmxBoneFlag.LOCAL_AXIS
-                    | PmxBoneFlag.DEFORM_AFTER_PHYSICS
-                )
-                structural_changed = (
-                    (int(existing.flags) ^ int(ui_flags)) & structural_mask
-                ) or (
-                    (int(existing.flags) ^ int(ui_flags)) & ~(structural_mask | value_mask)
-                ) or self._structural_ui_state() != self.bone_data.get("structural")
-                if not structural_changed:
-                    flags = (int(existing.flags) & ~value_mask) | (int(ui_flags) & value_mask)
-                    replacement = replace(
-                        existing,
-                        name=self.view.bone_name_jp_edit.text(),
-                        name_english=self.view.bone_name_en_edit.text(),
-                        transform_layer=self.view.deform_layer_spin.value(),
-                        flags=flags,
-                        **self._axis_fields_from_view(flags, existing),
-                    )
-                    result = selected_writer(root, replacement)
-                    self._update_selected_row_after_patch(result)
-                    logger.info("Applied narrow value changes to bone '%s'", self.current_bone)
-                    self.app_state.emit_status(
-                        tr_message_format("bone_changes_applied", bone=self.current_bone)
-                    )
-                    return
-
-            spec = self.authoring_coordinator.read_spec(root)
-            existing = next(
-                (bone for bone in spec.bones if bone.index == self.current_bone_index),
-                None,
+            existing = self.authoring_coordinator.read_bone_value(
+                root, self.current_bone_index, self.current_bone
             )
-            if existing is None or existing.binding_identity != self.current_bone:
-                raise ValueError("selected bone is not the current registered binding")
+            ui_flags = self._calculate_bone_flags(existing.flags)
+            structural_mask = int(
+                PmxBoneFlag.CONNECT_BONE
+                | PmxBoneFlag.IK
+                | PmxBoneFlag.LOCAL
+                | PmxBoneFlag.GRANT_PARENT_ROTATE
+                | PmxBoneFlag.GRANT_PARENT_MOVE
+                | PmxBoneFlag.EXTERNAL_PARENT_DEFORM
+            )
+            value_mask = int(
+                PmxBoneFlag.ROTATABLE
+                | PmxBoneFlag.MOVABLE
+                | PmxBoneFlag.DISPLAY
+                | PmxBoneFlag.OPERATABLE
+                | PmxBoneFlag.AXIS_FIXED
+                | PmxBoneFlag.LOCAL_AXIS
+                | PmxBoneFlag.DEFORM_AFTER_PHYSICS
+            )
+            structural_changed = (
+                (int(existing.flags) ^ int(ui_flags)) & structural_mask
+            ) or (
+                (int(existing.flags) ^ int(ui_flags)) & ~(structural_mask | value_mask)
+            ) or self._structural_ui_state() != self.bone_data.get("structural")
+            if not structural_changed:
+                flags = (int(existing.flags) & ~value_mask) | (int(ui_flags) & value_mask)
+                replacement = replace(
+                    existing,
+                    name=self.view.bone_name_jp_edit.text(),
+                    name_english=self.view.bone_name_en_edit.text(),
+                    transform_layer=self.view.deform_layer_spin.value(),
+                    flags=flags,
+                    **self._axis_fields_from_view(flags, existing),
+                )
+                result = self.authoring_coordinator.apply_bone_value_patch(root, replacement)
+                self._update_selected_row_after_patch(result)
+                logger.info("Applied narrow value changes to bone '%s'", self.current_bone)
+                self.app_state.emit_status(
+                    tr_message_format("bone_changes_applied", bone=self.current_bone)
+                )
+                return
+
+            existing, references = self.authoring_coordinator.read_bone_for_edit(
+                root, self.current_bone_index, self.current_bone
+            )
 
             # Position, connect target, and tail offset are derived/restored by
             # Reset and persisted authoring metadata.  Normal Apply only edits
@@ -1207,7 +1196,7 @@ class BonePresenter:
             )
             grant_parent_index = (
                 self._resolve_bone_reference(
-                    spec,
+                    references,
                     self.view.grant_parent_edit.text(),
                     "grant parent",
                     self.view.grant_parent_edit.property("mmdBindingIdentity"),
@@ -1222,7 +1211,7 @@ class BonePresenter:
             ik_limit_radian = None
             if flags & PmxBoneFlag.IK:
                 ik_target_index = self._resolve_bone_reference(
-                    spec,
+                    references,
                     self.view.ik_target_edit.text(),
                     "IK target",
                     self.view.ik_target_edit.property("mmdBindingIdentity"),
@@ -1257,7 +1246,7 @@ class BonePresenter:
                     links.append(
                         {
                             "bone": self._resolve_bone_reference(
-                                spec,
+                                references,
                                 bone_item.text(),
                                 f"IK link {row}",
                                 bone_item.data(Qt.UserRole),
@@ -1300,8 +1289,9 @@ class BonePresenter:
                 ik_limit_radian=ik_limit_radian,
                 ik_links=ik_links,
             )
-            self.authoring_coordinator.replace_bone_semantic(root, replacement)
-            self.load_bones()
+            result = self.authoring_coordinator.replace_bone_semantic(root, replacement)
+            self._update_selected_row_after_patch(result)
+            self.load_bone_properties()
 
             logger.info(f"Applied changes to bone '{self.current_bone}'")
             self.app_state.emit_status(tr_message_format("bone_changes_applied", bone=self.current_bone))
@@ -1381,23 +1371,24 @@ class BonePresenter:
         self._registered_indices[self.current_bone] = self.current_bone_index
         self._store_bone_data()
 
-    def _resolve_bone_reference(self, spec, display_name, field, binding_identity=None):
+    def _resolve_bone_reference(self, references, display_name, field, binding_identity=None):
         """Resolve one UI label to a unique registered semantic bone index."""
         if binding_identity:
             exact = [
                 bone.index
-                for bone in spec.bones
+                for bone in references
                 if bone.binding_identity == binding_identity
             ]
             if len(exact) == 1:
                 return exact[0]
             raise ValueError(f"{field} no longer identifies a registered bone")
         matches = []
-        for bone in spec.bones:
+        for bone in references:
             binding = bone.binding_identity
             labels = {bone.name, bone.name_english}
             if binding:
-                labels.update((binding, self._get_bone_display_name(binding)))
+                leaf = maya_node_leaf_name(binding)
+                labels.update((binding, self._reference_label(leaf, bone.name)))
             if display_name in labels:
                 matches.append(bone.index)
         if len(matches) != 1:
@@ -1468,9 +1459,11 @@ class BonePresenter:
         leaf_name = maya_node_leaf_name(bone_name)
         # MMD日本語名を取得
         name_jp = get_attribute(bone_name, ATTR_MMD_BONE_NAME)
-        if name_jp and name_jp != leaf_name:
-            return f"{leaf_name}:{name_jp}"
-        return leaf_name
+        return self._reference_label(leaf_name, name_jp)
+
+    @staticmethod
+    def _reference_label(leaf, name):
+        return f"{leaf}:{name}" if name and name != leaf else leaf
 
     def _set_reference_edit(self, edit, bone_name):
         """Show a compact label while retaining the canonical Maya identity."""

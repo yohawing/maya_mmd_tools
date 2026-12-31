@@ -61,6 +61,7 @@ from mmd_tools.adapters.native_authoring_command import (
 )
 from mmd_tools.adapters.scene_metadata_adapter import SceneMetadataAdapter, SceneMetadataError
 from mmd_tools.core.utils import unique_json_object
+from mmd_tools.core.bone_authoring import BoneReference
 from mmd_tools.core.constants import (
     ATTR_MMD_AXIS_DIRECTION,
     ATTR_MMD_BONE_FLAGS,
@@ -152,6 +153,7 @@ NARROW_TRANSACTION_KINDS = (
     "material_value",
     "material_binding",
     "bone_value",
+    "bone_structure",
     "morph_value",
     "morph_preview",
     "morph_reindex",
@@ -457,6 +459,14 @@ class MayaSceneMetadataBackend:
     ) -> MmdMorphSpec:
         """Read one selected morph binding without enumerating other metadata."""
         return self._morph_repository.read_morph_value(model_root, binding, index)
+
+    def read_bone_references(self, root: str) -> tuple[BoneReference, ...]:
+        return self._bone_repository.read_bone_references(root)
+
+    def read_bone_strict(
+        self, root: str, binding: str, index: int, references: tuple[BoneReference, ...]
+    ) -> MmdBoneSpec:
+        return self._bone_repository.read_bone_strict(root, binding, index, references)
 
     def iter_bone_metadata(self, root: str) -> Iterable[Mapping[str, Any]]:
         return self._bone_repository.iter_bone_metadata(root)
@@ -922,6 +932,58 @@ class MayaSceneMetadataBackend:
             "outline_original": outline_original,
             "outline_enabled": outline_enabled,
         }
+
+    def begin_bone_structure(
+        self, model_root: str, original: MmdBoneSpec, target: MmdBoneSpec,
+        references: tuple[BoneReference, ...],
+    ) -> None:
+        """Open an undo chunk for one joint with unchanged reference name."""
+        if self._write_transaction is not None:
+            raise MayaSceneMetadataError("a metadata write transaction is already active")
+        root = self._material_identity(model_root)
+        if (original.index, original.binding_identity, original.name) != (
+            target.index, target.binding_identity, target.name
+        ):
+            raise MayaSceneMetadataError("bone structure patch cannot change index, binding or name")
+        self._require_selected_bone(root, target.binding_identity, target.index)
+        self._require_undo_enabled("bone structure patches")
+        self._open_undo_chunk("MMD Bone Structure Patch")
+        self._write_transaction = {
+            "root": root,
+            "kind": "bone_structure",
+            "original": original,
+            "target": target,
+            "references": references,
+            "chunk_open": True,
+        }
+
+    def _bone_structure_transaction(self, model_root: str) -> dict[str, Any]:
+        transaction = self._active_transaction(model_root)
+        if transaction["kind"] != "bone_structure":
+            raise MayaSceneMetadataError("active transaction is not a bone structure patch")
+        return transaction
+
+    def apply_bone_structure(self, model_root: str) -> MmdBoneSpec:
+        """Write only the selected joint, resolving reference names by index."""
+        transaction = self._bone_structure_transaction(model_root)
+        target = transaction["target"]
+        self._bone_metadata_writer.write_bone(
+            target.to_mapping(), {ref.index: {"name": ref.name} for ref in transaction["references"]}
+        )
+        return target
+
+    def _verify_bone_structure(self, transaction, expected: MmdBoneSpec) -> None:
+        actual = self.read_bone_strict(
+            transaction["root"], expected.binding_identity, expected.index, transaction["references"]
+        )
+        if actual.to_mapping() != expected.to_mapping():
+            raise MayaSceneMetadataError("bone structure patch fingerprint mismatch")
+
+    def commit_bone_structure(self, model_root: str) -> None:
+        """Verify the persisted joint before closing its undo chunk."""
+        transaction = self._bone_structure_transaction(model_root)
+        self._verify_bone_structure(transaction, transaction["target"])
+        self._close_undo_chunk()
 
     def begin_bone_value_patch(
         self,
@@ -1913,6 +1975,9 @@ class MayaSceneMetadataBackend:
                 )
                 if actual != transaction["original_value"]:
                     raise MayaSceneMetadataError("display frame rollback preimage mismatch")
+            return
+        if kind == "bone_structure":
+            self._verify_bone_structure(transaction, transaction["original"])
             return
         if kind == "bone_value":
             self._require_selected_bone(

@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any, Callable
 
 from mmd_tools.adapters.maya_metadata_read_support import MayaMetadataReadSupport
+from mmd_tools.core.bone_authoring import BoneReference
 from mmd_tools.core.constants import (
     ATTR_MMD_AXIS_DIRECTION,
     ATTR_MMD_BONE_FLAGS,
@@ -115,6 +116,13 @@ class MayaBoneMetadataRepository:
 
     def iter_bone_metadata(self, root: str) -> Iterable[Mapping[str, Any]]:
         """Yield canonical PMX bone mappings for tagged descendant joints."""
+        references = self.read_bone_references(root)
+        aliases = self._build_references(references)
+        indices = {ref.index for ref in references}
+        for ref in references:
+            yield self._read_strict(self._read_bone(ref.binding_identity, ref), aliases, indices)
+
+    def _tagged_joints(self, root: str) -> Iterable[tuple[str, int]]:
         self._read.require_root(root)
         joints = self._read.call_adapter(
             "list_relatives",
@@ -124,7 +132,7 @@ class MayaBoneMetadataRepository:
             type="joint",
         ) or []
         seen_bindings: set[str] = set()
-        tagged: list[dict[str, Any]] = []
+        seen_indices: set[int] = set()
         for joint in joints:
             if not isinstance(joint, str) or not joint.startswith("|"):
                 raise self._error(
@@ -135,28 +143,52 @@ class MayaBoneMetadataRepository:
             seen_bindings.add(joint)
             if not self._read.has_attr(joint, ATTR_MMD_BONE_INDEX):
                 continue
-            metadata = self._read_bone(joint)
-            index = metadata["index"]
-            if any(item["index"] == index for item in tagged):
+            index = self._read.required_int(joint, ATTR_MMD_BONE_INDEX, minimum=0)
+            if index in seen_indices:
                 raise self._error(f"{root!r}: duplicate mmd_bone_index {index}")
-            tagged.append(metadata)
-        references = self._build_references(tagged)
-        indices = {metadata["index"] for metadata in tagged}
-        for metadata in tagged:
-            joint = metadata["binding_identity"]
-            self._read_connect(joint, metadata["flags"], metadata, references, indices)
-            self._read_grant(joint, metadata["flags"], metadata, references)
-            self._read_axes(joint, metadata["flags"], metadata)
-            self._read_external_parent(joint, metadata["flags"], metadata)
-            self._read_ik(joint, metadata["flags"], metadata, references)
-            yield metadata
+            seen_indices.add(index)
+            yield joint, index
 
-    def _read_bone(self, joint: str) -> dict[str, Any]:
+    def read_bone_references(self, root: str) -> tuple[BoneReference, ...]:
+        """Read only the fields needed to resolve references."""
+        return tuple(
+            BoneReference(
+                index,
+                self._read.required_string(joint, ATTR_MMD_BONE_NAME),
+                self._read.required_string(joint, ATTR_MMD_BONE_NAME_EN),
+                joint,
+            )
+            for joint, index in self._tagged_joints(root)
+        )
+
+    def read_bone_strict(
+        self, root: str, binding: str, index: int, references: Sequence[BoneReference]
+    ) -> MmdBoneSpec:
+        """Read one owned joint using the aggregate reader's validation."""
+        self._require_selected_bone(root, binding, index)
+        data = self._read_strict(
+            self._read_bone(binding), self._build_references(references), {ref.index for ref in references}
+        )
+        return MmdBoneSpec.from_mapping(data)
+
+    def _read_strict(
+        self, metadata: dict[str, Any], references: Mapping[str, set[int]], indices: set[int]
+    ) -> dict[str, Any]:
+        joint = metadata["binding_identity"]
+        flags = metadata["flags"]
+        self._read_connect(joint, flags, metadata, references, indices)
+        self._read_grant(joint, flags, metadata, references)
+        self._read_axes(joint, flags, metadata)
+        self._read_external_parent(joint, flags, metadata)
+        self._read_ik(joint, flags, metadata, references)
+        return metadata
+
+    def _read_bone(self, joint: str, ref: BoneReference | None = None) -> dict[str, Any]:
         flags = self._read.required_int(joint, ATTR_MMD_BONE_FLAGS, minimum=0)
         return {
-            "name": self._read.required_string(joint, ATTR_MMD_BONE_NAME),
-            "name_english": self._read.required_string(joint, ATTR_MMD_BONE_NAME_EN),
-            "index": self._read.required_int(joint, ATTR_MMD_BONE_INDEX, minimum=0),
+            "name": ref.name if ref else self._read.required_string(joint, ATTR_MMD_BONE_NAME),
+            "name_english": ref.name_english if ref else self._read.required_string(joint, ATTR_MMD_BONE_NAME_EN),
+            "index": ref.index if ref else self._read.required_int(joint, ATTR_MMD_BONE_INDEX, minimum=0),
             "parent_index": self._read.required_int(
                 joint, ATTR_MMD_BONE_PARENT_INDEX, minimum=-1
             ),
@@ -304,12 +336,12 @@ class MayaBoneMetadataRepository:
         data["ik_links"] = list(raw_links)
 
     @staticmethod
-    def _build_references(metadata: Sequence[Mapping[str, Any]]) -> dict[str, set[int]]:
+    def _build_references(metadata: Sequence[BoneReference]) -> dict[str, set[int]]:
         references: dict[str, set[int]] = {}
         for item in metadata:
-            index = item["index"]
-            binding = item["binding_identity"]
-            for alias in (binding, binding.rsplit("|", 1)[-1], item["name"], item["name_english"]):
+            index = item.index
+            binding = item.binding_identity
+            for alias in (binding, binding.rsplit("|", 1)[-1], item.name, item.name_english):
                 if alias:
                     references.setdefault(alias, set()).add(index)
         return references

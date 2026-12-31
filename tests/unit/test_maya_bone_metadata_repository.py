@@ -66,3 +66,15 @@ def test_rejects_duplicate_collection_indices_with_injected_error() -> None:
         assert str(exc) == "'|root': duplicate mmd_bone_index 0"
     else:
         raise AssertionError("duplicate bone indices must fail closed")
+
+
+def test_strict_read_only_requires_reference_fields_on_other_joints() -> None:
+    cmds = FakeCmds()
+    _bone(cmds, "|root|parent", 0)
+    _bone(cmds, "|root|child", 1, int(PmxBoneFlag.GRANT_PARENT_ROTATE))
+    del cmds.attrs[("|root|parent", "mmd_bone_flags")]
+    del cmds.attrs[("|root|child", "mmd_grant_parent_index")]
+    cmds.attrs[("|root|child", "mmd_grant_parent")] = "Bone0"
+    repository = _repository(cmds)
+    refs = repository.read_bone_references("|root")
+    assert repository.read_bone_strict("|root", "|root|child", 1, refs).grant_parent_index == 0

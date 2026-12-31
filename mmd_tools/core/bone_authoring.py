@@ -23,14 +23,22 @@ from mmd_tools.core.model_authoring_spec import (
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
+@dataclass(frozen=True)
+class BoneReference:
+    """Names and scene identity used to resolve a bone reference."""
+
+    index: int
+    name: str
+    name_english: str
+    binding_identity: str
+
+
 class BoneAuthoringError(ValueError):
     """Raised for any malformed or semantically invalid bone operation."""
 
 
 # Bone fields that may be changed without changing a Maya binding or any
-# reference/topology data.  Keep this allowlist explicit: a mixed edit must
-# retain the established full transaction rather than being guessed into the
-# narrow path.
+# reference/topology data.  Mixed edits require structural validation.
 BONE_VALUE_FIELDS = frozenset(
     {
         "name",
@@ -409,6 +417,26 @@ def replace_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuth
         raise BoneAuthoringError(str(exc)) from None
 
 
+def replace_one_bone_semantic(
+    existing: MmdBoneSpec, bone: MmdBoneSpec, indices: set[int]
+) -> MmdBoneSpec:
+    """Preserve rest and tail data and validate only the edited bone."""
+    bone = _require_bone(bone)
+    if existing.index != bone.index or existing.binding_identity != bone.binding_identity:
+        _fail("replacement bone index or binding identity does not match existing bone")
+    derived_flags = int(bone.flags) & ~int(PmxBoneFlag.CONNECT_BONE)
+    preserved_flags = int(existing.flags) & int(PmxBoneFlag.CONNECT_BONE)
+    preserved = replace(
+        bone,
+        rest_position=existing.rest_position,
+        flags=derived_flags | preserved_flags,
+        connect_bone_index=existing.connect_bone_index,
+        tail_offset=existing.tail_offset,
+    )
+    _validate_bone_refs(preserved, indices=indices, context=f"bone[{bone.index}]")
+    return preserved
+
+
 def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuthoringSpec:
     """Replace editable bone semantics while preserving PMX-derived fields.
 
@@ -423,15 +451,7 @@ def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> Mmd
         existing = next((item for item in spec.bones if item.index == bone.index), None)
         if existing is None:
             _fail(f"unknown bone index {bone.index}")
-        derived_flags = int(bone.flags) & ~int(PmxBoneFlag.CONNECT_BONE)
-        preserved_flags = int(existing.flags) & int(PmxBoneFlag.CONNECT_BONE)
-        preserved = replace(
-            bone,
-            rest_position=existing.rest_position,
-            flags=derived_flags | preserved_flags,
-            connect_bone_index=existing.connect_bone_index,
-            tail_offset=existing.tail_offset,
-        )
+        preserved = replace_one_bone_semantic(existing, bone, {item.index for item in spec.bones})
         return replace_bone(spec, preserved)
     except BoneAuthoringError:
         raise
@@ -651,11 +671,13 @@ def make_bone_reset_plan(
 
 __all__ = [
     "BoneAuthoringError",
+    "BoneReference",
     "BONE_VALUE_FIELDS",
     "classify_bone_change",
     "register_bone",
     "replace_bone",
     "replace_bone_semantic",
+    "replace_one_bone_semantic",
     "capture_rest",
     "reindex_bones",
     "unregister_bone",

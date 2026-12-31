@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Applying IK, grant, and external parent changes in the Bone tab is much faster and keeps the edited bone selected. Syncing bones is faster too.
 - MMD Control Rig setup is faster on models with many keys, with or without animation layers.
 - Select All, Mirror Pose, and picker selection in the Animator Toolset respond much faster on models that have an MMD Control Rig.
 - VMD export, range bakes between the Control Rig and MMD bones, and PMX import are faster. The exported and baked motion is unchanged.
