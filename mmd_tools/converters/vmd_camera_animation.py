@@ -399,17 +399,16 @@ def get_or_create_mmd_camera() -> str:
     A new camera does not follow its target. Keep the target in the center of the view, or the exported framing differs.
     """
     camera_transform = find_mmd_camera()
-    if camera_transform:
-        if not cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera_transform, exists=True):
-            return _ensure_mmd_camera_rig(camera_transform)
+    if camera_transform and cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera_transform, exists=True):
         return camera_transform
 
     with undo_chunk_or_revert(cmds, "Create MMD Camera"):
-        root = cmds.group(empty=True, name=MMD_CAMERA_RIG_ROOT_NAME)
-        camera_transform, _ = cmds.camera(name=DEFAULT_CAMERA_NAME)
-        cmds.parent(camera_transform, root)
-        cmds.addAttr(camera_transform, longName=ATTR_MMD_CAMERA, attributeType="bool")
-        cmds.setAttr(f"{camera_transform}.{ATTR_MMD_CAMERA}", True)
+        if not camera_transform:
+            root = cmds.group(empty=True, name=MMD_CAMERA_RIG_ROOT_NAME)
+            camera_transform, _ = cmds.camera(name=DEFAULT_CAMERA_NAME)
+            cmds.parent(camera_transform, root)
+            cmds.addAttr(camera_transform, longName=ATTR_MMD_CAMERA, attributeType="bool")
+            cmds.setAttr(f"{camera_transform}.{ATTR_MMD_CAMERA}", True)
         return _ensure_mmd_camera_rig(camera_transform)
 
 

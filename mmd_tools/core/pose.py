@@ -5,8 +5,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
-from uuid import uuid4
 
+from .maya_undo import undo_chunk_or_revert
 from .pose_authoring import (
     TRANSFORM_CHANNELS,
     PoseAuthoringSnapshot,
@@ -118,21 +118,8 @@ def paste_pose(
             raise RuntimeError(f"Paste Pose layer is muted or has zero weight: {layer}")
     if not cmds.undoInfo(query=True, state=True):
         raise RuntimeError("Paste Pose requires Undo to be enabled")
-    chunk = "Paste Pose " + uuid4().hex
-    cmds.undoInfo(openChunk=True, chunkName=chunk)
-    try:
+    with undo_chunk_or_revert(cmds, "Paste Pose"):
         _key_pose(cmds, layer, routes, writes)
-    except Exception as exc:
-        cmds.undoInfo(closeChunk=True)
-        # Empty failed chunks do not enter Maya's queue. Never undo
-        # the user's preceding action in that case.
-        if cmds.undoInfo(query=True, undoName=True) == chunk:
-            try:
-                cmds.undo()
-            except Exception as rollback_error:
-                raise RuntimeError(f"{exc}; Paste Pose rollback failed: {rollback_error}") from exc
-        raise
-    cmds.undoInfo(closeChunk=True)
     return len(pose)
 
 

@@ -52,7 +52,8 @@ def reset_morph_weights(model_root: str, *, cmds_module: Any = None) -> int:
         from maya import cmds as cmds_module
     adapter = MayaCmdsAdapter(cmds_module)
     _infos, plugs = resolve_morph_weights(adapter, model_root, read_morph_infos(adapter, model_root))
-    changed = [plug for plug in dict.fromkeys(sum(plugs.values(), ())) if cmds_module.getAttr(plug)]
+    unique = dict.fromkeys(plug for group in plugs.values() for plug in group)
+    changed = [plug for plug in unique if cmds_module.getAttr(plug)]
     with undo_chunk_or_revert(cmds_module, "Reset MMD Morphs"):
         for plug in changed:
             cmds_module.setAttr(plug, 0.0)

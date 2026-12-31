@@ -6,6 +6,7 @@ from maya import cmds
 
 from mmd_tools.converters.light_converter import find_mmd_light, set_mmd_light_direction
 from mmd_tools.converters.vmd_camera_animation import find_mmd_camera, get_or_create_mmd_camera
+from mmd_tools.core.constants import ATTR_MMD_CAMERA
 from mmd_tools.core.humanik_session import HumanIkSession
 from mmd_tools.core.model_template import list_model_templates
 from mmd_tools.core.name_translation import translate_names
@@ -98,6 +99,16 @@ class TestPublicSceneTools(MayaTestBase):
         self.assertIsNone(find_mmd_camera())
         camera = get_or_create_mmd_camera()
         self.assertEqual(find_mmd_camera(), camera)
+
+    def test_failed_completion_of_a_camera_from_an_old_scene_leaves_nothing(self):
+        camera = cmds.camera()[0]
+        cmds.addAttr(camera, longName=ATTR_MMD_CAMERA, attributeType="bool")
+        cmds.setAttr(f"{camera}.{ATTR_MMD_CAMERA}", True)
+        cmds.setAttr(f"{camera}.rotateOrder", lock=True)
+        before = (cmds.ls(), cmds.listAttr(camera, userDefined=True))
+        with self.assertRaises(RuntimeError):
+            get_or_create_mmd_camera()
+        self.assertEqual((cmds.ls(), cmds.listAttr(camera, userDefined=True)), before)
 
     def test_physics_state_follows_the_switch(self):
         root = import_model(str(ROOT / "tests/data/physics/test_hair_physics.pmx"), import_physics=True).model_root

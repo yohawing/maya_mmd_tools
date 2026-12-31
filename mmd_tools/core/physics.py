@@ -133,10 +133,10 @@ def delete_rigid_body(model_root: str, body: MmdRigidBodySpec) -> None:
     transform, _shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
     with undo_chunk_or_revert(cmds, "MMD Physics Delete"):
         # The index is cleared too, or a new rigid body with that index would take over the joint.
-        bodies = _rigid_bodies_by_index(model_root)
+        bodies = lru_cache(maxsize=None)(lambda: _rigid_bodies_by_index(model_root))
         for _joint, joint_shape in _find_items(model_root, _JOINT):
             for attr in ("rigidBodyA", "rigidBodyB"):
-                if _read_binding(joint_shape, attr, lambda: bodies) == transform:
+                if _read_binding(joint_shape, attr, bodies) == transform:
                     _set_binding(joint_shape, attr, f"{attr}Index", "", -1)
         cmds.delete(transform)
         invalidate_physics_cache(model_root)
