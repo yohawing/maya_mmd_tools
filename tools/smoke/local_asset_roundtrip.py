@@ -1536,7 +1536,7 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
         raise ValueError("model adjustment has no editable bone")
     bone = sorted(editable_bones, key=lambda item: item.index)[0]
     bone_target = replace(bone, name_english=bone.name_english + bone_suffix)
-    coordinator.replace_bone_semantic(root, bone_target)
+    coordinator.update_bone(root, bone_target)
 
     materials = [
         material for material in before.materials
@@ -1551,7 +1551,7 @@ def _apply_model_adjustment(root: str, case: Mapping[str, Any]) -> dict[str, Any
     if abs(target_shininess - float(material.specular_coefficient)) <= FLOAT_TOLERANCE:
         raise ValueError("material shininess edit was clamped and did not change")
     material_target = replace(material, specular_coefficient=target_shininess)
-    coordinator.apply_material_value_patch(root, material_target)
+    coordinator.update_material(root, material_target)
 
     after = coordinator.read_spec(root)
     changed = {

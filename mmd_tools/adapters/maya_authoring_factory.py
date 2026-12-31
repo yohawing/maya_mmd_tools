@@ -24,7 +24,7 @@ from mmd_tools.core import model_registry
 
 @dataclass(frozen=True)
 class MayaAuthoringComposition:
-    """Production objects shared by all model-authoring presenters."""
+    """Objects that edit MMD models. Scripts only need ``coordinator``."""
 
     cmds_adapter: MayaCmdsAdapter
     metadata_backend: MayaSceneMetadataBackend
@@ -41,7 +41,7 @@ def build_maya_authoring_composition(
     *,
     registry_api: Any = model_registry,
 ) -> MayaAuthoringComposition:
-    """Build the complete production authoring graph for one Maya UI window."""
+    """Create the objects that edit MMD models. Keep one instead of rebuilding it for every edit."""
     cmds_adapter = MayaCmdsAdapter(cmds_module)
     metadata_backend = MayaSceneMetadataBackend(cmds_adapter)
     metadata_adapter = SceneMetadataAdapter(metadata_backend)

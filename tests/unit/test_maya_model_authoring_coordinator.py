@@ -474,15 +474,6 @@ class FakeMaterialAuthoring:
     def assign_material(self, _root: str, material: MmdMaterialSpec, targets: tuple[str, ...]) -> None:
         self.assignments.append((material.index, targets))
 
-    def replace_material(
-        self,
-        _root: str,
-        _old: MmdModelAuthoringSpec,
-        new: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
-        self.backend.scene = new
-        return new
-
     def delete_material(self, *_args: Any, **_kwargs: Any) -> None:
         raise AssertionError("delete must remain fail-closed")
 
@@ -1074,6 +1065,10 @@ def test_create_and_duplicate_material_generate_fresh_binding_identities() -> No
     assert backend.commit_count == 2
 
 
+def _forbid_full_read(_root: str) -> None:
+    raise AssertionError("a value edit must not read the whole model")
+
+
 def test_create_and_duplicate_allow_registry_owned_unassigned_materials() -> None:
     coordinator, backend, materials, _ = _coordinator()
     created = coordinator.create_material("|root")
@@ -1086,15 +1081,31 @@ def test_create_and_duplicate_allow_registry_owned_unassigned_materials() -> Non
     assert materials.assignments == []
 
 
-def test_replace_material_uses_public_binding_api_in_one_transaction() -> None:
-    coordinator, backend, _materials, _ = _coordinator()
-    replacement = replace(backend.scene.materials[0], name="材質編集", diffuse=(0.2, 0.3, 0.4, 1.0))
+def test_update_material_picks_the_route_without_a_full_read() -> None:
+    coordinator, backend, materials, _ = _coordinator()
+    previous = backend.scene.materials[0]
+    coordinator._metadata.read_spec = _forbid_full_read
+    coordinator._metadata.read_material_value = lambda *_args: previous
+    for route in ("value", "binding"):
+        setattr(
+            backend,
+            f"begin_material_{route}_patch",
+            lambda *_args, route=route: backend.events.append(f"begin:{route}"),
+        )
+        setattr(
+            coordinator._metadata,
+            f"commit_material_{route}_patch",
+            lambda *_args, route=route: backend.events.append(f"commit:{route}"),
+        )
+        setattr(materials, f"apply_material_{route}_patch", lambda _root, _old, new: new)
 
-    result = coordinator.replace_material("|root", replacement)
-
-    assert result.materials[0].name == "材質編集"
-    assert result.materials[0].binding_identity == "material0"
-    _assert_one_successful_transaction(backend)
+    assert coordinator.update_material("|root", previous) is previous
+    assert backend.events == []
+    renamed = replace(previous, name="材質編集")
+    assert coordinator.update_material("|root", renamed) == renamed
+    textured = replace(previous, sphere_texture_path="sphere.spa")
+    assert coordinator.update_material("|root", textured) == textured
+    assert backend.events == ["begin:value", "commit:value", "begin:binding", "commit:binding"]
 
 
 def test_reindex_materials_uses_one_binding_transaction() -> None:
@@ -1283,7 +1294,7 @@ def test_replace_bone_updates_semantics_and_world_position_in_one_transaction() 
     _assert_one_successful_transaction(backend)
 
 
-def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
+def test_update_bone_preserves_rest_tail_and_does_not_xform() -> None:
     coordinator, backend, _, _ = _coordinator()
     original = replace(
         backend.scene.bones[1],
@@ -1293,6 +1304,8 @@ def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
         rest_position=(4.0, 5.0, 6.0),
     )
     backend.scene = replace(backend.scene, bones=(backend.scene.bones[0], original))
+    read_spec = coordinator._metadata.read_spec
+    coordinator._metadata.read_spec = _forbid_full_read
     replacement = replace(
         original,
         name="edited",
@@ -1302,9 +1315,8 @@ def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
         rest_position=(100.0, 100.0, 100.0),
     )
 
-    result = coordinator.replace_bone_semantic("|root", replacement)
+    edited = coordinator.update_bone("|root", replacement)
 
-    edited = result.bones[1]
     assert edited.name == "edited"
     assert edited.rest_position == (4.0, 5.0, 6.0)
     assert edited.tail_offset == (0.0, 3.0, 0.0)
@@ -1314,6 +1326,12 @@ def test_replace_bone_semantic_preserves_rest_tail_and_does_not_xform() -> None:
     assert backend.rebase_count == 0
     assert backend.events == ["begin:bone_value", "commit:bone_value"]
     assert backend.rollback_count == 0
+
+    # A reference edit takes the full route and keeps the same fields.
+    coordinator._metadata.read_spec = read_spec
+    reparented = coordinator.update_bone("|root", replace(replacement, parent_index=0))
+    assert reparented == replace(edited, parent_index=0)
+    assert backend.rebase_count == 1
 
 
 def test_morph_crud_uses_injected_structural_writer_and_canonical_binding() -> None:
@@ -1326,12 +1344,12 @@ def test_morph_crud_uses_injected_structural_writer_and_canonical_binding() -> N
     assert coordinator.read_spec("|root").morphs[0] == created
 
     backend.rebase_count = 0
-    replaced = coordinator.replace_morph(
-        "|root",
-        replace(created, name="Smile Wide"),
-    )
-    assert replaced.morphs[0].name == "Smile Wide"
+    read_spec = coordinator._metadata.read_spec
+    coordinator._metadata.read_spec = _forbid_full_read
+    updated = coordinator.update_morph("|root", replace(created, name="Smile Wide"))
+    assert updated.name == "Smile Wide"
     assert backend.rebase_count == 0
+    coordinator._metadata.read_spec = read_spec
     backend.rebase_count = 0
     deleted = coordinator.delete_morph("|root", 0)
     assert deleted.morphs == ()

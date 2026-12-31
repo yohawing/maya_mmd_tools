@@ -18,6 +18,7 @@ from mmd_tools.adapters.maya_material_authoring import MaterialReindexResult
 from mmd_tools.core.bone_authoring import (
     BoneResetPlan,
     classify_bone_change,
+    keep_bone_rest_and_tail,
     reindex_bones,
     replace_bone as replace_bone_spec,
     replace_bone_semantic as replace_bone_semantic_spec,
@@ -28,7 +29,6 @@ from mmd_tools.core.material_authoring import (
     delete_material,
     move_material as move_material_spec,
     reindex_materials,
-    replace_material,
 )
 from mmd_tools.core.model_authoring_spec import (
     MmdBoneSpec,
@@ -75,7 +75,7 @@ class MayaModelAuthoringCoordinatorError(RuntimeError):
 
 
 class MayaModelAuthoringCoordinator:
-    """Run one pure mutation and all of its Maya writes in one undo chunk."""
+    """Read and edit the MMD data of a model. Each edit is one undo step."""
 
     def __init__(
         self,
@@ -130,7 +130,7 @@ class MayaModelAuthoringCoordinator:
         self._morphs = morph_authoring
 
     def read_spec(self, model_root: str) -> MmdModelAuthoringSpec:
-        """Read the current strict scene specification for UI refreshes."""
+        """Read the whole model from the scene."""
         return self._read_current(model_root, "read_spec")
 
     def read_material_list_projection(self, model_root: str) -> MaterialListProjection:
@@ -529,55 +529,6 @@ class MayaModelAuthoringCoordinator:
             raise MayaModelAuthoringCoordinatorError("selected-bone reader returned the wrong binding")
         return bone
 
-    def apply_bone_value_patch(
-        self,
-        model_root: str,
-        bone: MmdBoneSpec,
-    ) -> MmdBoneSpec:
-        """Apply one selected-bone value edit in a narrow undo chunk."""
-        if not isinstance(bone, MmdBoneSpec):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_bone_value_patch requires an MmdBoneSpec"
-            )
-        binding = bone.binding_identity
-        if not isinstance(binding, str) or not binding:
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_bone_value_patch requires a bone binding identity"
-            )
-        previous = self.read_bone_value(model_root, bone.index, binding)
-        route = classify_bone_change(previous, bone)
-        if route == "noop":
-            return previous
-        if route != "value":
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_bone_value_patch received structural fields"
-            )
-        structural_patch = getattr(self._bones, "apply_bone_value_patch", None)
-        begin = getattr(self._backend, "begin_bone_value_patch", None)
-        commit = getattr(self._metadata, "commit_bone_value_patch", None)
-        if not callable(structural_patch) or not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_bone_value_patch requires narrow bone binding/metadata APIs; "
-                "no Maya writes were performed"
-            )
-
-        def bind() -> MmdBoneSpec:
-            result = structural_patch(model_root, previous, bone, self._cmds)
-            if not isinstance(result, MmdBoneSpec):
-                raise TypeError("bone value patch binding operation returned an invalid bone")
-            return result
-
-        return self._execute_bone_value_patch(
-            model_root,
-            "apply_bone_value_patch",
-            previous,
-            bone,
-            binding,
-            begin,
-            bind,
-            commit,
-        )
-
     def read_morph_value(
         self,
         model_root: str,
@@ -606,72 +557,12 @@ class MayaModelAuthoringCoordinator:
             raise MayaModelAuthoringCoordinatorError("selected-morph reader returned the wrong binding")
         return morph
 
-    def apply_morph_value_patch(
-        self,
-        model_root: str,
-        morph: MmdMorphSpec,
-    ) -> MmdMorphSpec:
-        """Apply one selected morph's patch-safe values in a narrow undo chunk."""
-        if not isinstance(morph, MmdMorphSpec):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_morph_value_patch requires an MmdMorphSpec"
-            )
-        binding = morph.binding_identity
-        if not isinstance(binding, str) or not binding:
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_morph_value_patch requires a morph binding identity"
-            )
-        previous = self.read_morph_value(model_root, morph.index, binding)
-        route = classify_morph_change(previous, morph)
-        if route == "noop":
-            return previous
-        if route != "value":
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_morph_value_patch received structural fields"
-            )
-        begin = getattr(self._backend, "begin_morph_value_patch", None)
-        commit = getattr(self._metadata, "commit_morph_value_patch", None)
-        if not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_morph_value_patch requires narrow morph metadata APIs; "
-                "no Maya writes were performed"
-            )
-
-        def bind() -> MmdMorphSpec:
-            patch = getattr(self._morphs, "apply_morph_value_patch", None)
-            if callable(patch):
-                result = patch(model_root, previous, morph, self._cmds)
-            else:
-                # Production composition injects a closure for structural
-                # morph writes.  The narrow implementation is kept on the
-                # adapter module so this path never falls back to that closure
-                # (which would rebuild the full controller graph).
-                from mmd_tools.adapters import maya_morph_authoring
-
-                result = maya_morph_authoring.apply_morph_value_patch(
-                    model_root, previous, morph, self._cmds
-                )
-            if not isinstance(result, MmdMorphSpec):
-                raise TypeError("morph value patch binding operation returned an invalid morph")
-            return result
-
-        return self._execute_morph_value_patch(
-            model_root,
-            "apply_morph_value_patch",
-            previous,
-            morph,
-            binding,
-            begin,
-            bind,
-            commit,
-        )
-
     # Material operations -------------------------------------------------
     def create_material(
         self,
         model_root: str,
     ) -> MmdMaterialSpec:
-        """Create one default material through a material-only transaction."""
+        """Add a material with default values."""
         next_index = self._narrow_next_material_index(model_root, "create_material")
         material = MmdMaterialSpec(
             name=f"Material {next_index}",
@@ -685,7 +576,7 @@ class MayaModelAuthoringCoordinator:
         model_root: str,
         source_index: int,
     ) -> MmdMaterialSpec:
-        """Duplicate one selected material through a material-only transaction."""
+        """Copy a material and add it at the end."""
         try:
             source = self._metadata.read_material_value_by_index(model_root, source_index)
             next_index = self._metadata.next_material_index(model_root)
@@ -713,280 +604,97 @@ class MayaModelAuthoringCoordinator:
             source_shader=source.binding_identity,
         )
 
-    def replace_material(
+    def update_material(
         self,
         model_root: str,
         material: MmdMaterialSpec,
-    ) -> MmdModelAuthoringSpec:
-        """Replace one material through a single binding/metadata transaction."""
-        current = self._read_current(model_root, "replace_material")
-        if not isinstance(material, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError(
-                "replace_material requires an MmdMaterialSpec"
-            )
-        previous = self._material(current, material.index)
-        if material.binding_identity is None:
-            material = replace(material, binding_identity=previous.binding_identity)
-        if material.binding_identity != previous.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
-                f"material {material.index} binding identity cannot change"
-            )
-        target = self._pure(
-            "replace_material",
-            lambda: replace_material(current, material),
-        )
-        structural_replace = getattr(self._materials, "replace_material", None)
-        if not callable(structural_replace):
-            raise MayaModelAuthoringCoordinatorError(
-                "replace_material requires a material binding replacement API; no Maya writes were performed"
-            )
-
-        def bind() -> MmdModelAuthoringSpec:
-            result = structural_replace(model_root, current, target)
-            if not isinstance(result, MmdModelAuthoringSpec):
-                raise TypeError("material binding replacement returned an invalid spec")
-            return result
-
-        return self._execute(model_root, "replace_material", target, bind)
-
-    def apply_material_value_patch(
-        self,
-        model_root: str,
-        material: MmdMaterialSpec,
+        *,
         outline_enabled: bool | None = None,
     ) -> MmdMaterialSpec:
-        """Apply one patch-safe material value edit in a narrow undo chunk."""
+        """Update one material and return it as stored.
+
+        ``outline_enabled`` switches the DX11 viewport outline; ``None`` leaves it alone.
+        """
         if not isinstance(material, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_value_patch requires an MmdMaterialSpec"
-            )
-        binding = material.binding_identity
-        if not isinstance(binding, str) or not binding:
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_value_patch requires a material binding identity"
-            )
-        previous = self.read_material_value(model_root, material.index, binding)
-        if material.binding_identity is None:
-            material = replace(material, binding_identity=previous.binding_identity)
-        if material.binding_identity != previous.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
-                f"material {material.index} binding identity cannot change"
-            )
-        route = classify_material_change(previous, material)
+            raise MayaModelAuthoringCoordinatorError("update_material requires an MmdMaterialSpec")
         if outline_enabled is not None and type(outline_enabled) is not bool:
             raise MayaModelAuthoringCoordinatorError("material outline intent must be bool or None")
+        binding = material.binding_identity
+        previous = self.read_material_value(model_root, material.index, binding)
+        route = classify_material_change(previous, material)
         if route == "noop" and outline_enabled is None:
             return previous
-        if route not in {"value", "noop"}:
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_value_patch received binding-sensitive fields"
+
+        commit_owner = self._metadata if outline_enabled is None else self._backend
+        if route == "binding":
+            write = self._materials.apply_material_binding_patch
+            begin = self._backend.begin_material_binding_patch
+            commit = commit_owner.commit_material_binding_patch
+        else:
+            write = self._materials.apply_material_value_patch
+            begin = self._backend.begin_material_value_patch
+            commit = commit_owner.commit_material_value_patch
+            native_available = getattr(
+                self._materials, "native_material_value_patch_available", None
             )
-        structural_patch = getattr(self._materials, "apply_material_value_patch", None)
-        outline_patch = getattr(self._materials, "apply_material_outline", None)
-        if not callable(structural_patch):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_value_patch requires a narrow material binding API; no Maya writes were performed"
-            )
-        if outline_enabled is not None and not callable(outline_patch):
-            raise MayaModelAuthoringCoordinatorError(
-                "material outline edit requires a DX11 outline binding API"
-            )
-        begin = getattr(self._backend, "begin_material_value_patch", None)
-        commit_owner = self._backend if outline_enabled is not None else self._metadata
-        commit = getattr(commit_owner, "commit_material_value_patch", None)
-        if not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_value_patch requires a narrow metadata transaction; no Maya writes were performed"
-            )
-        outline_target: Mapping[str, Any] | None = None
+            if outline_enabled is None and callable(native_available) and native_available():
+                write = self._materials.try_apply_native_material_value_patch
 
-        def bind() -> MmdMaterialSpec:
-            nonlocal outline_target
-            result = (
-                previous
-                if route == "noop"
-                else structural_patch(model_root, previous, material)
-            )
-            if not isinstance(result, MmdMaterialSpec):
-                raise TypeError("material value patch binding operation returned an invalid material")
-            if outline_enabled is not None:
-                outline_target = outline_patch(binding, outline_enabled, material.edge_size)
-            return result
-
-        begin_patch = begin
-        commit_patch = commit
-        if outline_enabled is not None:
-            def begin_with_outline(root, node, old, new):
-                return begin(root, node, old, new, outline_enabled)
-
-            def commit_with_outline(root, node, target):
-                return commit(root, node, target, outline_target)
-
-            begin_patch = begin_with_outline
-            commit_patch = commit_with_outline
-
-        native_patch = getattr(self._materials, "try_apply_native_material_value_patch", None)
-        native_available = getattr(
-            self._materials, "native_material_value_patch_available", None
-        )
-        if (
-            route == "value"
-            and outline_enabled is None
-            and callable(native_patch)
-            and callable(native_available)
-            and native_available()
-        ):
-            def native_value_write() -> MmdMaterialSpec:
-                result = native_patch(model_root, previous, material)
-                if not isinstance(result, MmdMaterialSpec):
-                    raise TypeError(
-                        "native material value patch became unavailable or returned an invalid material"
-                    )
-                return result
-
+        if outline_enabled is None:
             return self._execute_material_patch(
                 model_root,
-                "apply_material_value_patch",
+                "update_material",
                 previous,
                 material,
                 binding,
-                begin_patch,
-                native_value_write,
-                commit_patch,
+                begin,
+                lambda: write(model_root, previous, material),
+                commit,
             )
 
-        native_outline_patch = getattr(
-            self._materials, "try_apply_native_material_outline_patch", None
-        )
+        outline_target: dict[str, Any] = {}
         native_outline_available = getattr(
             self._materials, "native_material_outline_patch_available", None
         )
-        if (
-            outline_enabled is not None
-            and callable(native_outline_patch)
+        use_native_outline = (
+            route != "binding"
             and callable(native_outline_available)
             and native_outline_available()
-        ):
-            native_outline_target: dict[str, Any] = {}
+        )
 
-            def native_outline_write() -> MmdMaterialSpec:
-                nonlocal outline_target
-                result = native_outline_patch(
+        def write_with_outline() -> MmdMaterialSpec:
+            if use_native_outline:
+                result = self._materials.try_apply_native_material_outline_patch(
                     model_root,
                     previous,
                     material,
                     outline_enabled,
-                    outline_target_sink=native_outline_target,
+                    outline_target_sink=outline_target,
                 )
-                if not isinstance(result, MmdMaterialSpec):
-                    raise TypeError(
-                        "native material outline patch became unavailable or returned an invalid material"
-                    )
-                if not native_outline_target:
+                if not outline_target:
                     raise ValueError("native material outline patch returned no outline target")
-                outline_target = native_outline_target
                 return result
-
-            return self._execute_material_patch(
-                model_root,
-                "apply_material_value_patch",
-                previous,
-                material,
-                binding,
-                begin_patch,
-                native_outline_write,
-                commit_patch,
+            result = previous if route == "noop" else write(model_root, previous, material)
+            outline_target.update(
+                self._materials.apply_material_outline(
+                    binding, outline_enabled, material.edge_size
+                )
             )
-
-        return self._execute_material_patch(
-            model_root,
-            "apply_material_value_patch",
-            previous,
-            material,
-            binding,
-            begin_patch,
-            bind,
-            commit_patch,
-        )
-
-    def apply_material_binding_patch(
-        self,
-        model_root: str,
-        material: MmdMaterialSpec,
-        outline_enabled: bool | None = None,
-    ) -> MmdMaterialSpec:
-        """Apply one selected material, including texture binding fields."""
-        if not isinstance(material, MmdMaterialSpec):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_binding_patch requires an MmdMaterialSpec"
-            )
-        binding = material.binding_identity
-        if not isinstance(binding, str) or not binding:
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_binding_patch requires a material binding identity"
-            )
-        previous = self.read_material_value(model_root, material.index, binding)
-        if material.binding_identity != previous.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
-                f"material {material.index} binding identity cannot change"
-            )
-        if classify_material_change(previous, material) != "binding":
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_binding_patch requires binding-sensitive fields"
-            )
-        if outline_enabled is not None and type(outline_enabled) is not bool:
-            raise MayaModelAuthoringCoordinatorError("material outline intent must be bool or None")
-        structural_patch = getattr(self._materials, "apply_material_binding_patch", None)
-        outline_patch = getattr(self._materials, "apply_material_outline", None)
-        begin = getattr(self._backend, "begin_material_binding_patch", None)
-        commit_owner = self._backend if outline_enabled is not None else self._metadata
-        commit = getattr(commit_owner, "commit_material_binding_patch", None)
-        if not callable(structural_patch) or not callable(begin) or not callable(commit):
-            raise MayaModelAuthoringCoordinatorError(
-                "apply_material_binding_patch requires narrow binding/metadata APIs; "
-                "no Maya writes were performed"
-            )
-        if outline_enabled is not None and not callable(outline_patch):
-            raise MayaModelAuthoringCoordinatorError(
-                "material outline edit requires a DX11 outline binding API"
-            )
-
-        outline_target: Mapping[str, Any] | None = None
-
-        def bind() -> MmdMaterialSpec:
-            nonlocal outline_target
-            result = structural_patch(model_root, previous, material)
-            if not isinstance(result, MmdMaterialSpec):
-                raise TypeError("material binding patch returned an invalid material")
-            if outline_enabled is not None:
-                outline_target = outline_patch(binding, outline_enabled, material.edge_size)
             return result
 
-        begin_patch = begin
-        commit_patch = commit
-        if outline_enabled is not None:
-            def begin_with_outline(root, node, old, new):
-                return begin(root, node, old, new, outline_enabled)
-
-            def commit_with_outline(root, node, target):
-                return commit(root, node, target, outline_target)
-
-            begin_patch = begin_with_outline
-            commit_patch = commit_with_outline
-
         return self._execute_material_patch(
             model_root,
-            "apply_material_binding_patch",
+            "update_material",
             previous,
             material,
             binding,
-            begin_patch,
-            bind,
-            commit_patch,
+            lambda root, node, old, new: begin(root, node, old, new, outline_enabled),
+            write_with_outline,
+            lambda root, node, target: commit(root, node, target, outline_target),
         )
 
     def delete_material(self, model_root: str, index: int) -> MmdModelAuthoringSpec:
-        """Delete and compact one binding when the structural API is available."""
+        """Delete a material and renumber the ones after it."""
         current = self._read_current(model_root, "delete_material")
         target = self._pure("delete_material", lambda: delete_material(current, index))
         structural_change = getattr(self._materials, "apply_material_spec_change", None)
@@ -1132,13 +840,10 @@ class MayaModelAuthoringCoordinator:
             )
         canonical = self._canonical_existing_node(bone.binding_identity)
         bound_bone = replace(bone, binding_identity=canonical)
-        if bound_bone.tail_offset is None:
-            default_tail = (
-                (0.0, -1.0, 0.0)
-                if bound_bone.flags & PmxBoneFlag.CONNECT_BONE
-                else (0.0, 0.0, 0.0)
-            )
-            bound_bone = replace(bound_bone, tail_offset=default_tail)
+        if bound_bone.flags & PmxBoneFlag.CONNECT_BONE:
+            bound_bone = replace(bound_bone, tail_offset=None)
+        elif bound_bone.tail_offset is None:
+            bound_bone = replace(bound_bone, tail_offset=(0.0, 0.0, 0.0))
         begin = getattr(self._backend, "begin_bone_register", None)
         commit = getattr(self._metadata, "commit_bone_register", None)
         writer = getattr(self._bones, "register_existing_joint", None)
@@ -1261,80 +966,38 @@ class MayaModelAuthoringCoordinator:
 
         return self._execute(model_root, "replace_bone", target, bind)
 
-    def replace_bone_semantic(
-        self,
-        model_root: str,
-        bone: MmdBoneSpec,
-    ) -> MmdModelAuthoringSpec:
-        """Apply editable bone metadata without touching Maya transforms.
+    def update_bone(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
+        """Update one bone's settings and return it as stored.
 
-        Rest position and PMX tail semantics are preserved by the pure
-        semantic helper; only the metadata backend participates in this
-        transaction.  Reset is the sole operation that captures transforms.
+        The rest position and tail always keep their current values.
         """
-        current = self._read_current(model_root, "replace_bone_semantic")
         if not isinstance(bone, MmdBoneSpec):
-            raise MayaModelAuthoringCoordinatorError(
-                "replace_bone_semantic requires an MmdBoneSpec"
+            raise MayaModelAuthoringCoordinatorError("update_bone requires an MmdBoneSpec")
+        binding = bone.binding_identity
+        previous = self.read_bone_value(model_root, bone.index, binding)
+        bone = keep_bone_rest_and_tail(previous, bone)
+        route = classify_bone_change(previous, bone)
+        if route == "noop":
+            return previous
+        if route == "value":
+            return self._execute_bone_value_patch(
+                model_root,
+                "update_bone",
+                previous,
+                bone,
+                binding,
+                self._backend.begin_bone_value_patch,
+                lambda: self._bones.apply_bone_value_patch(model_root, previous, bone, self._cmds),
+                self._metadata.commit_bone_value_patch,
             )
-        previous = self._bone(current, bone.index)
-        if bone.binding_identity is None:
-            bone = replace(bone, binding_identity=previous.binding_identity)
-        if bone.binding_identity != previous.binding_identity:
-            raise MayaModelAuthoringCoordinatorError(
-                f"bone {bone.index} binding identity cannot change"
-            )
-        target = self._pure(
-            "replace_bone_semantic",
-            lambda: replace_bone_semantic_spec(current, bone),
-        )
-        previous = self._bone(current, bone.index)
-        replacement = self._bone(target, bone.index)
-        if classify_bone_change(previous, replacement) == "value":
-            structural_patch = getattr(self._bones, "apply_bone_value_patch", None)
-            begin = getattr(self._backend, "begin_bone_value_patch", None)
-            commit = getattr(self._metadata, "commit_bone_value_patch", None)
-            if (
-                isinstance(previous.binding_identity, str)
-                and callable(structural_patch)
-                and callable(begin)
-                and callable(commit)
-            ):
-                def bind() -> MmdBoneSpec:
-                    result = structural_patch(
-                        model_root,
-                        previous,
-                        replacement,
-                        self._cmds,
-                    )
-                    if not isinstance(result, MmdBoneSpec):
-                        raise TypeError(
-                            "bone value patch binding operation returned an invalid bone"
-                        )
-                    return result
-
-                bound = self._execute_bone_value_patch(
-                    model_root,
-                    "replace_bone_semantic",
-                    previous,
-                    replacement,
-                    previous.binding_identity,
-                    begin,
-                    bind,
-                    commit,
-                )
-                return replace(
-                    current,
-                    bones=tuple(
-                        bound if item.index == bound.index else item
-                        for item in current.bones
-                    ),
-                )
-        return self._execute(model_root, "replace_bone_semantic", target, lambda: target)
+        current = self._read_current(model_root, "update_bone")
+        target = self._pure("update_bone", lambda: replace_bone_semantic_spec(current, bone))
+        result = self._execute(model_root, "update_bone", target, lambda: target)
+        return self._bone(result, bone.index)
 
     # Morph operations ----------------------------------------------------
     def create_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:
-        """Create one empty-offset morph through a narrow transaction."""
+        """Add a morph that has no offsets yet."""
         if not isinstance(morph, MmdMorphSpec):
             raise MayaModelAuthoringCoordinatorError("create_morph requires an MmdMorphSpec")
         if morph.binding_identity is not None or morph.offsets:
@@ -1394,19 +1057,36 @@ class MayaModelAuthoringCoordinator:
             lambda result, _targets: commit(model_root, result),
         )
 
-    def replace_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdModelAuthoringSpec:
-        """Replace one morph's semantic metadata and runtime binding state."""
-        current = self._read_current(model_root, "replace_morph")
-        target = self._pure("replace_morph", lambda: replace_morph_spec(current, morph))
-        narrow = self._try_replace_morph_value(
-            model_root,
-            "replace_morph",
-            current,
-            target,
-        )
-        if narrow is not None:
-            return narrow
-        return self._execute_morph_change(model_root, "replace_morph", current, target)
+    def update_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:
+        """Update one morph and return it as stored."""
+        if not isinstance(morph, MmdMorphSpec):
+            raise MayaModelAuthoringCoordinatorError("update_morph requires an MmdMorphSpec")
+        binding = morph.binding_identity
+        previous = self.read_morph_value(model_root, morph.index, binding)
+        route = classify_morph_change(previous, morph)
+        if route == "noop":
+            return previous
+        if route == "value":
+            write = getattr(self._morphs, "apply_morph_value_patch", None)
+            if not callable(write):
+                # Production injects a closure for structural morph writes only.
+                from mmd_tools.adapters import maya_morph_authoring
+
+                write = maya_morph_authoring.apply_morph_value_patch
+            return self._execute_morph_value_patch(
+                model_root,
+                "update_morph",
+                previous,
+                morph,
+                binding,
+                self._backend.begin_morph_value_patch,
+                lambda: write(model_root, previous, morph, self._cmds),
+                self._metadata.commit_morph_value_patch,
+            )
+        current = self._read_current(model_root, "update_morph")
+        target = self._pure("update_morph", lambda: replace_morph_spec(current, morph))
+        result = self._execute_morph_change(model_root, "update_morph", current, target)
+        return next(item for item in result.morphs if item.index == morph.index)
 
     def replace_morph_offsets(
         self,
@@ -1414,7 +1094,7 @@ class MayaModelAuthoringCoordinator:
         index: int,
         offsets: Sequence[Mapping[str, Any]],
     ) -> MmdModelAuthoringSpec:
-        """Replace and rebuild one morph's validated offsets."""
+        """Replace the offsets of a morph."""
         current = self._read_current(model_root, "replace_morph_offsets")
         target = self._pure(
             "replace_morph_offsets",
@@ -1431,7 +1111,7 @@ class MayaModelAuthoringCoordinator:
         return self._execute_morph_change(model_root, "replace_morph_offsets", current, target)
 
     def delete_morph(self, model_root: str, index: int) -> MmdModelAuthoringSpec:
-        """Delete one morph and compact all dependent morph references."""
+        """Delete a morph and renumber the ones after it."""
         current = self._read_current(model_root, "delete_morph")
         target = self._pure("delete_morph", lambda: delete_morph_spec(current, index))
         return self._execute_morph_change(model_root, "delete_morph", current, target)
@@ -2115,15 +1795,6 @@ class MayaModelAuthoringCoordinator:
         if not isinstance(target, MmdModelAuthoringSpec):
             raise MayaModelAuthoringCoordinatorError(f"{operation} returned an invalid target spec")
         return target
-
-    @staticmethod
-    def _material(spec: MmdModelAuthoringSpec, index: int) -> MmdMaterialSpec:
-        if isinstance(index, bool) or not isinstance(index, int):
-            raise MayaModelAuthoringCoordinatorError("material_index must be an integer")
-        material = next((item for item in spec.materials if item.index == index), None)
-        if material is None:
-            raise MayaModelAuthoringCoordinatorError(f"unknown material index {index}")
-        return material
 
     @staticmethod
     def _bone(spec: MmdModelAuthoringSpec, index: int) -> MmdBoneSpec:

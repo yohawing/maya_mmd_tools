@@ -426,7 +426,7 @@ class TestBonePresenter(MayaTestBase):
         )
         coordinator = Mock()
         coordinator.read_bone_value.return_value = existing
-        coordinator.apply_bone_value_patch.side_effect = lambda _root, bone: bone
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
         self.presenter.authoring_coordinator = coordinator
         self.presenter.bone_data = {
             "structural": self.presenter._structural_ui_state(existing.flags)
@@ -441,7 +441,7 @@ class TestBonePresenter(MayaTestBase):
         coordinator.read_bone_value.assert_called_once_with(
             self.test_model, 0, self.test_bone1
         )
-        root, replacement = coordinator.apply_bone_value_patch.call_args[0]
+        root, replacement = coordinator.update_bone.call_args[0]
         self.assertEqual(root, self.test_model)
         self.assertEqual(replacement.name, "新しい名前")
         self.assertEqual(replacement.name_english, "new_name")

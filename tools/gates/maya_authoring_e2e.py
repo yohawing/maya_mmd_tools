@@ -271,10 +271,7 @@ def _edit_material(
     if not isinstance(old, MmdMaterialSpec):
         raise MayaAuthoringE2EError(f"material index {material_index} was not created")
 
-    value_patch = getattr(coordinator, "apply_material_value_patch", None)
-    read_material_value = getattr(coordinator, "read_material_value", None)
-    if not callable(value_patch) or not callable(read_material_value):
-        raise MayaAuthoringE2EError("material edit requires the selected-material value patch API")
+    read_material_value = coordinator.read_material_value
     value_edited = replace(
         old,
         name=f"{old.name} (edited)",
@@ -284,7 +281,7 @@ def _edit_material(
         draw_flags=old.draw_flags ^ 0x10,
     )
     patch_started = time.perf_counter()
-    patched = value_patch(root, value_edited)
+    patched = coordinator.update_material(root, value_edited)
     patch_elapsed_ms = (time.perf_counter() - patch_started) * 1000.0
     if not isinstance(patched, MmdMaterialSpec) or patched != value_edited:
         raise MayaAuthoringE2EError("material value patch returned an invalid material")
@@ -302,9 +299,6 @@ def _edit_material(
     if read_material_value(root, material_index, old.binding_identity) != value_edited:
         raise MayaAuthoringE2EError("material value patch redo did not restore the edited shader")
 
-    binding_patch = getattr(coordinator, "apply_material_binding_patch", None)
-    if not callable(binding_patch):
-        raise MayaAuthoringE2EError("material edit requires the selected-material binding patch API")
     edited = replace(
         value_edited,
         resolved_texture_path=(value_edited.resolved_texture_path or "C:/mmd_e2e_texture.png")
@@ -316,7 +310,7 @@ def _edit_material(
         current,
         materials=tuple(edited if item.index == material_index else item for item in current.materials),
     )
-    result = binding_patch(root, edited)
+    result = coordinator.update_material(root, edited)
     if not isinstance(result, MmdMaterialSpec) or result != edited:
         raise MayaAuthoringE2EError("material binding patch returned an invalid material")
     if read_material_value(root, material_index, old.binding_identity) != edited:
@@ -761,10 +755,7 @@ def run_authoring_e2e(
     # Edit the existing Bone Morph payload through the selected-binding value
     # transaction, then exercise the structural routes for the remaining
     # families which do not all expose a selected-only runtime contract.
-    read_morph_value = getattr(coordinator, "read_morph_value", None)
-    apply_morph_value_patch = getattr(coordinator, "apply_morph_value_patch", None)
-    if not callable(read_morph_value) or not callable(apply_morph_value_patch):
-        raise MayaAuthoringE2EError("morph.edit requires the selected-morph value patch API")
+    read_morph_value = coordinator.read_morph_value
     current = coordinator.replace_morph_offsets(
         root,
         0,
@@ -788,7 +779,7 @@ def run_authoring_e2e(
         ),
     )
     morph_patch_started = time.perf_counter()
-    patched_bone_morph = apply_morph_value_patch(root, edited_bone_morph)
+    patched_bone_morph = coordinator.update_morph(root, edited_bone_morph)
     morph_patch_elapsed_ms = (time.perf_counter() - morph_patch_started) * 1000.0
     if not isinstance(patched_bone_morph, MmdMorphSpec) or patched_bone_morph != edited_bone_morph:
         raise MayaAuthoringE2EError("morph value patch returned an invalid morph")

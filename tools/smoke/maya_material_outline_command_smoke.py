@@ -151,7 +151,7 @@ initial = coordinator.read_material_value(root, material.index, shader)
 initial_outline = snapshot(shader)
 target = replace(initial, name_english="Outline parity", edge_size=1.25)
 os.environ["MMD_AUTHORING_MATERIAL_OUTLINE_MODE"] = "python"
-python_result = coordinator.apply_material_value_patch(root, target, outline_enabled=True)
+python_result = coordinator.update_material(root, target, outline_enabled=True)
 python_outline = snapshot(shader)
 assert equal(python_result, target)
 cmds.undo()
@@ -163,7 +163,7 @@ assert snapshot(shader) == python_outline
 cmds.undo()
 
 os.environ["MMD_AUTHORING_MATERIAL_OUTLINE_MODE"] = "native"
-native_result = coordinator.apply_material_value_patch(root, target, outline_enabled=True)
+native_result = coordinator.update_material(root, target, outline_enabled=True)
 assert equal(native_result, target)
 assert snapshot(shader) == python_outline
 cmds.undo()
@@ -247,7 +247,7 @@ cmds.removeMultiInstance(duplicate_member, b=True)
 cmds.undoInfo(stateWithoutFlush=False)
 disabled_before = coordinator.read_material_value(root, material.index, shader)
 try:
-    coordinator.apply_material_value_patch(root, target, outline_enabled=True)
+    coordinator.update_material(root, target, outline_enabled=True)
 except Exception as error:
     assert "undo must be enabled" in str(error)
 else:
@@ -330,7 +330,7 @@ def measure(mode):
         holders["before"][index] = current
         holders["outline_before"][index] = snapshot(shader)
         holders["target"][index] = next_value
-        state["current"] = active["coordinator"].apply_material_value_patch(
+        state["current"] = active["coordinator"].update_material(
             root, next_value, outline_enabled=bool(index % 2)
         )
 

@@ -78,7 +78,7 @@ def test_coordinator_narrow_path_does_not_call_full_read_or_metadata_hooks() -> 
         raise AssertionError("full read must not be used by selected value patch")
 
     coordinator._metadata.read_spec = fail_full_read  # type: ignore[method-assign]
-    result = coordinator.apply_bone_value_patch("|root", target)
+    result = coordinator.update_bone("|root", target)
 
     assert result.name == "edited"
     assert backend.events == ["begin:bone_value", "commit:bone_value"]
@@ -90,15 +90,15 @@ def test_coordinator_narrow_failure_rolls_back_without_full_read() -> None:
     coordinator._metadata.commit_bone_value_patch = (  # type: ignore[method-assign]
         lambda *_args: (_ for _ in ()).throw(RuntimeError("fingerprint mismatch"))
     )
-    with pytest.raises(Exception, match="apply_bone_value_patch failed"):
-        coordinator.apply_bone_value_patch("|root", replace(previous, name="edited"))
+    with pytest.raises(Exception, match="update_bone failed"):
+        coordinator.update_bone("|root", replace(previous, name="edited"))
     assert backend.events == ["begin:bone_value", "rollback"]
 
 
 def test_coordinator_noop_does_not_open_narrow_transaction() -> None:
     coordinator, backend, _materials, _bones = _coordinator()
     previous = backend.scene.bones[1]
-    assert coordinator.apply_bone_value_patch("|root", previous) == previous
+    assert coordinator.update_bone("|root", previous) == previous
     assert backend.events == []
 
 

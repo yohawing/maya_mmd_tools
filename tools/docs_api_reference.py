@@ -14,6 +14,23 @@ PUBLIC = [
     ("Models", "services.scene_model_service", {
         "SceneModelService": "list_mmd_models resolve_model_from_selection get_model_skeleton",
     }),
+    ("Materials, bones and morphs", "adapters.maya_authoring_factory", {
+        "build_maya_authoring_composition": "", "MayaAuthoringComposition": "coordinator",
+    }),
+    ("", "adapters.maya_model_authoring_coordinator", {
+        "MayaModelAuthoringCoordinator": "read_spec update_material update_bone update_morph "
+        "create_material duplicate_material delete_material create_morph replace_morph_offsets delete_morph",
+    }),
+    ("", "core.model_authoring_spec", {
+        "MmdModelAuthoringSpec": "materials bones morphs",
+        "MmdMaterialSpec": "index name name_english diffuse specular specular_coefficient ambient draw_flags "
+        "edge_color edge_size texture_path sphere_texture_path sphere_mode shared_toon toon_texture_index "
+        "toon_texture_path memo binding_identity",
+        "MmdBoneSpec": "index name name_english parent_index transform_layer flags grant_parent_index grant_ratio "
+        "grant_local fixed_axis local_axis_x local_axis_z external_parent_key ik_target_index ik_loop_count "
+        "ik_limit_radian ik_links rest_position binding_identity",
+        "MmdMorphSpec": "index name name_english panel morph_type offsets binding_identity",
+    }),
     ("MMD Control Rig", "core.mmd_control_rig_builder", {"build_mmd_control_rig": ""}),
     ("", "core.mmd_control_rig_motion", {
         "enter_mmd_control_rig_edit": "", "bake_mmd_control_rig": "",
@@ -34,7 +51,7 @@ PUBLIC = [
     ("", "core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start end command"}),
 ]
 # Injection points for tests and the UI; scripts never pass these.
-HIDDEN = {"self", "cmds_module", "spec"}
+HIDDEN = {"self", "cmds_module", "registry_api", "spec"}
 # Shorter package path to import from, where the package re-exports the names.
 PACKAGE = {"io.mmd_importer": "io"}
 ROOT = Path(__file__).resolve().parents[1]

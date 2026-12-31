@@ -70,7 +70,6 @@ class MayaBoneMetadataRepository:
                 minimum=-1,
                 required=False,
             )
-            data["tail_offset"] = (0.0, -1.0, 0.0)
         else:
             data["tail_offset"] = self._read.required_vector(joint, ATTR_MMD_BONE_OFFSET)
         grant_flags = PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.GRANT_PARENT_MOVE

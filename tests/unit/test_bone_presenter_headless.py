@@ -964,7 +964,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             presenter.apply_changes()
 
         coordinator.read_spec.assert_called_once_with(TEST_MODEL)
-        root, replacement = coordinator.replace_bone_semantic.call_args.args
+        root, replacement = coordinator.update_bone.call_args.args
         self.assertEqual(root, TEST_MODEL)
         self.assertEqual(replacement.name, "センター")
         self.assertEqual(replacement.name_english, "Center")
@@ -985,7 +985,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
         coordinator = Mock()
         existing = MmdBoneSpec("center", index=3, binding_identity=TEST_BONE)
         coordinator.read_bone_value.return_value = existing
-        coordinator.apply_bone_value_patch.side_effect = lambda _root, bone: bone
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
         presenter, view, app_state, _adapter = _make_presenter(
             adapter=_FakeMayaAdapter(), coordinator=coordinator
         )
@@ -1002,7 +1002,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
         reload.assert_not_called()
         coordinator.read_spec.assert_not_called()
-        coordinator.apply_bone_value_patch.assert_called_once()
+        coordinator.update_bone.assert_called_once()
         self.assertIn("3:Center", item.text())
 
     def test_untouched_axis_keeps_stored_precision(self):
@@ -1058,7 +1058,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
                 presenter, "_resolve_bone_reference", return_value=1
             ):
                 presenter.apply_changes()
-            return coordinator.replace_bone_semantic.call_args.args[1]
+            return coordinator.update_bone.call_args.args[1]
 
         view.ik_loop_spin.setValue(view.ik_loop_spin.value() + 1)
         result = apply()
@@ -1092,8 +1092,38 @@ class TestBonePresenterHeadless(unittest.TestCase):
             presenter.apply_changes()
 
         coordinator.read_spec.assert_called_once_with(TEST_MODEL)
-        coordinator.replace_bone_semantic.assert_called_once()
-        coordinator.apply_bone_value_patch.assert_not_called()
+        coordinator.update_bone.assert_called_once()
+
+    def test_untouched_structural_fields_keep_the_current_scene_values(self):
+        coordinator = Mock()
+        presenter, view, app_state, _adapter = _make_presenter(
+            adapter=_FakeMayaAdapter(), coordinator=coordinator
+        )
+        app_state.current_model_root = TEST_MODEL
+        presenter._model_root_valid = True
+        presenter.current_bone = TEST_BONE
+        presenter.current_bone_index = 3
+        presenter.bone_data = {"structural": presenter._structural_ui_state(0)}
+        # The scene gained an external parent and a connected tail after loading.
+        structural_flags = int(PmxBoneFlag.EXTERNAL_PARENT_DEFORM | PmxBoneFlag.CONNECT_BONE)
+        coordinator.read_bone_value.return_value = MmdBoneSpec(
+            "center",
+            index=3,
+            flags=structural_flags,
+            connect_bone_index=4,
+            external_parent_key=7,
+            binding_identity=TEST_BONE,
+        )
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
+
+        presenter.apply_changes()
+
+        coordinator.read_spec.assert_not_called()
+        replacement = coordinator.update_bone.call_args.args[1]
+        self.assertEqual(replacement.name_english, "Center")
+        self.assertEqual(replacement.flags & structural_flags, structural_flags)
+        self.assertEqual(replacement.external_parent_key, 7)
+        self.assertEqual(replacement.connect_bone_index, 4)
 
 
 if __name__ == "__main__":

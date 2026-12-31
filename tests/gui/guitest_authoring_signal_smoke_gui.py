@@ -596,7 +596,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
                     "interaction": (
                         f"Qt edit({selector}); QTest.mouseClick(objectName=boneApplyButton, Qt.LeftButton)"
                     ),
-                    "fired_action": "MayaModelAuthoringCoordinator.apply_bone_value_patch",
+                    "fired_action": "MayaModelAuthoringCoordinator.update_bone",
                     "oracle": oracle,
                     "action_count": action_count,
                 },
@@ -640,7 +640,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
                     "interaction": (
                         f"Qt edit({selector}); QTest.mouseClick(objectName=boneApplyButton, Qt.LeftButton)"
                     ),
-                    "fired_action": "MayaModelAuthoringCoordinator.replace_bone_semantic",
+                    "fired_action": "MayaModelAuthoringCoordinator.update_bone",
                     "oracle": oracle,
                     "action_count": action_count,
                 },
@@ -1131,8 +1131,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         coordinator = self.window.authoring_composition.coordinator
         with patch.object(
             coordinator,
-            "apply_bone_value_patch",
-            wraps=coordinator.apply_bone_value_patch,
+            "update_bone",
+            wraps=coordinator.update_bone,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1218,8 +1218,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.bone_name_en_edit.setText(edited_b_name)
         with patch.object(
             coordinator,
-            "apply_bone_value_patch",
-            wraps=coordinator.apply_bone_value_patch,
+            "update_bone",
+            wraps=coordinator.update_bone,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1310,8 +1310,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.material_en_name_edit.setText(edited_name)
         with patch.object(
             coordinator,
-            "apply_material_value_patch",
-            wraps=coordinator.apply_material_value_patch,
+            "update_material",
+            wraps=coordinator.update_material,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()
@@ -1409,8 +1409,8 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         view.material_en_name_edit.setText(edited_b_name)
         with patch.object(
             coordinator,
-            "apply_material_value_patch",
-            wraps=coordinator.apply_material_value_patch,
+            "update_material",
+            wraps=coordinator.update_material,
         ) as apply_action:
             QTest.mouseClick(view.apply_btn, Qt.LeftButton)
             QApplication.processEvents()

@@ -184,14 +184,15 @@ class _FakeCoordinator:
         self._set(value)
         return next(item for item in self.spec.materials if item.index == material.index)
 
-    def replace_material(self, _root, material):
+    def update_material(self, _root, material):
+        self.undo_spec = self.spec
         self.spec = replace(
             self.spec,
             materials=tuple(
                 material if item.index == material.index else item for item in self.spec.materials
             ),
         )
-        return self.spec
+        return material
 
     def read_material_value(self, _root, index, binding):
         return next(
@@ -199,16 +200,6 @@ class _FakeCoordinator:
             for item in self.spec.materials
             if item.index == index and item.binding_identity == binding
         )
-
-    def apply_material_value_patch(self, _root, material):
-        self.undo_spec = self.spec
-        self.replace_material(_root, material)
-        return material
-
-    def apply_material_binding_patch(self, _root, material):
-        self.undo_spec = self.spec
-        self.replace_material(_root, material)
-        return material
 
     def undo(self):
         self.redo_spec, self.spec = self.spec, self.undo_spec
@@ -278,7 +269,7 @@ class _FakeCoordinator:
             if item.index == index and item.binding_identity == binding
         )
 
-    def apply_morph_value_patch(self, _root, morph):
+    def update_morph(self, _root, morph):
         self.undo_spec = self.spec
         self.spec = replace(
             self.spec,

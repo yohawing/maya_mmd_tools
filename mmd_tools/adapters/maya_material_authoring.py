@@ -295,25 +295,6 @@ class MayaMaterialAuthoring:
         self._require_material(material)
         return self._resolve_material(root, material)
 
-    def replace_material(
-        self,
-        model_root: str,
-        old_spec: MmdModelAuthoringSpec,
-        new_spec: MmdModelAuthoringSpec,
-    ) -> MmdModelAuthoringSpec:
-        """Replace material fields while preserving the canonical Maya binding.
-
-        The caller computes ``new_spec`` before opening its transaction.  This
-        method writes the complete existing shader attributes and refreshes all
-        registry-owned material morph evaluators in that same transaction.
-        """
-        return self.apply_material_spec_change(
-            model_root,
-            old_spec,
-            new_spec,
-            allow_material_edits=True,
-        )
-
     def apply_material_value_patch(
         self,
         model_root: str,
@@ -905,10 +886,8 @@ class MayaMaterialAuthoring:
         old_spec: MmdModelAuthoringSpec,
         new_spec: MmdModelAuthoringSpec,
         replacement_shader: str | None = None,
-        *,
-        allow_material_edits: bool = False,
     ) -> MmdModelAuthoringSpec:
-        """Apply a validated material edit/reindex/delete plan to Maya bindings.
+        """Apply a validated material reindex/delete plan to Maya bindings.
 
         The pure material authoring layer must produce ``new_spec`` first.
         This method then updates survivor indices, remaps material-morph raw
@@ -918,11 +897,7 @@ class MayaMaterialAuthoring:
         root = self._require_root(model_root)
         self._require_model_spec(old_spec, "old_spec")
         self._require_model_spec(new_spec, "new_spec")
-        self._validate_material_spec_shape(
-            old_spec,
-            new_spec,
-            allow_material_edits=allow_material_edits,
-        )
+        self._validate_material_spec_shape(old_spec, new_spec)
 
         mutation_started = False
 
@@ -1004,9 +979,7 @@ class MayaMaterialAuthoring:
         try:
             for binding, material in new_by_binding.items():
                 prior = old_by_binding[binding]
-                if allow_material_edits and self._material_fields_changed(prior, material):
-                    self._write_material_attrs(binding, material)
-                elif material.index != prior.index:
+                if material.index != prior.index:
                     self._set_attr(
                         binding,
                         ATTR_MMD_MATERIAL_INDEX,
@@ -1223,7 +1196,7 @@ class MayaMaterialAuthoring:
         new_spec: MmdModelAuthoringSpec,
     ) -> tuple[int, int]:
         """Validate that exactly two adjacent material indices were swapped."""
-        self._validate_material_spec_shape(old_spec, new_spec, allow_material_edits=False)
+        self._validate_material_spec_shape(old_spec, new_spec)
         old_by_binding = self._material_bindings(old_spec)
         new_by_binding = self._material_bindings(new_spec)
         if set(old_by_binding) != set(new_by_binding):
@@ -1303,8 +1276,6 @@ class MayaMaterialAuthoring:
         self,
         old_spec: MmdModelAuthoringSpec,
         new_spec: MmdModelAuthoringSpec,
-        *,
-        allow_material_edits: bool = False,
     ) -> None:
         if old_spec.schema_version != new_spec.schema_version:
             raise MayaMaterialAuthoringError("material structural change cannot change schema version")
@@ -1324,7 +1295,7 @@ class MayaMaterialAuthoring:
             for field in ("index", "binding_identity"):
                 old_mapping.pop(field, None)
                 new_mapping.pop(field, None)
-            if not allow_material_edits and old_mapping != new_mapping:
+            if old_mapping != new_mapping:
                 raise MayaMaterialAuthoringError(
                     f"material binding {binding!r} changed fields beyond index"
                 )
@@ -1442,16 +1413,6 @@ class MayaMaterialAuthoring:
             )
             updates.append((self._canonical_node(str(binding)), payload))
         return updates
-
-    @staticmethod
-    def _material_fields_changed(old: MmdMaterialSpec, new: MmdMaterialSpec) -> bool:
-        """Return whether a material changed outside its explicit index."""
-        old_mapping = old.to_mapping()
-        new_mapping = new.to_mapping()
-        for field in ("index", "binding_identity"):
-            old_mapping.pop(field, None)
-            new_mapping.pop(field, None)
-        return old_mapping != new_mapping
 
     @staticmethod
     def _default_material_rebuilder(root: str) -> Any:

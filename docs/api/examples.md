@@ -1,6 +1,6 @@
 ---
 title: Python APIの使用例
-description: モデルとVMDの読み込み、骨の取得、Control Rig、書き出し、HumanIKのベイクをPythonで実行します。
+description: モデルとVMDの読み込み、骨の取得、材質・骨・モーフの編集、Control Rig、書き出し、HumanIKのベイクをPythonで実行します。
 ---
 
 [使う前に](/api)の準備を済ませ、ファイルのパスを変えて実行してください。各例は個別に実行できます。
@@ -43,6 +43,29 @@ if root is None:
 for bone in scene.get_model_skeleton(root)["bones"]:
     print(bone["index"], bone["name"], bone["joint"])
 ```
+
+## 材質・骨・モーフの値を変える
+
+シーンの最初のモデルを書き換えます。値は`dataclasses.replace`で写しを作って変え、`update_*`に渡します。MMD Editorの変更と同じように、取り消し（Undo）もできます。
+
+```python
+from dataclasses import replace
+
+from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
+from mmd_tools.services.scene_model_service import SceneModelService
+
+root = SceneModelService().list_mmd_models()[0]
+editor = build_maya_authoring_composition().coordinator
+model = editor.read_spec(root)
+
+material = editor.update_material(root, replace(model.materials[0], diffuse=(1.0, 0.8, 0.8, 1.0)))
+bone = next(bone for bone in model.bones if bone.name == "センター")
+bone = editor.update_bone(root, replace(bone, name_english="center"))
+morph = editor.update_morph(root, replace(model.morphs[0], name_english="first"))
+print(material.diffuse, bone.name_english, morph.name_english)
+```
+
+`read_spec`はモデル全体を読むので、大きなモデルでは1秒以上かかります。続けて変えるときは、返ってきた値を使い回します。同じ名前の骨やモーフがあるモデルでは、`index`で選びます。
 
 ## MMD Control Rigで編集してベイクする
 

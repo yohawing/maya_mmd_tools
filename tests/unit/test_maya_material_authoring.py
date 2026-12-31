@@ -446,7 +446,7 @@ def test_texture_index_preserves_slot_original_provenance_when_shader_path_is_re
     )
 
 
-def test_replace_material_updates_texture_graph_and_clears_shared_toon_provenance() -> None:
+def test_binding_patch_updates_texture_graph_and_clears_shared_toon_provenance() -> None:
     cmds = FakeCmdsAdapter()
     registry = FakeRegistry()
     rebuild_calls: list[str] = []
@@ -456,7 +456,6 @@ def test_replace_material_updates_texture_graph_and_clears_shared_toon_provenanc
         runtime_rebuilders={"material": lambda root: rebuild_calls.append(root)},
     )
     bound, shader, _ = authoring.create_material("|Model_root", _material())
-    old_spec = _authoring_spec((bound,))
     updated = replace(
         bound,
         texture_path=None,
@@ -466,9 +465,8 @@ def test_replace_material_updates_texture_graph_and_clears_shared_toon_provenanc
         toon_texture_path="stale/toon.png",
         resolved_toon_texture_path=r"C:\stale\toon.png",
     )
-    new_spec = _authoring_spec((updated,))
 
-    authoring.replace_material("|Model_root", old_spec, new_spec)
+    authoring.apply_material_binding_patch("|Model_root", bound, updated)
 
     assert not [node for node, node_type in cmds.types.items() if node_type == "file"]
     assert cmds.attrs[(shader, ATTR_MMD_TEXTURE_PATH)] == ""
@@ -478,7 +476,7 @@ def test_replace_material_updates_texture_graph_and_clears_shared_toon_provenanc
     assert rebuild_calls == ["|Model_root", "|Model_root"]
 
 
-def test_replace_material_preserves_matching_texture_table_indices() -> None:
+def test_binding_patch_preserves_matching_texture_table_indices() -> None:
     cmds = FakeCmdsAdapter()
     registry = FakeRegistry()
     authoring = _authoring(cmds, registry)
@@ -486,10 +484,10 @@ def test_replace_material_preserves_matching_texture_table_indices() -> None:
     bound, shader, _ = authoring.create_material("|Model_root", source)
     cmds.attrs[(shader, ATTR_MMD_TEXTURE_INDEX)] = 7
     cmds.attrs[(shader, ATTR_MMD_SPHERE_TEXTURE_INDEX)] = 8
-    old_spec = _authoring_spec((bound,))
-    new_spec = _authoring_spec((replace(bound, name="edited"),))
 
-    authoring.replace_material("|Model_root", old_spec, new_spec)
+    authoring.apply_material_binding_patch(
+        "|Model_root", bound, replace(bound, sphere_mode=(bound.sphere_mode + 1) % 3)
+    )
 
     assert cmds.attrs[(shader, ATTR_MMD_TEXTURE_INDEX)] == 7
     assert cmds.attrs[(shader, ATTR_MMD_SPHERE_TEXTURE_INDEX)] == 8

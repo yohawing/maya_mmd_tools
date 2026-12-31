@@ -5,7 +5,7 @@ from dataclasses import replace
 from typing import Protocol
 
 from mmd_tools.adapters import MayaCmdsAdapter
-from mmd_tools.core.bone_authoring import BoneResetPlan
+from mmd_tools.core.bone_authoring import BONE_VALUE_FLAG_MASK, BoneResetPlan
 from mmd_tools.core.model_authoring_spec import MmdBoneSpec
 from ...core.logger import get_logger
 from ...core.maya_attribute_utils import get_attribute
@@ -60,7 +60,7 @@ class BoneAuthoringCoordinator(Protocol):
 
     def read_bone_value(self, model_root: str, bone_index: int, binding: str) -> MmdBoneSpec: ...
 
-    def apply_bone_value_patch(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec: ...
+    def update_bone(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec: ...
 
     def replace_bone(
         self,
@@ -68,8 +68,6 @@ class BoneAuthoringCoordinator(Protocol):
         bone: MmdBoneSpec,
         world_position: Sequence[float],
     ) -> object: ...
-
-    def replace_bone_semantic(self, model_root: str, bone: MmdBoneSpec) -> object: ...
 
     def reindex_bones(self, model_root: str, ordered_indices: Sequence[int]) -> object: ...
 
@@ -476,7 +474,7 @@ class BonePresenter:
             return False
         if not all(
             callable(getattr(self.authoring_coordinator, method, None))
-            for method in ("read_spec", "replace_bone_semantic")
+            for method in ("read_spec", "read_bone_value", "update_bone")
         ):
             return False
         return all(
@@ -1132,7 +1130,11 @@ class BonePresenter:
         self.view.ik_links_table.setCurrentCell(new_row, 0)
 
     def apply_changes(self):
-        """Apply selected value edits narrowly; keep structural edits on full route."""
+        """Send the form to the coordinator as one bone.
+
+        Reference fields need the whole spec to resolve names, so they are
+        rebuilt only when the user edited them.
+        """
         if not self.current_bone or not self.maya_adapter.object_exists(self.current_bone):
             return
 
@@ -1140,53 +1142,28 @@ class BonePresenter:
             root = self._authoring_root()
             if root is None or type(self.current_bone_index) is not int:
                 return
-            selected_reader = getattr(self.authoring_coordinator, "read_bone_value", None)
-            selected_writer = getattr(self.authoring_coordinator, "apply_bone_value_patch", None)
-            if callable(selected_reader) and callable(selected_writer):
-                existing = selected_reader(root, self.current_bone_index, self.current_bone)
-                if not isinstance(existing, MmdBoneSpec):
-                    existing = None
-            if callable(selected_reader) and callable(selected_writer) and isinstance(existing, MmdBoneSpec):
-                ui_flags = self._calculate_bone_flags(existing.flags)
-                structural_mask = int(
-                    PmxBoneFlag.CONNECT_BONE
-                    | PmxBoneFlag.IK
-                    | PmxBoneFlag.LOCAL
-                    | PmxBoneFlag.GRANT_PARENT_ROTATE
-                    | PmxBoneFlag.GRANT_PARENT_MOVE
-                    | PmxBoneFlag.EXTERNAL_PARENT_DEFORM
+            structural_state = self._structural_ui_state(self.bone_data.get("flags", 0))
+            if structural_state == self.bone_data.get("structural"):
+                existing = self.authoring_coordinator.read_bone_value(
+                    root, self.current_bone_index, self.current_bone
                 )
-                value_mask = int(
-                    PmxBoneFlag.ROTATABLE
-                    | PmxBoneFlag.MOVABLE
-                    | PmxBoneFlag.DISPLAY
-                    | PmxBoneFlag.OPERATABLE
-                    | PmxBoneFlag.AXIS_FIXED
-                    | PmxBoneFlag.LOCAL_AXIS
-                    | PmxBoneFlag.DEFORM_AFTER_PHYSICS
+                ui_flags = int(self._calculate_bone_flags(existing.flags))
+                flags = (existing.flags & ~BONE_VALUE_FLAG_MASK) | (ui_flags & BONE_VALUE_FLAG_MASK)
+                replacement = replace(
+                    existing,
+                    name=self.view.bone_name_jp_edit.text(),
+                    name_english=self.view.bone_name_en_edit.text(),
+                    transform_layer=self.view.deform_layer_spin.value(),
+                    flags=flags,
+                    **self._axis_fields_from_view(flags, existing),
                 )
-                structural_changed = (
-                    (int(existing.flags) ^ int(ui_flags)) & structural_mask
-                ) or (
-                    (int(existing.flags) ^ int(ui_flags)) & ~(structural_mask | value_mask)
-                ) or self._structural_ui_state() != self.bone_data.get("structural")
-                if not structural_changed:
-                    flags = (int(existing.flags) & ~value_mask) | (int(ui_flags) & value_mask)
-                    replacement = replace(
-                        existing,
-                        name=self.view.bone_name_jp_edit.text(),
-                        name_english=self.view.bone_name_en_edit.text(),
-                        transform_layer=self.view.deform_layer_spin.value(),
-                        flags=flags,
-                        **self._axis_fields_from_view(flags, existing),
-                    )
-                    result = selected_writer(root, replacement)
-                    self._update_selected_row_after_patch(result)
-                    logger.info("Applied narrow value changes to bone '%s'", self.current_bone)
-                    self.app_state.emit_status(
-                        tr_message_format("bone_changes_applied", bone=self.current_bone)
-                    )
-                    return
+                result = self.authoring_coordinator.update_bone(root, replacement)
+                self._update_selected_row_after_patch(result)
+                logger.info("Applied value changes to bone '%s'", self.current_bone)
+                self.app_state.emit_status(
+                    tr_message_format("bone_changes_applied", bone=self.current_bone)
+                )
+                return
 
             spec = self.authoring_coordinator.read_spec(root)
             existing = next(
@@ -1300,7 +1277,7 @@ class BonePresenter:
                 ik_limit_radian=ik_limit_radian,
                 ik_links=ik_links,
             )
-            self.authoring_coordinator.replace_bone_semantic(root, replacement)
+            self.authoring_coordinator.update_bone(root, replacement)
             self.load_bones()
 
             logger.info(f"Applied changes to bone '{self.current_bone}'")

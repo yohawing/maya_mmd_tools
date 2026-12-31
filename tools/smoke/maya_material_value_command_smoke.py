@@ -110,7 +110,7 @@ current = coordinator.read_material_value(root, 0, shader)
 # One exact N8 semantic/Undo/Redo witness through the forced native path.
 os.environ["MMD_AUTHORING_MATERIAL_VALUE_MODE"] = "native"
 target = variant(current, FIELDS[-1][1], 1)
-actual = coordinator.apply_material_value_patch(root, target)
+actual = coordinator.update_material(root, target)
 assert equal(actual, target)
 assert equal(coordinator.read_material_value(root, 0, shader), target)
 cmds.undo()
@@ -122,7 +122,7 @@ current = coordinator.read_material_value(root, 0, shader)
 # Japanese text must survive the write and Undo on a non-UTF-8 Windows code page.
 for name in ("\u984f", "\u8868\u60c5\u30bd\u80fd\u2460\u2661"):
     renamed = replace(current, name=name)
-    assert equal(coordinator.apply_material_value_patch(root, renamed), renamed)
+    assert equal(coordinator.update_material(root, renamed), renamed)
     cmds.undo()
     assert equal(coordinator.read_material_value(root, 0, shader), current)
     cmds.redo()
@@ -197,7 +197,7 @@ cmds.removeMultiInstance(duplicate_member, b=True)
 cmds.undoInfo(stateWithoutFlush=False)
 disabled_preimage = coordinator.read_material_value(root, 0, shader)
 try:
-    coordinator.apply_material_value_patch(
+    coordinator.update_material(
         root, replace(disabled_preimage, name_english="must-not-write")
     )
 except Exception as error:
@@ -282,7 +282,7 @@ for label, fields in FIELDS:
             before = state
             after = variant(before, fields, phase_offset + index)
             started = time.perf_counter_ns()
-            state = coordinator.apply_material_value_patch(root, after)
+            state = coordinator.update_material(root, after)
             samples.append(time.perf_counter_ns() - started)
             assert equal(coordinator.read_material_value(root, 0, shader), after)
             cmds.undo()
@@ -297,7 +297,7 @@ for label, fields in FIELDS:
         recorder = MayaCommandRecorder(cmds)
         recorder.install()
         recorder.begin()
-        state = coordinator.apply_material_value_patch(root, variant(state, fields, phase_offset + 10))
+        state = coordinator.update_material(root, variant(state, fields, phase_offset + 10))
         calls[mode] = recorder.end()["maya_call_count"]
         recorder.restore()
     improved = (

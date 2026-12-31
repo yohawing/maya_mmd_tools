@@ -43,7 +43,7 @@ BONE_VALUE_FIELDS = frozenset(
     }
 )
 
-_BONE_VALUE_FLAG_MASK = int(
+BONE_VALUE_FLAG_MASK = int(
     PmxBoneFlag.ROTATABLE
     | PmxBoneFlag.MOVABLE
     | PmxBoneFlag.DISPLAY
@@ -76,7 +76,7 @@ def classify_bone_change(old: MmdBoneSpec, new: MmdBoneSpec) -> str:
         return "noop"
     if "flags" in changed:
         changed_bits = int(old.flags) ^ int(new.flags)
-        if changed_bits & ~_BONE_VALUE_FLAG_MASK:
+        if changed_bits & ~BONE_VALUE_FLAG_MASK:
             return "structural"
         changed.remove("flags")
     return "value" if changed.issubset(BONE_VALUE_FIELDS) else "structural"
@@ -409,6 +409,18 @@ def replace_bone(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuth
         raise BoneAuthoringError(str(exc)) from None
 
 
+def keep_bone_rest_and_tail(existing: MmdBoneSpec, bone: MmdBoneSpec) -> MmdBoneSpec:
+    """Return ``bone`` with the rest position and tail of ``existing``."""
+    connect = int(PmxBoneFlag.CONNECT_BONE)
+    return replace(
+        bone,
+        rest_position=existing.rest_position,
+        flags=(int(bone.flags) & ~connect) | (int(existing.flags) & connect),
+        connect_bone_index=existing.connect_bone_index,
+        tail_offset=existing.tail_offset,
+    )
+
+
 def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> MmdModelAuthoringSpec:
     """Replace editable bone semantics while preserving PMX-derived fields.
 
@@ -423,16 +435,7 @@ def replace_bone_semantic(spec: MmdModelAuthoringSpec, bone: MmdBoneSpec) -> Mmd
         existing = next((item for item in spec.bones if item.index == bone.index), None)
         if existing is None:
             _fail(f"unknown bone index {bone.index}")
-        derived_flags = int(bone.flags) & ~int(PmxBoneFlag.CONNECT_BONE)
-        preserved_flags = int(existing.flags) & int(PmxBoneFlag.CONNECT_BONE)
-        preserved = replace(
-            bone,
-            rest_position=existing.rest_position,
-            flags=derived_flags | preserved_flags,
-            connect_bone_index=existing.connect_bone_index,
-            tail_offset=existing.tail_offset,
-        )
-        return replace_bone(spec, preserved)
+        return replace_bone(spec, keep_bone_rest_and_tail(existing, bone))
     except BoneAuthoringError:
         raise
     except Exception as exc:
@@ -652,7 +655,9 @@ def make_bone_reset_plan(
 __all__ = [
     "BoneAuthoringError",
     "BONE_VALUE_FIELDS",
+    "BONE_VALUE_FLAG_MASK",
     "classify_bone_change",
+    "keep_bone_rest_and_tail",
     "register_bone",
     "replace_bone",
     "replace_bone_semantic",

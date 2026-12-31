@@ -36,8 +36,16 @@ class _Coordinator:
     def create_morph(self, *args):
         self.calls.append(("create", args))
 
-    def replace_morph(self, *args):
-        self.calls.append(("replace", args))
+    def read_morph_value(self, _root, index, binding):
+        return next(
+            morph
+            for morph in self.spec.morphs
+            if (morph.index, morph.binding_identity) == (index, binding)
+        )
+
+    def update_morph(self, *args):
+        self.calls.append(("update", args))
+        return args[1]
 
     def replace_morph_offsets(self, *args):
         self.calls.append(("offsets", args))
@@ -135,7 +143,7 @@ def test_injected_coordinator_enables_semantic_controls_and_metadata_replace():
 
     assert view.authoring_enabled == (True, "")
     operation, args = coordinator.calls[-1]
-    assert operation == "replace"
+    assert operation == "update"
     assert args[0] == "|Model"
     assert args[1].name == "更新"
     assert args[1].panel == 2

@@ -220,7 +220,7 @@ class MmdModelSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 @dataclass(frozen=True)
 class MmdMaterialSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """Semantic PMX material data, independent of Maya shader nodes."""
+    """PMX material values. ``binding_identity`` is the Maya material; copy with ``dataclasses.replace``."""
 
     name: str
     name_english: str = ""
@@ -324,7 +324,7 @@ class MmdMaterialSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 @dataclass(frozen=True)
 class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """Semantic PMX bone definition and its optional Maya binding identity."""
+    """PMX bone values. ``binding_identity`` is the joint; copy with ``dataclasses.replace``."""
 
     name: str
     name_english: str = ""
@@ -416,11 +416,10 @@ class MmdBoneSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 @dataclass(frozen=True)
 class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """PMX morph definition with immutable offsets-shaped writer payload.
+    """PMX morph values. ``binding_identity`` is the Maya node; copy with ``dataclasses.replace``."""
 
-    Vertex offsets are transient scene-read/export values sourced from the
-    owned blendShape target; they are not persisted as a second JSON copy.
-    """
+    # Vertex offsets are transient scene-read/export values sourced from the
+    # owned blendShape target; they are not persisted as a second JSON copy.
 
     name: str
     name_english: str = ""
@@ -488,7 +487,7 @@ class MmdMorphSpec(metaclass=_ReloadCompatibleSpecMeta):
 
 @dataclass(frozen=True)
 class MmdModelAuthoringSpec(metaclass=_ReloadCompatibleSpecMeta):
-    """Core immutable semantic authoring payload for one MMD model."""
+    """Read-only MMD data of one model."""
 
     model: MmdModelSpec
     bones: tuple[MmdBoneSpec, ...] = ()
