@@ -609,8 +609,8 @@ class ImportExportPresenter(QObject):
             root_node = None
             if not is_vmd:
                 self.app_state.refresh_model_list()
-                self.app_state.current_model_root = result.root
-                root_node = result.root.rsplit("|", 1)[-1]
+                self.app_state.current_model_root = result.model_root
+                root_node = result.model_root.rsplit("|", 1)[-1]
             self.app_state.emit_progress(100)
             if is_vmd:
                 self.view.add_vmd_path_to_history(file_path)
@@ -642,7 +642,7 @@ class ImportExportPresenter(QObject):
                 if not is_vmd:
                     self._maybe_show_texture_issue_dialog(result.profile, file_path)
             if not is_vmd:
-                self._maybe_show_model_readme(result.root, file_path)
+                self._maybe_show_model_readme(result.model_root, file_path)
         except Exception as e:
             logger.error(f"Import failed: {e}", exc_info=True)
             self.app_state.emit_status(tr_message_format("import_error", error=str(e)))

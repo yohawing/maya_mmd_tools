@@ -207,7 +207,7 @@ def probe(config_path, phase):
             options = SettingsService().build_pmx_import_options()
             options.update(import_physics=False, separate_meshes_by_material=bool(config.get("split", False)))
             options.update(config.get("options", {}))
-            root = import_model(config["model"], **options).root
+            root = import_model(config["model"], **options).model_root
             controller = (cmds.listConnections(root + ".mmd_morph_controller", source=True, destination=False) or [])[0]
             pmx = parse_pmx_file(config["model"])
             index = next(i for i, morph in enumerate(pmx.morphs) if int(morph.morph_type) == 1 and morph.offsets)

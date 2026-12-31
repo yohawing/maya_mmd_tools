@@ -530,7 +530,7 @@ class TestVmdSceneCollector(MayaTestBase):
                 # Bake Timeline deliberately discards imported raw bone keys;
                 # this integration fixture explicitly accepts that loss.
                 "ack_warnings": True,
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
         )
 
@@ -579,7 +579,7 @@ class TestVmdSceneCollector(MayaTestBase):
                 "current_model_root": fresh_root,
                 "export_strategy": "bake_timeline",
                 "frame_range": frame_range,
-                "bake_timeline_exact_run_reduction": False,
+                "reduce_constant_keys": False,
             },
         )
         collected_by_key = {

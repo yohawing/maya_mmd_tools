@@ -11,8 +11,8 @@ from tests.common.gui_test_base import GuiTestBase, requires_gui
 from mmd_tools.ui.qt_compat import QApplication, QtCore
 from mmd_tools.ui.presenters.export_presenter import ExportPresenter
 from mmd_tools.ui.tabs.export_tab import ExportTab
-from mmd_tools.services.export_workflow_service import (
-    ExportWorkflowResult,
+from mmd_tools.io.exporter import (
+    ExportResult,
     STATE_SUCCEEDED,
 )
 from mmd_tools.validation.export_validator import (
@@ -84,12 +84,12 @@ class _PaneSwitchWorkflow:
         self.report = report
         self._switch_pane = switch_pane
 
-    def execute(self, request, *, warning_callback=None, progress_callback=None, cancel_requested=None):
+    def export(self, request, *, warning_callback=None, stage_callback=None, cancel_requested=None):
         del request, warning_callback, cancel_requested
         self._switch_pane()
-        if progress_callback is not None:
-            progress_callback("report_ready")
-        return ExportWorkflowResult(
+        if stage_callback is not None:
+            stage_callback("report_ready")
+        return ExportResult(
             STATE_SUCCEEDED,
             self.report,
             {"output_path": "bake-timeline-warning.vmd"},
@@ -161,7 +161,7 @@ class TestExportTabGUI(GuiTestBase):
             tab.frame_end_spin.setValue(42)
             request = tab.build_request("model_ROOT")
             self.assertEqual(request.export_format, "vmd")
-            self.assertEqual(request.current_model_root, "model_ROOT")
+            self.assertEqual(request.model_root, "model_ROOT")
             self.assertEqual(request.export_strategy, VMD_EXPORT_BAKE_TIMELINE)
             self.assertEqual(request.export_target, "character")
             self.assertTrue(tab.bake_export_check.isChecked())
@@ -174,8 +174,8 @@ class TestExportTabGUI(GuiTestBase):
                 camera_request.export_strategy,
                 VMD_EXPORT_BAKE_TIMELINE,
             )
-            self.assertFalse(camera_request.require_target)
-            self.assertIsNone(camera_request.current_model_root)
+            self.assertFalse(camera_request.require_model)
+            self.assertIsNone(camera_request.model_root)
             tab.strategy_combo.setCurrentIndex(
                 tab.strategy_combo.findData(VMD_EXPORT_PRESERVE_KEYS)
             )
@@ -389,7 +389,7 @@ class TestExportTabGUI(GuiTestBase):
                 self.assertEqual(tab.state_label.text(), label)
 
             tab.set_result(
-                ExportWorkflowResult(
+                ExportResult(
                     STATE_SUCCEEDED,
                     ExportValidationReport("pmx", ()),
                     {},

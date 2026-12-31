@@ -104,7 +104,7 @@ def _observe_import(presenter, name, observations):
             raise
         entry["result"] = {
             "outcome": "partial" if result.warnings else "success",
-            "rootNode": result.root,
+            "rootNode": result.model_root,
             "warnings": _json_safe(result.warnings),
         }
         return result

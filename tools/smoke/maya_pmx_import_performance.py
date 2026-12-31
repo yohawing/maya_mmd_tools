@@ -171,7 +171,7 @@ def probe(config_path):
                     kwargs = {"progress_callback": update_progress} if window is not None else {}
                     result = import_model(case["model"], **options, **kwargs)
                     elapsed = time.perf_counter() - started
-                    root, profile = result.root, result.profile
+                    root, profile = result.model_root, result.profile
                     assert cmds.objExists(root)
                     graph = profile["material_morph_runtime"]
                     assert graph["success"], graph.get("skipped")

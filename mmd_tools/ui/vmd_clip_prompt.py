@@ -54,7 +54,7 @@ def route_vmd(path, options):
     """Return normal, clip or cancel. Only interactive callers opt into this route."""
     if not cmds.ls(type="timeEditorInterpolator"):
         return "normal"
-    root = options.get("target_model")
+    root = options.get("model_root")
     data = VmdData().parse_file(str(path))
     if data.bone_frames or data.morph_frames:
         targets = list(SceneModelService(cmds_module=cmds).list_mmd_models())
@@ -80,9 +80,9 @@ def route_vmd(path, options):
         if not accepted:
             return "cancel"
     if root:
-        if root != options.get("target_model"):
+        if root != options.get("model_root"):
             options.pop("pmx_path", None)
-        options["target_model"] = root
+        options["model_root"] = root
     if not editor.is_time_editor_driven(root):
         return "normal"
     editor.import_vmd_clip(root, data, str(path), options)

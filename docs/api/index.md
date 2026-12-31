@@ -33,7 +33,7 @@ cmds.loadPlugin(str(root / "plug-ins" / "mmd_tools_plugin.py"))
 from mmd_tools.io import import_model, import_vmd
 
 model = import_model("C:/work/model.pmx", scale=0.1)
-import_vmd("C:/work/motion.vmd", model.root, motion_scale=0.1)
+import_vmd("C:/work/motion.vmd", model.model_root, motion_scale=0.1)
 ```
 
 ## 知っておくこと

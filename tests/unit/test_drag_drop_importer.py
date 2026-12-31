@@ -34,7 +34,7 @@ class _FakeSettingsService:
     def build_vmd_import_options(self, target_model=None):
         self.vmd_calls.append(target_model)
         options = dict(self.vmd_options)
-        options["target_model"] = target_model
+        options["model_root"] = target_model
         return options
 
 
@@ -137,7 +137,7 @@ class TestDragDropImporter(unittest.TestCase):
         )
         self.assertEqual(calls[1][0], "motion.vmd")
         self.assertEqual(calls[1][1]["kind"], "vmd")
-        self.assertEqual(calls[1][1]["target_model"], "|model_root")
+        self.assertEqual(calls[1][1]["model_root"], "|model_root")
         self.assertEqual(calls[1][1]["pmx_path"], str(model))
 
     @patch.object(drag_drop_importer, "_display_info")
@@ -308,7 +308,7 @@ class TestDragDropImporter(unittest.TestCase):
         self.assertTrue(result)
         importer.assert_called_once()
         self.assertEqual(importer.call_args.args[0], str(motion))
-        self.assertEqual(importer.call_args.kwargs, {"kind": "vmd", "target_model": "|selected_model"})
+        self.assertEqual(importer.call_args.kwargs, {"kind": "vmd", "model_root": "|selected_model"})
 
     @patch.object(drag_drop_importer, "_selected_model_root", return_value="|selected_model")
     @patch.object(drag_drop_importer, "_display_warning")

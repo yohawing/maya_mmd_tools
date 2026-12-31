@@ -388,7 +388,7 @@ def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
         vmd_data: Parsed ``VmdData``. Frames the clip does not take (light,
             shadow, and camera for a model clip) are cleared.
         vmd_path: Source VMD path (used for the clip name and by the importer).
-        options: VMD import options (``pmx_path``, ``vmd_fps``, ...).
+        options: VMD import options (``pmx_path``, ``scene_fps``, ...).
         name: Optional clip name; defaults to the ASCII form of the file name.
         start: Optional clip start time; defaults to the end of the previous clip sharing channels
             (morph-only VMDs: their own morph track) or the first key.

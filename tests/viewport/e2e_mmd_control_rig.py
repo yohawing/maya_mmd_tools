@@ -901,7 +901,7 @@ def run_e2e_check(
         "createOnImport": {
             "requested": bool(create_on_import),
             "options": {
-                "create_mmd_control_rig": bool(create_on_import),
+                "use_mmd_control_rig": bool(create_on_import),
                 "bake_mode": False,
                 "clear_existing_motion": bool(create_on_import),
             },
@@ -1113,7 +1113,7 @@ def run_e2e_check(
         if create_on_import:
             vmd_options.update(
                 {
-                    "create_mmd_control_rig": True,
+                    "use_mmd_control_rig": True,
                     "bake_mode": False,
                     "clear_existing_motion": True,
                     "profile": vmd_profile,
@@ -1546,9 +1546,9 @@ def run_e2e_check(
         from mmd_tools.adapters.maya_vmd_prepare_backend import (
             create_maya_bake_timeline_vmd_action,
         )
-        from mmd_tools.services.export_workflow_service import (
-            ExportWorkflowRequest,
-            ExportWorkflowService,
+        from mmd_tools.io.exporter import (
+            ExportRequest,
+            Exporter,
         )
 
         auto_output = Path(exported_vmd_path).with_suffix(".auto_bake.vmd")
@@ -1825,7 +1825,7 @@ def run_e2e_check(
             }
         try:
             auto_action = create_maya_bake_timeline_vmd_action()
-            auto_service = ExportWorkflowService(vmd_action=auto_action)
+            auto_service = Exporter(vmd_action=auto_action)
             auto_gate["exportOperation"] = {"oneShot": True}
 
             post_preview_center_value = (
@@ -1886,11 +1886,11 @@ def run_e2e_check(
                         "automatic Bake Timeline changed an unrelated animation layer"
                     )
 
-            published = auto_service.execute(
-                ExportWorkflowRequest(
+            published = auto_service.export(
+                ExportRequest(
                     str(auto_output),
                     export_format="vmd",
-                    current_model_root=root,
+                    model_root=root,
                     frame_range=timeline_range,
                 ),
                 warning_callback=lambda warning_report: _approve_one_shot_export_warnings(

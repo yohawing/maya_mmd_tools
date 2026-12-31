@@ -153,9 +153,9 @@ def _fixture_emitter(stable_code):
         "OWNERSHIP_CONFLICT": "scene_preflight.run",
         "ROUTE_UNRESOLVED": "vmd_scene_collector",
         "EXPORT_OPTIONS_INVALID": "scene_preflight.run",
-        "COLLECTION_FAILED": "export_workflow_service",
+        "COLLECTION_FAILED": "exporter",
         "STALE_STATE": "export_model_action",
-        "OUTPUT_WRITE_FAILED": "export_workflow_service",
+        "OUTPUT_WRITE_FAILED": "exporter",
         "OUTPUT_VERIFY_FAILED": "output_verifier",
         "EXTERNAL_TOOL_FAILED": "mmd_anim_verifier",
         "INTERNAL_ERROR": "export_presenter",
@@ -270,7 +270,7 @@ class ValidationReportV2Tests(unittest.TestCase):
         sources.extend((root / "mmd_tools" / "actions").glob("*.py"))
         sources.extend(
             (
-                root / "mmd_tools" / "services" / "export_workflow_service.py",
+                root / "mmd_tools" / "io" / "exporter.py",
                 root / "mmd_tools" / "converters" / "authoring_export_bridge.py",
                 root / "mmd_tools" / "ui" / "presenters" / "export_presenter.py",
             )

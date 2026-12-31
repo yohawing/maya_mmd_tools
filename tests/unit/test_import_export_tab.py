@@ -142,7 +142,7 @@ class TestExportTabOutputPathResolution(unittest.TestCase):
         request = page.build_request(None)
 
         self.assertEqual(request.export_target, "camera+light")
-        self.assertFalse(request.require_target)
+        self.assertFalse(request.require_model)
 
     def test_relative_model_and_motion_requests_use_set_project_root(self):
         with TemporaryDirectory() as directory:

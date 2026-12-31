@@ -442,7 +442,7 @@ def _fresh_eye_import_parity(
             "pmx_path": str(model_path),
             "bake_mode": False,
             "clear_existing_motion": True,
-            "create_mmd_control_rig": False,
+            "use_mmd_control_rig": False,
         },
     )
     if not imported:
@@ -539,9 +539,9 @@ def _run_eye_ctrl_oracle_at_30fps(
     from mmd_tools.adapters.maya_vmd_prepare_backend import (
         create_maya_bake_timeline_vmd_action,
     )
-    from mmd_tools.services.export_workflow_service import (
-        ExportWorkflowRequest,
-        ExportWorkflowService,
+    from mmd_tools.io.exporter import (
+        ExportRequest,
+        Exporter,
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -689,15 +689,15 @@ def _run_eye_ctrl_oracle_at_30fps(
             return True
 
         progress = []
-        published = ExportWorkflowService(
+        published = Exporter(
             vmd_action=create_maya_bake_timeline_vmd_action()
-        ).execute(
-            ExportWorkflowRequest(
+        ).export(
+            ExportRequest(
                 str(output_path),
                 export_format="vmd",
                 export_strategy="bake_timeline",
-                current_model_root=root,
-                require_target=True,
+                model_root=root,
+                require_model=True,
                 frame_range=(0.0, 10.0),
             ),
             warning_callback=approve_warnings,

@@ -144,7 +144,7 @@ def _probe_steps(output, plugin, split=False, textured=False):
         options = SettingsService().build_pmx_import_options()
         assert not SettingsService().is_development_mode()
         report["importOptions"] = options
-        root = import_model(str(model), **options).root
+        root = import_model(str(model), **options).model_root
         assert original_panels == {p: cmds.modelEditor(p, q=True, rendererOverrideName=True) for p in panels}
         proxies = cmds.listRelatives(root, ad=True, type="mmdRenderShape", fullPath=True)
         assert len(proxies) == (2 if split else 1), proxies

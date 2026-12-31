@@ -1045,7 +1045,7 @@ class TestControlRigArmIk(MayaTestBase):
     def test_export_keeps_active_arm_ik_motion(self):
         from mmd_tools.adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
         from mmd_tools.io.mmd_importer import import_mmd_file
-        from mmd_tools.services.export_workflow_service import ExportWorkflowRequest, ExportWorkflowService
+        from mmd_tools.io.exporter import ExportRequest, Exporter
 
         for keyed in (False, True):
             with self.subTest(keyed=keyed):
@@ -1065,8 +1065,8 @@ class TestControlRigArmIk(MayaTestBase):
                     expected[frame] = arm_pose(joints)
                 names = [cmds.getAttr(joint + ".mmd_bone_name") for joint in joints]
                 output = self.get_temp_filename("arm_ik_live_%d.vmd" % keyed)
-                result = ExportWorkflowService(vmd_action=create_maya_bake_timeline_vmd_action()).execute(
-                    ExportWorkflowRequest(output, current_model_root=root, frame_range=(1, 10)),
+                result = Exporter(vmd_action=create_maya_bake_timeline_vmd_action()).export(
+                    ExportRequest(output, model_root=root, frame_range=(1, 10)),
                     warning_callback=lambda _report: True,
                 )
                 self.assertTrue(result.succeeded, result.error)

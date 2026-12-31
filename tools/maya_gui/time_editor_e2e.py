@@ -71,7 +71,7 @@ def _import_tab(root):
     build = service.build_vmd_import_options
     # Pin the import settings in memory; the user's optionVars stay untouched.
     service.build_vmd_import_options = lambda target_model=None: dict(
-        build(target_model), vmd_fps=30, motion_scale=1.0, bake_mode=False, create_mmd_control_rig=False,
+        build(target_model), scene_fps=30, motion_scale=1.0, bake_mode=False, use_mmd_control_rig=False,
         use_animation_layers=False, clear_existing_motion=False)
     statuses = []
     app_state = SimpleNamespace(current_model_root=root, scene_model_service=None, available_models=None,

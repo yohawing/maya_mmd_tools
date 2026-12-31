@@ -303,10 +303,10 @@ class VmdConverter:
         progress_callback: Optional[Callable[[int], None]] = None,
         use_native_physics_bake: bool = False,
         target_model: str = None,
-        create_mmd_control_rig: bool = False,
+        use_mmd_control_rig: bool = False,
         reduce_bake_keys: bool = False,
         reduce_translate_tolerance: float = 5.0e-4,
-        reduce_rotate_tolerance: float = 1.0e-4,
+        reduce_rotate_tolerance_radians: float = 1.0e-4,
         reduce_morph_tolerance: float = 1.0e-3,
     ) -> VmdImportContext:
         """Return import-run state for convert() dispatch and split helpers."""
@@ -324,11 +324,11 @@ class VmdConverter:
             progress_callback=progress_callback,
             import_camera_animation=bool(self.import_camera_animation),
             import_light_animation=bool(self.import_light_animation),
-            create_mmd_control_rig=bool(create_mmd_control_rig),
+            use_mmd_control_rig=bool(use_mmd_control_rig),
             use_native_physics_bake=bool(use_native_physics_bake),
             reduce_bake_keys=bool(reduce_bake_keys),
             reduce_translate_tolerance=float(reduce_translate_tolerance),
-            reduce_rotate_tolerance=float(reduce_rotate_tolerance),
+            reduce_rotate_tolerance_radians=float(reduce_rotate_tolerance_radians),
             reduce_morph_tolerance=float(reduce_morph_tolerance),
         )
 
@@ -521,10 +521,10 @@ class VmdConverter:
         use_native_physics_bake: bool = False,
         target_model: str = None,
         scene_animation_only: bool = False,
-        create_mmd_control_rig: bool = False,
+        use_mmd_control_rig: bool = False,
         reduce_bake_keys: bool = False,
         reduce_translate_tolerance: float = 5.0e-4,
-        reduce_rotate_tolerance: float = 1.0e-4,
+        reduce_rotate_tolerance_radians: float = 1.0e-4,
         reduce_morph_tolerance: float = 1.0e-3,
     ) -> bool:
         """VMDデータをMayaアニメーションに変換
@@ -541,7 +541,7 @@ class VmdConverter:
             layer_name: アニメーションレイヤー名
             bake_mode: True の場合は live rig ではなく runtime final-pose bake を優先する
             clear_existing_motion: True の場合は既存の VMD motion keys/layer を削除してから読み込む
-            create_mmd_control_rig: True の場合は MMD Control Rig を animation owner にして直接キーを作る
+            use_mmd_control_rig: True の場合は MMD Control Rig を animation owner にして直接キーを作る
             vmd_bytes: 生の VMD バイナリ（runtime bake で使用）
             pmx_bytes: 生の PMX バイナリ（runtime bake で使用）
             pmx_path: PMX ファイルパス（pmx_bytes がない場合に読み込みに使用）
@@ -551,7 +551,7 @@ class VmdConverter:
                 （デフォルト OFF。feature 不足や失敗時は既存 runtime batch へ fallback）
             reduce_bake_keys: True かつ bake_mode のとき runtime pose reduction を試行する
                 （デフォルト OFF。失敗時は dense fallback せず False を返す）
-            reduce_translate_tolerance / reduce_rotate_tolerance / reduce_morph_tolerance: scalar tolerances
+            reduce_translate_tolerance / reduce_rotate_tolerance_radians / reduce_morph_tolerance: scalar tolerances
 
         Returns:
             変換が成功した場合True、失敗した場合False
@@ -581,7 +581,7 @@ class VmdConverter:
             return False
         self._reuse_cleared_anim_layer = False
         self._cleared_anim_layer_position = None
-        if create_mmd_control_rig and bake_mode:
+        if use_mmd_control_rig and bake_mode:
             self._record_profile_warning(
                 profile,
                 {
@@ -630,10 +630,10 @@ class VmdConverter:
                 target_namespace=target_namespace,
                 target_model=target_model,
                 bake_mode=bake_mode,
-                create_mmd_control_rig=create_mmd_control_rig,
+                use_mmd_control_rig=use_mmd_control_rig,
                 profile=profile,
             )
-            if create_mmd_control_rig:
+            if use_mmd_control_rig:
                 control_rig_transaction = self._prepare_mmd_control_rig_import(
                     target_model,
                     profile,
@@ -667,9 +667,9 @@ class VmdConverter:
             use_native_physics_bake=use_native_physics_bake,
             reduce_bake_keys=reduce_bake_keys,
             reduce_translate_tolerance=reduce_translate_tolerance,
-            reduce_rotate_tolerance=reduce_rotate_tolerance,
+            reduce_rotate_tolerance_radians=reduce_rotate_tolerance_radians,
             reduce_morph_tolerance=reduce_morph_tolerance,
-            create_mmd_control_rig=bool(create_mmd_control_rig),
+            use_mmd_control_rig=bool(use_mmd_control_rig),
         )
 
         def _emit_progress(value: int) -> None:
@@ -756,7 +756,7 @@ class VmdConverter:
             use_animation_layers_for_import = (
                 self.use_animation_layers
                 and not import_context.bake_mode
-                and not (import_context.create_mmd_control_rig and import_context.clear_existing_motion)
+                and not (import_context.use_mmd_control_rig and import_context.clear_existing_motion)
             )
 
             # Names are user-editable. Match only the layer created by this
@@ -817,7 +817,7 @@ class VmdConverter:
 
             runtime_success = False
             runtime_bake_available = (
-                not import_context.create_mmd_control_rig
+                not import_context.use_mmd_control_rig
                 and self._should_use_mmd_runtime_bake(
                     vmd_bytes,
                     pmx_bytes,
@@ -830,7 +830,7 @@ class VmdConverter:
                 scene_animation_only=False,
                 target_model=import_context.target_model,
                 bake_mode=import_context.bake_mode,
-                create_mmd_control_rig=import_context.create_mmd_control_rig,
+                use_mmd_control_rig=import_context.use_mmd_control_rig,
                 runtime_bake_available=runtime_bake_available,
                 registered_sparse_available=registered_sparse_frames is not None,
             )
@@ -848,7 +848,7 @@ class VmdConverter:
                     ),
                     reduce_bake_keys=bool(import_context.bake_mode and import_context.reduce_bake_keys),
                     reduce_translate_tolerance=import_context.reduce_translate_tolerance,
-                    reduce_rotate_tolerance=import_context.reduce_rotate_tolerance,
+                    reduce_rotate_tolerance_radians=import_context.reduce_rotate_tolerance_radians,
                     reduce_morph_tolerance=import_context.reduce_morph_tolerance,
                     profile=import_context.profile,
                     target_model=import_context.target_model,
@@ -861,7 +861,7 @@ class VmdConverter:
                         self.logger.error(
                             "Runtime reduction failed; legacy fallback was not attempted"
                         )
-                        if import_context.create_mmd_control_rig:
+                        if import_context.use_mmd_control_rig:
                             failure = MMDImportException(
                                 "MMD Control Rig runtime reduction failed",
                                 reason_code="control_rig_import_runtime_failed",
@@ -890,7 +890,7 @@ class VmdConverter:
 
             if not runtime_success:
                 # --- レガシーパス（従来の変換） ---
-                if import_context.create_mmd_control_rig:
+                if import_context.use_mmd_control_rig:
                     self._apply_mmd_control_rig_ik_enabled_animation(
                         import_context.vmd_data,
                         target_model=import_context.target_model,
@@ -909,7 +909,7 @@ class VmdConverter:
                         if route_plan.use_registered_sparse
                         else list(import_context.vmd_data.bone_frames)
                     )
-                    if not import_context.create_mmd_control_rig:
+                    if not import_context.use_mmd_control_rig:
                         bone_frames = self._with_evaluated_unrigged_bone_frames(
                             import_context, bone_frames, vmd_bytes
                         )
@@ -958,7 +958,7 @@ class VmdConverter:
             self._restore_import_timeline_state(import_start_time)
             rollback_error = self._rollback_mmd_control_rig_import(control_rig_transaction)
             self.logger.error(f"Error occurred during VMD animation conversion: {exc}", exc_info=True)
-            if import_context.create_mmd_control_rig:
+            if import_context.use_mmd_control_rig:
                 self._record_control_rig_import_failure(import_context.profile, exc, rollback_error)
                 if rollback_error:
                     raise MMDImportException(
@@ -971,7 +971,7 @@ class VmdConverter:
             self._restore_import_timeline_state(import_start_time)
             rollback_error = self._rollback_mmd_control_rig_import(control_rig_transaction)
             self.logger.error(f"Error occurred during VMD animation conversion: {str(e)}", exc_info=True)
-            if import_context.create_mmd_control_rig:
+            if import_context.use_mmd_control_rig:
                 failure = MMDImportException(
                     f"MMD Control Rig VMD import failed: {e}",
                     reason_code="control_rig_import_failed",
@@ -1044,7 +1044,7 @@ class VmdConverter:
         self, import_context: VmdImportContext, bone_frames, legacy_bone_key_routes
     ) -> None:
         """Key legacy bone frames and record Control Rig rotation metadata."""
-        if import_context.create_mmd_control_rig:
+        if import_context.use_mmd_control_rig:
             # Identity-only optional roles are a VMD no-op and
             # must not create a controller curve on the ON path.
             # Active roles retain identity frame 0 samples for
@@ -1077,7 +1077,7 @@ class VmdConverter:
                 except Exception as exc:
                     failed_after = set(self._failed_bones)
                     self._failed_bones.update(failed_before)
-                    if import_context.create_mmd_control_rig:
+                    if import_context.use_mmd_control_rig:
                         raise MMDImportException(
                             f"MMD Control Rig bone keying failed: {exc}",
                             reason_code="control_rig_bone_keying_failed",
@@ -1090,7 +1090,7 @@ class VmdConverter:
             # Keep the converter's cumulative failure record for
             # diagnostics while still classifying this call.
             self._failed_bones.update(failed_before)
-            if import_context.create_mmd_control_rig and (not bone_success or failed_after):
+            if import_context.use_mmd_control_rig and (not bone_success or failed_after):
                 raise MMDImportException(
                     "MMD Control Rig bone keying failed for VMD roles"
                     + (f": {failed_after}" if failed_after else ""),
@@ -1100,7 +1100,7 @@ class VmdConverter:
                 self.logger.warning("Some errors occurred during bone animation conversion")
         if (
             self._rotation_time_curve_records
-            and import_context.create_mmd_control_rig
+            and import_context.use_mmd_control_rig
         ):
             from .vmd_rotation_time_curve import (
                 record_vmd_rotation_time_curve_metadata,
@@ -1122,7 +1122,7 @@ class VmdConverter:
         target_namespace,
         target_model,
         bake_mode,
-        create_mmd_control_rig,
+        use_mmd_control_rig,
         profile,
     ) -> Optional[tuple]:
         """Compile registered sparse bone frames unless the runtime bake path takes over."""
@@ -1157,7 +1157,7 @@ class VmdConverter:
                 )
             )
             runtime_bake_requested = (
-                not create_mmd_control_rig
+                not use_mmd_control_rig
                 and has_registered_source
                 and self._should_use_mmd_runtime_bake(
                     sparse_vmd_bytes,
@@ -1168,7 +1168,7 @@ class VmdConverter:
                 )
             )
             if not runtime_bake_requested and (
-                create_mmd_control_rig or has_registered_source
+                use_mmd_control_rig or has_registered_source
             ):
                 registered_sparse_frames, _ = self._compiled_registered_sparse_frames(
                     vmd_bytes=sparse_vmd_bytes,
@@ -2953,7 +2953,7 @@ class VmdConverter:
         profile: Optional[Dict[str, Any]] = None,
         reduce_bake_keys: bool = False,
         reduce_translate_tolerance: float = 5.0e-4,
-        reduce_rotate_tolerance: float = 1.0e-4,
+        reduce_rotate_tolerance_radians: float = 1.0e-4,
         reduce_morph_tolerance: float = 1.0e-3,
         target_model: Optional[str] = None,
     ) -> bool:
@@ -3137,7 +3137,7 @@ class VmdConverter:
                     runtime_cache,
                     pmx_morph_names,
                     reduce_translate_tolerance=reduce_translate_tolerance,
-                    reduce_rotate_tolerance=reduce_rotate_tolerance,
+                    reduce_rotate_tolerance_radians=reduce_rotate_tolerance_radians,
                     reduce_morph_tolerance=reduce_morph_tolerance,
                     physics_routing=physics_routing,
                     profile=profile,
@@ -3177,7 +3177,7 @@ class VmdConverter:
         runtime_cache,
         pmx_morph_names,
         reduce_translate_tolerance,
-        reduce_rotate_tolerance,
+        reduce_rotate_tolerance_radians,
         reduce_morph_tolerance,
         physics_routing,
         profile,
@@ -3205,9 +3205,9 @@ class VmdConverter:
                     target=MMD_RUNTIME_REDUCTION_TARGET_DCC_CUBIC,
                     tolerances=MmdRuntimeReductionTolerances(
                         local_position=reduce_translate_tolerance,
-                        local_rotation_radians=reduce_rotate_tolerance,
+                        local_rotation_radians=reduce_rotate_tolerance_radians,
                         world_position=reduce_translate_tolerance,
-                        world_rotation_radians=reduce_rotate_tolerance,
+                        world_rotation_radians=reduce_rotate_tolerance_radians,
                         morph_weight=reduce_morph_tolerance,
                     ),
                 )
@@ -3220,7 +3220,7 @@ class VmdConverter:
                         reduced_pose,
                         pmx_morph_names,
                         translate_tolerance=reduce_translate_tolerance,
-                        rotate_tolerance_radians=reduce_rotate_tolerance,
+                        rotate_tolerance_radians=reduce_rotate_tolerance_radians,
                         morph_tolerance=reduce_morph_tolerance,
                     )
                     if not reduction_outcome.success:
@@ -3235,7 +3235,7 @@ class VmdConverter:
             "elapsed": float(reduction_elapsed),
             "physics_used": bool(physics_routing.get("used", False)),
             "translate_tolerance": float(reduce_translate_tolerance),
-            "rotate_tolerance_radians": float(reduce_rotate_tolerance),
+            "rotate_tolerance_radians": float(reduce_rotate_tolerance_radians),
             "morph_tolerance": float(reduce_morph_tolerance),
         }
         if reduction_outcome and reduction_outcome.success:

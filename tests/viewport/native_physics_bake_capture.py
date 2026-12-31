@@ -821,7 +821,7 @@ def _import_vmd_bake(
             "pmx_path": str(pmx_path),
             "bake_mode": True,
             "use_native_physics_bake": bool(use_native_physics_bake),
-            "vmd_fps": int(fps),
+            "scene_fps": int(fps),
             "profile": profile,
         },
     )
@@ -1171,7 +1171,7 @@ def main_capture(args: argparse.Namespace) -> int:
             "pmx_path": str(pmx_path),
             "bake_mode": True,
             "use_native_physics_bake": True,
-            "vmd_fps": int(args.fps),
+            "scene_fps": int(args.fps),
             "profile": profile,
         },
     )

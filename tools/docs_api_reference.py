@@ -6,10 +6,18 @@ import re
 import sys
 
 
-# One page per module: (module, {function: "" or class: public members})
+# One page per public module name: (module, {function: "" or class: public members})
 PUBLIC = [
     ("io.mmd_importer", {
-        "import_model": "", "import_vmd": "", "ImportResult": "root warnings profile",
+        "import_model": "", "import_vmd": "", "ImportResult": "model_root warnings profile",
+    }),
+    ("io.exporter", {
+        "ExportRequest": "file_path model_root export_format require_model source_path "
+        "validation_report_dir validation_report_evidence authoring_semantics export_target export_strategy "
+        "frame_range start_frame end_frame motion_scale model_name cameras lights "
+        "reduce_constant_keys model_file",
+        "Exporter": "validate export",
+        "ExportResult": "state succeeded report issues metadata error",
     }),
     ("services.scene_model_service", {
         "SceneModelService": "list_mmd_models resolve_model_from_selection get_model_skeleton",
@@ -44,14 +52,6 @@ PUBLIC = [
         "enter_mmd_control_rig_edit": "", "bake_mmd_control_rig": "",
         "restore_and_remove_mmd_control_rig": "",
     }),
-    ("services.export_workflow_service", {
-        "ExportWorkflowRequest": "file_path current_model_root export_format require_target source_path "
-        "validation_report_dir validation_report_evidence authoring_semantics export_target export_strategy "
-        "frame_range start_frame end_frame motion_scale model_name cameras lights "
-        "bake_timeline_exact_run_reduction model_file",
-        "ExportWorkflowService": "validate execute",
-        "ExportWorkflowResult": "state succeeded report warnings metadata error",
-    }),
     ("core.humanik_frontend", {
         "HumanIkFrontendSession": "setup_and_characterize enter_source_mode enter_external_source_mode "
         "create_control_rig enter_target_mode bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
@@ -62,13 +62,13 @@ PUBLIC = [
     ("core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start end command"}),
 ]
 EXPERIMENTAL = {
-    "services.export_workflow_service", "core.humanik_frontend", "core.humanik_preview",
+    "io.exporter", "core.humanik_frontend", "core.humanik_preview",
     "core.humanik_bake", "core.humanik_control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
 HIDDEN = {"self", "cmds_module", "registry_api", "spec"}
 # Shorter package path to import from, where the package re-exports the names.
-PACKAGE = {"io.mmd_importer": "io"}
+PACKAGE = {"io.mmd_importer": "io", "io.exporter": "io"}
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/api/reference"
 
@@ -145,7 +145,7 @@ def index_entry(node, link, indent=""):
 
 
 def generate(output=OUTPUT):
-    """Write one page per module in PUBLIC, and an index that links every function."""
+    """Write one page per public module name in PUBLIC, and an index that links every function."""
     for old in output.rglob("*.md"):
         old.unlink()
     index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
@@ -158,8 +158,12 @@ def generate(output=OUTPUT):
         page = public_name.replace(".", "/")
         link = f"/api/reference/{page}"
         note = ["Experimental.", ""] if module in EXPERIMENTAL else []
-        index += ["", f"## [mmd_tools.{public_name}]({link})", "", *note]
-        lines = pages[page] = ["---", f"title: {page.split('/')[-1]}", "---", "", *note]
+        if page not in pages:
+            index += ["", f"## [mmd_tools.{public_name}]({link})"]
+            pages[page] = ["---", f"title: {page.split('/')[-1]}", "---"]
+        index += ["", *note]
+        lines = pages[page]
+        lines += ["", *note]
         lines += code(f"from mmd_tools.{public_name} import {', '.join(names)}")
         for name, members in names.items():
             where = f"{path}: {name}"

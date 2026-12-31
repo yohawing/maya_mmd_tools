@@ -126,7 +126,7 @@ class ScenePreflight:
         issues = []
         export_target = _normalize_vmd_export_target(options) if export_format == "vmd" else None
         target = str(options.get("current_model_root") or "") or None
-        require_target = bool(options.get("require_target", True))
+        require_model = bool(options.get("require_model", True))
 
         if export_format not in SUPPORTED_FORMATS:
             issues.append(
@@ -175,7 +175,7 @@ class ScenePreflight:
                 )
             )
 
-        if require_target and not target:
+        if require_model and not target:
             issues.append(
                 blocking_issue(
                     "SCENE_INVALID",

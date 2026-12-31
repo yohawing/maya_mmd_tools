@@ -20,7 +20,7 @@ class TestClipPrompt(unittest.TestCase):
         self.targets = ["|a", "|b", "|c"]
         self.SceneModelService.return_value.list_mmd_models.return_value = self.targets
         self.editor.is_time_editor_driven.side_effect = lambda root: root != "|c"
-        self.options = {"target_model": "|a", "pmx_path": "a.pmx"}
+        self.options = {"model_root": "|a", "pmx_path": "a.pmx"}
 
     def test_multiple_targets_always_prompt_even_with_auto(self):
         self._choose.return_value = True, "|b", False
@@ -32,13 +32,13 @@ class TestClipPrompt(unittest.TestCase):
     def test_switch_to_direct_model(self):
         self._choose.return_value = True, "|c", False
         self.assertEqual(prompt.route_vmd("walk.vmd", self.options), "normal")
-        self.assertEqual(self.options["target_model"], "|c")
+        self.assertEqual(self.options["model_root"], "|c")
         self.editor.import_vmd_clip.assert_not_called()
 
     def test_cancel_does_not_switch_or_import(self):
         self._choose.return_value = False, "|b", True
         self.assertEqual(prompt.route_vmd("walk.vmd", self.options), "cancel")
-        self.assertEqual(self.options["target_model"], "|a")
+        self.assertEqual(self.options["model_root"], "|a")
         self.editor.import_vmd_clip.assert_not_called()
         self.cmds.optionVar.assert_not_called()
 

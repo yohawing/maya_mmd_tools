@@ -187,18 +187,18 @@ def import_dropped_files(
             _display_error(f"Maya MMD Tools: model import failed: {Path(model_path).name} ({exc})")
             model_import_failed = True
             break
-        last_model_root = result.root
+        last_model_root = result.model_root
         last_model_path = model_path
         imported_any = True
         try:
-            cmds.select(result.root, replace=True)
+            cmds.select(result.model_root, replace=True)
         except Exception:
             pass
         if result.warnings:
             _display_warning(_partial_import_warning("model", model_path, result.warnings))
         else:
             _display_info(f"Maya MMD Tools: imported model {Path(model_path).name}")
-        readme = read_model_readme(scene_model_service, result.root)
+        readme = read_model_readme(scene_model_service, result.model_root)
         if readme is not None:
             try:
                 model_readme_adapter.show(readme, model_path=model_path)
@@ -221,7 +221,7 @@ def import_dropped_files(
         route = route_vmd(motion_path, options)
         if route == "cancel":
             continue
-        if route == "normal" and not (target_model or options.get("target_model")):
+        if route == "normal" and not (target_model or options.get("model_root")):
             _display_warning(_missing_target_warning(scene_model_service, "VMD motion"))
             continue
         warnings = import_vmd(motion_path, **options).warnings if route == "normal" else []

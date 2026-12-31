@@ -5,7 +5,7 @@ dedicated mayapy process, so a hung Maya operation cannot stall the remaining
 cases or leave the caller waiting indefinitely.  Asset paths stay in a UTF-8
 JSON worker configuration; the command line only carries ASCII build paths.
 
-The worker uses the production import functions and ``ExportWorkflowService``
+The worker uses the production import functions and ``Exporter``
 with release-probe scene oracles. It never writes below the manifest scan root.
 """
 
@@ -1316,7 +1316,7 @@ def _import_options() -> dict[str, Any]:
         "setup_rig": True,
         "setup_bone_orientation": True,
         "create_mmd_control_rig": False,
-        "vp2_ownership": False,
+        "use_mmd_renderer": False,
     }
 
 
@@ -1372,7 +1372,7 @@ def _import_model(
         allow_missing_texture_warnings=allow_missing_texture_warnings,
         acknowledged_warnings=acknowledged_warnings,
     )
-    return result.root
+    return result.model_root
 
 
 def _import_vmd(root: str, source: Path) -> None:
@@ -2055,11 +2055,11 @@ def _export_request(
 ) -> Any:
     """Build a release-style ExportWorkflow request for one local case."""
 
-    from mmd_tools.services.export_workflow_service import ExportWorkflowRequest
+    from mmd_tools.io.exporter import ExportRequest
 
-    return ExportWorkflowRequest(
+    return ExportRequest(
         str(output),
-        current_model_root=target_model,
+        model_root=target_model,
         export_format=export_format,
         start_frame=start_frame,
         end_frame=end_frame,
@@ -2080,7 +2080,7 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
     """Run PMX parser/import/export/fresh-import semantic parity."""
 
     from mmd_tools.core.pmx_data import PmxData
-    from mmd_tools.services.export_workflow_service import ExportWorkflowService
+    from mmd_tools.io.exporter import Exporter
     from tests.roundtrip.pmx_roundtrip_runner import _compare_pmx_supported_content
     from tools.gates.export_release_maya_probe import (
         _build_source_bone_semantics_oracle,
@@ -2132,11 +2132,11 @@ def _run_pmx_case(case: Mapping[str, Any], out_dir: Path, context: _WorkerContex
         target_model=source_root,
         case=case,
     )
-    workflow = ExportWorkflowService()
+    workflow = Exporter()
     result = _phase(
         context,
         "export_write",
-        lambda: workflow.execute(request, acknowledge_warnings=True),
+        lambda: workflow.export(request, acknowledge_warnings=True),
     )
     if not result.succeeded:
         raise RuntimeError(f"PMX export failed: {result.error or result.report}")
@@ -2298,7 +2298,7 @@ def _run_warm_vmd_export_samples(
             result = _phase(
                 context,
                 "export_write",
-                lambda: workflow.execute(request, acknowledge_warnings=True),
+                lambda: workflow.export(request, acknowledge_warnings=True),
             )
             if not result.succeeded:
                 raise RuntimeError(f"VMD export failed: {result.error or result.report}")
@@ -2427,7 +2427,7 @@ def _run_vmd_exports(
         result = _phase(
             context,
             "export_write",
-            lambda: workflow.execute(request, acknowledge_warnings=True),
+            lambda: workflow.export(request, acknowledge_warnings=True),
         )
         if not result.succeeded:
             raise RuntimeError(f"VMD export failed: {result.error or result.report}")
@@ -2565,7 +2565,7 @@ def _run_vmd_case(
     """Run PMX+VMD import, Bake Timeline edit/export, and fresh pose parity."""
 
     from mmd_tools.core.vmd_data import VmdData
-    from mmd_tools.services.export_workflow_service import ExportWorkflowService
+    from mmd_tools.io.exporter import Exporter
     from mmd_tools.adapters.maya_vmd_prepare_backend import (
         create_maya_bake_timeline_vmd_action,
     )
@@ -2653,7 +2653,7 @@ def _run_vmd_case(
     )
     diagnostics_path = out_dir / "export-diagnostics.live.json"
     diagnostics_sink = _export_diagnostics_sink(diagnostics_path, str(case["name"]))
-    workflow = ExportWorkflowService(
+    workflow = Exporter(
         vmd_action=create_maya_bake_timeline_vmd_action(
             diagnostics_sink=diagnostics_sink,
         ),

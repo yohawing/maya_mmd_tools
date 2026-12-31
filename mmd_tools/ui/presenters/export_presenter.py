@@ -2,9 +2,9 @@
 
 from ..qt_compat import QApplication, QMessageBox, QObject
 from ...core.logger import get_logger
-from ...services.export_workflow_service import (
-    ExportWorkflowResult,
-    ExportWorkflowService,
+from ...io.exporter import (
+    ExportResult,
+    Exporter,
     STATE_EXPORTING,
     STATE_CANCELLED,
     STATE_FAILED,
@@ -31,7 +31,7 @@ class ExportPresenter(QObject):
         self.view = view
         self.app_state = app_state
         if workflow_service is None:
-            workflow_service = ExportWorkflowService(
+            workflow_service = Exporter(
                 scene_service=getattr(app_state, "scene_model_service", None),
             )
         self.workflow_service = workflow_service
@@ -72,17 +72,17 @@ class ExportPresenter(QObject):
             def update_progress(stage):
                 self._update_progress(progress_token, stage)
 
-            progress_callback = update_progress if export_format != "vmd" else None
-            result = self.workflow_service.execute(
+            stage_callback = update_progress if export_format != "vmd" else None
+            result = self.workflow_service.export(
                 request,
                 warning_callback=lambda report: self._confirm_warnings(report, request),
                 # The VMD action owns a live Maya scene watch from arm through
-                # output verification.  A GUI progress callback repaints by
+                # output verification.  A GUI stage callback repaints by
                 # pumping Qt events, which can re-enter Maya and invalidate or
                 # stall that synchronous export boundary.  The busy indicator
                 # was painted by begin_progress() before the watch was armed;
-                # update it again only after execute() has closed the watch.
-                progress_callback=progress_callback,
+                # update it again only after export() has closed the watch.
+                stage_callback=stage_callback,
                 cancel_requested=lambda: self._cancel_requested,
             )
         except Exception as exc:
@@ -109,7 +109,7 @@ class ExportPresenter(QObject):
         """Show the verified warning report and ask within this export call."""
 
         self.view.set_result(
-            ExportWorkflowResult(
+            ExportResult(
                 STATE_EXPORTING,
                 report,
                 {"output_path": getattr(request, "file_path", None)},
@@ -152,7 +152,7 @@ class ExportPresenter(QObject):
         }.get(export_format, "model")
         lower_report = getattr(error, "report", None)
         if isinstance(lower_report, ExportValidationReport):
-            return ExportWorkflowResult(
+            return ExportResult(
                 STATE_FAILED,
                 lower_report,
                 {"output_path": getattr(request, "file_path", None)},
@@ -171,14 +171,14 @@ class ExportPresenter(QObject):
             },
         )
         self.app_state.emit_status(f"{status_prefix}: {error}")
-        return ExportWorkflowResult(
+        return ExportResult(
             STATE_FAILED,
             ExportValidationReport(export_format, (issue,), mode=strategy),
             {"output_path": getattr(request, "file_path", None)},
             error=error,
         )
 
-    def _emit_status(self, result: ExportWorkflowResult) -> None:
+    def _emit_status(self, result: ExportResult) -> None:
         if result.state == STATE_CANCELLED:
             self.app_state.emit_status("Cancelled")
         elif result.succeeded:

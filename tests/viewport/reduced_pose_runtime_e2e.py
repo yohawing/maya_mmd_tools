@@ -344,9 +344,9 @@ def _import_scene(
             "use_native_physics_bake": bool(physics),
             "reduce_bake_keys": bool(reduce),
             "reduce_translate_tolerance": float(reduce_translate_tolerance),
-            "reduce_rotate_tolerance": float(reduce_rotate_tolerance),
+            "reduce_rotate_tolerance_radians": float(reduce_rotate_tolerance),
             "reduce_morph_tolerance": float(reduce_morph_tolerance),
-            "vmd_fps": int(fps),
+            "scene_fps": int(fps),
             "profile": profile,
         },
     )

@@ -666,7 +666,7 @@ class TestImportExportPresenter(unittest.TestCase):
 
         importer.assert_called_once()
         options = importer.call_args.kwargs
-        self.assertEqual(options["target_model"], "model_root")
+        self.assertEqual(options["model_root"], "model_root")
 
     def test_import_file_shows_texture_issue_dialog(self):
         settings.set("import.model.show_texture_issue_dialog", True)
@@ -1261,7 +1261,7 @@ class TestImportExportPresenter(unittest.TestCase):
 
         maya_adapter.new_scene.assert_called_once_with(force=True)
         importer.assert_called_once()
-        self.assertIsNone(importer.call_args.kwargs["target_model"])
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
         self.assertEqual(importer.call_args.kwargs["progress_callback"], app_state.emit_progress)
 
     def test_import_vmd_auto_detect_uses_current_model_root(self):
@@ -1275,7 +1275,7 @@ class TestImportExportPresenter(unittest.TestCase):
 
         importer.assert_called_once()
         options = importer.call_args.kwargs
-        self.assertEqual(options["target_model"], "model_root")
+        self.assertEqual(options["model_root"], "model_root")
 
     def test_vmd_blocked_by_time_editor_shows_how_to_message(self):
         from mmd_tools.ui.presenters.list_presenter_helpers import tr_message
@@ -1301,7 +1301,7 @@ class TestImportExportPresenter(unittest.TestCase):
 
         importer.assert_called_once()
         options = importer.call_args.kwargs
-        self.assertIsNone(options["target_model"])
+        self.assertIsNone(options["model_root"])
 
     def test_import_vmd_drops_deleted_current_model_before_options_build(self):
         view = _FakeView()
@@ -1319,7 +1319,7 @@ class TestImportExportPresenter(unittest.TestCase):
             presenter.import_vmd_file()
 
         build_options.assert_called_once_with(None)
-        self.assertIsNone(importer.call_args.kwargs["target_model"])
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
 
     def test_import_vmd_ignores_cached_model_list_after_scene_replacement(self):
         view = _FakeView()
@@ -1333,7 +1333,7 @@ class TestImportExportPresenter(unittest.TestCase):
         presenter.import_vmd_file()
 
         self.assertIsNone(presenter._get_vmd_target_model())
-        self.assertIsNone(importer.call_args.kwargs["target_model"])
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
 
 
 class TestImportFileGuards(unittest.TestCase):
@@ -1423,7 +1423,7 @@ class TestVmdImportOptions(unittest.TestCase):
         presenter.import_vmd_file()
 
         importer.assert_called_once()
-        self.assertIsNone(importer.call_args.kwargs["target_model"])
+        self.assertIsNone(importer.call_args.kwargs["model_root"])
 
     def test_import_vmd_empty_path_guard(self):
         view = _FakeView()

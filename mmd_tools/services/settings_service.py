@@ -247,13 +247,13 @@ class SettingsService:
         create_control_rig = create_control_rig_setting and not bake_mode
         tolerances = self.resolve_reduce_bake_tolerances()
         return {
-            "vmd_fps": self.get(setting_keys.IMPORT_ANIMATION_VMD_FPS, 30),
+            "scene_fps": self.get(setting_keys.IMPORT_ANIMATION_VMD_FPS, 30),
             "use_animation_layers": self.get(setting_keys.IMPORT_ANIMATION_USE_ANIMATION_LAYERS, True),
             "import_camera_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_CAMERA_ANIMATION, True),
             "import_light_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_LIGHT_ANIMATION, True),
             "motion_scale": self.get(setting_keys.IMPORT_ANIMATION_MOTION_SCALE, 1.0),
             "clear_existing_motion": self.get(setting_keys.IMPORT_ANIMATION_CLEAR_EXISTING_MOTION, False),
-            "create_mmd_control_rig": create_control_rig,
+            "use_mmd_control_rig": create_control_rig,
             "use_vmd_rotation_time_curve": is_dev
             and create_control_rig
             and self.get(
@@ -264,9 +264,9 @@ class SettingsService:
             "use_native_physics_bake": self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
             "reduce_bake_keys": self.get(setting_keys.IMPORT_ANIMATION_REDUCE_BAKE_KEYS, False) if bake_mode else False,
             "reduce_translate_tolerance": tolerances["translate"],
-            "reduce_rotate_tolerance": tolerances["rotate"],
+            "reduce_rotate_tolerance_radians": tolerances["rotate"],
             "reduce_morph_tolerance": tolerances["morph"],
-            "target_model": target_model,
+            "model_root": target_model,
         }
 
     def build_pmx_import_options(self, custom_namespace=None, *, development_mode=None):

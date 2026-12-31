@@ -15,7 +15,7 @@ def _plan(**overrides):
         "scene_animation_only": False,
         "target_model": "|model",
         "bake_mode": False,
-        "create_mmd_control_rig": False,
+        "use_mmd_control_rig": False,
         "runtime_bake_available": False,
         "registered_sparse_available": False,
     }
@@ -34,7 +34,7 @@ def test_scene_animation_route_does_not_require_model() -> None:
 @pytest.mark.parametrize("runtime", [False, True])
 def test_control_rig_owns_model_route_and_can_use_registered_sparse(runtime: bool) -> None:
     plan = _plan(
-        create_mmd_control_rig=True,
+        use_mmd_control_rig=True,
         runtime_bake_available=runtime,
         registered_sparse_available=True,
     )
@@ -64,4 +64,4 @@ def test_missing_model_and_bake_control_conflict_fail_closed() -> None:
     with pytest.raises(VmdImportRouteError, match="explicit target model"):
         _plan(target_model="")
     with pytest.raises(VmdImportRouteError, match="cannot be combined"):
-        _plan(bake_mode=True, create_mmd_control_rig=True)
+        _plan(bake_mode=True, use_mmd_control_rig=True)

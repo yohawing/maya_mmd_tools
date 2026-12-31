@@ -77,7 +77,7 @@ class TestVmdConvertDispatch(unittest.TestCase):
         self.assertFalse(context.import_camera_animation)
         self.assertTrue(context.import_light_animation)
         self.assertEqual(context.reduce_translate_tolerance, 5.0e-4)
-        self.assertEqual(context.reduce_rotate_tolerance, 1.0e-4)
+        self.assertEqual(context.reduce_rotate_tolerance_radians, 1.0e-4)
         self.assertEqual(context.reduce_morph_tolerance, 1.0e-3)
 
     def test_split_helper_context_factories_bind_current_converter_state(self):

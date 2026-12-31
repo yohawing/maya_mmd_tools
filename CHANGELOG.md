@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Models and motions are now imported from Python with two plain functions, `mmd_tools.io.import_model()` and `import_vmd()`. Options are ordinary keyword arguments, their defaults no longer depend on the saved UI settings, and failures raise `MMDImportException`. They replace `ImportModelAction`, `ImportVmdAction` and their request and result classes.
 - Materials, bones and morphs can be edited from Python with `update_material()`, `update_bone()` and `update_morph()` of `mmd_tools.model_editor.ModelEditor`. The MMD Editor calls the same functions.
 - Rigid bodies and joints can be read, edited, created, duplicated and deleted from Python with the functions in `mmd_tools.core.physics`, and physics can be turned on and off with `set_physics_enabled()`. The Physics tab calls the same functions.
-- Export settings are now named, typed fields of `ExportWorkflowRequest` instead of an `options` dictionary. A misspelled name raises `TypeError`.
+- Export settings are now named, typed fields of `mmd_tools.io.ExportRequest` instead of an `options` dictionary. A misspelled name raises `TypeError`.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ## [0.9.4] - 2026-12-30

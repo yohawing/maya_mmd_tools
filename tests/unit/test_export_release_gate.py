@@ -232,7 +232,7 @@ class ExportReleaseGateTests(unittest.TestCase):
             for node in ast.walk(function)
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "execute"
+            and node.func.attr == "export"
         )
         keyword_values = {keyword.arg: keyword.value for keyword in execute.keywords}
         self.assertIs(ast.literal_eval(keyword_values["acknowledge_warnings"]), True)
@@ -242,11 +242,11 @@ class ExportReleaseGateTests(unittest.TestCase):
             for node in ast.walk(function)
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Name)
-            and node.func.id == "ExportWorkflowRequest"
+            and node.func.id == "ExportRequest"
         )
         options = {keyword.arg: keyword.value for keyword in request.keywords}
         self.assertEqual(ast.literal_eval(options["export_strategy"]), "bake_timeline")
-        self.assertIn("current_model_root", options)
+        self.assertIn("model_root", options)
         self.assertFalse(
             any(
                 isinstance(node, ast.Call)

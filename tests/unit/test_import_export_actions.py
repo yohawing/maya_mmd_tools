@@ -49,12 +49,13 @@ class TestImportFunctions(unittest.TestCase):
                 args, kwargs = self.core.call_args
                 self.assertEqual(args, (path,))
                 self.assertIs(kwargs["progress_callback"], values.pop("progress_callback"))
-                if "vp2_ownership" in values:
-                    values["use_cpp_vp2_ownership"] = values.pop("vp2_ownership")
+                for name, key in (("use_mmd_renderer", "use_cpp_vp2_ownership"), ("model_root", "target_model")):
+                    if name in values:
+                        values[key] = values.pop(name)
                 for name, value in values.items():
                     self.assertIs(kwargs["options"][name], value)
 
-    def test_vp2_ownership_follows_the_viewport_unless_given(self):
+    def test_mmd_renderer_follows_the_viewport_unless_given(self):
         for api, given, expected in (
             ("directx11", None, True),
             ("opengl", None, False),
@@ -64,7 +65,7 @@ class TestImportFunctions(unittest.TestCase):
         ):
             with self.subTest(api=api, given=given):
                 self.draw_api.return_value = api
-                import_model("a.pmx", vp2_ownership=given)
+                import_model("a.pmx", use_mmd_renderer=given)
                 self.assertIs(self.core.call_args.kwargs["options"]["use_cpp_vp2_ownership"], expected)
 
     def test_settings_options_are_accepted_by_the_functions(self):
@@ -93,7 +94,7 @@ class TestImportFunctions(unittest.TestCase):
 
         self.core.side_effect = importer
         for result in (import_model("a.pmx"), import_vmd("a.vmd", "root")):
-            self.assertEqual(result.root, "|root")
+            self.assertEqual(result.model_root, "|root")
             self.assertEqual(result.profile, profile)
             self.assertEqual(
                 result.warnings, ["general", "vmd", "bone", "rig", "bone morph", "texture", "unresolved"]
@@ -105,7 +106,7 @@ class TestImportFunctions(unittest.TestCase):
             return True
 
         self.core.side_effect = importer
-        self.assertIsNone(import_vmd("camera.vmd", "root").root)
+        self.assertIsNone(import_vmd("camera.vmd", "root").model_root)
 
     def test_failures_are_import_exceptions(self):
         original = MMDImportException("bad file")

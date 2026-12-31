@@ -325,7 +325,7 @@ def _model_options() -> Dict[str, Any]:
         "import_physics": False,
         "import_morphs": True,
         "create_mmd_control_rig": False,
-        "vp2_ownership": False,
+        "use_mmd_renderer": False,
     }
 
 
@@ -622,7 +622,7 @@ def _profile_status_summary(profile: Any) -> Dict[str, Any]:
 def _import_diagnostics(result: Any) -> Dict[str, Any]:
     """Return bounded data of one ``ImportResult``."""
     return {
-        "root": result.root,
+        "root": result.model_root,
         "profile_status": _profile_status_summary(result.profile),
         **_bounded_warnings(result.warnings),
     }
@@ -840,7 +840,7 @@ def _run_worker(config: Mapping[str, Any]) -> Dict[str, Any]:
         report["warnings"].extend(
             {"source": "model_import", "warning": warning} for warning in model_result.warnings
         )
-        root = model_result.root
+        root = model_result.model_root
         report["target_model"] = root
 
         vmd_path = str(Path(config["vmd_path"]).resolve())

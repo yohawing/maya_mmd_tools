@@ -228,7 +228,7 @@ def test_dense_warm_samples_use_distinct_outputs_and_the_source_target(monkeypat
             phase_requests.append(("validate", request))
             return SimpleNamespace(error=None, report=SimpleNamespace(issues=[]))
 
-        def execute(self, request, acknowledge_warnings=False):
+        def export(self, request, acknowledge_warnings=False):
             phase_requests.append(("execute", request, acknowledge_warnings))
             return SimpleNamespace(succeeded=True, error=None, report=None)
 
@@ -972,8 +972,8 @@ def test_export_request_matches_export_tab_shape(tmp_path):
         end_frame=10,
         case={"name": "motion"},
     )
-    assert request.require_target is True
-    assert request.current_model_root == "|mmd_root"
+    assert request.require_model is True
+    assert request.model_root == "|mmd_root"
     assert request.authoring_semantics == "auto"
     assert (request.start_frame, request.end_frame) == (0, 10)
 

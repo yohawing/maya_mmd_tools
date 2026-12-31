@@ -317,7 +317,7 @@ def run_ui_check(
                         str(vmd_path),
                         options={
                             "target_model": original_root,
-                            "create_mmd_control_rig": True,
+                            "use_mmd_control_rig": True,
                             "clear_existing_motion": True,
                             "import_camera_animation": False,
                             "import_light_animation": False,

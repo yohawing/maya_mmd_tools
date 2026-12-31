@@ -8,9 +8,9 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.services.export_workflow_service import (  # noqa: E402
-    ExportWorkflowRequest,
-    ExportWorkflowResult,
+from mmd_tools.io.exporter import (  # noqa: E402
+    ExportRequest,
+    ExportResult,
     STATE_FAILED,
     STATE_CANCELLED,
     STATE_SUCCEEDED,
@@ -46,9 +46,9 @@ class _View:
         self.invalidations = 0
 
     def build_request(self, root):
-        return ExportWorkflowRequest(
+        return ExportRequest(
             "motion.vmd",
-            export_format="vmd", current_model_root=root,
+            export_format="vmd", model_root=root,
         )
 
     def set_state(self, state):
@@ -68,9 +68,9 @@ class _PmxView(_View):
     current_export_format = "pmx"
 
     def build_request(self, root):
-        return ExportWorkflowRequest(
+        return ExportRequest(
             "model.pmx",
-            export_format="pmx", current_model_root=root,
+            export_format="pmx", model_root=root,
         )
 
 
@@ -82,9 +82,9 @@ class _VpdView(_View):
         self.cancel_requested = _Signal()
 
     def build_request(self, root):
-        return ExportWorkflowRequest(
+        return ExportRequest(
             "pose.vpd",
-            export_format="vpd", current_model_root=root,
+            export_format="vpd", model_root=root,
         )
 
 
@@ -113,17 +113,17 @@ class _AppState:
 class _Workflow:
     def __init__(self):
         self.requests = []
-        self.progress_callbacks = []
+        self.stage_callbacks = []
 
-    def execute(self, request, *, warning_callback=None, progress_callback=None, **_kwargs):
+    def export(self, request, *, warning_callback=None, stage_callback=None, **_kwargs):
         self.requests.append(request)
-        self.progress_callbacks.append(progress_callback)
-        if callable(progress_callback):
-            progress_callback("scene_preflight")
-            progress_callback("payload_collection")
-            progress_callback("writer")
-            progress_callback("report_ready")
-        return ExportWorkflowResult(
+        self.stage_callbacks.append(stage_callback)
+        if callable(stage_callback):
+            stage_callback("scene_preflight")
+            stage_callback("payload_collection")
+            stage_callback("writer")
+            stage_callback("report_ready")
+        return ExportResult(
             STATE_SUCCEEDED,
             ExportValidationReport("vmd", (), mode="bake_timeline"),
             {"output_path": request.file_path},
@@ -142,11 +142,11 @@ class _WarningWorkflow(_Workflow):
             mode="bake_timeline",
         )
 
-    def execute(self, request, *, warning_callback=None, **kwargs):
+    def export(self, request, *, warning_callback=None, **kwargs):
         self.requests.append(request)
         approved = bool(warning_callback(self.report)) if callable(warning_callback) else False
         self.callback_results.append(approved)
-        return ExportWorkflowResult(
+        return ExportResult(
             STATE_SUCCEEDED if approved else STATE_FAILED,
             self.report,
             {"output_path": request.file_path},
@@ -154,12 +154,12 @@ class _WarningWorkflow(_Workflow):
 
 
 class _CancelWorkflow(_Workflow):
-    def execute(self, request, *, progress_callback=None, cancel_requested=None, **_kwargs):
+    def export(self, request, *, stage_callback=None, cancel_requested=None, **_kwargs):
         self.requests.append(request)
-        if callable(progress_callback):
-            progress_callback("writer")
+        if callable(stage_callback):
+            stage_callback("writer")
         self.cancel_seen = bool(cancel_requested())
-        return ExportWorkflowResult(
+        return ExportResult(
             STATE_CANCELLED,
             ExportValidationReport("vpd", (), mode="current_pose"),
             {"output_path": request.file_path},
@@ -209,7 +209,7 @@ class ExportPresenterTests(unittest.TestCase):
         app_state = _AppState()
         app_state.scene_model_service = object()
         workflow = _Workflow()
-        with patch.object(export_presenter, "ExportWorkflowService", return_value=workflow) as factory:
+        with patch.object(export_presenter, "Exporter", return_value=workflow) as factory:
             presenter = ExportPresenter(_View(), app_state)
         self.assertIs(presenter.workflow_service, workflow)
         factory.assert_called_once_with(scene_service=app_state.scene_model_service)
@@ -228,7 +228,7 @@ class ExportPresenterTests(unittest.TestCase):
         self.assertEqual(view.operation_states, [True, False])
         self.assertEqual(view.results[-1], result)
         self.assertEqual(app_state.statuses[-1], "Completed")
-        self.assertIsNone(workflow.progress_callbacks[-1])
+        self.assertIsNone(workflow.stage_callbacks[-1])
         self.assertEqual(
             app_state.progress,
             [("begin", "Validating scene"), ("end", 1)],
@@ -272,7 +272,7 @@ class ExportPresenterTests(unittest.TestCase):
         result = ExportPresenter(view, app_state, workflow).export()
 
         self.assertTrue(result.succeeded)
-        self.assertTrue(callable(workflow.progress_callbacks[-1]))
+        self.assertTrue(callable(workflow.stage_callbacks[-1]))
         self.assertEqual(
             [entry[2] for entry in app_state.progress if entry[0] == "update"],
             [

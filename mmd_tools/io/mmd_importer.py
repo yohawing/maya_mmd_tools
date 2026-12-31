@@ -467,7 +467,7 @@ def import_mmd_file(
 class ImportResult:
     """Result of a model or motion import."""
 
-    root: Optional[str]  # full DAG path of the model; None for camera/light-only motion
+    model_root: Optional[str]  # full DAG path of the model; None for camera/light-only motion
     warnings: List[Any]
     profile: Dict[str, Any]  # diagnostics; keys are not guaranteed
 
@@ -522,20 +522,20 @@ def import_model(
     separate_meshes_by_material: bool = False,
     auto_resolve_textures: bool = True,
     disable_backface_culling: bool = True,
-    vp2_ownership: Optional[bool] = None,
+    use_mmd_renderer: Optional[bool] = None,
     progress_callback: Optional[Callable[[int], None]] = None,
 ) -> ImportResult:
     """Import a PMX or PMD model into the current scene.
 
-    ``vp2_ownership`` lets the MMD renderer draw the meshes; None enables it unless the viewport uses OpenGL.
+    ``use_mmd_renderer`` lets the MMD renderer draw the meshes; None enables it unless the viewport uses OpenGL.
 
     Raises:
         MMDImportException: The model could not be imported.
     """
     if Path(path).suffix.lower() == ".vmd":
         raise MMDImportException(f"Not a PMX or PMD model: {path}")
-    if vp2_ownership is None:
-        vp2_ownership = detect_effective_vp2_draw_api() not in {VP2_API_OPENGL, VP2_API_OPENGL_CORE}
+    if use_mmd_renderer is None:
+        use_mmd_renderer = detect_effective_vp2_draw_api() not in {VP2_API_OPENGL, VP2_API_OPENGL_CORE}
     profile: Dict[str, Any] = {}
     options = {
         "scale": scale,
@@ -549,7 +549,7 @@ def import_model(
         "separate_meshes_by_material": separate_meshes_by_material,
         "auto_resolve_textures": auto_resolve_textures,
         "disable_backface_culling": disable_backface_culling,
-        "use_cpp_vp2_ownership": vp2_ownership,
+        "use_cpp_vp2_ownership": use_mmd_renderer,
         # PMD only: always the Python parser, whatever the saved settings say.
         "use_native_pmx_parse": False,
         "require_native_pmx_parse": False,
@@ -561,32 +561,32 @@ def import_model(
 
 def import_vmd(
     path: str,
-    target_model: Optional[str] = None,
+    model_root: Optional[str] = None,
     *,
     pmx_bytes: Optional[bytes] = None,
     pmx_path: Optional[str] = None,
-    vmd_fps: int = 30,
+    scene_fps: int = 30,
     motion_scale: float = 1.0,
     use_animation_layers: bool = True,
     import_camera_animation: bool = True,
     import_light_animation: bool = True,
     clear_existing_motion: bool = False,
-    create_mmd_control_rig: bool = False,
+    use_mmd_control_rig: bool = False,
     use_quaternion_interpolation: Optional[bool] = None,
     use_vmd_rotation_time_curve: bool = False,
     bake_mode: bool = False,
     use_native_physics_bake: bool = False,
     reduce_bake_keys: bool = False,
     reduce_translate_tolerance: float = 5.0e-4,
-    reduce_rotate_tolerance: float = 1.0e-4,
+    reduce_rotate_tolerance_radians: float = 1.0e-4,
     reduce_morph_tolerance: float = 1.0e-3,
     progress_callback: Optional[Callable[[int], None]] = None,
 ) -> ImportResult:
     """Apply a VMD motion to a model, or to the scene camera and light.
 
-    ``target_model`` is required for bone, morph or IK motion and ignored for camera/light-only files.
+    ``model_root`` is required for bone, morph or IK motion and ignored for camera/light-only files.
     ``pmx_bytes`` or ``pmx_path`` is the bake source; without one, the file the model was imported from is used.
-    ``vmd_fps`` (24, 30 or 60) sets the scene frame rate; frame numbers are kept.
+    ``scene_fps`` (24, 30 or 60) sets the scene frame rate; frame numbers are kept.
 
     Raises:
         MMDImportException: The motion could not be imported.
@@ -595,23 +595,23 @@ def import_vmd(
         raise MMDImportException(f"Not a VMD motion: {path}")
     profile: Dict[str, Any] = {}
     options = {
-        "target_model": target_model,
+        "target_model": model_root,
         "pmx_bytes": pmx_bytes,
         "pmx_path": pmx_path,
-        "vmd_fps": vmd_fps,
+        "scene_fps": scene_fps,
         "motion_scale": motion_scale,
         "use_animation_layers": use_animation_layers,
         "import_camera_animation": import_camera_animation,
         "import_light_animation": import_light_animation,
         "clear_existing_motion": clear_existing_motion,
-        "create_mmd_control_rig": create_mmd_control_rig,
+        "use_mmd_control_rig": use_mmd_control_rig,
         "use_quaternion_interpolation": use_quaternion_interpolation,
         "use_vmd_rotation_time_curve": use_vmd_rotation_time_curve,
         "bake_mode": bake_mode,
         "use_native_physics_bake": use_native_physics_bake,
         "reduce_bake_keys": reduce_bake_keys,
         "reduce_translate_tolerance": reduce_translate_tolerance,
-        "reduce_rotate_tolerance": reduce_rotate_tolerance,
+        "reduce_rotate_tolerance_radians": reduce_rotate_tolerance_radians,
         "reduce_morph_tolerance": reduce_morph_tolerance,
         "profile": profile,
     }

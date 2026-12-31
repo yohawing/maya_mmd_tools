@@ -300,7 +300,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         vmd_options = self.service.build_vmd_import_options()
 
         self.assertTrue(pmx_options["create_mmd_control_rig"])
-        self.assertTrue(vmd_options["create_mmd_control_rig"])
+        self.assertTrue(vmd_options["use_mmd_control_rig"])
 
     def test_vmd_bake_mode_overrides_model_control_rig_import_route(self):
         """Bake Motion wins only for VMD while PMX still creates its rig."""
@@ -313,7 +313,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
 
         self.assertTrue(pmx_options["create_mmd_control_rig"])
         self.assertTrue(vmd_options["bake_mode"])
-        self.assertFalse(vmd_options["create_mmd_control_rig"])
+        self.assertFalse(vmd_options["use_mmd_control_rig"])
         self.assertFalse(vmd_options["use_vmd_rotation_time_curve"])
 
     def test_rotation_time_curve_option_requires_dev_mode_and_control_rig(self):
@@ -365,7 +365,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
     def test_build_vmd_import_options_reads_saved_values(self):
         options = self.service.build_vmd_import_options(target_model="model")
 
-        self.assertEqual(options["vmd_fps"], 60)
+        self.assertEqual(options["scene_fps"], 60)
         self.assertFalse(options["import_camera_animation"])
         self.assertFalse(options["import_light_animation"])
         self.assertEqual(options["motion_scale"], 2.5)
@@ -373,8 +373,8 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertNotIn("enable_maya_bullet_preview", options)
         self.assertFalse(options["bake_mode"])
         self.assertTrue(options["use_native_physics_bake"])
-        self.assertEqual(options["target_model"], "model")
-        self.assertIsNone(self.service.build_vmd_import_options()["target_model"])
+        self.assertEqual(options["model_root"], "model")
+        self.assertIsNone(self.service.build_vmd_import_options()["model_root"])
 
     def test_reduce_bake_keys_is_bake_only_and_quality_resolves_tolerances(self):
         self.service.set("import.animation.reduce_bake_keys", True)
@@ -384,7 +384,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         normal = self.service.build_vmd_import_options()
         self.assertFalse(normal["reduce_bake_keys"])
         self.assertEqual(normal["reduce_translate_tolerance"], expected["translate"])
-        self.assertEqual(normal["reduce_rotate_tolerance"], expected["rotate"])
+        self.assertEqual(normal["reduce_rotate_tolerance_radians"], expected["rotate"])
         self.assertEqual(normal["reduce_morph_tolerance"], expected["morph"])
 
         self.service.set("import.rig.bake_mode", True)
@@ -392,7 +392,7 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         dev = self.service.build_vmd_import_options()
         self.assertTrue(dev["reduce_bake_keys"])
         self.assertEqual(dev["reduce_translate_tolerance"], expected["translate"])
-        self.assertEqual(dev["reduce_rotate_tolerance"], expected["rotate"])
+        self.assertEqual(dev["reduce_rotate_tolerance_radians"], expected["rotate"])
         self.assertEqual(dev["reduce_morph_tolerance"], expected["morph"])
 
     def test_reduce_quality_is_persisted_in_both_modes(self):

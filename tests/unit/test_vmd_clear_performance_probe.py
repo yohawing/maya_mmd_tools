@@ -144,7 +144,7 @@ def test_import_diagnostics_excludes_nested_or_large_profile_payloads():
         "arbitrary_nested": {"payload": huge_marker},
     }
     result = SimpleNamespace(
-        root="|model",
+        model_root="|model",
         warnings=[{"code": "partial", "details": [huge_marker]}],
         profile=profile,
     )

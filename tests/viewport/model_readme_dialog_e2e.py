@@ -108,7 +108,7 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
 
         # Import/Export presenter path: production import metadata -> shared reader -> real modal.
         cmds.file(new=True, force=True)
-        root = import_model(str(model), **ProbeSettings.build_pmx_import_options()).root
+        root = import_model(str(model), **ProbeSettings.build_pmx_import_options()).model_root
         scene_service = SceneModelService()
         readme = read_model_readme(scene_service, root)
         if readme is None or not readme.has_content:

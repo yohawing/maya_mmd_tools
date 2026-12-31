@@ -10,24 +10,23 @@ description: モデルとVMDの読み込み、骨の取得、材質・骨・モ�
 `output_path`と同じ名前のファイルは置き換えられます。
 
 ```python
-from mmd_tools.io import import_model, import_vmd
-from mmd_tools.services.export_workflow_service import ExportWorkflowRequest, ExportWorkflowService
+from mmd_tools.io import Exporter, ExportRequest, import_model, import_vmd
 
 pmx_path = "C:/work/model.pmx"
 vmd_path = "C:/work/motion.vmd"
 output_path = "C:/work/export.vmd"
 
 model = import_model(pmx_path, scale=0.1)
-import_vmd(vmd_path, model.root, motion_scale=0.1)
-result = ExportWorkflowService().execute(ExportWorkflowRequest(
-    output_path, current_model_root=model.root, export_target="character", motion_scale=0.1,
+import_vmd(vmd_path, model.model_root, motion_scale=0.1)
+result = Exporter().export(ExportRequest(
+    output_path, model_root=model.model_root, export_target="character", motion_scale=0.1,
 ))
 for issue in result.report.issues:
     print(issue.severity, issue.code, issue.reason)
 print(result.state)
 ```
 
-`Blocked`で止まり、表示された警告を承知のうえで続けるときは、`execute`に`acknowledge_warnings=True`を渡します。
+`Blocked`で止まり、表示された警告を承知のうえで続けるときは、`export`に`acknowledge_warnings=True`を渡します。
 
 ## 選択したモデルの骨を取得する
 
