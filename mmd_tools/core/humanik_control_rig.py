@@ -205,12 +205,13 @@ class HumanIkControlRigTransaction:
 
 @dataclass(frozen=True)
 class HumanIkControlRigBakeResult:
-    """Describe a native HumanIK bake onto an existing Control Rig.
+    """既存のControl Rigにキーを書き込み、キャラクターの入力を切り替えた結果。引き続き編集や復元ができます。
 
-    ``hikBakeToControlRig`` keys the currently active HIK character and then
-    switches that character's input to the Control Rig.  The transaction is
-    intentionally kept active after this operation so the caller can continue
-    editing the Control Rig and later use the normal restore path.
+    Attributes:
+        character: 対象のキャラクター名。
+        start: 開始フレーム。
+        end: 終了フレーム。
+        command: 実行したHumanIKのベイクコマンド。
     """
 
     character: str

@@ -40,7 +40,27 @@ INTERNAL_OPTIONS = frozenset({
 
 @dataclass
 class ImportModelRequest:
-    """Request data for importing a PMX/PMD model."""
+    """PMXまたはPMDの読み込み要求。読み込み中に診断情報などを`options`に書き込みます。PMXのジオメトリにはC++プラグインが必要です。2体目には`use_namespace=True`を勧めます。
+
+    Args:
+        file_path: ファイル名を含むパス。
+        options: 操作ごとに用意する辞書。既定値を使う場合も`{}`を渡します。
+        create_new_scene: Trueならキー検査後、ファイルを読む前に新規シーンを強制作成し、未保存の変更を破棄します。
+        progress_callback: 進捗を整数で受け取る関数。
+
+    Options:
+        scale (float, 保存設定（初期値1.0）): モデルの倍率
+        use_namespace (bool, False): モデルごとに一意の名前空間を作る
+        custom_namespace (str, None): 名前空間の候補名。省略時はモデル名から生成。PMXでは読み込み時の基底名にも使う
+        setup_rig (bool, True): リグを構築する
+        setup_bone_orientation (bool, True): ボーンの向きを設定する
+        import_physics (bool, True): 物理演算を取り込む
+        import_morphs (bool, 保存設定（True）): PMX読み込みでモーフを含める
+        create_mmd_control_rig (bool, False): 読み込み後にMMD Control Rigを作る
+        separate_meshes_by_material (bool, 保存設定（False）): 材質ごとにメッシュを分ける
+        auto_resolve_textures (bool, 保存設定（True）): 未解決のテクスチャを自動で探索する
+        disable_backface_culling (bool, 保存設定（True）): 背面のカリングを無効にする
+    """
 
     file_path: str
     options: Dict[str, Any]
@@ -50,7 +70,15 @@ class ImportModelRequest:
 
 @dataclass
 class ImportModelResult:
-    """Result data returned by PMX/PMD model import."""
+    """読み込み結果。
+
+    Attributes:
+        root_node: `cmds.group`が返す名前。短い名前の場合もあるので、他のAPIに渡す前に`cmds.ls(result.root_node, long=True)`でフルパスにします。
+        succeeded: 読み込みが完了したかどうか。
+        outcome: 成功なら`success`、警告付きの成功なら`partial`、例外または処理結果が偽なら`fatal`。
+        warnings: 警告のリスト。要素の形式は処理によって異なります。
+        error: 発生した例外。処理結果が偽でも例外がなければNone。
+    """
 
     root_node: Any = None
     succeeded: bool = False
@@ -61,7 +89,7 @@ class ImportModelResult:
 
 
 class ImportModelAction:
-    """Execute the Maya-side PMX/PMD model import."""
+    """PMX・PMDモデルをシーンに読み込みます。"""
 
     def __init__(
         self,
@@ -74,7 +102,14 @@ class ImportModelAction:
         self._new_scene = new_scene or self._create_new_scene
 
     def execute(self, request: ImportModelRequest) -> ImportModelResult:
-        """Run model import and convert backend failures into a result object."""
+        """モデルを作成し、`ImportModelResult`を返す。`root_node`はモデルルート。PMXの読み込みではモデルルートを選択します。
+
+        Args:
+            request: 読み込み要求。
+
+        Returns:
+            例外を含む処理結果。失敗時は`error`を確認してください。
+        """
         try:
             error = unknown_option_error(request.options, PUBLIC_OPTIONS, INTERNAL_OPTIONS)
             if error is not None:

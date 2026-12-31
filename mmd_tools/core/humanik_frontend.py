@@ -360,7 +360,14 @@ def _restore_plugs_overlap(first: Any, second: Any) -> bool:
 
 @dataclass
 class HumanIkFrontendBinding:
-    """Characterized HumanIK binding retained by a frontend session."""
+    """セッションが保持する登録情報。
+
+    Attributes:
+        model_root: モデルルート。
+        character: キャラクター名。
+        profile: 登録に使ったプロファイル。
+        control_rig_created: Control Rigを作成したかどうか。
+    """
 
     model_root: str
     character: str
@@ -417,7 +424,7 @@ class HumanIkFrontendBinding:
 
 
 class HumanIkFrontendSession:
-    """Manage UI-independent HumanIK character and preview lifecycle."""
+    """UIに依存せず、HumanIKの登録からプレビュー、ベイク、復元までを同じセッションで管理します。"""
 
     def __init__(
         self,
@@ -818,7 +825,20 @@ class HumanIkFrontendSession:
         profile: Optional[str] = None,
         include_fingers: Optional[bool] = None,
     ) -> HumanIkFrontendBinding:
-        """Automatically pose, characterize, lock, and restore one model."""
+        """MMDモデルをキャラクターとして登録し、HumanIkFrontendBindingを返す。両方省略でbody-only。指を含める場合はfullまたはinclude_fingers=True。自動で姿勢を整え、定義をロックして姿勢を戻します。
+
+        Args:
+            model_root: モデルルートのフルパス。
+            profile: `body-only`または`full`。
+            include_fingers: 指を含めるかどうか。
+
+        Returns:
+            登録したキャラクターの情報。
+
+        Raises:
+            ValueError: ルートがない、割り当てがない、プロファイルが不正、または指定が矛盾しています。
+            RuntimeError: Tポーズに必要な左右の上腕・前腕がない、定義の作成やロック、復元に失敗した場合など。
+        """
         key = self._require_model_root(model_root)
         selected_profile, _selected_include_fingers = _normalize_assignment_profile(
             profile,
@@ -933,11 +953,16 @@ class HumanIkFrontendSession:
         return list_scene_hik_characters(cmds_module=self._cmds, mel_module=self._mel)
 
     def enter_source_mode(self, model_root: str) -> HumanIkFrontendBinding:
-        """Select a characterized MMD binding as the HumanIK source character.
+        """登録済みのMMDソースを選び、HumanIkFrontendBindingを返す。外部ソースの選択を解除します。
 
-        Replaces any external source selection (``enter_external_source_mode``)
-        -- HumanIK has exactly one active retarget input per TARGET, so the two
-        SOURCE kinds are mutually exclusive on this session.
+        Args:
+            model_root: 登録時と同じモデルルートのパス。
+
+        Returns:
+            登録済みのソース情報。
+
+        Raises:
+            RuntimeError: プレビュー中、またはモデルが未登録です。
         """
         self._reject_active_preview_mutation("enter_source_mode")
         binding = self._require_binding(model_root)
@@ -946,30 +971,17 @@ class HumanIkFrontendSession:
         return binding
 
     def enter_external_source_mode(self, character: str) -> Dict[str, Any]:
-        """Select an existing, locked, non-MMD HIK character as SOURCE.
-
-        Unlike ``enter_source_mode`` (which requires a binding this session
-        itself created via ``setup_and_characterize``), this accepts any
-        ``HIKCharacterNode`` already present and locked in the scene -- for
-        example a mocap performer characterized outside mmd_tools
-        (HUMANIK-EXTERNAL-SOURCE-1). The character's scene content (its
-        joints, animation, characterization) is never mutated here or by
-        ``restore_mmd_rig``: this session only remembers its name so
-        ``enter_target_mode``/``begin_humanik_target_preview`` can pass it to
-        ``hikSetCharacterInput`` as the retarget input, exactly as it would an
-        MMD source character.
-
-        Replaces any MMD source selection (``enter_source_mode``) -- the two
-        SOURCE kinds are mutually exclusive on this session.
+        """外部のHumanIKキャラクター名を指定する場合はこちらを使う。結果は辞書。MMDソースと排他的です。名前だけを保持し、復元時も外部の骨、アニメーション、定義を変更しません。
 
         Args:
-            character: The scene's ``HIKCharacterNode`` name to use as SOURCE.
+            character: シーンに存在するロック済みのHIKCharacterNodeの名前。
+
+        Returns:
+            `character`に名前、`external`と`locked`にTrueを持つ辞書。
 
         Raises:
-            RuntimeError: While a HumanIK target preview is active; when
-                ``character`` is not a ``HIKCharacterNode`` present in the
-                scene; or when its HumanIK definition is not locked.
-            ValueError: When ``character`` is empty.
+            ValueError: 名前が空です。
+            RuntimeError: プレビュー中、キャラクターが存在しない、または未ロックです。
         """
         self._reject_active_preview_mutation("enter_external_source_mode")
         character = str(character or "").strip()
@@ -1065,14 +1077,17 @@ class HumanIkFrontendSession:
         return disconnected
 
     def enter_target_mode(self, model_root: str) -> HumanIkTargetPreview:
-        """Start a target preview after ownership classification and blocker checks.
+        """ソースと別の登録済みモデルでプレビューを開始し、HumanIkTargetPreviewを返す。MMD同士ではプロファイルをそろえる。接続の競合を検査します。外部ソースではプロファイルを照合しません。
 
-        SOURCE may be either an MMD binding (``enter_source_mode``) or an
-        external HIK character already characterized and locked in the scene
-        (``enter_external_source_mode``, HUMANIK-EXTERNAL-SOURCE-1). The
-        source/target assignment-profile check only applies to an MMD
-        source -- an external source has no MMD assignment profile to
-        compare.
+        Args:
+            model_root: 登録時と同じモデルルートのパス。
+
+        Returns:
+            復元情報を保持するプレビュー。
+
+        Raises:
+            ValueError: 同一キャラクター、またはプロファイルの不一致です。
+            RuntimeError: 必要な登録がないか、接続が競合しています。
         """
         key = self._require_model_root(model_root)
         has_source = self._source_model_root is not None or self._external_source_character is not None
@@ -1149,30 +1164,16 @@ class HumanIkFrontendSession:
         return preview
 
     def create_control_rig(self, model_root: str) -> bool:
-        """Create a control rig on an already characterized binding.
+        """Control Rigを経由する場合だけ、プレビュー前に登録済みのターゲットに作成する。成功時はTrue。ソースには作成できません。作成前後に競合する接続を分離し、循環を検査します。
 
-        This wraps ``hikCreateControlRig()`` in the same transaction shape
-        ``enter_target_mode`` uses for TARGET preview -- restore_state, isolate MMD
-        writers that would otherwise feed a HIK-assigned joint, pre-cycle
-        gate, create, re-scan/re-isolate, post-cycle gate (see
-        ``humanik_control_rig.begin_humanik_control_rig``) -- so Control Rig
-        creation cannot introduce the ``HIKState2SK -> pairBlend -> joint``
-        DG cycle reported for an un-isolated ``hikCreateControlRig()`` call
-        (``HUMANIK-CONTROL-RIG-CYCLE-1``).
+        Args:
+            model_root: 登録時と同じモデルルートのパス。
 
-        Fail-closed before any scene mutation:
+        Returns:
+            既に作成済みの場合も重複して作らずTrueを返します。
 
-        * while a HumanIK TARGET preview is active for any model (mutation
-          guard shared with every other session operation);
-        * while ``model_root`` is the session's active SOURCE (Control Rig
-          creation would otherwise mutate the character another preview is
-          reading motion from);
-        * while ``model_root`` already has an active transactional control
-          rig (idempotent no-op instead of a duplicate ``hikCreateControlRig``
-          call);
-        * when scene-fact ownership classification finds a blocker
-          (``physics_blocker``/``feedback_blocker``/``manual``) for this
-          model's HIK joints.
+        Raises:
+            RuntimeError: プレビュー中、未登録、ソースとして使用中、または物理演算や手動接続などが競合しています。
         """
         self._reject_active_preview_mutation("create_control_rig")
         key = self._require_model_root(model_root)
@@ -1225,11 +1226,18 @@ class HumanIkFrontendSession:
     def bake_to_mmd_rig(
         self, start: Optional[int] = None, end: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """Bake the active target preview into the target MMD rig.
+        """プレビューを直接MMDリグへ焼き込み、HumanIkBakeResultを返す。成功するとプレビューは終了し、追加の復元は不要です。
 
-        Omitted/None endpoints use the playback minimum (rounded up) and
-        maximum (rounded down). Explicit endpoints retain integer conversion.
-        Empty integer ranges are rejected before sampling or authoring.
+        Args:
+            start: 整数の開始フレーム。省略時は再生開始を切り上げます。
+            end: 整数の終了フレーム。省略時は再生終了を切り下げます。
+
+        Returns:
+            ベイク範囲と処理結果。
+
+        Raises:
+            ValueError: 整数に変換した範囲が空です。
+            RuntimeError: プレビューや必要なリグがありません。
         """
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
@@ -1278,18 +1286,19 @@ class HumanIkFrontendSession:
     def bake_to_control_rig(
         self, start: Optional[int] = None, end: Optional[int] = None,
     ) -> HumanIkControlRigBakeResult:
-        """Bake the active SOURCE/VMD retarget onto the target Control Rig.
+        """Control Rigへ焼き込み、編集可能なままHumanIkControlRigBakeResult（character、start、end、command）を返す。入力がControl Rigに切り替わり、編集後のベイク用にプレビューと復元情報を保持します。
+        ベイク済みの状態を保存するため、シーンを開き直してもリグを残せます。
 
-        The target preview and its Control Rig transaction are both required.
-        The native HumanIK bake switches the character input to the Control
-        Rig; this method therefore leaves ``_preview`` and the transaction in
-        place so the Control Rig remains active/editable until
-        :meth:`restore_mmd_rig` is explicitly requested.  Successful calls
-        persist the transaction's ``baked`` flag so a reopened scene keeps the
-        same non-destructive Keep path available.
+        Args:
+            start: 整数の開始フレーム。省略時は再生開始を切り上げます。
+            end: 整数の終了フレーム。省略時は再生終了を切り下げます。
 
-        Omitted/None endpoints use the integer playback range, as in
-        :meth:`bake_to_mmd_rig`.
+        Returns:
+            ベイク範囲と処理結果。
+
+        Raises:
+            ValueError: 整数に変換した範囲が空です。
+            RuntimeError: プレビューや必要なリグがありません。
         """
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
@@ -1322,16 +1331,19 @@ class HumanIkFrontendSession:
     def bake_from_control_rig(
         self, start: Optional[int] = None, end: Optional[int] = None,
     ) -> HumanIkBakeResult:
-        """Bake edited Control Rig output back to the target MMD rig.
+        """編集結果をMMDリグへ焼き込み、Control Rigの処理を終了してHumanIkBakeResultを返す。直接ベイクと同様に書き込み失敗時は変更を戻す処理を試み、復元情報を残します。
+        書き込みに成功してからリグを解放します。解放に失敗すると再試行用の情報を保持します。
 
-        This is the terminal half of the Control Rig round trip.  It reuses
-        ``bake_to_mmd_rig``'s fail-safe sampling/route splice/rollback path,
-        then releases the target Control Rig transaction only after authoring
-        succeeds.  A failed authoring attempt leaves the transaction available
-        for the normal Restore MMD Rig recovery path.
+        Args:
+            start: 整数の開始フレーム。省略時は再生開始を切り上げます。
+            end: 整数の終了フレーム。省略時は再生終了を切り下げます。
 
-        Omitted/None endpoints use the integer playback range, as in
-        :meth:`bake_to_mmd_rig`.
+        Returns:
+            ベイク範囲と処理結果。
+
+        Raises:
+            ValueError: 整数に変換した範囲が空です。
+            RuntimeError: プレビューや必要なリグがありません。
         """
         preview = self.active_preview
         if preview is None or self._target_model_root is None:
@@ -1384,16 +1396,14 @@ class HumanIkFrontendSession:
         )
 
     def restore_mmd_rig(self, delete_baked_control_rig: bool = False) -> bool:
-        """Restore tracked HumanIK state and recover eligible orphaned rigs.
+        """復元処理の結果をboolで返す。ベイク済みのControl Rigは既定で保持し、Trueで削除を要求する。既定ではベイク済みのリグを残してソースを解除します。未ベイクのリグは削除し、失敗時は次の呼び出しで再試行します。
+        管理外のリグはMMDモデルを特定できる場合だけ復旧を試み、復元情報が足りない場合は警告を記録します。
 
-        Unbaked transactions are deleted through HumanIK and retried on a
-        later call if teardown fails. Orphaned Control Rigs are removed only
-        when their character resolves to an MMD model; recovery is fail-soft
-        and reports state that cannot be reconstructed without restore data.
+        Args:
+            delete_baked_control_rig: Trueならベイク済みのリグも削除します。
 
-        Baked rigs use the non-destructive disconnect path by default so Bake
-        From remains available. Pass ``delete_baked_control_rig=True`` to
-        request destructive teardown.
+        Returns:
+            復元対象がなければFalse。
         """
         if not delete_baked_control_rig and self._has_active_baked_control_rig():
             return self.disconnect_retarget()

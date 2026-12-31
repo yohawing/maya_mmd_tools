@@ -32,6 +32,7 @@ export default defineConfig({
     exclude: [
       "node_modules/**",
       "dist/**",
+      ...(process.argv.includes("translate") ? ["api/reference/**"] : []),
       "**/_*",
       "**/.*",
       "README_ja.md",
@@ -47,6 +48,9 @@ export default defineConfig({
     sidebar: {
       display: "group"
     },
-    tabs: [{ label: { ja: "ドキュメント", en: "Documentation", "zh-CN": "文档", "zh-TW": "文件" }, path: "/" }]
+    tabs: [
+      { label: { ja: "ドキュメント", en: "Documentation", "zh-CN": "文档", "zh-TW": "文件" }, path: "/" },
+      { label: { ja: "API", en: "API", "zh-CN": "API", "zh-TW": "API" }, path: "/api" }
+    ]
   }
 });

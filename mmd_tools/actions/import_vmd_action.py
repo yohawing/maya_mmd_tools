@@ -43,7 +43,33 @@ INTERNAL_OPTIONS |= (_MODEL_PUBLIC | _MODEL_INTERNAL) - PUBLIC_OPTIONS
 
 @dataclass
 class ImportVmdRequest:
-    """Request data for importing a VMD animation."""
+    """VMDの読み込み要求。読み込み中に診断情報などを`options`に書き込みます。ImportModelRequestだけのオプションは無視します。両方にある`create_mmd_control_rig`は有効です。
+
+    Args:
+        file_path: ファイル名を含むパス。
+        options: 操作ごとに用意する辞書。既定値を使う場合も`{}`を渡します。
+        create_new_scene: Trueならキー検査後、ファイルを読む前に新規シーンを強制作成し、未保存の変更を破棄します。
+        progress_callback: 進捗を整数で受け取る関数。
+
+    Options:
+        target_model (str, None): モデルルート。骨、モーフ、IK表示を含む場合は必須。カメラ・照明のみなら辞書から削除される
+        pmx_bytes (bytes, None): ベイク元のPMXデータ
+        pmx_path (str, None): ベイク元のPMXパス。両方省略するとモデルに保存したファイルを探す
+        vmd_fps (int, 30): シーンのfps。24、30、60から選ぶ。フレーム番号は維持する
+        motion_scale (float, 1.0): モーションの移動倍率
+        use_animation_layers (bool, True): 通常読み込みでアニメーションレイヤーを使う
+        import_camera_animation (bool, True): カメラを取り込む
+        import_light_animation (bool, True): 照明を取り込む
+        clear_existing_motion (bool, False): 既存モーションを消してから適用する
+        create_mmd_control_rig (bool, False): MMD Control Rigに直接取り込む。ベイクと併用不可
+        use_quaternion_interpolation (bool, create_mmd_control_rigと同じ): 疎な回転キーを球面線形補間する
+        bake_mode (bool, False): ランタイムでモーションをベイクする
+        use_native_physics_bake (bool, False): ベイク時にネイティブ物理演算を試す
+        reduce_bake_keys (bool, False): ベイク時にキーを削減する
+        reduce_translate_tolerance (float, 0.0005): キー削減時の移動許容誤差（0以上）
+        reduce_rotate_tolerance (float, 0.0001): キー削減時の回転許容誤差（0以上）
+        reduce_morph_tolerance (float, 0.001): キー削減時のモーフ許容誤差（0以上）
+    """
 
     file_path: str
     options: Dict[str, Any]
@@ -53,7 +79,15 @@ class ImportVmdRequest:
 
 @dataclass
 class ImportVmdResult:
-    """Result data returned by VMD animation import."""
+    """読み込み結果。
+
+    Attributes:
+        root_node: 成功時は真偽値のTrueです。成功判定には`succeeded`を使います。
+        succeeded: 読み込みが完了したかどうか。
+        outcome: 成功なら`success`、警告付きの成功なら`partial`、例外または処理結果が偽なら`fatal`。
+        warnings: 警告のリスト。要素の形式は処理によって異なります。
+        error: 発生した例外。処理結果が偽でも例外がなければNone。
+    """
 
     root_node: Any = None
     succeeded: bool = False
@@ -64,7 +98,7 @@ class ImportVmdResult:
 
 
 class ImportVmdAction:
-    """Execute the Maya-side VMD animation import."""
+    """VMDをシーンに適用します。"""
 
     def __init__(
         self,
@@ -77,7 +111,14 @@ class ImportVmdAction:
         self._new_scene = new_scene or self._create_new_scene
 
     def execute(self, request: ImportVmdRequest) -> ImportVmdResult:
-        """Run VMD import and convert backend failures into a result object."""
+        """アニメーションや時間単位を変更し、`ImportVmdResult`を返す。`root_node`は成功時に真偽値の`True`。再生範囲が変わることがあります。
+
+        Args:
+            request: 読み込み要求。
+
+        Returns:
+            例外を含む処理結果。失敗時は`error`を確認してください。
+        """
         try:
             error = unknown_option_error(request.options, PUBLIC_OPTIONS, INTERNAL_OPTIONS)
             if error is not None:

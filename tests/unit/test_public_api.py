@@ -1,18 +1,15 @@
 """Public Python contract, independent of a running Maya host."""
 
 import inspect
-from pathlib import Path
-import re
 from unittest.mock import Mock
 
 import pytest
 
 from mmd_tools.actions import import_model_action as model, import_vmd_action as vmd
-from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
 from mmd_tools.services import export_workflow_service as export
-from mmd_tools.services.scene_model_service import SceneModelService
 from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.validation.export_validator import ExportValidationReport
+from tools.docs_api_reference import generate, sections
 
 
 IMPORTS = [
@@ -89,42 +86,16 @@ def test_export_accepts_known_keys():
     preflight.run.assert_called_once()
 
 
-DOC = (Path(__file__).resolve().parents[2] / "docs/reference/python-api.md").read_text(encoding="utf-8")
-
-
 @pytest.mark.parametrize("module,request_type", [
     (model, model.ImportModelRequest), (vmd, vmd.ImportVmdRequest),
     (export, export.ExportWorkflowRequest),
 ])
 def test_documented_options(module, request_type):
-    table = DOC.split("### " + request_type.__name__ + ".options\n", 1)[1].split("\n\n", 1)[0]
-    keys = re.findall(r"^\| `(\w+)` \|", table, re.M)
+    keys = [row[0] for row in sections(inspect.getdoc(request_type))["Options"]]
     assert sorted(keys) == sorted(module.PUBLIC_OPTIONS)
     assert module.PUBLIC_OPTIONS.isdisjoint(module.INTERNAL_OPTIONS)
 
 
-def test_documented_calls():
-    methods = {
-        SceneModelService: "list_mmd_models resolve_model_from_selection get_model_skeleton",
-        model.ImportModelAction: "execute",
-        vmd.ImportVmdAction: "execute",
-        export.ExportWorkflowService: "validate execute",
-        HumanIkFrontendSession: (
-            "setup_and_characterize enter_source_mode enter_external_source_mode "
-            "create_control_rig enter_target_mode bake_to_mmd_rig bake_to_control_rig "
-            "bake_from_control_rig restore_mmd_rig"
-        ),
-    }
-    expected = []
-    for cls, names in methods.items():
-        for name in names.split():
-            params = list(inspect.signature(getattr(cls, name)).parameters.values())[1:]
-            expected.append(f"{cls.__name__}.{name}" + _arguments(params))
-    for cls in (model.ImportModelRequest, vmd.ImportVmdRequest, export.ExportWorkflowRequest):
-        expected.append(cls.__name__ + _arguments(inspect.signature(cls).parameters.values()))
-    documented = re.findall(r"^\| `([^\n`]+\(.*?\))` \|", DOC, re.M)
-    assert sorted(documented) == sorted(expected)
-
-
-def _arguments(params):
-    return str(inspect.Signature([p.replace(annotation=inspect.Parameter.empty) for p in params]))
+def test_generate_reference(tmp_path):
+    generate(tmp_path)
+    assert (tmp_path / "index.md").is_file()

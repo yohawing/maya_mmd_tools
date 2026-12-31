@@ -21,7 +21,7 @@ logger = get_logger(__name__)
 
 
 class SceneModelService:
-    """MayaシーンからMMDモデルに関する状態を読み取るサービス。"""
+    """MayaのシーンからMMDモデルの情報を読み取ります。ノード、選択、時刻、接続は変更しません。"""
 
     def __init__(self, cmds_module=None, cmds_adapter=None):
         if cmds_adapter is not None:
@@ -46,7 +46,11 @@ class SceneModelService:
         return bool(self._cmds_adapter.attribute_exists(attr, node=node))
 
     def list_mmd_models(self):
-        """シーン内のMMDモデル root を名前順で返す。"""
+        """モデルルートのフルパスを重複なく名前順に並べた文字列リスト。該当なしは空リスト。
+
+        Returns:
+            モデルルートの文字列リスト。
+        """
         candidates = []
         for attribute in (
             ATTR_MMD_MODEL_NAME,
@@ -74,25 +78,27 @@ class SceneModelService:
         return sorted(mmd_models)
 
     def get_model_skeleton(self, model_root: str) -> dict:
-        """Return a JSON-serializable snapshot of one model's imported bones.
+        """ルートのパスを受け、`model_root`と`bones`を持つ辞書を返す。
 
-        ``model_root`` must resolve to exactly one MMD model root. ``bones`` is
-        sorted by PMX ``index``; ``parent_index`` is the PMX parent (-1 for no
-        parent), while ``joint`` is the current full Maya DAG path. Names are the
-        stored PMX Japanese/English names, independent of Maya namespaces.
+        `bones`は`index`順で、各辞書に次の情報が入ります。
 
-        ``pmx_rest_position`` is the absolute rest position in PMX coordinates.
-        ``bind_world_matrix`` contains 16 row-major values in Maya world space
-        (Maya matrix convention, translation in centimeters). It comes from saved
-        bind data or importer rest metadata, never the current animated pose.
+        - `index`、`name`、`name_english`
+        - `parent_index`（親なしは−1）、`joint`（フルパス）
+        - `pmx_rest_position`（PMX座標の絶対位置）
+        - `bind_world_matrix`（Mayaのバインド時ワールド行列、行優先16要素、移動はcm）
+
+        骨の識別にはモデル内で一意の`index`を、Mayaでの参照には`joint`を使います。`parent_index`はリストの位置ではなく親の`index`を示します。基準姿勢は保存したバインド情報や読み込み時の情報から取得します。現在のアニメーション姿勢は使いません。名前は名前空間に依存しないPMXの日本語名と英語名です。ジョイントへの書き込みや外部リグの接続はサポート対象外です。
+
+        Args:
+            model_root: 一意に解決できるMMDモデルルートの名前またはフルパス。
+
+        Returns:
+            JSONに変換できる辞書。名前や階層を変えたら取得し直してください。
 
         Raises:
-            ValueError: The root is missing, ambiguous, or not an MMD model root.
-            MayaSceneMetadataError: Stored bone metadata is invalid or ambiguous.
-            BindBasisResolutionError: A bone's bind basis cannot be resolved.
-
-        No nodes, selection, time, or connections are changed. This snapshot does
-        not authorize writing joint channels or connecting an external rig.
+            ValueError: ルートが存在しない、曖昧、またはMMDモデルではありません。
+            MayaSceneMetadataError: 保存した骨情報が不正または曖昧です。
+            BindBasisResolutionError: バインド基底を解決できません。
         """
         from ..adapters.maya_bone_metadata_repository import MayaBoneMetadataRepository
         from ..adapters.maya_scene_metadata_backend import MayaSceneMetadataError
@@ -184,11 +190,13 @@ class SceneModelService:
         return self._cmds_adapter.ls(**kwargs) or []
 
     def resolve_model_from_selection(self, available_models=None):
-        """現在選択が属する一意なMMDモデル root を返す。
+        """選択に含まれる候補が1体ならそのパス、それ以外は`None`。候補を省略すると全モデル、空リストなら候補なし。
 
-        available_models の省略または None はシーン内のモデルを列挙する。
-        明示した候補リストは対象を制限し、空リストは候補なしとして扱う。
-        選択なし、または複数モデルにまたがる選択では None を返す。
+        Args:
+            available_models: 候補のリスト。Noneならシーン内の全モデル。
+
+        Returns:
+            選択したルートまたは子ノードが属するモデルのフルパス。選択なしや複数モデルの選択ならNone。
         """
         selected = self.get_selected_nodes()
         if not selected:
