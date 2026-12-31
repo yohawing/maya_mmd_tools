@@ -28,7 +28,7 @@ from mmd_tools.core import humanik_control_rig_watch as watch
 
 
 class FakeBinding:
-    """Minimal stand-in for ``HumanIkFrontendBinding``."""
+    """Minimal stand-in for ``HumanIkBinding``."""
 
     def __init__(self, character, joints):
         self.character = character

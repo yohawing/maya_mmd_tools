@@ -34,7 +34,7 @@ def test_menu_registration_does_not_require_scene_display_service(monkeypatch):
     import_module(name)
     monkeypatch.delitem(sys.modules, name)
     monkeypatch.delattr(tool_plugins, "translate_names")
-    monkeypatch.setitem(sys.modules, "mmd_tools.services.scene_model_service", None)
+    monkeypatch.setitem(sys.modules, "mmd_tools.scene", None)
     monkeypatch.setattr(tool_plugins, "_candidate_module_names", lambda: (name,))
     cmds = SimpleNamespace(menuItem=MagicMock())
 

@@ -190,12 +190,12 @@ except Exception:
 # ``HumanIkImportLock.blocked`` value -> ``MMDImportException.reason_code`` for
 # ``VmdConverter._enforce_humanik_import_gate``. Deliberately duplicated as
 # plain string literals (not imported) instead of importing
-# ``mmd_tools.core.humanik_frontend.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
+# ``mmd_tools.core.humanik_session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
 # ``REASON_IMPORT_BLOCKED_CONTROL_RIG`` directly -- that module pulls in the
 # full HumanIK frontend session stack, which would turn a lazy, defensive
 # import (see ``_enforce_humanik_import_gate``'s "never hard-depends on
 # HumanIK" contract) into a much heavier one. The string values must stay in
-# sync with ``humanik_frontend.py``'s constants; keep them equal in the same
+# sync with ``humanik_session.py``'s constants; keep them equal in the same
 # change if either side is renamed.
 _IMPORT_LOCK_REASON_CODE_BY_BLOCKED = {
     "target_preview": "import_blocked_target_preview",
@@ -1202,7 +1202,7 @@ class VmdConverter:
         ``Restore MMD Rig`` in the editor.
         The raised exception also carries a ``reason_code`` attribute
         (``_IMPORT_LOCK_REASON_CODE_BY_BLOCKED``) mirroring
-        ``humanik_frontend.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
+        ``humanik_session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
         ``REASON_IMPORT_BLOCKED_CONTROL_RIG`` so a caller can classify the
         failure without parsing the message string.
 
@@ -1656,7 +1656,7 @@ class VmdConverter:
             read_mmd_control_rig_metadata,
             remove_mmd_control_rig,
         )
-        from ..core.mmd_control_rig_motion import enter_mmd_control_rig_edit, restore_mmd_control_rig_attached
+        from ..core.mmd_control_rig_motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
 
         def fail(code, message, detail=None):
             diagnostic = {"code": code, "severity": "error", "message": message}
@@ -1944,7 +1944,7 @@ class VmdConverter:
                 clear_motion_before_rig_transition()
                 build_mmd_control_rig(target_model, spec=spec)
                 created = True
-            enter_mmd_control_rig_edit(target_model)
+            activate_mmd_control_rig(target_model)
             entered_here = True
             if metadata is not None:
                 clear_motion_before_rig_transition()

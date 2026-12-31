@@ -533,7 +533,7 @@ def _run_eye_ctrl_oracle_at_30fps(
 
     from mmd_tools.core.vmd_data import VmdData
     from mmd_tools.core.mmd_control_rig_motion import (
-        enter_mmd_control_rig_edit,
+        activate_mmd_control_rig,
         restore_mmd_control_rig_attached,
     )
     from mmd_tools.adapters.maya_vmd_prepare_backend import (
@@ -570,7 +570,7 @@ def _run_eye_ctrl_oracle_at_30fps(
     cleanup_errors = []
 
     try:
-        edit = enter_mmd_control_rig_edit(root, cmds_module=cmds)
+        edit = activate_mmd_control_rig(root, cmds_module=cmds)
         if str(edit.get("state")) != "EDIT" or str(edit.get("owner")) != "CONTROL_OWNED":
             raise RuntimeError("EyeCtrl oracle could not establish CONTROL_OWNED EDIT")
         eye_ctrl = _eye_ctrl_joint(root, cmds)
@@ -1006,7 +1006,7 @@ def run_probe(log_path: str, model_path: str, report_path: str) -> None:
         )
         from mmd_tools.core.mmd_control_rig_motion import (
             bake_mmd_control_rig,
-            enter_mmd_control_rig_edit,
+            activate_mmd_control_rig,
             restore_mmd_control_rig_attached,
         )
         from mmd_tools.converters.bone_morph_runtime import probe_bone_morph_accum_availability
@@ -1077,7 +1077,7 @@ def run_probe(log_path: str, model_path: str, report_path: str) -> None:
             )
             if rig.state != CONTROL_RIG_ATTACHED:
                 raise RuntimeError(f"unexpected build state: {rig.state}")
-            edit = enter_mmd_control_rig_edit(root, cmds_module=cmds)
+            edit = activate_mmd_control_rig(root, cmds_module=cmds)
             report["ownership"]["afterEnter"] = {"state": edit.get("state"), "owner": edit.get("owner")}
             if edit.get("owner") != CONTROL_RIG_CONTROL_OWNED or edit.get("state") != CONTROL_RIG_EDIT:
                 raise RuntimeError("enter EDIT did not establish CONTROL_OWNED")

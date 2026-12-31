@@ -34,7 +34,7 @@ from mmd_tools.core.mmd_control_rig_motion import (
     bake_mmd_control_rig,
     control_rig_edit_authoring_bases_for_joints,
     control_rig_edit_routes_for_joints,
-    enter_mmd_control_rig_edit,
+    activate_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig_attached,
 )
@@ -415,7 +415,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             ),
         )
 
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         cmds.setAttr(scale, lock=False)
         cmds.setAttr(scale, keyable=True)
         build_mmd_control_rig(root)
@@ -670,7 +670,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
                 self.assertFalse(cmds.getAttr(f"{control}.rotateZ", lock=True))
                 self.assertTrue(cmds.getAttr(f"{control}.rotateZ", keyable=True))
 
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         self.assertEqual(edit["state"], "EDIT")
         left_twist = rig.controls["left_arm_twist"]
         cmds.undo()
@@ -691,7 +691,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(cmds.getAttr(f"{left_twist}.rotateX", lock=True))
         self.assertTrue(cmds.getAttr(f"{left_twist}.rotateY", lock=True))
 
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         cmds.setAttr(f"{left_twist}.rotateZ", 7.0)
         baked = bake_mmd_control_rig(root)
         self.assertEqual(baked["state"], "BAKED")
@@ -731,7 +731,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
 
         cycles_before = sorted(cmds.cycleCheck(all=True, list=True) or [])
         rig = build_mmd_control_rig(root, spec=spec)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         self.assertEqual(edit["state"], "EDIT")
         self.assertAlmostEqual(cmds.getAttr(f"{append_node}.ratio"), -0.5, places=7)
         control = rig.controls["upper_body"]
@@ -780,12 +780,12 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
 
         with mock.patch.object(cmds, "connectAttr", side_effect=fail_once):
             with self.assertRaisesRegex(RuntimeError, "simulated lifecycle enter failure"):
-                enter_mmd_control_rig_edit(root)
+                activate_mmd_control_rig(root)
         self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "ATTACHED")
         self.assertEqual(self._channel_flags(center), center_flags)
         self.assertEqual(self._channel_flags(fk), fk_flags)
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         self.assertEqual(entered["state"], "EDIT")
         self.assertEqual(self._channel_flags(center), center_flags)
         self.assertEqual(self._channel_flags(fk), fk_flags)
@@ -795,7 +795,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(self._channel_flags(center), center_flags)
         self.assertEqual(self._channel_flags(fk), fk_flags)
 
-        entered_again = enter_mmd_control_rig_edit(root)
+        entered_again = activate_mmd_control_rig(root)
         self.assertEqual(entered_again["state"], "EDIT")
         restored = restore_mmd_control_rig_attached(root)
         self.assertEqual(restored["state"], "ATTACHED")
@@ -883,7 +883,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         )
 
         rig = build_mmd_control_rig(root, spec=spec)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         control = rig.controls["left_foot_ik"]
         target = next(plug for plug in binding.authored_plugs if plug.endswith(".baseTranslate"))
         target_x = f"{target}X"
@@ -939,7 +939,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         binding = spec.roles_by_name["left_arm"].binding
         self.assertEqual(binding.input_kind, "bone_morph_base")
         rig = build_mmd_control_rig(root, spec=spec)
-        metadata = enter_mmd_control_rig_edit(root)
+        metadata = activate_mmd_control_rig(root)
         basis = metadata["authoringBases"]["left_arm"]["quaternion"]
         self.assertGreater(
             max(abs(float(value) - expected) for value, expected in zip(basis, (0.0, 0.0, 0.0, 1.0))),
@@ -990,7 +990,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             INPUT_IK_CONTROLLER,
         )
         rig = build_mmd_control_rig(root, spec=spec)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         control = rig.controls["left_foot_ik"]
         cmds.setKeyframe(control, attribute="translateX", time=3, value=0.35)
         bake_mmd_control_rig(root)
@@ -1217,7 +1217,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             CONTROL_RIG_MMD_OWNED,
         )
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         self.assertEqual(entered["state"], "EDIT")
         self.assertEqual(entered["owner"], CONTROL_RIG_CONTROL_OWNED)
         self.assertNotEqual(entered["owner"], "CONVERTING")
@@ -1226,7 +1226,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(baked["state"], "BAKED")
         self.assertEqual(baked["owner"], CONTROL_RIG_MMD_OWNED)
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         restored = restore_mmd_control_rig_attached(root)
         self.assertEqual(restored["state"], "ATTACHED")
         self.assertEqual(restored["owner"], CONTROL_RIG_MMD_OWNED)
@@ -1241,7 +1241,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         )
         rig = build_mmd_control_rig(root)
         control_group_uuid = cmds.ls(rig.control_group, uuid=True)[0]
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         journal_rows = tuple(entered["journal"]["channels"]) + tuple(
             entered["journal"]["ikEnabled"]
         )
@@ -1328,7 +1328,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
 
         with mock.patch.object(cmds, "connectAttr", side_effect=fail_after_first):
             with self.assertRaisesRegex(RuntimeError, "simulated enter"):
-                enter_mmd_control_rig_edit(root)
+                activate_mmd_control_rig(root)
 
         self.assertEqual(cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}"), metadata_before)
         self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "ATTACHED")
@@ -1373,7 +1373,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         rig = build_mmd_control_rig(root, spec=fallback_spec)
 
         self.assertFalse(cmds.listRelatives(rig.control_group, parent=True) or [])
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         self.assertEqual(sorted(cmds.cycleCheck(all=True, list=True) or []), cycles_before)
         restored = restore_mmd_control_rig_attached(root)
         self.assertEqual(restored["state"], "ATTACHED")
@@ -1392,7 +1392,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(knee_role.binding.input_kind, INPUT_IK_LINK_INPUT)
 
         rig = build_mmd_control_rig(root)
-        metadata = enter_mmd_control_rig_edit(root)
+        metadata = activate_mmd_control_rig(root)
         control = rig.controls["left_leg"]
         target_x = metadata["bindings"]["left_leg"]["authoredPlugs"][0]
         solver = target_x.split(".", 1)[0]
@@ -1461,7 +1461,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             for frame in (0.0, 5.0, 10.0)
         }
 
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         control = rig.controls["left_leg"]
         targets = edit["bindings"]["left_leg"]["authoredPlugs"]
         self.assertEqual(len(targets), 3)
@@ -1584,7 +1584,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(left_role.binding.input_kind, INPUT_IK_LINK_INPUT)
 
         rig = build_mmd_control_rig(root, spec=spec)
-        metadata = enter_mmd_control_rig_edit(root)
+        metadata = activate_mmd_control_rig(root)
         control = rig.controls["left_leg"]
         knee_control = rig.controls["left_knee"]
         ik_control = rig.controls["left_foot_ik"]
@@ -1652,7 +1652,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
     def test_knee_control_visibility_is_inverse_of_leg_ik_state(self):
         root = self._import_fixture()
         rig = build_mmd_control_rig(root)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         foot_ik = rig.controls["left_foot_ik"]
         knee = rig.controls["left_knee"]
         ik_controls = tuple(
@@ -1682,7 +1682,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertEqual(len(inverter_uuids), 2)
 
         bake_mmd_control_rig(root)
-        reentered = enter_mmd_control_rig_edit(root)
+        reentered = activate_mmd_control_rig(root)
         self.assertEqual(
             {row["uuid"] for row in reentered.get("ikVisibilityInverters", [])},
             inverter_uuids,
@@ -1714,7 +1714,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             for value in cmds.getAttr(f"{result.controls[role]}.worldMatrix[0]")
         )
 
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
 
         self.assertEqual(edit["state"], "EDIT")
         self.assertEqual(before, self._capture_indexed_world_matrices(root, frames))
@@ -1748,7 +1748,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         """IK controller samples survive Bake when the MMD side had no curve."""
         root = self._import_fixture()
         rig = build_mmd_control_rig(root)
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         control = rig.controls["left_foot_ik"]
         target = next(
             target
@@ -1779,7 +1779,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         """A walking Z curve must not leave the previous X edit on the rig (#207)."""
         root = self._import_fixture()
         rig = build_mmd_control_rig(root)
-        metadata = enter_mmd_control_rig_edit(root)
+        metadata = activate_mmd_control_rig(root)
         master = rig.controls["master"]
         foot = rig.controls["left_foot_ik"]
         joint = cmds.ls(metadata["bindings"]["master"]["jointUuid"], long=True)[0]
@@ -1815,7 +1815,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             for control in controls.values()
         }
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         baseline_rows = [
             row
             for row in entered["journal"]["channels"]
@@ -1887,7 +1887,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertIsNotNone(source)
         original_values = cmds.keyframe(source.split(".", 1)[0], query=True, valueChange=True)
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         row = next(
             row
             for row in entered["journal"]["channels"]
@@ -1928,7 +1928,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         cmds.setKeyframe(target, time=0.0, value=1.25)
         cmds.setKeyframe(target, time=10.0, value=2.5)
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         row = next(
             row
             for row in entered["journal"]["channels"]
@@ -1945,7 +1945,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             places=6,
         )
 
-        entered_again = enter_mmd_control_rig_edit(root)
+        entered_again = activate_mmd_control_rig(root)
         row_again = next(
             row
             for row in entered_again["journal"]["channels"]
@@ -1991,7 +1991,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         source_c_payload = _capture_animation_curve_payload(cmds, source_c_node)
         reference_time = float(metadata["displayReferenceTime"])
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         row = next(
             row
             for row in entered["journal"]["channels"]
@@ -2035,7 +2035,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         )
         self.assertFalse(cmds.objExists(row["translateBaselineOutput"].split(".", 1)[0]))
 
-        entered_again = enter_mmd_control_rig_edit(root)
+        entered_again = activate_mmd_control_rig(root)
         row_again = next(
             row
             for row in entered_again["journal"]["channels"]
@@ -2070,7 +2070,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             0.0,
             places=6,
         )
-        entered_after_bake = enter_mmd_control_rig_edit(root)
+        entered_after_bake = activate_mmd_control_rig(root)
         row_after_bake = next(
             row
             for row in entered_after_bake["journal"]["channels"]
@@ -2096,7 +2096,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         """A post-sample failure must remove the transient MMD curve."""
         root = self._import_fixture()
         rig = build_mmd_control_rig(root)
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         control = rig.controls["left_foot_ik"]
         row = next(
             row
@@ -2177,7 +2177,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(source)
         source_uuid = cmds.ls(source.split(".", 1)[0], uuid=True)[0]
 
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         row = next(row for row in entered["journal"]["channels"] if row["target"] == target)
         control_source = row["controlSource"]
         self.assertTrue(control_source)
@@ -2198,7 +2198,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(cmds.isConnected(resolved_source, target))
         self.assertFalse(cmds.isConnected(resolved_control, row["control"]))
 
-        entered_again = enter_mmd_control_rig_edit(root)
+        entered_again = activate_mmd_control_rig(root)
         row_again = next(row for row in entered_again["journal"]["channels"] if row["target"] == target)
         self.assertEqual(control_uuid, cmds.ls(row_again["controlSource"].split(".", 1)[0], uuid=True)[0])
         target_rows = [
@@ -2297,7 +2297,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             if len(targets) >= 2:
                 break
         self.assertGreaterEqual(len(targets), 2)
-        entered = enter_mmd_control_rig_edit(root)
+        entered = activate_mmd_control_rig(root)
         rows = [row for row in entered["journal"]["channels"] if row["target"] in targets]
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(not row.get("layerRoute") for row in rows), rows)
@@ -2395,7 +2395,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         self.assertTrue(all(joints.values()))
 
         cmds.currentTime(20, edit=True)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         self.assertEqual(edit["state"], "EDIT")
         self.assertEqual(float(cmds.currentTime(query=True)), 20.0)
 
@@ -2429,7 +2429,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         """JO-sampled direct XYZ still needs live Control-to-joint basis conversion."""
         root = self._import_fixture()
         rig = build_mmd_control_rig(root)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         candidates = {}
         for row in edit["journal"]["channels"]:
             target = str(row.get("target") or "")
@@ -2490,7 +2490,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             1.0e-6,
         )
 
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         reentered_world = tuple(float(value) for value in cmds.getAttr(f"{joint}.worldMatrix[0]"))
         self.assertLess(
             max(
@@ -2562,7 +2562,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             row = rows[f"rotate{axis}"]
             legacy_source = representations[row["target"]]["control"]
             cmds.connectAttr(legacy_source, row["control"], force=False)
-        reentered = enter_mmd_control_rig_edit(root)
+        reentered = activate_mmd_control_rig(root)
         self.assertEqual(reentered["state"], "EDIT")
 
         bake_mmd_control_rig(root)
@@ -2573,7 +2573,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             MmdControlRigBuildError,
             "control channel already driven",
         ):
-            enter_mmd_control_rig_edit(root)
+            activate_mmd_control_rig(root)
         self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "BAKED")
 
     def test_ik_link_quaternion_compound_bakes_evaluated_xyz(self):
@@ -2808,7 +2808,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             type="string",
         )
 
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
 
         self.assertEqual(edit["state"], "EDIT")
         control = rig.controls["groove"]
@@ -2921,7 +2921,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         renamed_append = (cmds.ls(renamed_append, long=True) or [renamed_append])[0]
         renamed_solver = (cmds.ls(renamed_solver, long=True) or [renamed_solver])[0]
 
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
 
         self.assertEqual(edit["state"], "EDIT")
         routes = control_rig_edit_routes_for_joints([renamed_joint])
@@ -2952,7 +2952,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             )
         )
         build_mmd_control_rig(root)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         graph_before = self._capture_edit_graph(edit["journal"])
         metadata_before = cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
         connect_attr = cmds.connectAttr
@@ -2980,7 +2980,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             )
         )
         build_mmd_control_rig(root)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         row = next(row for row in edit["journal"]["channels"] if row["source"])
         source_attribute = row["sourceRef"]["attribute"]
         source_uuid = row["sourceRef"]["nodeUuid"]
@@ -3007,7 +3007,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             )
         )
         build_mmd_control_rig(root)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         graph_before = self._capture_edit_graph(edit["journal"])
         metadata_before = cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
         connect_attr = cmds.connectAttr
@@ -3035,7 +3035,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             )
         )
         build_mmd_control_rig(root)
-        edit = enter_mmd_control_rig_edit(root)
+        edit = activate_mmd_control_rig(root)
         row = next(row for row in edit["journal"]["channels"] if row["source"])
         metadata_before = cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
         cmds.delete(row["source"].split(".", 1)[0])
@@ -3067,7 +3067,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
     def test_baked_collector_exports_append_inputs_and_ik_states(self):
         root = self._import_fixture()
         rig = build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         # Keep the success fixture representable in VMD. The full imported
         # Euler motion's subframe rejection is covered by the next test.
         center = rig.controls["center"]
@@ -3113,7 +3113,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
             )
         )
         rig = build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         frame = 3
         center = rig.controls["center"]
         edited_tx = float(cmds.getAttr(f"{center}.translateX", time=frame)) + 1.25

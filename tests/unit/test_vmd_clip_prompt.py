@@ -11,14 +11,14 @@ from mmd_tools.ui import vmd_clip_prompt as prompt  # noqa: E402
 
 class TestClipPrompt(unittest.TestCase):
     def setUp(self):
-        for name in ("cmds", "editor", "SceneModelService", "VmdData", "_choose"):
+        for name in ("cmds", "editor", "SceneModels", "VmdData", "_choose"):
             mock = patch.object(prompt, name)
             setattr(self, name, mock.start())
             self.addCleanup(mock.stop)
         self.cmds.ls.side_effect = lambda *args, **kw: list(args) or ["interpolator"]
         self.cmds.optionVar.return_value = True
         self.targets = ["|a", "|b", "|c"]
-        self.SceneModelService.return_value.list_mmd_models.return_value = self.targets
+        self.SceneModels.return_value.list_model_roots.return_value = self.targets
         self.editor.is_time_editor_driven.side_effect = lambda root: root != "|c"
         self.options = {"model_root": "|a", "pmx_path": "a.pmx"}
 

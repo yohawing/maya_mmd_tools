@@ -494,7 +494,7 @@ class TestModelImportControlRig(unittest.TestCase):
                     "mmd_tools.io.mmd_importer.build_mmd_control_rig",
                     return_value=build_result,
                 ) as build, patch(
-                    "mmd_tools.io.mmd_importer.enter_mmd_control_rig_edit",
+                    "mmd_tools.io.mmd_importer.activate_mmd_control_rig",
                     return_value={"state": "EDIT", "owner": "CONTROL_OWNED"},
                 ) as bind:
                     options = {"create_mmd_control_rig": True, "profile": profile}
@@ -516,7 +516,7 @@ class TestModelImportControlRig(unittest.TestCase):
         ):
             with patch("mmd_tools.io.mmd_importer.parse_mmd_file") as parse_file:
                 with patch("mmd_tools.io.mmd_importer.build_mmd_control_rig") as build, patch(
-                    "mmd_tools.io.mmd_importer.enter_mmd_control_rig_edit",
+                    "mmd_tools.io.mmd_importer.activate_mmd_control_rig",
                     return_value={"state": "EDIT", "owner": "CONTROL_OWNED"},
                 ) as bind:
                     options = {
@@ -542,7 +542,7 @@ class TestModelImportControlRig(unittest.TestCase):
                 return_value="model_root",
             ):
                 with patch("mmd_tools.io.mmd_importer.build_mmd_control_rig") as build, patch(
-                    "mmd_tools.io.mmd_importer.enter_mmd_control_rig_edit"
+                    "mmd_tools.io.mmd_importer.activate_mmd_control_rig"
                 ) as bind:
                     result = import_mmd_file("model.pmd", options={})
 
@@ -561,7 +561,7 @@ class TestModelImportControlRig(unittest.TestCase):
                 with patch(
                     "mmd_tools.io.mmd_importer.build_mmd_control_rig",
                     side_effect=RuntimeError("missing role binding"),
-                ), patch("mmd_tools.io.mmd_importer.enter_mmd_control_rig_edit") as bind:
+                ), patch("mmd_tools.io.mmd_importer.activate_mmd_control_rig") as bind:
                     options = {"create_mmd_control_rig": True, "profile": profile}
                     result = import_mmd_file("model.pmd", options=options)
 
@@ -594,7 +594,7 @@ class TestModelImportControlRig(unittest.TestCase):
             "mmd_tools.io.mmd_importer.build_mmd_control_rig",
             return_value=build_result,
         ), patch(
-            "mmd_tools.io.mmd_importer.enter_mmd_control_rig_edit",
+            "mmd_tools.io.mmd_importer.activate_mmd_control_rig",
             side_effect=RuntimeError("bind route failed"),
         ):
             options = {"create_mmd_control_rig": True, "profile": profile}

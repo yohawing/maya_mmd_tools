@@ -1025,7 +1025,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         self.assertEqual(root_a.rsplit("|", 1)[-1], root_b.rsplit("|", 1)[-1])
 
         service = self.window.app_state.scene_model_service
-        available = service.list_mmd_models()
+        available = service.list_model_roots()
         self.assertIn(root_a, available)
         self.assertIn(root_b, available)
 
@@ -1118,7 +1118,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
         selected = tuple(cmds.ls(selection=True, long=True) or ())
         self.assertEqual(selected, (second_identity,))
         self.assertEqual(self.window.app_state.current_model_root, self.root)
-        resolved_root = self.window.app_state.scene_model_service.resolve_model_from_selection(
+        resolved_root = self.window.app_state.scene_model_service.get_selected_model_root(
             (self.root,)
         )
         self.assertEqual(resolved_root, self.root)
@@ -1583,7 +1583,7 @@ class TestAuthoringSignalSmokeGUI(GuiTestBase):
             cmds.file(save=True, type="mayaAscii", force=True)
             cmds.file(new=True, force=True)
             cmds.file(str(scene_path), open=True, force=True)
-        roots = self.window.app_state.scene_model_service.list_mmd_models()
+        roots = self.window.app_state.scene_model_service.list_model_roots()
         self.assertEqual(len(roots), 1)
         reopened_root = roots[0]
         self.window.app_state.current_model_root = reopened_root

@@ -328,7 +328,7 @@ def build_mmd_control_rig(
     cmds_module=None,
     spec: Optional[MmdControlRigSpec] = None,
 ) -> MmdControlRigBuildResult:
-    """Create the MMD Control Rig, or return the existing one. The model does not follow it until `enter_mmd_control_rig_edit`."""
+    """Create the MMD Control Rig, or return the existing one. The model does not follow it until `activate_mmd_control_rig`."""
     cmds = cmds_module or maya_cmds()
     root = _canonical_node(cmds, model_root)
     existing = _read_metadata(cmds, root)

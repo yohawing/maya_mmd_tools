@@ -728,7 +728,7 @@ def _ik_visibility_control_groups(
     return visible, hidden
 
 
-def enter_mmd_control_rig_edit(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
+def activate_mmd_control_rig(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
     """Connect the Control Rig so that it drives the model."""
     cmds = cmds_module or maya_cmds()
     root = _canonical_node(cmds, model_root)
@@ -1309,11 +1309,11 @@ def bake_mmd_control_rig(
     model_root: str,
     *,
     cmds_module=None,
-    frame_range: Optional[Tuple[int, int]] = None,
+    dense_frame_range: Optional[Tuple[int, int]] = None,
 ) -> Dict[str, Any]:
     """Bake the Control Rig animation back onto the model's own controls.
 
-    ``frame_range`` only limits the frames that need dense evaluation.
+    ``dense_frame_range`` only limits the frames that need dense evaluation.
     """
     cmds = cmds_module or maya_cmds()
     root = _canonical_node(cmds, model_root)
@@ -1325,7 +1325,7 @@ def bake_mmd_control_rig(
         raise MmdControlRigBuildError(
             f"cannot bake MMD control rig while motion owner is {metadata.get('owner')}"
         )
-    dense_frame_range = _normalize_dense_frame_range(frame_range)
+    dense_frame_range = _normalize_dense_frame_range(dense_frame_range)
     ik_rows, channel_rows, offset_rows = _resolve_edit_journal(cmds, metadata)
     layer_journal = metadata.get("animLayerJournal")
     _assert_bake_route_supported(
@@ -1558,7 +1558,7 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
         start, end = frame_range
         if any(time < start or time > end for time in source_times):
             raise rig_refusal(MmdControlRigBuildError(
-                "Arm IK partial bake cannot preserve keys outside frame_range; "
+                "Arm IK partial bake cannot preserve keys outside dense_frame_range; "
                 "bake the full animation range or disable Arm IK first"
             ), "arm_bake_full_range")
     sample_times = _dense_sample_times(sorted(times), frame_range)

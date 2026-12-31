@@ -47,7 +47,7 @@ def register_control_rig_warning_callback(callback: Callable[..., None]) -> None
 
     Called as ``callback(message, character=character, model_root=model_root)``
     -- ``model_root`` is the mmd_tools model root the Control Rig's character
-    resolves to (via ``HumanIkFrontendSession.find_binding_by_character``), or
+    resolves to (via ``HumanIkSession.find_binding_by_character``), or
     ``None`` if that lookup fails. Safe to call more than once with the same
     callable (de-duplicated); the default logger/``cmds.warning`` path is
     unaffected either way.
@@ -301,7 +301,7 @@ def _handle_new_hik_control_set_node(node_uuid: str, retry: int = 0) -> None:
         "MMD > HumanIK > 'Create Control Rig' (or 'Restore MMD Rig' first if "
         "one already exists from that path)."
     )
-    # ``getattr`` with a default: test doubles for ``HumanIkFrontendBinding``
+    # ``getattr`` with a default: test doubles for ``HumanIkBinding``
     # (see ``FakeBinding`` in ``test_humanik_control_rig_watch.py``) may omit
     # ``model_root`` entirely; production bindings always have it.
     _emit_warning(message, character=character, model_root=getattr(binding, "model_root", None))

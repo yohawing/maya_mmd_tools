@@ -43,7 +43,7 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
     }
     try:
         from mmd_tools.io import import_model
-        from mmd_tools.services.scene_model_service import SceneModelService
+        from mmd_tools.scene import SceneModels
         from mmd_tools.ui.drag_drop_importer import import_dropped_files
         from mmd_tools.ui.model_readme_dialog import (
             ModelReadme,
@@ -109,7 +109,7 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
         # Import/Export presenter path: production import metadata -> shared reader -> real modal.
         cmds.file(new=True, force=True)
         root = import_model(str(model), **ProbeSettings.build_pmx_import_options()).model_root
-        scene_service = SceneModelService()
+        scene_service = SceneModels()
         readme = read_model_readme(scene_service, root)
         if readme is None or not readme.has_content:
             raise RuntimeError("fixture import did not preserve a model readme")
@@ -137,7 +137,7 @@ def run_probe(log_path: str, report_path: str, model_path: str) -> None:
         drop_ok = import_dropped_files(
             [str(model)],
             settings_service=ProbeSettings(),
-            scene_model_service=SceneModelService(),
+            scene_model_service=SceneModels(),
             model_readme_adapter=drop_adapter,
         )
         drop_passed = (

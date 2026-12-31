@@ -482,13 +482,13 @@ def _close_ui_window(window):
 
 def _scene_models(window):
     service = getattr(window.app_state, "scene_model_service", None)
-    list_models = getattr(service, "list_mmd_models", None)
+    list_models = getattr(service, "list_model_roots", None)
     if not callable(list_models):
-        raise RuntimeError("SceneModelService.list_mmd_models is unavailable for cleanup verification")
+        raise RuntimeError("SceneModels.list_model_roots is unavailable for cleanup verification")
     try:
         return tuple(str(item) for item in (list_models() or ()))
     except Exception as exc:
-        raise RuntimeError("SceneModelService.list_mmd_models failed during cleanup verification") from exc
+        raise RuntimeError("SceneModels.list_model_roots failed during cleanup verification") from exc
 
 
 def _canonical_node(cmds, node):

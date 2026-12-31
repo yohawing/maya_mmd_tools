@@ -33,10 +33,10 @@ print(result.state)
 MMDモデルのルートか、その子ノードを選択してから実行します。
 
 ```python
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
-scene = SceneModelService()
-root = scene.resolve_model_from_selection()
+scene = SceneModels()
+root = scene.get_selected_model_root()
 if root is None:
     raise ValueError("MMDモデルを1つ選択してください")
 for bone in scene.get_model_skeleton(root)["bones"]:
@@ -51,9 +51,9 @@ for bone in scene.get_model_skeleton(root)["bones"]:
 from dataclasses import replace
 
 from mmd_tools.model_editor import ModelEditor
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
-root = SceneModelService().list_mmd_models()[0]
+root = SceneModels().list_model_roots()[0]
 editor = ModelEditor()
 model = editor.read_spec(root)
 
@@ -74,9 +74,9 @@ print(material.diffuse, bone.name_english, morph.name_english)
 from dataclasses import replace
 
 from mmd_tools.core.physics import read_rigid_bodies, set_physics_enabled, update_rigid_body
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
-root = SceneModelService().list_mmd_models()[0]
+root = SceneModels().list_model_roots()[0]
 for body in read_rigid_bodies(root):
     if body.physics_mode != 0:
         body = update_rigid_body(root, replace(body, mass=body.mass * 0.5, linear_damping=0.9))
@@ -93,13 +93,13 @@ set_physics_enabled(root, True)
 ```python
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
 from mmd_tools.core.mmd_control_rig_motion import (
-    bake_mmd_control_rig, enter_mmd_control_rig_edit, restore_and_remove_mmd_control_rig,
+    activate_mmd_control_rig, bake_mmd_control_rig, restore_and_remove_mmd_control_rig,
 )
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 
-root = SceneModelService().list_mmd_models()[0]
+root = SceneModels().list_model_roots()[0]
 rig = build_mmd_control_rig(root)
-enter_mmd_control_rig_edit(root)
+activate_mmd_control_rig(root)
 print(rig.control_group, len(rig.controls))
 
 # ここでコントローラーを動かします。
@@ -113,21 +113,21 @@ restore_and_remove_mmd_control_rig(root)
 MMDモデルを2体だけ読み込み、動きを渡す側を選択します。もう一方に再生範囲のキーを書き込みます。
 
 ```python
-from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.core.humanik_session import HumanIkSession
+from mmd_tools.scene import SceneModels
 
-scene = SceneModelService()
-models = scene.list_mmd_models()
-source = scene.resolve_model_from_selection(models)
+scene = SceneModels()
+models = scene.list_model_roots()
+source = scene.get_selected_model_root(models)
 if len(models) != 2 or source is None:
     raise ValueError("MMDモデルを2体読み込み、ソースだけを選択してください")
 target = next(root for root in models if root != source)
 
-session = HumanIkFrontendSession()
+session = HumanIkSession()
 session.setup_and_characterize(source)
-session.enter_source_mode(source)
+session.set_source(source)
 session.setup_and_characterize(target)
-session.enter_target_mode(target)
+session.start_preview(target)
 bake = session.bake_to_mmd_rig()
-print(bake.start, bake.end, bake.key_count, bake.warnings)
+print(bake.start_frame, bake.end_frame, bake.key_count, bake.warnings)
 ```

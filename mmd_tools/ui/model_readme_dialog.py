@@ -41,7 +41,7 @@ class ModelReadme:
 def read_model_readme(scene_model_service: Any, model_root: Any) -> Optional[ModelReadme]:
     """Read imported PMX/PMD comments from a model root.
 
-    ``SceneModelService.get_attr_safe`` deliberately returns the original Maya
+    ``SceneModels.get_attr_safe`` deliberately returns the original Maya
     string.  Only the presence check strips whitespace, so displayed content is
     not normalized or otherwise changed.
     """

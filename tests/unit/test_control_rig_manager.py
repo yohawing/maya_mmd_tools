@@ -75,7 +75,7 @@ def test_rig_state_enables_only_applicable_actions():
 def test_refresh_is_read_only_and_does_not_call_lifecycle_core(monkeypatch):
     manager = _manager()
     manager._scene_model_service = MagicMock()
-    manager._scene_model_service.list_mmd_models.return_value = ["|character|MMDModel"]
+    manager._scene_model_service.list_model_roots.return_value = ["|character|MMDModel"]
     manager._scene_model_service.get_model_display_name.return_value = "Character"
     manager.character_combo = MagicMock()
     manager.character_combo.currentIndex.return_value = -1
@@ -83,13 +83,13 @@ def test_refresh_is_read_only_and_does_not_call_lifecycle_core(monkeypatch):
     del manager.refresh
 
     with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
-        "mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit"
+        "mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"
     ) as enter, patch("mmd_tools.core.mmd_control_rig_motion.bake_mmd_control_rig") as bake, patch(
         "mmd_tools.core.mmd_control_rig_motion.restore_mmd_control_rig_attached"
     ) as restore, patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig") as remove:
         manager.refresh()
 
-    manager._scene_model_service.list_mmd_models.assert_called_once_with()
+    manager._scene_model_service.list_model_roots.assert_called_once_with()
     build.assert_not_called()
     enter.assert_not_called()
     bake.assert_not_called()
@@ -101,7 +101,7 @@ def test_action_dispatch_uses_selected_uuid_root_and_core_transaction():
     manager = _manager()
     metadata = {"state": "EDIT", "owner": "CONTROL_OWNED"}
     with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
-        "mmd_tools.core.mmd_control_rig_motion.enter_mmd_control_rig_edit",
+        "mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig",
         return_value=metadata,
     ) as enter:
         manager.perform_action("setup")

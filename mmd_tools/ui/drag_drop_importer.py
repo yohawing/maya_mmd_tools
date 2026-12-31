@@ -20,7 +20,7 @@ from mmd_tools.core.logger import get_logger
 from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.io.mmd_importer import ImportResult, import_model, import_vmd
 from mmd_tools.io.vpd_importer import import_vpd_file
-from mmd_tools.services.scene_model_service import SceneModelService
+from mmd_tools.scene import SceneModels
 from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.ui.model_readme_dialog import ModelReadmeDialogAdapter, read_model_readme
 
@@ -91,8 +91,8 @@ def supported_mmd_files(paths: Iterable[str]) -> List[str]:
     return result
 
 
-def _selected_model_root(scene_model_service: Optional[SceneModelService] = None) -> Optional[str]:
-    service = scene_model_service or SceneModelService()
+def _selected_model_root(scene_model_service: Optional[SceneModels] = None) -> Optional[str]:
+    service = scene_model_service or SceneModels()
     for node in cmds.ls(selection=True, long=True) or []:
         root = service.get_parent_mmd_root(node) or node
         if (
@@ -103,12 +103,12 @@ def _selected_model_root(scene_model_service: Optional[SceneModelService] = None
             )
         ):
             return root
-    models = service.list_mmd_models()
+    models = service.list_model_roots()
     return models[0] if len(models) == 1 else None
 
 
-def _missing_target_warning(scene_model_service: SceneModelService, asset_label: str) -> str:
-    models = scene_model_service.list_mmd_models()
+def _missing_target_warning(scene_model_service: SceneModels, asset_label: str) -> str:
+    models = scene_model_service.list_model_roots()
     if len(models) > 1:
         return (
             f"Maya MMD Tools: select one MMD model before dropping {asset_label} files; "
@@ -141,7 +141,7 @@ def import_dropped_files(
     pose_importer: Optional[Callable[..., object]] = None,
     parser: Optional[Callable[[str], object]] = None,
     settings_service: Optional[SettingsService] = None,
-    scene_model_service: Optional[SceneModelService] = None,
+    scene_model_service: Optional[SceneModels] = None,
     model_readme_adapter: Optional[ModelReadmeDialogAdapter] = None,
 ) -> bool:
     """Import dropped PMX/PMD/VMD files and apply dropped VPD pose files.
@@ -160,7 +160,7 @@ def import_dropped_files(
     pose_importer = pose_importer or import_vpd_file
     parser = parser or parse_mmd_file
     settings_service = settings_service or SettingsService()
-    scene_model_service = scene_model_service or SceneModelService()
+    scene_model_service = scene_model_service or SceneModels()
     model_readme_adapter = model_readme_adapter or ModelReadmeDialogAdapter(
         development_mode_getter=getattr(settings_service, "is_development_mode", lambda: False),
     )

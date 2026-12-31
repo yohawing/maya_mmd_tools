@@ -246,7 +246,7 @@ class ImportExportPresenter(QObject):
         # Validate it against the scene's current model list before options
         # are built; a stale target must not be handed to VMD conversion.
         scene_service = getattr(self.app_state, "scene_model_service", None)
-        list_models = getattr(scene_service, "list_mmd_models", None)
+        list_models = getattr(scene_service, "list_model_roots", None)
         if callable(list_models):
             try:
                 # The cached ApplicationState list can describe the previous

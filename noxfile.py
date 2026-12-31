@@ -1728,7 +1728,7 @@ def humanik_vmd_parity_smoke(session: nox.Session) -> None:
 
     Diagnosis harness only: reproduces the reported divergence between a clean
     VMD import and VMD import ordered around HumanIK setup_and_characterize /
-    enter_source_mode.  Expected initial ``status`` is ``"stop"`` (a divergence
+    set_source.  Expected initial ``status`` is ``"stop"`` (a divergence
     was found), not ``"pass"``.  Pass ``--allow-stop`` to exit 0 on ``"stop"``
     so evidence can be captured without failing CI; omit it for a strict gate
     once the underlying bug is fixed.
@@ -1760,7 +1760,7 @@ def humanik_vmd_import_gate_smoke(session: nox.Session) -> None:
     on the second copy, and verifies VMD import onto the TARGET model is
     refused fail-closed (naming the blocking mode and ``Restore MMD Rig``)
     with scene topology/animCurves left untouched, then verifies the same
-    import succeeds once ``HumanIkFrontendSession.restore_mmd_rig()`` runs.
+    import succeeds once ``HumanIkSession.restore_mmd_rig()`` runs.
     Expected ``status`` is ``"pass"``.
 
     Examples:

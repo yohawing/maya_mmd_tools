@@ -6,23 +6,23 @@ ApplicationStateやPresenterがMayaコマンドへ直接依存しすぎないよ
 
 from typing import List, Optional
 
-from ..adapters import MayaCmdsAdapter
-from ..adapters.maya_metadata_read_support import MayaMetadataReadSupport
-from ..adapters.maya_morph_metadata_repository import MayaMorphMetadataRepository
-from ..core.constants import (
+from .adapters import MayaCmdsAdapter
+from .adapters.maya_metadata_read_support import MayaMetadataReadSupport
+from .adapters.maya_morph_metadata_repository import MayaMorphMetadataRepository
+from .core.constants import (
     ATTR_MMD_MODEL_NAME,
     ATTR_MMD_MODEL_NAME_EN,
     ATTR_MMD_MODEL_REGISTRY,
     SCENE_ROOT_SUFFIX,
 )
-from ..core.logger import get_logger
-from ..core.maya_identity import canonical_node_identity
-from ..core.name_display import preferred_pmx_display_name
+from .core.logger import get_logger
+from .core.maya_identity import canonical_node_identity
+from .core.name_display import preferred_pmx_display_name
 
 logger = get_logger(__name__)
 
 
-class SceneModelService:
+class SceneModels:
     """Read MMD models from the scene. Never changes nodes, selection, time or connections."""
 
     def __init__(self, cmds_module=None, cmds_adapter=None):
@@ -47,7 +47,7 @@ class SceneModelService:
             return False
         return bool(self._cmds_adapter.attribute_exists(attr, node=node))
 
-    def list_mmd_models(self) -> List[str]:
+    def list_model_roots(self) -> List[str]:
         """Return the full paths of all model roots, sorted by name."""
         candidates = []
         for attribute in (
@@ -88,8 +88,8 @@ class SceneModelService:
             MayaSceneMetadataError: The stored bone data is invalid or ambiguous.
             BindBasisResolutionError: The bind basis cannot be resolved.
         """
-        from ..adapters.maya_bone_metadata_repository import MayaBoneMetadataRepository
-        from ..adapters.maya_scene_metadata_backend import MayaSceneMetadataError
+        from .adapters.maya_bone_metadata_repository import MayaBoneMetadataRepository
+        from .adapters.maya_scene_metadata_backend import MayaSceneMetadataError
 
         if not isinstance(model_root, str) or not model_root.strip():
             raise ValueError("model_root must be a non-empty Maya node path")
@@ -98,14 +98,14 @@ class SceneModelService:
         if len(roots) != 1:
             raise ValueError("model_root must resolve to exactly one existing node")
         root = roots[0]
-        if not self.object_exists(root) or root not in self.list_mmd_models():
+        if not self.object_exists(root) or root not in self.list_model_roots():
             raise ValueError("model_root must identify an existing MMD model root")
 
         support = MayaMetadataReadSupport(adapter, error_factory=MayaSceneMetadataError)
         repository = MayaBoneMetadataRepository(support, error_factory=MayaSceneMetadataError)
         metadata = sorted(repository.iter_bone_metadata(root), key=lambda bone: bone["index"])
 
-        from ..core.physics_bind_basis import resolve_imported_bind_world_matrix
+        from .core.physics_bind_basis import resolve_imported_bind_world_matrix
 
         bones = []
         for bone in metadata:
@@ -177,14 +177,14 @@ class SceneModelService:
             kwargs["type"] = node_type
         return self._cmds_adapter.ls(**kwargs) or []
 
-    def resolve_model_from_selection(self, available_models: Optional[List[str]] = None) -> Optional[str]:
+    def get_selected_model_root(self, available_models: Optional[List[str]] = None) -> Optional[str]:
         """Return the one model the selection belongs to, or None when it is empty or spans several."""
         selected = self.get_selected_nodes()
         if not selected:
             return None
 
         if available_models is None:
-            available_models = self.list_mmd_models()
+            available_models = self.list_model_roots()
 
         available_identities = set()
         for model_root in available_models or []:

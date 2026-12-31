@@ -177,9 +177,9 @@ def _load_plugins(cmds) -> None:
 
 
 def _model_roots(cmds) -> list[str]:
-    from mmd_tools.services.scene_model_service import SceneModelService
+    from mmd_tools.scene import SceneModels
 
-    return [str(item) for item in SceneModelService(cmds_module=cmds).list_mmd_models()]
+    return [str(item) for item in SceneModels(cmds_module=cmds).list_model_roots()]
 
 
 def run_ui_check(
@@ -526,7 +526,7 @@ def run_ui_check(
         report["captures"]["mainWindowSaved"] = _safe_grab(main_window, capture_root / "mmd_tools_main_window.png")
 
         # Build an owned Control Rig and use the real presenter picker signal.
-        from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit, restore_mmd_control_rig_attached
+        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
 
         # The presenter is separate from the main window; make its ApplicationState
         # point at the imported model and refresh the map before clicking a region.
@@ -534,7 +534,7 @@ def run_ui_check(
         animator_window.animation_presenter.refresh_for_scene_change()
         current_metadata = read_mmd_control_rig_metadata(original_root) or {}
         if current_metadata.get("state") != "EDIT":
-            enter_mmd_control_rig_edit(original_root)
+            activate_mmd_control_rig(original_root)
         animator_window.animation_presenter.refresh_for_scene_change()
         # Imported fixtures may keep the Controls display group hidden (or in
         # reference mode).  Temporarily make the owned controls selectable so

@@ -165,7 +165,7 @@ class _FakeSceneModelService:
         self.attrs = dict(attrs or {})
         self._object_exists = object_exists
 
-    def list_mmd_models(self):
+    def list_model_roots(self):
         if self.error:
             raise self.error
         return list(self.models)

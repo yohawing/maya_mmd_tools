@@ -17,7 +17,7 @@ class MMDImportException(Exception):
             the HumanIK VMD import gate
             (``mmd_tools.converters.vmd_converter._enforce_humanik_import_gate``)
             to mirror the ``importLock.reasonCode`` values
-            ``mmd_tools.core.humanik_frontend.describe_frontend_state``
+            ``mmd_tools.core.humanik_session.describe_frontend_state``
             exposes to the UI (``REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
             ``REASON_IMPORT_BLOCKED_CONTROL_RIG``). ``None`` for every other
             (non-HumanIK) import failure.

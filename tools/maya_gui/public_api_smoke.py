@@ -46,7 +46,7 @@ def run_check(config_path):
     try:
         report["maya"] = cmds.about(version=True)
         cmds.loadPlugin(str(ROOT / "mmd_tools/plugin_main.py"), quiet=True)
-        from mmd_tools.services.scene_model_service import SceneModelService
+        from mmd_tools.scene import SceneModels
         from mmd_tools.core.mmd_parser import parse_pmx_file
         from mmd_tools.io.mmd_importer import import_mmd_file
 
@@ -61,11 +61,11 @@ def run_check(config_path):
         joints = cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True) or []
         cmds.select(root, replace=True)
         before = snapshot(joints)
-        scene = SceneModelService()
-        models = scene.list_mmd_models()
+        scene = SceneModels()
+        models = scene.list_model_roots()
         skeleton = scene.get_model_skeleton(root)
-        selected_model = scene.resolve_model_from_selection()
-        empty_candidate_model = scene.resolve_model_from_selection([])
+        selected_model = scene.get_selected_model_root()
+        empty_candidate_model = scene.get_selected_model_root([])
         check("initial_reads_preserve_scene", before == snapshot(joints))
         check("selected_model_without_candidates", selected_model == root, selected_model)
         check("empty_candidates_stay_empty", empty_candidate_model is None)
@@ -96,7 +96,7 @@ def run_check(config_path):
         cmds.currentTime(10)
         before = snapshot(joints)
         changed_pose = scene.get_model_skeleton(root)
-        repeated_models = scene.list_mmd_models()
+        repeated_models = scene.list_model_roots()
         check("animated_reads_preserve_scene", before == snapshot(joints))
         check("animated_model_list", repeated_models == models)
         check("saved_bind_is_pose_independent", changed_pose == skeleton)

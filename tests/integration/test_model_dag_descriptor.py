@@ -55,7 +55,7 @@ class TestModelDagDescriptor(MayaTestBase):
         from pathlib import Path
 
         from mmd_tools.core.mmd_control_rig_arm_ik import disable_arm_ik, enable_arm_ik
-        from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
         from mmd_tools.core.model_dag_descriptor import _indexed_joints
         from mmd_tools.io.mmd_importer import import_mmd_file
 
@@ -65,7 +65,7 @@ class TestModelDagDescriptor(MayaTestBase):
             "setup_rig": True, "create_mmd_control_rig": True, "import_physics": True,
             "create_mmd_shaders": False,
         })
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         original = _indexed_joints(root)
         enable_arm_ik(root, "left")
         enable_arm_ik(root, "right")

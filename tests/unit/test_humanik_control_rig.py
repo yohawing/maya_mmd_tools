@@ -731,8 +731,8 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
             result = bake_humanik_control_rig(self._transaction(), 2, 18, cmds, mel)
 
         self.assertIsInstance(result, HumanIkControlRigBakeResult)
-        self.assertEqual(result.to_dict()["start"], 2)
-        self.assertEqual(result.to_dict()["end"], 18)
+        self.assertEqual(result.to_dict()["startFrame"], 2)
+        self.assertEqual(result.to_dict()["endFrame"], 18)
         self.assertIn('hikSetCurrentCharacter("Character");', mel.commands)
         self.assertIn("hikBakeToControlRig(0);", mel.commands)
         self.assertEqual(cmds.playback_edits[0], {

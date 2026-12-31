@@ -53,7 +53,7 @@ class _FakeSceneModelService:
     def attribute_exists(self, _node, attr):
         return attr in ("mmd_model_name", "mmd_model_name_en")
 
-    def list_mmd_models(self):
+    def list_model_roots(self):
         return list(self.models)
 
     def get_attr_safe(self, node, attr, default=None):
@@ -446,13 +446,13 @@ class TestDragDropImporter(unittest.TestCase):
 
     def test_selected_model_root_uses_scene_model_service_parent_api(self):
         service = _FakeSceneModelService(parent_root="|model_root")
-        with patch.object(drag_drop_importer, "SceneModelService", return_value=service):
+        with patch.object(drag_drop_importer, "SceneModels", return_value=service):
             with patch.object(drag_drop_importer.cmds, "ls", return_value=["|model_root|joint1"]):
                 self.assertEqual(drag_drop_importer._selected_model_root(), "|model_root")
 
     def test_selected_model_root_rejects_ambiguous_loaded_models(self):
         service = _FakeSceneModelService(models=["|first_model", "|second_model"])
-        with patch.object(drag_drop_importer, "SceneModelService", return_value=service):
+        with patch.object(drag_drop_importer, "SceneModels", return_value=service):
             with patch.object(drag_drop_importer.cmds, "ls", return_value=[]):
                 self.assertIsNone(drag_drop_importer._selected_model_root())
 

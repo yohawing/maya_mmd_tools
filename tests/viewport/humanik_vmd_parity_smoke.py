@@ -2,7 +2,7 @@
 
 This is a **diagnosis harness only** — it never edits ``mmd_tools/`` production
 code.  It reproduces the reported bug where importing a VMD after (or around)
-HumanIK ``setup_and_characterize`` / ``enter_source_mode`` can leave the MMD
+HumanIK ``setup_and_characterize`` / ``set_source`` can leave the MMD
 rig in a pose that no longer matches the MMD-owned evaluation result (CCDIK
 output not applied, connections severed, etc.).
 
@@ -14,10 +14,10 @@ starting from a **fresh Maya scene**:
 * ``char_then_vmd``   — ``setup_and_characterize`` -> VMD import.
 * ``vmd_then_char``   — VMD import -> evaluate a non-rest motion frame ->
   ``setup_and_characterize``.
-* ``char_source_vmd`` — ``setup_and_characterize`` -> ``enter_source_mode`` ->
+* ``char_source_vmd`` — ``setup_and_characterize`` -> ``set_source`` ->
   VMD import.
 * ``vmd_then_source`` — VMD import -> evaluate a non-rest motion frame ->
-  ``setup_and_characterize`` -> ``enter_source_mode``.
+  ``setup_and_characterize`` -> ``set_source``.
 
 An optional sixth scenario, ``char_fail_restore_then_vmd``, runs only when
 ``--inject-restore-failure`` is passed.  It engineers a minimal trigger for
@@ -30,7 +30,7 @@ near-identity delta to the re-posed arm joint and no HIK-assigned joint's
 ``rotate``/``translate`` drifts from its ``prepare()``-time snapshot by more
 than ``STANCE_ATTRIBUTE_WRITE_TOLERANCE`` -- so ``_restore_attribute_if_changed``
 never even reaches its locked/incoming check. The scenario instead uses the
-``stance_transaction_factory`` hook on ``HumanIkFrontendSession`` (the same
+``stance_transaction_factory`` hook on ``HumanIkSession`` (the same
 public injection point ``tests/unit/test_humanik_frontend.py`` uses with a
 fully fake stance) to wrap the *real* ``HumanIkStanceTransaction`` in a thin
 subclass, ``_RestoreFailureStanceTransaction``, that -- only after the real
@@ -84,7 +84,7 @@ import maya.standalone
 
 from mmd_tools.core.humanik_builder import resolve_scene_humanik_assignments
 from mmd_tools.core.humanik_constraints import collect_humanik_constraint_facts
-from mmd_tools.core.humanik_frontend import HumanIkFrontendSession
+from mmd_tools.core.humanik_session import HumanIkSession
 from mmd_tools.core.humanik_stance import HumanIkStanceTransaction
 
 
@@ -409,18 +409,18 @@ def _run_scenario(
     cmds.evaluationManager(mode=evaluation_mode)
     root = _import_model(model)
     ops: List[str] = []
-    session: Optional[HumanIkFrontendSession] = None
+    session: Optional[HumanIkSession] = None
 
     def _characterize() -> None:
         nonlocal session
-        session = HumanIkFrontendSession()
+        session = HumanIkSession()
         session.setup_and_characterize(root)
         ops.append("characterize")
 
     def _enter_source() -> None:
         assert session is not None
-        session.enter_source_mode(root)
-        ops.append("enter_source_mode")
+        session.set_source(root)
+        ops.append("set_source")
 
     def _vmd() -> None:
         _import_motion(motion, model, root)
@@ -553,9 +553,9 @@ def _run_injected_restore_failure_scenario(
         return stance
 
     characterize_error: Optional[str] = None
-    session: Optional[HumanIkFrontendSession] = None
+    session: Optional[HumanIkSession] = None
     try:
-        session = HumanIkFrontendSession(stance_transaction_factory=_stance_factory)
+        session = HumanIkSession(stance_transaction_factory=_stance_factory)
         session.setup_and_characterize(root)
         ops.append("characterize")
     except Exception as exc:  # expected: stance.restore() raises inside setup_and_characterize

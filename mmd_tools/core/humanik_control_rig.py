@@ -208,16 +208,16 @@ class HumanIkControlRigBakeResult:
     """Result of a bake onto the HumanIK Control Rig."""
 
     character: str
-    start: int
-    end: int
+    start_frame: int
+    end_frame: int
     command: str = "hikBakeToControlRig(0);"
 
     def to_dict(self) -> Dict[str, Any]:
         """Return a JSON-safe result for UI/menu diagnostics."""
         return {
             "character": self.character,
-            "start": self.start,
-            "end": self.end,
+            "startFrame": self.start_frame,
+            "endFrame": self.end_frame,
             "command": self.command,
         }
 
@@ -292,7 +292,7 @@ def begin_humanik_control_rig(
     Fail-closed session-level preconditions (SOURCE role, another active
     TARGET preview, an already-active control rig transaction) are the
     caller's responsibility -- see
-    ``HumanIkFrontendSession.create_control_rig`` -- so a rejected request
+    ``HumanIkSession.create_control_rig`` -- so a rejected request
     never reaches this function and never mutates the scene. This function
     still independently re-derives ownership from scene facts and refuses to
     mutate on any blocker classification, so direct/non-frontend callers
@@ -632,7 +632,7 @@ def stop_humanik_control_rig(
 def delete_orphaned_control_rig(character: str, cmds_module=None, mel_module=None) -> None:
     """Delete a Control Rig for ``character`` with no tracked transaction.
 
-    HUMANIK-RESTORE-GAPS-1 slice 1c: ``HumanIkFrontendSession.restore_mmd_rig``'s
+    HUMANIK-RESTORE-GAPS-1 slice 1c: ``HumanIkSession.restore_mmd_rig``'s
     scene-facts fallback recovery pass uses this for a ``HIKControlSetNode``
     that has nothing in ``_control_rig_transactions`` to tear it down with --
     a scene reopen (the in-memory transaction is lost even though the node

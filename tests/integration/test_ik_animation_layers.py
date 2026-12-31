@@ -266,7 +266,7 @@ class TestIkAnimationLayers(MayaTestBase):
         root = self._load_rig_scene(create_rig=False)
         original = samples(root)
         build_mmd_control_rig(root)
-        motion.enter_mmd_control_rig_edit(root)
+        motion.activate_mmd_control_rig(root)
         editing = samples(root)
         layer = self._stack_motion(root)
         stacked = samples(root)

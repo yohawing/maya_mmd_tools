@@ -23,8 +23,8 @@ _RESIDUAL_TOLERANCE = 1.0e-5
 class HumanIkBakeResult:
     """Result of a bake onto the MMD rig. `max_error` is the largest difference from the preview."""
 
-    start: int
-    end: int
+    start_frame: int
+    end_frame: int
     key_count: int
     routes: Dict[str, str]
     max_error: float
@@ -38,8 +38,8 @@ class HumanIkBakeResult:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "start": self.start,
-            "end": self.end,
+            "startFrame": self.start_frame,
+            "endFrame": self.end_frame,
             "keyCount": self.key_count,
             "routes": dict(sorted(self.routes.items())),
             "maxError": self.max_error,
@@ -216,8 +216,8 @@ def bake_humanik_target_preview(
         raise
 
     return HumanIkBakeResult(
-        start=int(start),
-        end=int(end),
+        start_frame=int(start),
+        end_frame=int(end),
         key_count=key_count,
         routes={plug: route.destination for plug, route in routes.items()},
         max_error=max_error,

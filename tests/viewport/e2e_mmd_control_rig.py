@@ -1052,7 +1052,7 @@ def run_e2e_check(
         )
         from mmd_tools.core.mmd_control_rig_motion import (
             bake_mmd_control_rig,
-            enter_mmd_control_rig_edit,
+            activate_mmd_control_rig,
         )
         from mmd_tools.core.vmd_data import VmdData
         from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
@@ -1315,7 +1315,7 @@ def run_e2e_check(
         _log(f"left foot control={control}, solver={solver}, effector={effector}")
 
         edit_metadata = (
-            metadata if create_on_import else enter_mmd_control_rig_edit(root)
+            metadata if create_on_import else activate_mmd_control_rig(root)
         )
         report["states"]["afterEdit"] = edit_metadata.get("state")
         if edit_metadata.get("state") != CONTROL_RIG_EDIT:

@@ -5,7 +5,7 @@ from maya import cmds
 
 from ..core import mmd_time_editor as editor
 from ..core.vmd_data import VmdData
-from ..services.scene_model_service import SceneModelService
+from ..scene import SceneModels
 from .presenters.list_presenter_helpers import tr_message as tr
 
 _AUTO = "mmdToolsAutoClipSingleTarget"
@@ -57,7 +57,7 @@ def route_vmd(path, options):
     root = options.get("model_root")
     data = VmdData().parse_file(str(path))
     if data.bone_frames or data.morph_frames:
-        targets = list(SceneModelService(cmds_module=cmds).list_mmd_models())
+        targets = list(SceneModels(cmds_module=cmds).list_model_roots())
         if not any(editor.is_time_editor_driven(t) for t in targets):
             return "normal"
         if root:

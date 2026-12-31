@@ -14,7 +14,7 @@ from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.core.import_strategy import resolve_model_import_strategy
 from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.converters import vmd_profile
 from mmd_tools.converters.material_morph_runtime import (
@@ -216,7 +216,7 @@ def _post_model_import_control_rig(root: Optional[Any], options: Dict[str, Any])
     rig_profile["control_count"] = len(result.controls)
 
     try:
-        metadata = enter_mmd_control_rig_edit(model_root)
+        metadata = activate_mmd_control_rig(model_root)
     except Exception as exc:
         warning = _control_rig_warning(
             model_root, "control_rig_bind_failed", "model_imported_with_attached_control_rig", exc

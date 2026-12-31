@@ -1,7 +1,7 @@
 """Validate packaged model templates in a real mayapy scene.
 
 The smoke creates each curated template in a fresh scene, verifies strict
-metadata read-back and SceneModelService discovery, and checks that the
+metadata read-back and SceneModels discovery, and checks that the
 generated cube has a root-joint skinCluster.  The semistandard template is
 also edited, exported to PMX, freshly imported, and compared for bone and mesh
 deformation metadata.  It is intentionally headless and does not require a
@@ -100,7 +100,7 @@ def _run_template(template_id: str) -> dict[str, Any]:
     from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
     from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
     from mmd_tools.core.model_template import load_model_template
-    from mmd_tools.services.scene_model_service import SceneModelService
+    from mmd_tools.scene import SceneModels
 
     cmds.file(new=True, force=True)
     adapter = MayaCmdsAdapter(cmds_module=cmds)
@@ -109,7 +109,7 @@ def _run_template(template_id: str) -> dict[str, Any]:
         f"Smoke {template_id}",
         f"Smoke {template_id}",
     )
-    listed = SceneModelService(cmds_adapter=adapter).list_mmd_models()
+    listed = SceneModels(cmds_adapter=adapter).list_model_roots()
     joints = cmds.listRelatives(result.root, allDescendents=True, type="joint", fullPath=True) or []
     meshes = cmds.listRelatives(
         result.root,
@@ -120,7 +120,7 @@ def _run_template(template_id: str) -> dict[str, Any]:
     ) or []
     listed_root = result.root if result.root in listed else result.root.rsplit("|", 1)[-1]
     if len(listed) != 1 or listed_root not in listed:
-        raise RuntimeError(f"{template_id}: SceneModelService listability failed: {listed!r}")
+        raise RuntimeError(f"{template_id}: SceneModels listability failed: {listed!r}")
     if len(joints) != len(result.spec.bones):
         raise RuntimeError(f"{template_id}: expected {len(result.spec.bones)} joints, got {len(joints)}")
     for bone_index in (0, min(53, len(result.spec.bones) - 1), len(result.spec.bones) - 1):

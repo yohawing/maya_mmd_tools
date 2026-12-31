@@ -32,7 +32,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
     def test_reload_motion_after_building_secondary_controls(self):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
         from tests.integration.test_ik_animation_layers import samples, samples_delta
 
         data = Path(__file__).resolve().parents[1] / "data"
@@ -61,7 +61,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 self.assertTrue(import_mmd_file(str(motion), options=options))
                 build_mmd_control_rig(root)
                 if secondary:
-                    enter_mmd_control_rig_edit(root)
+                    activate_mmd_control_rig(root)
                     state = controls.build(root)
                     control = next(item["control"] for item in state["controls"] if item["joint"] == joint)
                     self.assertNotAlmostEqual(cmds.getAttr(control + ".rotateX", time=11), 0)
@@ -88,7 +88,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
     def test_new_motion_on_a_moving_rig_matches_a_plain_import(self):
         """Setup on a moving model shifts the controllers' zero; a new motion must still land."""
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
         from tests.integration.test_ik_animation_layers import samples, samples_delta
 
         data = Path(__file__).resolve().parents[1] / "data"
@@ -117,7 +117,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 if rigged:
                     self.assertTrue(import_mmd_file(str(motions[0]), options=options))
                     build_mmd_control_rig(root)
-                    enter_mmd_control_rig_edit(root)
+                    activate_mmd_control_rig(root)
                 self.assertTrue(import_mmd_file(str(motions[1]), options=options))
                 results.append(samples(root, frames))
         self.assertLess(samples_delta(*results), 1e-4)
@@ -140,7 +140,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
     def test_deleting_the_control_rig_removes_physics_controls_and_keeps_keys(self):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
         from mmd_tools.core.mmd_control_rig_motion import (
-            enter_mmd_control_rig_edit,
+            activate_mmd_control_rig,
             restore_and_remove_mmd_control_rig,
         )
 
@@ -149,7 +149,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
             "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
         })
         build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         state = controls.build(root)
         row = next(item for item in state["controls"]
                    if not cmds.getAttr(f"{item['control']}.rotateX", lock=True))

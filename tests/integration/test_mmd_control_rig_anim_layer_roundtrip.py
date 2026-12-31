@@ -18,7 +18,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
 )
 from mmd_tools.core.mmd_control_rig_motion import (
     bake_mmd_control_rig,
-    enter_mmd_control_rig_edit,
+    activate_mmd_control_rig,
     _plug_reaches_control,
     resolve_control_rig_direct_vmd_export_routes,
     restore_mmd_control_rig_attached,
@@ -83,7 +83,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         self.assertGreater(max(map(abs, expected)), 10.0)
 
         build_mmd_control_rig(root)
-        for transition in (enter_mmd_control_rig_edit, restore_mmd_control_rig_attached):
+        for transition in (activate_mmd_control_rig, restore_mmd_control_rig_attached):
             transition(root)
             actual = cmds.getAttr(f"{joint}.rotate")[0]
             for value, reference in zip(actual, expected):
@@ -95,7 +95,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         route_before = before["routes"][f"{joint}.translateX"]
         curve_uuid = route_before["curveRef"]["nodeUuid"]
 
-        edited = enter_mmd_control_rig_edit(root)
+        edited = activate_mmd_control_rig(root)
         layer_row = next(
             row
             for row in edited["journal"]["channels"]
@@ -125,7 +125,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         self.assertTrue(cmds.animLayer(layer, query=True, selected=True))
         self.assertTrue(cmds.animLayer(layer, query=True, preferred=True))
 
-        edited = enter_mmd_control_rig_edit(root)
+        edited = activate_mmd_control_rig(root)
         bake_mmd_control_rig(root)
         baked = capture_mmd_control_rig_anim_layers(cmds, root, None)
         self.assertEqual(baked, before)
@@ -145,7 +145,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
 
         with mock.patch.object(cmds, "connectAttr", side_effect=fail_once):
             with self.assertRaisesRegex(RuntimeError, "animLayer route rollback"):
-                enter_mmd_control_rig_edit(root)
+                activate_mmd_control_rig(root)
         self.assertEqual(cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}"), metadata_before_failure)
         self.assertEqual(capture_mmd_control_rig_anim_layers(cmds, root, None), before)
 
@@ -160,7 +160,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
             node for node in cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True)
             if node not in bound and not cmds.listConnections(node, source=True, destination=False)
         )
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         other = cmds.createNode("transform", name="other_model")
         for layer in ("VMD_Motion", "fix_layer"):
             cmds.animLayer(layer)
@@ -175,7 +175,7 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
     def test_direct_export_accepts_only_the_controls_own_translate_axis(self):
         root, rig, joint, _layer = self._scene()
         control = rig.controls["center"]
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
 
         routes = resolve_control_rig_direct_vmd_export_routes(root)
         self.assertIn(joint, routes["candidates"])

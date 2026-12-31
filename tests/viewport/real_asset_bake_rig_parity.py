@@ -609,7 +609,7 @@ def _run_child(args: argparse.Namespace) -> int:
             read_mmd_control_rig_metadata,
             resolve_mmd_control_rig_binding_joint,
         )
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig, enter_mmd_control_rig_edit
+        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig, activate_mmd_control_rig
         from mmd_tools.core.vmd_data import VmdData
         from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
         from mmd_tools.io.mmd_importer import import_mmd_file
@@ -682,7 +682,7 @@ def _run_child(args: argparse.Namespace) -> int:
             after_build = _capture_worlds(cmds, root, frames)
             build_error = _world_delta(baseline, after_build)
             metadata_before = read_mmd_control_rig_metadata(root)
-            edited = enter_mmd_control_rig_edit(root)
+            edited = activate_mmd_control_rig(root)
             if edited.get("state") != CONTROL_RIG_EDIT:
                 raise RuntimeError(f"Control Rig setup did not produce EDIT at {setup_frame}: {edited.get('state')}")
             after_setup = _capture_worlds(cmds, root, frames)

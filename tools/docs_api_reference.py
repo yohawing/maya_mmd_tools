@@ -19,8 +19,8 @@ PUBLIC = [
         "Exporter": "validate export",
         "ExportResult": "state succeeded report issues metadata error",
     }),
-    ("services.scene_model_service", {
-        "SceneModelService": "list_mmd_models resolve_model_from_selection get_model_skeleton",
+    ("scene", {
+        "SceneModels": "list_model_roots get_selected_model_root get_model_skeleton",
     }),
     ("model_editor", {
         "ModelEditor": "read_spec update_material update_bone update_morph "
@@ -49,20 +49,20 @@ PUBLIC = [
     }),
     ("core.mmd_control_rig_builder", {"build_mmd_control_rig": ""}),
     ("core.mmd_control_rig_motion", {
-        "enter_mmd_control_rig_edit": "", "bake_mmd_control_rig": "",
+        "activate_mmd_control_rig": "", "bake_mmd_control_rig": "",
         "restore_and_remove_mmd_control_rig": "",
     }),
-    ("core.humanik_frontend", {
-        "HumanIkFrontendSession": "setup_and_characterize enter_source_mode enter_external_source_mode "
-        "create_control_rig enter_target_mode bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
-        "HumanIkFrontendBinding": "model_root character profile control_rig_created",
+    ("core.humanik_session", {
+        "HumanIkSession": "setup_and_characterize set_source set_external_source "
+        "create_control_rig start_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig restore_mmd_rig",
+        "HumanIkBinding": "model_root character profile control_rig_created",
     }),
     ("core.humanik_preview", {"HumanIkTargetPreview": "source_character target_character active"}),
-    ("core.humanik_bake", {"HumanIkBakeResult": "start end key_count routes max_error warnings"}),
-    ("core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start end command"}),
+    ("core.humanik_bake", {"HumanIkBakeResult": "start_frame end_frame key_count routes max_error warnings"}),
+    ("core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
 ]
 EXPERIMENTAL = {
-    "io.exporter", "core.humanik_frontend", "core.humanik_preview",
+    "io.exporter", "core.humanik_session", "core.humanik_preview",
     "core.humanik_bake", "core.humanik_control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.

@@ -162,7 +162,7 @@ def _assert_humanik_assignment_contract(
     duplicate_assignment_count: int = 0,
 ) -> Dict[str, Any]:
     """Validate and summarize stable HumanIK assignment coverage facts."""
-    from mmd_tools.core.humanik_frontend import is_humanik_finger_assignment
+    from mmd_tools.core.humanik_session import is_humanik_finger_assignment
 
     resolved_assignments = tuple(assignments)
     resolved_slots = sorted(str(assignment.hik_bone) for assignment in resolved_assignments)
@@ -262,12 +262,12 @@ def _characterize_humanik(root: str, manifest: Mapping[str, Any]) -> Dict[str, A
     fixture contract and therefore are not persisted in the baseline.
     """
     from mmd_tools.core.humanik_builder import get_humanik_definition_lock_state
-    from mmd_tools.core.humanik_frontend import (
-        HumanIkFrontendSession,
+    from mmd_tools.core.humanik_session import (
+        HumanIkSession,
     )
 
     expected = manifest["import"]["humanik"]
-    session = HumanIkFrontendSession()
+    session = HumanIkSession()
     binding = session.setup_and_characterize(root, profile=expected["profile"])
     character = str(binding.character)
     locked = bool(get_humanik_definition_lock_state(character))

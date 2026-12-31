@@ -8,7 +8,7 @@ from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk
-from mmd_tools.core.mmd_control_rig_motion import enter_mmd_control_rig_edit
+from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_pose_layers import curve_snapshot
@@ -21,7 +21,7 @@ def _leg_case(side, *, ik):
         "setup_rig": True, "setup_bone_orientation": True, "import_physics": False, "use_namespace": True,
     })
     rig = build_mmd_control_rig(root)
-    enter_mmd_control_rig_edit(root)
+    activate_mmd_control_rig(root)
     controls = {role.removeprefix(side + "_"): node for role, node in rig.controls.items()
                 if role.startswith(side + "_")}
     names = {cmds.getAttr(j + ".mmd_bone_name"): j for j in
@@ -141,7 +141,7 @@ class TestControlRigLegBake(MayaTestBase):
         for name in ("右足", "右ひざ"):
             cmds.setAttr(names[name] + ".mmd_bone_offset", 0, -1, 1)
         rig = build_mmd_control_rig(root)
-        enter_mmd_control_rig_edit(root)
+        activate_mmd_control_rig(root)
         metadata = read_mmd_control_rig_metadata(root)
         self.assertLess(metadata["authoringBases"]["right_leg"]["quaternion"][3], 0.99)
         foot = rig.controls["right_foot_ik"]
