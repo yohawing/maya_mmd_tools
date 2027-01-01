@@ -8,4 +8,5 @@ node_modules/
 /plugin-api.md
 /plans/
 /api/reference/**/*.md
+/api/reference/*/meta.ts
 /Maya MMDツール UIプロトタイプ/

@@ -1,6 +1,7 @@
 """Generate the Python API reference pages from signatures and docstrings."""
 
 import ast
+import json
 from pathlib import Path
 import re
 import sys
@@ -171,6 +172,26 @@ PACKAGE.update(
     for module, _ in PUBLIC
     if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data."))
 )
+# Sections of the table of contents: {title: public module names, in page order}
+GROUPS = {
+    "Reading and writing": [
+        "io", "validation.export_validator", "validation.report_artifacts",
+        "core.mmd_parser", "core.pmx_data", "core.vmd_data", "core.vpd_data",
+    ],
+    "Model editing": [
+        "scene", "model_editor", "core.model_template", "core.model_spec", "core.bone_authoring",
+        "core.morph_topology", "core.name_translation", "core.maya_material_utils",
+    ],
+    "Poses and morphs": ["core.pose", "core.leg_ik", "core.morph_weights"],
+    "MMD Control Rig": [
+        "core.mmd_control_rig_motion", "core.mmd_control_rig_builder", "core.mmd_control_rig_range",
+        "core.mmd_control_rig_arm_ik",
+    ],
+    "HumanIK": ["core.humanik_session", "core.humanik_preview", "core.humanik_bake", "core.humanik_control_rig"],
+    "Physics": ["core.physics", "core.physics_controls"],
+    "Time Editor": ["core.mmd_time_editor"],
+    "Camera and light": ["converters.vmd_camera_animation", "converters.light_converter"],
+}
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/api/reference"
 
@@ -270,32 +291,32 @@ def index_entry(node, link, indent=""):
 
 def generate(output=OUTPUT):
     """Write one page per public module name in PUBLIC, and an index that links every function."""
-    for old in output.rglob("*.md"):
+    for old in [*output.rglob("*.md"), *output.glob("*/meta.ts")]:
         old.unlink()
-    index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
-    pages = {}
     exports = {}
     for module, names in PUBLIC:
         exports.setdefault(PACKAGE.get(module, module), []).extend(names)
+    if sorted(exports) != sorted(name for names in GROUPS.values() for name in names):
+        raise ValueError("GROUPS must list every public module name once")
+    pages = {}
+    entries = {}
     for module, names in PUBLIC:
         path = f"mmd_tools/{module.replace('.', '/')}"
         path += "/__init__.py" if (ROOT / path).is_dir() else ".py"
         tree = ast.parse((ROOT / path).read_bytes(), filename=path)
         nodes = {n.name: n for n in tree.body if isinstance(n, (ast.ClassDef, ast.FunctionDef))}
         public_name = PACKAGE.get(module, module)
-        page = public_name.replace(".", "/")
-        link = f"/api/reference/{page}"
-        note = ["Experimental.", ""] if module in EXPERIMENTAL else []
-        if page not in pages:
-            index += ["", f"## [mmd_tools.{public_name}]({link})"]
-            pages[page] = ["---", f"title: {page.split('/')[-1]}", "---"]
-            pages[page] += code(import_line(public_name, exports[public_name]))
-            index.append("")
+        title = public_name.split(".")[-1]
+        link = f"/api/reference/{title}"
+        note = ["", "Experimental."] if module in EXPERIMENTAL else []
+        if public_name not in pages:
+            pages[public_name] = ["---", f"title: {title}", "---", *code(import_line(public_name, exports[public_name]))]
+            entries[public_name] = ["", f"### [mmd_tools.{public_name}]({link})", *note, ""]
         elif note:
-            index.append("")
-        index += note
-        lines = pages[page]
-        lines += ["", *note]
+            entries[public_name] += [*note, ""]
+        index = entries[public_name]
+        lines = pages[public_name]
+        lines += note
         for name, members in names.items():
             where = f"{path}: {name}"
             if name not in nodes:
@@ -309,9 +330,23 @@ def generate(output=OUTPUT):
             index.append(index_entry(node, link))
             methods = {n.name: n for n in node.body if isinstance(n, ast.FunctionDef) and not n.decorator_list}
             index += [index_entry(methods[m], link, "  ") for m in members.split() if m in methods]
-    for name, lines in {"index": index, **pages}.items():
+    index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
+    files = {}
+    for order, (group, names) in enumerate(GROUPS.items(), 1):
+        # A folder name in parentheses groups pages in the sidebar without changing their URLs.
+        folder = f"({group.lower().replace(' ', '-')})"
+        titles = [name.split(".")[-1] for name in names]
+        files[f"{folder}/meta.ts"] = [
+            f"export default {json.dumps({'title': group, 'order': order, 'collapsed': False, 'pages': titles})};"
+        ]
+        index += ["", f"## {group}"]
+        for name, title in zip(names, titles):
+            index += entries[name]
+            files[f"{folder}/{title}.md"] = pages[name]
+    files["index.md"] = index
+    for name, lines in files.items():
         text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)) + "\n"
-        target = output / f"{name}.md"
+        target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
 
