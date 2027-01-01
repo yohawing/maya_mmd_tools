@@ -4,7 +4,7 @@ import unittest
 
 from mmd_tools.config.humanik_mapping import HIK_BONE_INDICES
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.builder import (
     build_humanik_definition_mel_commands,
     collect_humanik_joint_candidates,
     create_humanik_definition,

@@ -7,9 +7,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from mmd_tools.core.humanik_preview import HumanIkTargetPreview, stop_humanik_target_preview
-from mmd_tools.core.humanik_retarget import active_humanik_retarget_input
-from mmd_tools.core.humanik_utils import maya_cmds
+from mmd_tools.humanik.preview import HumanIkTargetPreview, stop_humanik_target_preview
+from mmd_tools.humanik.retarget import active_humanik_retarget_input
+from mmd_tools.core.maya_access import maya_cmds
 
 
 CHANNELS = ("translateX", "translateY", "translateZ", "rotateX", "rotateY", "rotateZ")

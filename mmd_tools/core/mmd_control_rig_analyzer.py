@@ -23,7 +23,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_AXIS_DIRECTION,
 )
 from mmd_tools.core.display_frame_metadata import display_frames_from_json
-from mmd_tools.core.humanik_utils import maya_cmds
+from mmd_tools.core.maya_access import maya_cmds
 from mmd_tools.core.mmd_bone_names import normalize_mmd_bone_name
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.native_layer_routes import (

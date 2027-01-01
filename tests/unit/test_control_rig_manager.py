@@ -136,7 +136,7 @@ def test_setup_is_refused_while_humanik_drives_the_model():
     manager = _manager()
     motion = "mmd_tools.core.mmd_control_rig_motion"
     with patch(f"{motion}.build_mmd_control_rig") as build, patch(f"{motion}.maya_cmds"), patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=SimpleNamespace(blocked="control_rig"),
     ):
         manager.perform_action("setup")

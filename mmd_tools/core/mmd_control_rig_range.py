@@ -5,7 +5,7 @@ from typing import Any, Dict, Iterable, Tuple
 
 from .exceptions import rig_refusal
 from . import mmd_control_rig_motion as motion
-from .humanik_utils import maya_cmds
+from .maya_access import maya_cmds
 from .mmd_control_rig_builder import MmdControlRigBuildError, read_mmd_control_rig_metadata, _write_metadata
 from .mmd_control_rig_ik_common import _transaction
 from .mmd_control_rig_rotation_bake import _dense_sample_times

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Mapping, Optional
 
 from mmd_tools.core.constants import ATTR_MMD_CONTROL_RIG_JSON
-from mmd_tools.core.humanik_utils import maya_cmds
+from mmd_tools.core.maya_access import maya_cmds
 from mmd_tools.core.maya_identity import unique_node_uuid
 
 

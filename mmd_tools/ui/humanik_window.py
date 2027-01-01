@@ -18,7 +18,7 @@ switch to hook, so this window instead drives the same two calls from its own
 whether the window is floating or hosted inside a Maya ``workspaceControl``
 (hiding/closing the workspaceControl hides/closes the widget it hosts), so
 the presenter's scene scan and its subscription to
-``humanik_control_rig_watch``'s warning callback stay tied to "is this window
+``humanik.control_rig_watch``'s warning callback stay tied to "is this window
 actually visible" either way.
 """
 
@@ -194,7 +194,7 @@ def show_humanik_window(dockable: bool = True) -> HumanIkWindow:
     Unlike ``AnimatorToolsetWindow`` (which is closed and rebuilt on every
     open), this window is a true singleton: repeated menu invocations must
     not re-create the presenter (which would re-subscribe to
-    ``humanik_control_rig_watch``) or discard the user's in-progress state.
+    ``humanik.control_rig_watch``) or discard the user's in-progress state.
     Instead an existing live window is simply raised/focused.
     """
     global _window

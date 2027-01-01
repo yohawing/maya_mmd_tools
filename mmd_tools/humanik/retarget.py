@@ -11,9 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from mmd_tools.core.humanik_builder import ensure_humanik_mel_loaded, get_humanik_definition_lock_state
-from mmd_tools.core.humanik_resolver import HumanIkBoneAssignment, HumanIkResolveResult
-from mmd_tools.core.humanik_utils import maya_cmds, maya_mel, mel_string
+from mmd_tools.humanik.builder import ensure_humanik_mel_loaded, get_humanik_definition_lock_state
+from mmd_tools.humanik.resolver import HumanIkBoneAssignment, HumanIkResolveResult
+from mmd_tools.core.maya_access import maya_cmds, maya_mel, mel_string
 from mmd_tools.scene import SceneModels
 
 

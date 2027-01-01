@@ -3,16 +3,16 @@
 import unittest
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_mmd_control_rig import (
+from mmd_tools.humanik.mmd_control_rig import (
     HumanIkMmdControlRigInterop,
     inspect_humanik_mmd_control_rig_interop,
     require_humanik_mmd_control_rig_interop,
 )
-from mmd_tools.core.humanik_control_rig import (
+from mmd_tools.humanik.control_rig import (
     HumanIkControlRigTransaction,
     begin_humanik_control_rig,
 )
-from mmd_tools.core.humanik_transaction import HumanIkRestoreState
+from mmd_tools.humanik.transaction import HumanIkRestoreState
 
 
 class _Cmds:
@@ -161,7 +161,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
             "|model", True, False, "EDIT", "CONTROL_OWNED", "native_control_rig_owned",
             True, None, "model-uuid"
         ).to_dict()
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded") as ensure:
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded") as ensure:
             with self.assertRaisesRegex(RuntimeError, "ownership contract"):
                 begin_humanik_control_rig(
                     "owner:rig",

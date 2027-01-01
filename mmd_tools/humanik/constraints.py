@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Sequence, Tuple
 
-from mmd_tools.core.humanik_utils import maya_cmds
+from mmd_tools.core.maya_access import maya_cmds
 
 
 PHYSICS_NODE_TYPES = frozenset({"mmdPhysicsBoneDriver"})
@@ -20,7 +20,7 @@ SUPPORTED_NODE_TYPES = ("mmdAppend", "mmdCcdIk", *sorted(PHYSICS_NODE_TYPES))
 BLOCKING_CLASSIFICATIONS = frozenset({"physics_blocker", "feedback_blocker", "manual"})
 """Classifications that must fail-closed a HumanIK ownership-changing operation.
 
-Re-exported from :mod:`mmd_tools.core.humanik_preview` for backward
+Re-exported from :mod:`mmd_tools.humanik.preview` for backward
 compatibility -- this is where the classification strings themselves are
 produced (see :func:`_classify_constraint`), so it is the canonical home.
 """
@@ -327,8 +327,8 @@ def collect_hik_ownership_report(
     """Collect and classify constraint facts for a set of HIK joints in one call.
 
     This is the ``collect_humanik_constraint_facts`` + ``classify_humanik_constraints``
-    pair that ``humanik_control_rig``, ``humanik_session``, and
-    ``humanik_stance`` each performed inline before this consolidation.
+    pair that ``humanik.control_rig``, ``humanik.session``, and
+    ``humanik.stance`` each performed inline before this consolidation.
 
     Args:
         hik_joints: The HIK-assigned primary joints (long paths) to classify
@@ -363,8 +363,8 @@ def split_ownership_rows(
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
     """Split a classified ownership report into blockers, mute rows, and keep-post nodes.
 
-    This is the exact row-selection trio ``humanik_control_rig.begin_humanik_control_rig``
-    and ``humanik_preview.begin_humanik_target_preview`` each duplicated verbatim.
+    This is the exact row-selection trio ``humanik.control_rig.begin_humanik_control_rig``
+    and ``humanik.preview.begin_humanik_target_preview`` each duplicated verbatim.
 
     Args:
         report: A report as returned by :func:`classify_humanik_constraints` or

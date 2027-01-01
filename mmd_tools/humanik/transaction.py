@@ -12,11 +12,11 @@ from dataclasses import asdict, dataclass
 import json
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional
 
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.builder import (
     ensure_humanik_mel_loaded,
     get_humanik_definition_lock_state,
 )
-from mmd_tools.core.humanik_utils import incoming_sources, maya_cmds, maya_mel, mel_string
+from mmd_tools.core.maya_access import incoming_sources, maya_cmds, maya_mel, mel_string
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_identity import unique_node_uuid
 

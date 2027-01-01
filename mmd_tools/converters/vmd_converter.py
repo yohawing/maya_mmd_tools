@@ -190,12 +190,12 @@ except Exception:
 # ``HumanIkImportLock.blocked`` value -> ``MMDImportException.reason_code`` for
 # ``VmdConverter._enforce_humanik_import_gate``. Deliberately duplicated as
 # plain string literals (not imported) instead of importing
-# ``mmd_tools.core.humanik_session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
+# ``mmd_tools.humanik.session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
 # ``REASON_IMPORT_BLOCKED_CONTROL_RIG`` directly -- that module pulls in the
 # full HumanIK frontend session stack, which would turn a lazy, defensive
 # import (see ``_enforce_humanik_import_gate``'s "never hard-depends on
 # HumanIK" contract) into a much heavier one. The string values must stay in
-# sync with ``humanik_session.py``'s constants; keep them equal in the same
+# sync with ``humanik/session.py``'s constants; keep them equal in the same
 # change if either side is renamed.
 _IMPORT_LOCK_REASON_CODE_BY_BLOCKED = {
     "target_preview": "import_blocked_target_preview",
@@ -1188,7 +1188,7 @@ class VmdConverter:
         model is a HumanIK TARGET preview or has an active Control Rig.
 
         Detection is scene-fact based (see
-        ``mmd_tools.core.humanik_retarget.describe_humanik_import_lock``), not
+        ``mmd_tools.humanik.retarget.describe_humanik_import_lock``), not
         session based, and the HumanIK module is imported lazily/defensively
         here so VMD import never hard-depends on HumanIK MEL availability: a
         missing plugin, missing MEL, or any detection failure allows the
@@ -1202,7 +1202,7 @@ class VmdConverter:
         ``Restore MMD Rig`` in the editor.
         The raised exception also carries a ``reason_code`` attribute
         (``_IMPORT_LOCK_REASON_CODE_BY_BLOCKED``) mirroring
-        ``humanik_session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
+        ``humanik.session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
         ``REASON_IMPORT_BLOCKED_CONTROL_RIG`` so a caller can classify the
         failure without parsing the message string.
 
@@ -1215,7 +1215,7 @@ class VmdConverter:
                 ``reason_code`` attribute (see above).
         """
         try:
-            from ..core.humanik_retarget import describe_humanik_import_lock
+            from ..humanik.retarget import describe_humanik_import_lock
         except Exception:
             self.logger.debug("HumanIK import gate module unavailable; allowing import", exc_info=True)
             return

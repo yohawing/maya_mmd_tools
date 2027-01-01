@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Callable, List, Optional
 
-from mmd_tools.core.humanik_control_rig import get_active_control_rig_transaction
+from mmd_tools.humanik.control_rig import get_active_control_rig_transaction
 from mmd_tools.core.logger import get_logger
 
 
@@ -77,7 +77,7 @@ def register_humanik_control_rig_watch(om_module=None) -> bool:
     node type) is only registered once Maya's HumanIK plugin has loaded,
     which does not happen at mmd_tools plugin-load time (HIK loads lazily,
     the first time HIK MEL/commands actually run -- see
-    ``humanik_builder.ensure_humanik_mel_loaded``). So this registers against
+    ``humanik.builder.ensure_humanik_mel_loaded``). So this registers against
     the always-present base type ``dependNode`` (every node), and
     ``_on_hik_control_set_node_added`` does the type check itself -- a single
     string comparison, still cheap enough to run synchronously for every

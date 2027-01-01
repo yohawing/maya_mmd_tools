@@ -92,7 +92,7 @@ def _default_ownership_checker(target: str) -> Dict[str, Any]:
     except Exception:
         result["control_rig"] = None
     try:
-        from ..core.humanik_retarget import describe_humanik_import_lock
+        from ..humanik.retarget import describe_humanik_import_lock
 
         result["humanik"] = describe_humanik_import_lock(target)
     except Exception:

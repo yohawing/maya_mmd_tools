@@ -2,7 +2,7 @@
 
 import unittest
 
-from mmd_tools.core.humanik_transaction import (
+from mmd_tools.humanik.transaction import (
     HumanIkNodeSnapshot,
     HumanIkPlugSnapshot,
     HumanIkRestoreState,
