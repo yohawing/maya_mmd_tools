@@ -122,6 +122,25 @@ class TestTextureAlphaClassification(unittest.TestCase):
             ta.MODE_OPAQUE,
         )
 
+    def test_material_cache_honors_custom_threshold_and_uv_coverage(self):
+        path = __file__ + ".png"
+
+        with patch.object(ta.os.path, "isfile", return_value=True):
+            for value, threshold, expected in (
+                (255, 255, ta.MODE_OPAQUE),
+                (254, 255, ta.MODE_BLEND),
+                (254, 254, ta.MODE_OPAQUE),
+            ):
+                cache = {path: (bytes([value]) * 16, 4, 4)}
+                self.assertEqual(
+                    ta.classify_material(path, _FULL_QUAD, cache, opaque_threshold=threshold),
+                    expected,
+                )
+            alpha = _make_alpha(64, 64, lambda x, y: 255 if x < 32 else 64)
+            cache = {path: (alpha, 64, 64)}
+            self.assertEqual(ta.classify_material(path, _LEFT_STRIP, cache), ta.MODE_OPAQUE)
+            self.assertEqual(ta.classify_material(path, _RIGHT_STRIP, cache), ta.MODE_BLEND)
+
     def test_classify_material_rejects_non_alpha_extension(self):
         self.assertEqual(ta.classify_material("C:/x/foo.bmp", _FULL_QUAD), ta.MODE_OPAQUE)
 
