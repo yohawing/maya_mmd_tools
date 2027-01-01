@@ -515,6 +515,7 @@ MStatus uninitializePlugin(MObject obj)
     if (sCppRegisteredMmdAttributeWatch) {
         MmdAttributeWatchCommand::stopAll();
         status = plugin.deregisterCommand("mmdAttributeWatch");
+        if (!status) return status;
         sCppRegisteredMmdAttributeWatch = false;
     }
     if (sCppRegisteredMmdVmdTimeCurveCommand) {
