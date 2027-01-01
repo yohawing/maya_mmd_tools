@@ -46,8 +46,10 @@ class TestMmdControlRigAnimLayers(MayaTestBase):
         target = f"{cmds.ls(joint, long=True)[0]}.translateX"
         route = journal["routes"][target]
         self.assertTrue(route["curveRef"]["nodeUuid"])
-        self.assertTrue(journal["layers"][0]["curves"][0]["keys"])
-        self.assertIn("timeInput", journal["layers"][0]["curves"][0])
+        self.assertTrue(any(
+            edge["sourceRef"] == route["curveRef"] and edge["targetRef"] == route["blendRef"]
+            for edge in journal["layers"][0]["edges"]
+        ))
 
         operations = []
         apply_mmd_control_rig_anim_layer_route(

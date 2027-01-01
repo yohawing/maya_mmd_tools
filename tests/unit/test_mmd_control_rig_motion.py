@@ -1,8 +1,12 @@
 """Pure routing checks for MMD Control Rig motion transactions."""
 
 import unittest
+from unittest.mock import Mock, patch
+
+from mmd_tools.core import animation_curve_snapshot as snapshot
 
 from mmd_tools.core.mmd_control_rig_motion import (
+    _offset_animation_curve_values,
     _connect_ik_control_visibility,
     _classify_route,
     _consistent_rotation_group_basis,
@@ -52,6 +56,48 @@ def _ik_link_rows():
         }
         for axis in "XYZ"
     ]
+
+
+class CurveEditTest(unittest.TestCase):
+    def test_offset_edits_all_keys_once(self):
+        cmds = Mock()
+        cmds.nodeType.return_value = "animCurveTL"
+        cmds.keyframe.return_value = 5000
+        _offset_animation_curve_values(cmds, "curve.output", -2.5)
+        cmds.keyframe.assert_called_with(
+            "curve", edit=True, animation="objects", relative=True, valueChange=-2.5
+        )
+        self.assertEqual(cmds.keyframe.call_count, 2)
+        cmds.setKeyframe.assert_not_called()
+        cmds.keyTangent.assert_not_called()
+
+    def test_new_curve_copies_keys_without_reauthoring_handles(self):
+        cmds = Mock()
+        cmds.nodeType.return_value = "animCurveTL"
+        cmds.rotationInterpolation.return_value = "none"
+        cmds.keyframe.side_effect = [[3, 7], [1, 2]]
+        payload = {"times": [3, 7], "values": [1, 2], "preInfinite": "cycle",
+                   "postInfinite": "oscillate"}
+        with patch.object(snapshot, "_capture_animation_curve_payload", return_value=payload):
+            snapshot.copy_animation_curve(cmds, "src.output", "dst.output", new_curve=True)
+        cmds.copyKey.assert_called_once_with("src", animation="objects", option="keys", clipboard="api")
+        cmds.pasteKey.assert_called_once_with("dst", option="replaceCompletely", clipboard="api")
+        cmds.setInfinity.assert_called_once_with(
+            "dst", edit=True, preInfinite="cycle", postInfinite="oscillate"
+        )
+        cmds.setKeyframe.assert_not_called()
+        cmds.keyTangent.assert_not_called()
+
+    def test_native_copy_with_changed_values_restores_captured_samples(self):
+        cmds = Mock()
+        cmds.nodeType.return_value = "animCurveTA"
+        cmds.rotationInterpolation.return_value = "none"
+        cmds.keyframe.side_effect = [[3], [180.0]]
+        payload = {"times": [3], "values": [-180.0], "keys": [{"time": 3, "value": -180.0}]}
+        with patch.object(snapshot, "_capture_animation_curve_payload", return_value=payload):
+            snapshot.copy_animation_curve(cmds, "src.output", "dst.output", new_curve=True)
+        cmds.setKeyframe.assert_called_once_with("dst", time=3.0, value=-180.0)
+        cmds.keyTangent.assert_called()
 
 
 class MmdControlRigMotionRoutingTest(unittest.TestCase):

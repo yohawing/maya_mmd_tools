@@ -191,8 +191,14 @@ def quaternion_multiply(
 ) -> Tuple[float, float, float, float]:
     """Multiply two finite xyzw quaternions and return canonical output."""
 
-    x1, y1, z1, w1 = _coerce_quaternion(left, "left quaternion")
-    x2, y2, z2, w2 = _coerce_quaternion(right, "right quaternion")
+    left = _coerce_quaternion(left, "left quaternion")
+    right = _coerce_quaternion(right, "right quaternion")
+    return _multiply_normalized(left, right)
+
+
+def _multiply_normalized(left, right):
+    x1, y1, z1, w1 = left
+    x2, y2, z2, w2 = right
     result = (
         w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
         w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2,
@@ -277,12 +283,25 @@ def bone_to_control(
     For basis quaternion ``B`` this applies ``inverse(B) * q_bone * B``.
     """
 
-    bone = _coerce_quaternion(q_bone, "bone quaternion")
+    return prepare_bone_to_control(basis)(q_bone)
+
+
+def prepare_bone_to_control(basis):
+    """Normalize the constant operands once for all samples of a control."""
     basis_quaternion = _coerce_quaternion(basis, "basis quaternion")
     if basis_quaternion == IDENTITY_QUATERNION:
-        return bone
-    inverse = quaternion_inverse(basis_quaternion)
-    return quaternion_multiply(quaternion_multiply(inverse, bone), basis_quaternion)
+        return lambda q: _coerce_quaternion(q, "bone quaternion")
+    inverse = _coerce_quaternion(quaternion_inverse(basis_quaternion), "left quaternion")
+    right = _coerce_quaternion(basis_quaternion, "right quaternion")
+
+    # Preserve the two input normalizations of the original nested
+    # quaternion_multiply calls, including their floating-point rounding.
+    def convert(q_bone):
+        bone = _coerce_quaternion(q_bone, "bone quaternion")
+        product = _multiply_normalized(inverse, _coerce_quaternion(bone, "right quaternion"))
+        return _multiply_normalized(_coerce_quaternion(product, "left quaternion"), right)
+
+    return convert
 
 
 def control_to_bone(

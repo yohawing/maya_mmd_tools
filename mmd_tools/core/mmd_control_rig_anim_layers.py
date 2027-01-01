@@ -108,7 +108,6 @@ def capture_mmd_control_rig_anim_layers(
             "attributeRefs": [_plug_reference(cmds, plug) for plug in attributes],
             "settings": _layer_settings(cmds, layer),
             "blendNodes": [],
-            "curves": [],
             "edges": [],
         }
         known_nodes = {layer, *blend_nodes}
@@ -130,17 +129,13 @@ def capture_mmd_control_rig_anim_layers(
             if wanted is None
             else wanted.intersection(scoped_attributes)
         )
-        captured_curves = set()
         for target in sorted(route_targets):
             route = _capture_route(cmds, layer, layer_row, target, blend_nodes)
             routes[target] = route
             curve = route.get("curve")
             if curve:
-                curve_node = curve.split(".", 1)[0]
-                known_nodes.add(curve_node)
-                if curve_node not in captured_curves:
-                    captured_curves.add(curve_node)
-                    layer_row["curves"].append(_capture_curve(cmds, curve_node, curve))
+                # The live curve owns its keys. Restore only needs its connections.
+                known_nodes.add(curve.split(".", 1)[0])
         layer_row["edges"] = _capture_edges(cmds, known_nodes)
         edges_by_node: Dict[str, List[Dict[str, Any]]] = {}
         for edge in layer_row["edges"]:
@@ -295,32 +290,6 @@ def _capture_route(cmds, layer, layer_row, target, blend_nodes):
         "blendRef": _plug_reference(cmds, layered),
         "blendOutput": blend_output,
         "blendOutputRef": _plug_reference(cmds, blend_output),
-    }
-
-
-def _capture_curve(cmds, node, plug):
-    times = [float(value) for value in (cmds.keyframe(node, query=True, timeChange=True) or [])]
-    values = [float(value) for value in (cmds.keyframe(node, query=True, valueChange=True) or [])]
-    keys = []
-    for time, value in zip(times, values):
-        payload = {"time": time, "value": value}
-        for side in ("in", "out"):
-            try:
-                payload[f"{side}TangentType"] = (cmds.keyTangent(node, query=True, time=(time, time), **{f"{side}TangentType": True}) or [None])[0]
-            except Exception:
-                payload[f"{side}TangentType"] = None
-        keys.append(payload)
-    return {
-        "name": node,
-        "uuid": _node_uuid(cmds, node),
-        "plug": plug,
-        "plugRef": _plug_reference(cmds, plug),
-        "nodeType": str(cmds.nodeType(node)),
-        "keys": keys,
-        "timeInput": [
-            str(source)
-            for source in (cmds.listConnections(f"{node}.input", source=True, destination=False, plugs=True) or [])
-        ],
     }
 
 

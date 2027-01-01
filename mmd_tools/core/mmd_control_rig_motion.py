@@ -19,9 +19,7 @@ import maya.api.OpenMayaAnim as oma
 from .exceptions import rig_refusal
 from mmd_tools.core.animation_curve_snapshot import (
     capture_animation_curve_payload as _capture_animation_curve_payload,
-    clear_animation_curve_keys as _clear_animation_curve_keys,
     copy_animation_curve as _copy_animation_curve,
-    restore_animation_curve_payload as _restore_animation_curve_payload,
     sampled_curve_type as _sampled_curve_type,
     set_sampled_curve_tangents as _set_sampled_curve_tangents,
 )
@@ -55,7 +53,7 @@ from mmd_tools.core.mmd_control_rig_analyzer import (
 )
 from mmd_tools.core.mmd_control_rig_basis import (
     MmdControlRigBasisError,
-    bone_to_control,
+    prepare_bone_to_control,
     euler_degrees_from_quaternion,
     matrix_from_quaternion,
     quaternion_from_euler_degrees,
@@ -2810,25 +2808,9 @@ def _offset_animation_curve_values(cmds, source: str, offset: float) -> None:
     node = str(source).split(".", 1)[0]
     if not str(cmds.nodeType(node)).startswith("animCurve"):
         raise MmdControlRigBuildError(f"translate control source is not an animCurve: {source}")
-    payload = _capture_animation_curve_payload(cmds, node)
-    if payload.get("captureFailed"):
-        raise MmdControlRigBuildError(
-            f"could not capture translate control curve payload: {source}"
-        )
-    keys = payload.get("keys") or ()
-    if not keys:
-        return
-    _clear_animation_curve_keys(cmds, node)
-    for key in keys:
-        value = key.get("value")
-        if value is None:
-            continue
-        cmds.setKeyframe(
-            node,
-            time=float(key.get("time", 0.0)),
-            value=float(value) + float(offset),
-        )
-    _restore_animation_curve_payload(cmds, node, payload)
+    # A uniform translation leaves the Bezier handles and infinity unchanged.
+    if offset and cmds.keyframe(node, query=True, keyframeCount=True):
+        cmds.keyframe(node, edit=True, animation="objects", relative=True, valueChange=float(offset))
 
 
 def _translate_baseline(row: Mapping[str, Any]) -> float:
@@ -3246,12 +3228,14 @@ def _duplicate_animation_source(cmds, source: str, created_nodes: List[str]) -> 
             pass
     if duplicates:
         duplicate = str(duplicates[0])
+        created_nodes.append(duplicate)
     elif is_curve:
         # Maya's duplicate command returns nothing for animCurve nodes but may
         # leave copies behind. Create a same-typed node and copy its keys.
         try:
             duplicate = str(cmds.createNode(cmds.nodeType(node)))
-            _copy_animation_curve(cmds, f"{node}.{attribute}", f"{duplicate}.{attribute}")
+            created_nodes.append(duplicate)
+            _copy_animation_curve(cmds, source, f"{duplicate}.{attribute}", new_curve=True)
         except Exception as exc:
             raise MmdControlRigBuildError(
                 f"could not duplicate animation source: {source}: {exc}"
@@ -3265,7 +3249,6 @@ def _duplicate_animation_source(cmds, source: str, created_nodes: List[str]) -> 
         )
     else:
         raise MmdControlRigBuildError(f"could not duplicate animation source: {source}")
-    created_nodes.append(duplicate)
     plug = f"{duplicate}.{attribute}"
     if not cmds.objExists(plug):
         raise MmdControlRigBuildError(f"duplicated animation source plug is missing: {plug}")
@@ -3556,15 +3539,13 @@ def _rebase_new_control_curves(
             first_frame = int(math.ceil(times[0]))
             last_frame = int(math.floor(times[-1]))
             times = sorted(set(times).union(range(first_frame, last_frame + 1)))
-        raw_samples = [
-            tuple(
-                _animation_curve_value_at_time(cmds, node, time)
-                if node
-                else float(rows_by_attr[attr]["value"])
-                for attr, node in zip(attrs, curve_nodes)
-            )
-            for time in times
-        ]
+        unit = om.MTime.uiUnit()
+        sample_times = [om.MTime(float(time), unit) for time in times]
+        raw_samples = zip(*(
+            _animation_curve_values(cmds, node, sample_times)
+            if node else [float(rows_by_attr[attr]["value"])] * len(times)
+            for attr, node in zip(attrs, curve_nodes)
+        ))
         for index, (attr, node) in enumerate(zip(attrs, curve_nodes)):
             if node:
                 continue
@@ -3585,27 +3566,30 @@ def _rebase_new_control_curves(
                 source,
                 cmds,
             )
+        source_order = _rotation_order(cmds, target_node)
+        destination_order = _rotation_order(cmds, control_node)
+        convert_basis = prepare_bone_to_control(basis)
         for time, raw_values in zip(times, raw_samples):
-            converted = _convert_rotation_values_between_bases(
-                cmds,
-                raw_values,
-                basis,
-                source_node=target_node,
-                destination_node=control_node,
-            )
+            converted = _convert_rotation(raw_values, convert_basis, source_order, destination_order)
             for node, value in zip(curve_nodes, converted):
                 cmds.setKeyframe(node, time=(time, time), value=value)
         _apply_quaternion_interpolation_to_plugs(cmds, curve_nodes)
 
 
-def _animation_curve_value_at_time(cmds, node: str, time: float) -> float:
-    """Evaluate one time-input animCurve in Maya UI units, bypassing time warps."""
-
+def _animation_curve_values(cmds, node, sample_times):
+    """Read all samples before rewriting any axis, bypassing time warps."""
     selection = om.MSelectionList()
     selection.add(node)
     curve = oma.MFnAnimCurve(selection.getDependNode(0))
-    value = float(curve.evaluate(om.MTime(float(time), om.MTime.uiUnit())))
-    return math.degrees(value) if str(cmds.nodeType(node)) == "animCurveTA" else value
+    convert = math.degrees if str(cmds.nodeType(node)) == "animCurveTA" else float
+    return [convert(curve.evaluate(time)) for time in sample_times]
+
+
+def _rotation_order(cmds, node):
+    try:
+        return int(cmds.getAttr(f"{node}.rotateOrder"))
+    except Exception:
+        return 0
 
 
 def _convert_rotation_values_between_bases(
@@ -3618,16 +3602,15 @@ def _convert_rotation_values_between_bases(
 ) -> Tuple[float, float, float]:
     """Convert one solver-local Euler tuple into the persisted control basis."""
 
-    try:
-        source_order = int(cmds.getAttr(f"{source_node}.rotateOrder"))
-    except Exception:
-        source_order = 0
-    try:
-        destination_order = int(cmds.getAttr(f"{destination_node}.rotateOrder"))
-    except Exception:
-        destination_order = 0
+    return _convert_rotation(
+        values, prepare_bone_to_control(basis),
+        _rotation_order(cmds, source_node), _rotation_order(cmds, destination_node)
+    )
+
+
+def _convert_rotation(values, convert_basis, source_order, destination_order):
     quaternion = quaternion_from_euler_degrees(values, rotate_order=source_order)
-    converted = bone_to_control(quaternion, basis)
+    converted = convert_basis(quaternion)
     return euler_degrees_from_quaternion(
         converted,
         rotate_order=destination_order,

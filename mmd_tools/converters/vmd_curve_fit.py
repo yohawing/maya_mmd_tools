@@ -95,7 +95,11 @@ def _normalize(q):
 
 
 def _angle(a, b):
-    return 2 * math.acos(min(1., abs(_dot(_normalize(a), _normalize(b)))))
+    return _unit_angle(_normalize(a), _normalize(b))
+
+
+def _unit_angle(a, b):
+    return 2 * math.acos(min(1., abs(_dot(a, b))))
 
 
 def _prepare_slerp(a, b):
@@ -241,6 +245,9 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
     the tolerance. Whole frames stay exact either way.
     """
     evaluate = sample
+    # Cache fractional-grid witnesses only. Integer endpoints can differ
+    # even in the sign of zero when evaluated with an int instead of a float.
+    samples = {}
 
     def sample(t):
         value = evaluate(t)
@@ -299,14 +306,18 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
     def fit_bone_interval(start, end, left, right, witnesses):
         span = end - start
         xs = [(t - start) / span for t in witnesses]
-        values = [sample(t) for t in witnesses]
+        if samples:
+            values = [samples[t] for t in witnesses]
+        else:
+            # Preserve the second normalization performed by _angle.
+            values = [(p, _normalize(q)) for p, q in map(sample, witnesses)]
         origin = left[0]
         deltas = tuple(right[0][i] - origin[i] for i in range(3))
         interpolate = _prepare_slerp(left[1], right[1])
 
         def errors(controls=None):
             worst = 0.
-            for x, (p, q) in zip(xs, values):
+            for x, (p, unit_q) in zip(xs, values):
                 if controls is None:
                     tx = ty = tz = tr = x
                 else:
@@ -319,7 +330,7 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
                 ez = p[2] - (origin[2] + deltas[2] * tz)
                 distance = math.sqrt(sum((ex**2, ey**2, ez**2)))
                 rotation = interpolate(tr)
-                worst = max(worst, distance / POSITION_TOLERANCE, _angle(q, rotation) / ROTATION_TOLERANCE)
+                worst = max(worst, distance / POSITION_TOLERANCE, _unit_angle(unit_q, _normalize(rotation)) / ROTATION_TOLERANCE)
             return worst
 
         error = errors()
@@ -332,9 +343,10 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         for axis, delta in enumerate(deltas):
             if abs(delta) > 1e-12:
                 controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values])
-        angle = _angle(left[1], right[1])
+        left_q = _normalize(left[1])
+        angle = _unit_angle(left_q, _normalize(right[1]))
         if angle > 1e-12:
-            controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values])
+            controls[3] = _fit_progress([_unit_angle(left_q, v[1])/angle for v in fit_values])
         error = errors(controls)
         if error > 1 and span <= 1 and not has_excess:
             # Before rejecting an indivisible interval, search every seven-bit
@@ -346,8 +358,10 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
                 if abs(delta) > 1e-12 and axis_error > POSITION_TOLERANCE / math.sqrt(3):
                     controls[axis] = _fit_progress([(v[0][axis]-origin[axis])/delta for v in fit_values], exhaustive=True)
             if angle > 1e-12:
-                controls[3] = _fit_progress([_angle(left[1], v[1])/angle for v in fit_values], exhaustive=True)
+                controls[3] = _fit_progress([_unit_angle(left_q, v[1])/angle for v in fit_values], exhaustive=True)
             error = errors(controls)
+        if error > 1 and span > 1 and not samples:
+            samples.update(zip(witnesses, values))
         return error, controls
 
     def interval(start, end, left, right):
@@ -360,7 +374,9 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             span = end - start
             worst = 0.0
             for t in witnesses:
-                difference = abs(sample(t) - (left + delta * ((t - start) / span)))
+                if t not in samples:
+                    samples[t] = sample(t)
+                difference = abs(samples[t] - (left + delta * ((t - start) / span)))
                 if difference > worst:
                     worst = difference
             error = worst / MORPH_TOLERANCE
@@ -390,7 +406,10 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
         for start, end in zip(times, times[1:]):
             right = endpoint(end)
             interval(start, end, left, right)
+            samples.clear()
             left = right
     except _DenseMotion:
         return [payload(t, endpoint(t)) for t in every_frame]
+    finally:
+        samples.clear()
     return result

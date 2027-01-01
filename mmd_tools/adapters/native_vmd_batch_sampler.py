@@ -190,7 +190,7 @@ class NativeDenseBoneTrack:
     ) -> "NativeDenseBoneTrack":
         """Build a track from arrays already detached from sampler storage."""
 
-        normalized_frames = tuple(float(frame) for frame in frames)
+        normalized_frames = tuple(frames)
         detached_components = tuple(components)
         cls._validate_shape(normalized_frames, detached_components)
         instance = object.__new__(cls)
@@ -409,12 +409,15 @@ class NativeDenseBoneSamples:
             raise NativeVmdBatchSamplerError(
                 "native bone track frames must be strictly increasing"
             )
-        frame_indices = []
-        for frame in requested_frames:
-            frame_index = self.plan._frame_indices.get(frame)
-            if frame_index is None:
-                raise KeyError((joint, frame))
-            frame_indices.append(frame_index)
+        # The collector requests the entire validation grid for each bone.
+        subset = None
+        if requested_frames != self.plan.frames:
+            subset = []
+            for frame in requested_frames:
+                frame_index = self.plan._frame_indices.get(frame)
+                if frame_index is None:
+                    raise KeyError((joint, frame))
+                subset.append(frame_index)
         physical_indices = []
         for attr in _BONE_EXPORT_ATTRS:
             physical_index = self.plan._logical_indices.get((joint_key, attr))
@@ -429,7 +432,6 @@ class NativeDenseBoneSamples:
             # us gather one requested channel with a strided copy, avoiding a
             # Python struct.unpack_from call for every scalar in the track.
             spool_values = memoryview(self._mapping).cast("d")
-            subset = frame_indices if len(frame_indices) != len(self.plan.frames) else None
             components = tuple(
                 _copy_channel(spool_values, index, physical_channel_count, subset)
                 for index in physical_indices

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from mmd_tools.converters import texture_alpha as ta
 
@@ -16,6 +17,16 @@ _RIGHT_STRIP = [(0.63, 0.0, 0.87, 0.0, 0.87, 1.0)]
 
 
 class TestTextureAlphaClassification(unittest.TestCase):
+    def test_samples_only_grid_centers_inside_the_triangle(self):
+        # v is flipped, so this covers the lower-left half of a 4x4 grid.
+        triangle = (0.0, 1.0, 1.0, 1.0, 0.0, 0.0)
+        with patch.object(ta, "_evaluate", wraps=ta._evaluate) as evaluate:
+            ta.classify_uv_triangles(bytes(range(1, 17)), 4, 4, [triangle], resolution=4)
+        # Half-texel centers round up to the next texel and wrap at the border.
+        rows = [(6, 7, 8, 5), (10, 11, 12), (14, 15), (2,)]
+        stats = evaluate.call_args[0][0]
+        self.assertEqual((stats.sample_count, stats.middle_total), (10, sum(map(sum, rows))))
+
     def test_fully_opaque(self):
         alpha = _make_alpha(64, 64, lambda x, y: 255)
         mode = ta.classify_uv_triangles(alpha, 64, 64, _FULL_QUAD, resolution=64)

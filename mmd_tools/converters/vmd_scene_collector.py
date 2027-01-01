@@ -2344,7 +2344,7 @@ class VmdSceneCollector:
                             raise RuntimeError("native sampler has no dense bone method")
                         native_times = validation_times(
                             list(dense_frames) + _filter_frame_range(all_keyed, start_frame, end_frame), time_converter)
-                        native_time_lookup = {round(float(t), 9): t for t in native_times}
+                        native_time_lookup = {round(float(t), 9): i for i, t in enumerate(native_times)}
                         native_samples = sampler_method(
                             native_times,
                             native_joints,
@@ -2377,6 +2377,9 @@ class VmdSceneCollector:
                         native_bulk_track_api = callable(
                             getattr(native_samples, "bone_track", None)
                         )
+                        if native_bulk_track_api:
+                            expected_track_frames = tuple(native_times)
+                            native_indices = {t: i for i, t in enumerate(native_times)}
                         update_native_track_diagnostics()
                     except BaseException as exc:
                         if native_samples is not None:
@@ -2469,38 +2472,42 @@ class VmdSceneCollector:
                 native_samples = None
             raise
 
+        def fail_native_value(joint, attr, exc):
+            nonlocal native_samples
+            try:
+                _close_native_samples(native_samples)
+            except Exception:
+                pass
+            native_samples = None
+            self._diagnostics.setdefault("native_sampler", {}).update(
+                {
+                    "used": False,
+                    "fallback_reason": f"{type(exc).__name__}: {exc}",
+                    "fatal": True,
+                }
+            )
+            self._emit_diagnostics()
+            raise RuntimeError(
+                f"Bake Timeline native bone value failed for {joint}.{attr}: {exc}"
+            ) from exc
+
         def read_pose(joint, frame_number, route, use_native):
-            nonlocal native_samples, scalar_native_value_read_count
+            nonlocal scalar_native_value_read_count
             values = []
             if use_native and native_samples is not None:
-                sample_time = None
                 try:
+                    sample_time = None
                     for attr in _BONE_EXPORT_ATTRS:
                         scalar_native_value_read_count += 1
                         if sample_time is None:
-                            sample_time = native_time_lookup[round(float(frame_number), 9)]
+                            sample_time = native_times[native_time_lookup[round(float(frame_number), 9)]]
                         value = float(native_samples.value(joint, attr, sample_time))
                         if not math.isfinite(value):
                             raise ValueError(f"non-finite native value for {joint}.{attr}")
                         values.append(value)
                     return values
                 except Exception as exc:
-                    try:
-                        _close_native_samples(native_samples)
-                    except Exception:
-                        pass
-                    native_samples = None
-                    self._diagnostics.setdefault("native_sampler", {}).update(
-                        {
-                            "used": False,
-                            "fallback_reason": f"{type(exc).__name__}: {exc}",
-                            "fatal": True,
-                        }
-                    )
-                    self._emit_diagnostics()
-                    raise RuntimeError(
-                        f"Bake Timeline native bone value failed for {joint}.{attr}: {exc}"
-                    ) from exc
+                    fail_native_value(joint, attr, exc)
             for attr in _BONE_EXPORT_ATTRS:
                 value = _routed_plug_float(joint, attr, frame_number, route)
                 if not math.isfinite(value):
@@ -2533,7 +2540,7 @@ class VmdSceneCollector:
                 _maya_joint_rotate_to_vmd_quaternion(scene_joint, *values[3:], rotation_context.get(joint)),
             )
 
-        dense_set = dense_times = dense_indices = None
+        dense_set = dense_times = None
         try:
             for joint in joints:
                 bone_name = self._mmd_bone_name(joint)
@@ -2582,10 +2589,7 @@ class VmdSceneCollector:
                     and keyed_frames
                 ):
                     try:
-                        native_track = native_samples.bone_track(joint, keyed_frames)
-                        expected_track_frames = tuple(
-                            float(frame) for frame in keyed_frames
-                        )
+                        native_track = native_samples.bone_track(joint, expected_track_frames)
                         if tuple(native_track.frames) != expected_track_frames:
                             raise RuntimeError(
                                 "native bone track returned unexpected frames"
@@ -2612,10 +2616,12 @@ class VmdSceneCollector:
                             raise RuntimeError(
                                 "native bone track returned invalid component arrays"
                             )
+                        # Only keyed samples were checked eagerly. Other witnesses
+                        # must fail only if the fitter actually requests them.
                         if any(
-                            not math.isfinite(float(value))
+                            not math.isfinite(float(component[native_indices[t]]))
                             for component in bulk_components
-                            for value in component
+                            for t in keyed_frames
                         ):
                             raise RuntimeError(
                                 "native bone track returned non-finite values"
@@ -2642,7 +2648,8 @@ class VmdSceneCollector:
                             f"Bake Timeline native bone track failed for {joint}: {exc}"
                         ) from exc
                     native_bulk_track_count += 1
-                    native_bulk_track_frame_count += len(keyed_frames)
+                    native_bulk_track_frame_count += len(native_times)
+                    del native_track, component_accessor
                 reducer = None
                 if frame_sink is not None and exact_run_reduction:
                     protected_track_frames = set(protected_vmd_frames or ())
@@ -2677,21 +2684,18 @@ class VmdSceneCollector:
                 constant_varied = False
 
                 def fit_track():
-                    nonlocal dense_set, dense_times, dense_indices
+                    nonlocal dense_set, dense_times
                     if not keyed_frames:
                         return []
                     offset = float(time_converter(0.))
                     rate = float(time_converter(1.)) - offset
                     authored_times = [float(time_converter(t)) for t in sparse_frames]
                     key_times = authored_times
-                    keyed_indices = {}
+                    keyed_set = ()
                     if keyed_frames is dense_frames:
-                        # Fit sorted witnesses, but index native components in sampler order.
                         if dense_set is None:
                             dense_set = set(dense_frames)
-                            dense_indices = ({t: i for i, t in enumerate(dense_frames)}
-                                             if bulk_components is not None else {})
-                        keyed_indices = dense_indices
+                        keyed_set = dense_set
                         if dense_set.issuperset(sparse_frames):
                             if dense_times is None:
                                 dense_times = [float(time_converter(t)) for t in sorted(dense_set)]
@@ -2699,20 +2703,36 @@ class VmdSceneCollector:
                         else:
                             key_times = [float(time_converter(t)) for t in sorted(dense_set.union(sparse_frames))]
                     elif bulk_components is not None:
-                        keyed_indices = {t: i for i, t in enumerate(keyed_frames)}
+                        keyed_set = set(keyed_frames)
                     context = rotation_context.get(long_name)
                     unit_scales = _translate_unit_scales(joint, route)
                     if context is None:
                         # Unindexed joints use the current pose's JO throughout this fit.
-                        context = {"unindexedOrient": _joint_orient_values(joint)}
+                        context = _unindexed_rotation_context(joint)
+                    elif context:
+                        context = dict(context, mayaEulerOrder=_maya_euler_order(int(context["rotateOrder"])))
 
                     def sample_scene(vmd_frame):
                         maya_frame = (vmd_frame - offset) / rate
-                        index = keyed_indices.get(maya_frame)
-                        if index is not None:
-                            values = [float(component[index]) for component in bulk_components]
-                        else:
+                        if bulk_components is None:
                             values = read_pose(joint, maya_frame, route, not single_key)
+                        else:
+                            # Keyed samples use exact times. Fractional samples used
+                            # the last native time matching at nine decimal places.
+                            try:
+                                if maya_frame in keyed_set:
+                                    index = native_indices[maya_frame]
+                                else:
+                                    index = native_time_lookup[round(maya_frame, 9)]
+                                values = [float(column[index]) for column in bulk_components]
+                            except Exception as exc:
+                                fail_native_value(joint, _BONE_EXPORT_ATTRS[0], exc)
+                            if not all(map(math.isfinite, values)):
+                                for attr, value in zip(_BONE_EXPORT_ATTRS, values):
+                                    if not math.isfinite(value):
+                                        fail_native_value(joint, attr, ValueError(
+                                            f"non-finite native value for {joint}.{attr}"
+                                        ))
                         return (
                             _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
                             _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
@@ -2746,6 +2766,7 @@ class VmdSceneCollector:
                     )
 
                 fitted = fit_track()
+                bulk_components = None
                 for payload in fitted:
                     if single_key:
                         is_default = payload["position"] == (0.0, 0.0, 0.0) and payload[
@@ -5940,6 +5961,34 @@ def _joint_orient_quaternion(joint: str) -> om.MQuaternion:
     ).asQuaternion()
 
 
+def _maya_euler_order(order):
+    order_map = (
+        om.MEulerRotation.kXYZ,
+        om.MEulerRotation.kYZX,
+        om.MEulerRotation.kZXY,
+        om.MEulerRotation.kXZY,
+        om.MEulerRotation.kYXZ,
+        om.MEulerRotation.kZYX,
+    )
+    return order_map[order] if 0 <= order < len(order_map) else order_map[0]
+
+
+def _unindexed_rotation_context(joint):
+    orient = _joint_orient_values(joint)
+    context = {"unindexedOrient": orient}
+    if orient is not None:
+        try:
+            import maya.api.OpenMaya as api
+
+            q = api.MEulerRotation(*(math.radians(v) for v in orient)).asQuaternion()
+            context["mayaOrient"] = (api.MEulerRotation, q, q.inverse())
+        except Exception:
+            pass
+        q = _euler_xyz_degrees_to_quaternion(*orient)
+        context["pythonOrient"] = (q, _quat_inverse(q))
+    return context
+
+
 def _maya_joint_rotate_to_vmd_quaternion(
     joint: str,
     rx: float,
@@ -5949,24 +5998,18 @@ def _maya_joint_rotate_to_vmd_quaternion(
 ) -> tuple[float, float, float, float]:
     """Convert Maya XYZ joint.rotate degrees to a JO-aware VMD quaternion."""
     if not export_context:
-        joint_orient = _joint_orient_values(joint)
-    elif "unindexedOrient" in export_context:
+        export_context = _unindexed_rotation_context(joint)
+    if "unindexedOrient" in export_context:
         joint_orient = export_context["unindexedOrient"]
     else:
-        order = int(export_context["rotateOrder"])
-        order_map = (
-            om.MEulerRotation.kXYZ,
-            om.MEulerRotation.kYZX,
-            om.MEulerRotation.kZXY,
-            om.MEulerRotation.kXZY,
-            om.MEulerRotation.kYXZ,
-            om.MEulerRotation.kZYX,
-        )
+        order = export_context.get("mayaEulerOrder")
+        if order is None:
+            order = _maya_euler_order(int(export_context["rotateOrder"]))
         euler = om.MEulerRotation(
             math.radians(rx),
             math.radians(ry),
             math.radians(rz),
-            order_map[order] if 0 <= order < len(order_map) else order_map[0],
+            order,
         )
         q_rotate = euler.asQuaternion()
         q_total = q_rotate * export_context["jointOrient"]
@@ -5979,14 +6022,14 @@ def _maya_joint_rotate_to_vmd_quaternion(
         return (-q_maya.x, -q_maya.y, q_maya.z, q_maya.w)
 
     if joint_orient is not None:
-        openmaya_result = _openmaya_joint_rotate_to_vmd_quaternion(rx, ry, rz, joint_orient)
+        openmaya_result = _openmaya_joint_rotate_to_vmd_quaternion(rx, ry, rz, export_context.get("mayaOrient"))
         if openmaya_result is not None:
             return openmaya_result
 
     q_rotate = _euler_xyz_degrees_to_quaternion(rx, ry, rz)
-    q_jo = _euler_xyz_degrees_to_quaternion(*joint_orient) if joint_orient is not None else None
-    if q_jo is not None:
-        q_maya = _quat_multiply(_quat_multiply(_quat_inverse(q_jo), q_rotate), q_jo)
+    if joint_orient is not None:
+        q_jo, inverse = export_context["pythonOrient"]
+        q_maya = _quat_multiply(_quat_multiply(inverse, q_rotate), q_jo)
     else:
         q_maya = q_rotate
     q_maya = _quat_normalize(q_maya)
@@ -6006,22 +6049,14 @@ def _openmaya_joint_rotate_to_vmd_quaternion(
     rx: float,
     ry: float,
     rz: float,
-    joint_orient: Sequence[float],
+    orient,
 ) -> Optional[tuple[float, float, float, float]]:
+    if orient is None:
+        return None
     try:
-        import maya.api.OpenMaya as om
-
-        q_rotate = om.MEulerRotation(
-            math.radians(rx),
-            math.radians(ry),
-            math.radians(rz),
-        ).asQuaternion()
-        q_jo = om.MEulerRotation(
-            math.radians(joint_orient[0]),
-            math.radians(joint_orient[1]),
-            math.radians(joint_orient[2]),
-        ).asQuaternion()
-        q_maya = q_jo.inverse() * q_rotate * q_jo
+        euler, q_jo, inverse = orient
+        q_rotate = euler(math.radians(rx), math.radians(ry), math.radians(rz)).asQuaternion()
+        q_maya = inverse * q_rotate * q_jo
         q_maya.normalizeIt()
         return (-q_maya.x, -q_maya.y, q_maya.z, q_maya.w)
     except Exception:
