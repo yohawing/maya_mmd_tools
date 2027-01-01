@@ -741,7 +741,7 @@ def run_ui_check(
         target_rotation_keys = {}
         target_rotation_writers = {}
         if left_control and right_control and mirror_pose_button is not None:
-            from mmd_tools.ui.mirror_actions import (
+            from mmd_tools.core.mirror_actions import (
                 mirrored_transform_values,
             )
 

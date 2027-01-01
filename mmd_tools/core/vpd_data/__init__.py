@@ -14,13 +14,9 @@ logger = get_logger(__name__)
 
 
 class VpdData:
-    """VPDファイルのデータを管理するクラス
+    """The contents of a VPD pose file.
 
-    VPDファイルの読み込みと解析を行います。書き出しはmmd-animが担当します。
-
-    Attributes:
-        header (VpdHeader): ヘッダー情報
-        bone_poses (List[BonePose]): ボーンポーズのリスト
+    Positions and rotations are the values in the file: MMD units and axes, not Maya's.
     """
 
     def __init__(self) -> None:

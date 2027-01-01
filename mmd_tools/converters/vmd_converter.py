@@ -45,7 +45,7 @@ from .vmd_bone_interpolation import (
 )
 from .vmd_camera_animation import (
     convert_camera_animation,
-    get_or_create_camera,
+    get_or_create_mmd_camera,
     parse_vmd_camera_interpolation,
 )
 from .vmd_context import (
@@ -3859,7 +3859,7 @@ class VmdConverter:
         Returns:
             カメラのトランスフォーム名
         """
-        return get_or_create_camera()
+        return get_or_create_mmd_camera()
 
     def _get_or_create_light(self) -> str:
         """MMD照明を取得または作成する

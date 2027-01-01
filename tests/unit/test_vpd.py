@@ -185,25 +185,6 @@ class TestVpdConverter(unittest.TestCase):
     def setUp(self):
         self.converter = VpdConverter()
 
-    def test_get_target_joints_uses_namespace_pattern(self):
-        with patch("mmd_tools.converters.vpd_converter.cmds.ls", return_value=["model:センター"]) as ls:
-            joints = self.converter._get_target_joints("model")
-
-        self.assertEqual(joints, ["model:センター"])
-        ls.assert_called_once_with("model:*", type="joint")
-
-    def test_get_target_joints_scopes_to_target_model_descendants(self):
-        with patch("mmd_tools.converters.vpd_converter.cmds.objExists", return_value=True):
-            with patch("mmd_tools.converters.vpd_converter.cmds.nodeType", return_value="transform"):
-                with patch(
-                    "mmd_tools.converters.vpd_converter.cmds.listRelatives",
-                    return_value=["|root|センター"],
-                ) as list_relatives:
-                    joints = self.converter._get_target_joints(None, "root")
-
-        self.assertEqual(joints, ["|root|センター"])
-        list_relatives.assert_called_once_with("root", allDescendents=True, type="joint", fullPath=True)
-
     def test_find_maya_joint_uses_mmd_bone_attribute_mapping_first(self):
         self.converter.bone_name_mapping = {"センター": "model:center_joint"}
 
@@ -229,25 +210,18 @@ class TestVpdConverter(unittest.TestCase):
     def test_convert_position_flips_z_axis(self):
         self.assertEqual(self.converter._convert_position_mmd_to_maya([1.0, 2.0, -3.0]), [1.0, 2.0, 3.0])
 
-    def test_convert_returns_false_without_target_joints(self):
-        vpd_data = SimpleNamespace(bone_poses=[])
-
-        with patch.object(self.converter, "_build_name_mappings") as build_mappings:
-            with patch.object(self.converter, "_get_target_joints", return_value=[]):
-                result = self.converter.convert(vpd_data, "model")
-
-        self.assertFalse(result)
-        build_mappings.assert_called_once_with("model", None)
+    def test_convert_applies_nothing_without_joints(self):
+        with patch(_CVT + ".cmds.listRelatives", return_value=None):
+            self.assertEqual(self.converter.convert(SimpleNamespace(bone_poses=[]), "|model"), 0)
 
     def test_build_name_mappings_summary_is_debug_not_info(self):
         """Mapping summary stays DEBUG; mapping side effect is unchanged."""
         log = MagicMock()
         with ExitStack() as s:
             s.enter_context(patch(_CVT + ".logger", log))
-            s.enter_context(patch.object(self.converter, "_get_target_joints", return_value=["model:center"]))
             s.enter_context(patch(_CVT + ".cmds.attributeQuery", return_value=True))
             s.enter_context(patch(_CVT + ".cmds.getAttr", return_value="センター"))
-            self.converter._build_name_mappings("model")
+            self.converter._build_name_mappings(["model:center"])
         self.assertEqual(self.converter.bone_name_mapping, {"センター": "model:center"})
         _assert_level(self, log, ["Built 1 bone mappings", "Building bone name mapping"], on_debug=True)
 
@@ -280,14 +254,14 @@ class TestVpdConverter(unittest.TestCase):
         with ExitStack() as s:
             s.enter_context(patch(_CVT + ".logger", log))
             s.enter_context(patch.object(self.converter, "_build_name_mappings"))
-            s.enter_context(patch.object(self.converter, "_get_target_joints", return_value=["model:上半身"]))
+            s.enter_context(patch(_CVT + ".cmds.listRelatives", return_value=["model:上半身"]))
             s.enter_context(patch(_CVT + ".cmds.currentTime", return_value=1.0))
             s.enter_context(patch.object(self.converter, "_validate_pose_conversions"))
             s.enter_context(patch.object(self.converter, "_setup_animation_layer"))
             s.enter_context(patch.object(self.converter, "_apply_bone_pose", return_value="model:上半身"))
             s.enter_context(patch(_CVT + ".resolve_vpd_input_plugs", return_value={}))
-            result = self.converter.convert(SimpleNamespace(bone_poses=[bone]), "model", {"create_keyframe": True})
-        self.assertTrue(result)
+            result = self.converter.convert(SimpleNamespace(bone_poses=[bone]), "|model")
+        self.assertEqual(result, 1)
         _assert_level(
             self,
             log,
@@ -301,9 +275,7 @@ class TestVpdConverter(unittest.TestCase):
         apply_pose = MagicMock()
         with ExitStack() as s:
             s.enter_context(patch.object(self.converter, "_build_name_mappings"))
-            s.enter_context(
-                patch.object(self.converter, "_get_target_joints", return_value=["model:上半身"])
-            )
+            s.enter_context(patch(_CVT + ".cmds.listRelatives", return_value=["model:上半身"]))
             s.enter_context(patch(_CVT + "._build_rotation_export_context", return_value={}))
             s.enter_context(patch(_CVT + ".resolve_vpd_input_plugs", return_value={}))
             s.enter_context(
@@ -315,7 +287,7 @@ class TestVpdConverter(unittest.TestCase):
             )
             s.enter_context(patch.object(self.converter, "_apply_bone_pose", apply_pose))
             with self.assertRaisesRegex(ValueError, "invalid pose conversion"):
-                self.converter.convert(SimpleNamespace(bone_poses=[bone]), "model")
+                self.converter.convert(SimpleNamespace(bone_poses=[bone]), "|model")
 
         apply_pose.assert_not_called()
 
@@ -331,168 +303,29 @@ class TestVpdConverter(unittest.TestCase):
 
 
 class TestVpdImporter(unittest.TestCase):
-    """VPD importer selection and namespace dispatch behavior."""
-
-    def _import_logged(self, options, *extra, convert_return=True, convert_side_effect=None):
-        """import_vpd_file under logger + common stubs. Returns (ok, log, converter)."""
-        log, parser = MagicMock(), SimpleNamespace(bone_poses=[])
-        with ExitStack() as s:
-            s.enter_context(patch(_IMP + ".logger", log))
-            for target, kwargs in extra:
-                s.enter_context(patch(target, **kwargs))
-            s.enter_context(patch(_IMP + ".cmds.currentTime", return_value=1))
-            s.enter_context(patch(_IMP + "._create_keyframes_for_target"))
-            s.enter_context(patch(_IMP + ".cmds.inViewMessage"))
-            conv_cls = s.enter_context(patch(_IMP + ".VpdConverter"))
-            conv = conv_cls.return_value
-            if convert_side_effect is not None:
-                conv.convert.side_effect = convert_side_effect
-            else:
-                conv.convert.return_value = convert_return
-            ok = vpd_importer.import_vpd_file(parser, "pose.vpd", options)
-        return ok, log, conv, parser
-
-    def _assert_import_boundaries(self, log, debug_msgs=(), info_msgs=(), info_prefixes=()):
-        if debug_msgs:
-            _assert_level(self, log, list(debug_msgs), on_debug=True)
-        if info_msgs:
-            _assert_level(self, log, list(info_msgs), on_debug=False)
-        info = _msgs(log.info)
-        debug = _msgs(log.debug)
-        for prefix in info_prefixes:
-            self.assertTrue(
-                any(isinstance(m, str) and m.startswith(prefix) for m in info),
-                "expected INFO starting with %r, got %r" % (prefix, info),
-            )
-            self.assertFalse(
-                any(isinstance(m, str) and m.startswith(prefix) for m in debug),
-                "prefix %r must remain INFO, not DEBUG" % (prefix,),
-            )
+    """VPD importer helpers and failures that need no scene."""
 
     def test_is_movable_joint_matches_base_name_keywords(self):
         self.assertTrue(vpd_importer._is_movable_joint("model:Center"))
         self.assertTrue(vpd_importer._is_movable_joint("root_joint"))
         self.assertFalse(vpd_importer._is_movable_joint("model:左腕"))
 
-    def test_import_uses_target_model_namespace(self):
-        parser = SimpleNamespace(bone_poses=[])
-
-        with patch("mmd_tools.io.vpd_importer.NamespaceUtils.get_namespace_from_node", return_value="model"):
-            with patch("mmd_tools.io.vpd_importer.cmds.currentTime", return_value=12):
-                with patch("mmd_tools.io.vpd_importer._create_keyframes_for_target") as create_keyframes:
-                    with patch("mmd_tools.io.vpd_importer.cmds.inViewMessage") as in_view_message:
-                        with patch("mmd_tools.io.vpd_importer.VpdConverter") as converter_class:
-                            converter = converter_class.return_value
-                            converter.convert.return_value = True
-
-                            result = vpd_importer.import_vpd_file(
-                                parser,
-                                "pose.vpd",
-                                {"target_model": "model:root", "create_keyframe": True},
-                            )
-
-        self.assertTrue(result)
-        converter.convert.assert_called_once_with(parser, "model", {"target_model": "model:root", "create_keyframe": True})
-        create_keyframes.assert_called_once_with("model:root", "model", 12)
-        in_view_message.assert_called_once()
-
-    def test_import_uses_target_model_scope_without_namespace(self):
-        parser = SimpleNamespace(bone_poses=[])
-        options = {"target_model": "root", "create_keyframe": True}
-
-        with patch("mmd_tools.io.vpd_importer.NamespaceUtils.get_namespace_from_node", return_value=None):
-            with patch("mmd_tools.io.vpd_importer.cmds.currentTime", return_value=12):
-                with patch("mmd_tools.io.vpd_importer._create_keyframes_for_target") as create_keyframes:
-                    with patch("mmd_tools.io.vpd_importer.cmds.inViewMessage"):
-                        with patch("mmd_tools.io.vpd_importer.VpdConverter") as converter_class:
-                            converter = converter_class.return_value
-                            converter.convert.return_value = True
-
-                            result = vpd_importer.import_vpd_file(parser, "pose.vpd", options)
-
-        self.assertTrue(result)
-        converter.convert.assert_called_once_with(parser, None, options)
-        create_keyframes.assert_called_once_with("root", None, 12)
-
-    def test_import_warns_when_no_target_selection(self):
-        parser = SimpleNamespace(bone_poses=[])
-
-        with patch("mmd_tools.io.vpd_importer.cmds.ls", return_value=[]):
-            with patch("mmd_tools.io.vpd_importer.cmds.warning") as warning:
-                result = vpd_importer.import_vpd_file(parser, "pose.vpd", {})
-
-        self.assertFalse(result)
-        warning.assert_called_once_with("Please select target model joints to apply the pose.")
-
-    def test_import_apply_to_all_tries_namespaces_and_skips_root_namespace(self):
-        parser = SimpleNamespace(bone_poses=[])
-        options = {"apply_to_all": True, "create_keyframe": False}
-
-        with patch("mmd_tools.io.vpd_importer.NamespaceUtils.list_model_namespaces", return_value=["model_a", "model_b"]):
-            with patch("mmd_tools.io.vpd_importer.cmds.currentTime", return_value=1):
-                with patch("mmd_tools.io.vpd_importer.cmds.inViewMessage"):
-                    with patch("mmd_tools.io.vpd_importer.VpdConverter") as converter_class:
-                        converter = converter_class.return_value
-                        converter.convert.side_effect = [False, True]
-
-                        result = vpd_importer.import_vpd_file(parser, "pose.vpd", options)
-
-        self.assertTrue(result)
-        # Python 3.7 互換: call[0] で位置引数タプルを取る（_Call.args は使わない）
-        self.assertEqual(converter.convert.call_args_list[0][0], (parser, "model_a", options))
-        self.assertEqual(converter.convert.call_args_list[1][0], (parser, "model_b", options))
-
-    def test_import_raises_import_exception_on_unexpected_error(self):
-        parser = SimpleNamespace(bone_poses=[])
-
-        with patch("mmd_tools.io.vpd_importer.NamespaceUtils.get_namespace_from_node", side_effect=RuntimeError("boom")):
-            with self.assertRaises(MMDImportException):
-                vpd_importer.import_vpd_file(parser, "pose.vpd", {"target_model": "model:root"})
-
-    def test_target_namespace_route_detail_is_debug_not_info(self):
-        """Explicit target_model namespace is DEBUG; import start/completion stay INFO."""
-        ok, log, _conv, _p = self._import_logged(
-            {"target_model": "model:root", "create_keyframe": True},
-            (_IMP + ".NamespaceUtils.get_namespace_from_node", {"return_value": "model"}),
-        )
-        self.assertTrue(ok)
-        self._assert_import_boundaries(
-            log,
-            debug_msgs=["Target namespace: model"],
-            info_msgs=["VPD file import completed"],
-            info_prefixes=["Starting VPD file import:"],
-        )
-
-    def test_selected_object_namespace_route_detail_is_debug_not_info(self):
-        """Selected-object namespace is DEBUG; convert dispatch unchanged."""
-        options = {"create_keyframe": True}
-        ok, log, conv, parser = self._import_logged(
-            options,
-            (_IMP + ".cmds.ls", {"return_value": ["model:center"]}),
-            (_IMP + ".cmds.nodeType", {"side_effect": lambda n: "joint" if n == "model:center" else "transform"}),
-            (_IMP + ".NamespaceUtils.get_namespace_from_node", {"return_value": "model"}),
-        )
-        self.assertTrue(ok)
-        conv.convert.assert_called_once_with(parser, "model", options)
-        self._assert_import_boundaries(
-            log,
-            debug_msgs=["Target namespace from selected object: model"],
-            info_msgs=["VPD file import completed"],
-            info_prefixes=["Starting VPD file import:"],
-        )
-
-    def test_import_apply_to_all_start_and_aggregate_remain_info(self):
-        """apply_to_all start and aggregate success stay INFO."""
-        ok, log, _conv, _p = self._import_logged(
-            {"apply_to_all": True, "create_keyframe": False},
-            (_IMP + ".NamespaceUtils.list_model_namespaces", {"return_value": ["model_a", "model_b"]}),
-            convert_side_effect=[True, True],
-        )
-        self.assertTrue(ok)
-        self._assert_import_boundaries(
-            log,
-            info_msgs=["Applying pose to all models", "Applied pose to 2 model(s)", "VPD file import completed"],
-        )
+    def test_every_failure_is_an_import_exception(self):
+        with patch(_IMP + ".cmds") as cmds, patch(_IMP + ".VpdConverter") as converter, patch(
+            _IMP + ".parse_mmd_file"
+        ) as parse, patch(_IMP + ".read_mmd_control_rig_metadata", return_value=None):
+            with self.assertRaisesRegex(MMDImportException, "Not a VPD pose"):
+                vpd_importer.import_vpd("motion.vmd", "|model")
+            converter.return_value.convert.return_value = 0
+            with self.assertRaisesRegex(MMDImportException, "No bone of the pose"):
+                vpd_importer.import_vpd("pose.vpd", "|model")
+            converter.return_value.convert.side_effect = RuntimeError("boom")
+            with self.assertRaisesRegex(MMDImportException, "boom"):
+                vpd_importer.import_vpd("pose.vpd", "|model")
+            cmds.undoInfo.assert_any_call(closeChunk=True)
+            parse.side_effect = OSError("missing")
+            with self.assertRaisesRegex(MMDImportException, "missing"):
+                vpd_importer.import_vpd("pose.vpd", "|model")
 
 
 if __name__ == "__main__":

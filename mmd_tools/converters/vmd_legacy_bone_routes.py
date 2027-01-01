@@ -16,7 +16,7 @@ from ..core.mmd_control_rig_motion import (
 )
 from ..core.native_layer_routes import source_joint_destinations
 from ..core.model_registry import get_model_registry
-from ..core.secondary_bone_controls import secondary_control_input_route
+from ..core.physics_controls import secondary_control_input_route
 from .bone_morph_runtime import resolve_owned_bone_morph_base_routes
 from .vmd_runtime_rig_helper import _ls_mmd_ccd_ik_nodes
 

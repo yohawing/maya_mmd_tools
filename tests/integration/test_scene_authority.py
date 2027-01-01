@@ -7,7 +7,7 @@ from maya import cmds
 
 from mmd_tools.converters.light_converter import (
     _get_or_create_light_direction_node,
-    create_mmd_light_controller,
+    get_or_create_mmd_light,
     set_mmd_light_direction,
 )
 from mmd_tools.converters.physics_scene_builder import build_physics_live_graph
@@ -47,7 +47,7 @@ class TestSceneAuthority(MayaTestBase):
                     root_group=root,
                 )
                 solvers.append(graph["solver"])
-                light = create_mmd_light_controller()
+                light = get_or_create_mmd_light()
                 lights.append(light)
                 direction_nodes.append(_get_or_create_light_direction_node(light))
                 if namespace == "modelA":

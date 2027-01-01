@@ -7,12 +7,12 @@ _MORPH = struct.Struct("<15sIf")
 
 
 class VmdMorphFrame:
-    """VMDファイルのモーフフレームデータを保持するクラス。"""
+    """One morph key of a VMD motion."""
 
     def __init__(self):
-        self.morph_name = ""
-        self.frame_number = 0
-        self.value = 0.0
+        self.morph_name: str = ""
+        self.frame_number: int = 0
+        self.value: float = 0.0
 
     @classmethod
     def size(cls):

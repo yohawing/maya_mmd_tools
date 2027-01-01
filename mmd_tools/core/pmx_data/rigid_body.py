@@ -1,33 +1,35 @@
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, Tuple
 
 from mmd_tools.core import utils
 
 
 class PmxRigidBody:
-    """
-    PMXファイルの剛体データを保持するクラス。
+    """One rigid body of a PMX model. ``rotation`` is in radians.
+
+    ``shape_type`` is 0 for a sphere, 1 for a box and 2 for a capsule. ``physics_mode`` is 0 to follow
+    the bone, 1 for physics and 2 for physics with the bone's position.
     """
 
     def __init__(self, bone_index_size: int, encoding_flag: int = 1):
         self.bone_index_size = bone_index_size
         self.encoding_flag = encoding_flag  # 0=UTF-16LE, 1=UTF-8
         self.encoding = utils.get_pmx_encoding_string(encoding_flag)  # "utf-16-le" or "utf-8"
-        self.name = ""
-        self.name_english = ""
-        self.related_bone_index = -1
-        self.group = 0
-        self.collision_mask = 0
-        self.shape_type = 0  # 0: Sphere, 1: Box, 2: Capsule
-        self.size = (0.0, 0.0, 0.0)
-        self.position = (0.0, 0.0, 0.0)
-        self.rotation = (0.0, 0.0, 0.0)  # Euler angles
-        self.mass = 0.0
-        self.velocity_attenuation = 0.0  # 移動減衰
-        self.rotation_attenuation = 0.0  # 回転減衰
-        self.elasticity = 0.0  # 反発力
-        self.friction = 0.0  # 摩擦力
-        self.physics_mode = 0  # 0: ボーン追従, 1: 物理演算, 2: 物理+位置合わせ
+        self.name: str = ""
+        self.name_english: str = ""
+        self.related_bone_index: int = -1
+        self.group: int = 0
+        self.collision_mask: int = 0
+        self.shape_type: int = 0  # 0: Sphere, 1: Box, 2: Capsule
+        self.size: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.rotation: Tuple[float, float, float] = (0.0, 0.0, 0.0)  # Euler angles
+        self.mass: float = 0.0
+        self.velocity_attenuation: float = 0.0  # 移動減衰
+        self.rotation_attenuation: float = 0.0  # 回転減衰
+        self.elasticity: float = 0.0  # 反発力
+        self.friction: float = 0.0  # 摩擦力
+        self.physics_mode: int = 0  # 0: ボーン追従, 1: 物理演算, 2: 物理+位置合わせ
 
     def parse(self, f: BinaryIO) -> None:
         """

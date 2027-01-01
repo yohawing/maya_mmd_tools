@@ -714,71 +714,16 @@ class TestImportExportPresenter(unittest.TestCase):
         view = _FakeView()
         app_state = _FakeAppState()
         app_state.current_model_root = "root"
-        maya_adapter = _FakeMayaAdapter(
-            existing={"root"},
-            relatives={"root": ["shape"]},
-            connections={
-                "shape": ["sg"],
-                "sg": ["mat"],
-                "mat": ["file1", "file2"],
-                "root.message": ["disconnected_file"],
-            },
-            existing_attrs={
-                "file1": {ATTR_MMD_ORIGINAL_TEXTURE_PATH},
-                "file2": {ATTR_MMD_ORIGINAL_TEXTURE_PATH},
-                "disconnected_file": {ATTR_MMD_ORIGINAL_TEXTURE_PATH},
-            },
+        presenter = ImportExportPresenter(view, app_state)
+        mock_material_utils.repair_texture_paths.return_value = SimpleNamespace(
+            resolved=["file1"], unresolved=["file2", "disconnected_file"]
         )
-        presenter = ImportExportPresenter(view, app_state, maya_adapter=maya_adapter)
-        mock_material_utils.resolve_scene_mmd_textures.return_value = [
-            SimpleNamespace(status="resolved", rebind_status="rebound"),
-            SimpleNamespace(status="resolved", rebind_status="failed"),
-            SimpleNamespace(status="unrecoverable"),
-        ]
 
         result = presenter.fix_texture_paths()
 
-        mock_material_utils.resolve_scene_mmd_textures.assert_called_once_with(
-            file_nodes=["disconnected_file", "file1", "file2"]
-        )
+        mock_material_utils.repair_texture_paths.assert_called_once_with("root")
         self.assertEqual(result, {"resolved": 1, "unresolved": 2})
         self.assertTrue(any("1" in status for status in app_state.statuses))
-
-    @patch("mmd_tools.ui.presenters.import_export_presenter.list_model_registry_members_from_adapter")
-    def test_current_model_texture_nodes_use_registry_members_for_new_scene(self, mock_registry_members):
-        view = _FakeView()
-        app_state = _FakeAppState()
-        app_state.current_model_root = "root"
-        maya_adapter = _FakeMayaAdapter(
-            existing={"root"},
-            relatives={"root": ["shape"]},
-            connections={
-                "shape": ["sg"],
-                "sg": ["mat"],
-                "mat": ["material_file"],
-                "root.message": ["legacy_file"],
-            },
-            existing_attrs={
-                "material_file": {ATTR_MMD_ORIGINAL_TEXTURE_PATH},
-                "registry_file": {ATTR_MMD_ORIGINAL_TEXTURE_PATH},
-                "legacy_file": {ATTR_MMD_ORIGINAL_TEXTURE_PATH},
-            },
-        )
-        mock_registry_members.return_value = ["registry_file"]
-        presenter = ImportExportPresenter(view, app_state, maya_adapter=maya_adapter)
-
-        self.assertEqual(
-            presenter._current_model_texture_file_nodes(),
-            ["material_file", "registry_file"],
-        )
-        self.assertNotIn(
-            ("root.message", {"source": False, "destination": True, "type": "file"}),
-            maya_adapter.list_connections_calls,
-        )
-        self.assertEqual(
-            maya_adapter.list_relatives_calls,
-            [("root", {"allDescendents": True, "type": "mesh", "fullPath": True})],
-        )
 
     def test_fix_texture_paths_no_current_model_prompts_for_selection(self):
         view = _FakeView()

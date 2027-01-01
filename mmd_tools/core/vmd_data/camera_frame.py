@@ -1,17 +1,21 @@
 import struct
+from typing import Tuple
 
 
 DEFAULT_CAMERA_INTERPOLATION = b"\x14" * 24
 
 
 class VmdCameraFrame:
-    """VMDファイルのカメラフレームデータを保持するクラス。"""
+    """One camera key of a VMD motion.
+
+    ``rotation`` is in radians and ``viewing_angle`` in degrees. ``perspective`` is 0 for on and 1 for off.
+    """
 
     def __init__(self):
-        self.frame_number = 0  # フレーム番号
-        self.distance = 0.0  # 目標点とカメラの距離
-        self.position = (0.0, 0.0, 0.0)
-        self.rotation = (0.0, 0.0, 0.0)  # Euler angles (X, Y, Z)
+        self.frame_number: int = 0  # フレーム番号
+        self.distance: float = 0.0  # 目標点とカメラの距離
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.rotation: Tuple[float, float, float] = (0.0, 0.0, 0.0)  # Euler angles (X, Y, Z)
         # 補間パラメータは4点のベジェ曲線(0,0),(x1,y1),(x2,y2),(127,127)で
         # 表している.各軸のパラメータを
         # X軸の補間パラメータ　 (X_x1,X_y1),(X_x2,X_y2)
@@ -27,9 +31,9 @@ class VmdCameraFrame:
         # R_x1 R_x2 R_y1 R_y2
         # L_x1 L_x2 L_y1 L_y2
         # V_x1 V_x2 V_y1 V_y2
-        self.interpolation = DEFAULT_CAMERA_INTERPOLATION  # 24 bytes
-        self.viewing_angle = 0  # 視野角degrees
-        self.perspective = 0  # 0: On, 1: Off
+        self.interpolation: bytes = DEFAULT_CAMERA_INTERPOLATION  # 24 bytes
+        self.viewing_angle: int = 0  # 視野角degrees
+        self.perspective: int = 0  # 0: On, 1: Off
 
     @classmethod
     def size(cls):

@@ -1,28 +1,31 @@
 import struct
+from typing import List, Tuple
 
 from mmd_tools.core.exceptions import MMDParseException
 
 
 class PmxVertex:
-    """
-    PMXファイルの頂点データを保持するクラス。
+    """One vertex of a PMX model.
+
+    ``weight_transform_type`` is 0 for BDEF1, 1 for BDEF2, 2 for BDEF4, 3 for SDEF and 4 for QDEF.
+    BDEF1 stores no weight, and BDEF2 and SDEF store only the weight of the first bone.
     """
 
     def __init__(self, bone_index_size=2, additional_uv_count=0):
         # パース時にはヘッダーから値を設定、作成時にはデフォルト値を使用
         self.bone_index_size = bone_index_size
         self.additional_uv_count = additional_uv_count
-        self.position = (0.0, 0.0, 0.0)
-        self.normal = (0.0, 0.0, 0.0)
-        self.uv = (0.0, 0.0)
-        self.additional_uvs = []
-        self.weight_transform_type = 0
-        self.bone_indices = []
-        self.bone_weights = []
-        self.sdef_c = (0.0, 0.0, 0.0)
-        self.sdef_r0 = (0.0, 0.0, 0.0)
-        self.sdef_r1 = (0.0, 0.0, 1.0)
-        self.edge_magnification = 1.0
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.normal: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.uv: Tuple[float, float] = (0.0, 0.0)
+        self.additional_uvs: List[Tuple[float, float, float, float]] = []
+        self.weight_transform_type: int = 0
+        self.bone_indices: List[int] = []
+        self.bone_weights: List[float] = []
+        self.sdef_c: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.sdef_r0: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.sdef_r1: Tuple[float, float, float] = (0.0, 0.0, 1.0)
+        self.edge_magnification: float = 1.0
 
     def parse(self, f, version):
         """

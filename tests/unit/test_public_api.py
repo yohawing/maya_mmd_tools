@@ -32,13 +32,14 @@ def test_documented_export_options():
 
 def test_generate_reference(tmp_path):
     generate(tmp_path)
-    text = (tmp_path / "io.md").read_text(encoding="utf-8")
+    text = (tmp_path / "(reading-and-writing)/io.md").read_text(encoding="utf-8")
     assert "scale: float = 1.0" in text and "-> ImportResult" in text
     assert "cmds_module" not in text
     index = (tmp_path / "index.md").read_text(encoding="utf-8")
     assert "- [`import_model`](/api/reference/io#import_model): " in index
-    assert index.count("## [mmd_tools.io]") == 1 and "## ImportResult" in text and "## ExportRequest" in text
-    assert "](/api/reference/core/physics)" in index and (tmp_path / "core/physics.md").is_file()
+    assert index.count("### [mmd_tools.io]") == 1 and "## ImportResult" in text and "## ExportRequest" in text
+    assert index.index("## Physics") < index.index("### [mmd_tools.core.physics](/api/reference/physics)")
+    assert (tmp_path / "(physics)/physics.md").is_file()
 
 
 def test_public_docstrings_are_required_in_english():

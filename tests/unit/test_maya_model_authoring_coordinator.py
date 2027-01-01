@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, fields, make_dataclass, replace
 from enum import Enum
+import json
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -1000,23 +1002,31 @@ def test_read_material_detail_projection_delegates_and_checks_identity() -> None
         )
 
 
-def test_write_display_frames_uses_only_narrow_transaction() -> None:
+def _display_frames() -> list[dict[str, Any]]:
+    return [
+        {"name": "Root", "name_english": "Root", "special_flag": 1, "elements": [{"type": 0, "index": 0}]},
+        {"name": "表情", "name_english": "Exp", "special_flag": 1, "elements": [{"type": 1, "index": 0}]},
+    ]
+
+
+def test_replace_display_frames_uses_only_narrow_transaction() -> None:
     coordinator, backend, _, _ = _coordinator()
 
-    result = coordinator.write_display_frames("|root", "payload")
+    with patch.object(coordinator, "_bone_and_morph_indices", return_value=({0}, {0})):
+        coordinator.replace_display_frames("|root", _display_frames())
 
-    assert result == "payload"
-    assert backend.display_payload == "payload"
+    assert json.loads(backend.display_payload) == _display_frames()
     assert backend.events == ["begin:display", "apply:display", "commit:display"]
     assert backend.begin_count == 0
 
 
-def test_write_display_frames_rolls_back_apply_failure() -> None:
+def test_replace_display_frames_rolls_back_apply_failure() -> None:
     coordinator, backend, _, _ = _coordinator()
     backend.fail_section = "display"
 
-    with pytest.raises(ModelEditorError, match="write_display_frames"):
-        coordinator.write_display_frames("|root", "payload")
+    with patch.object(coordinator, "_bone_and_morph_indices", return_value=({0}, {0})):
+        with pytest.raises(ModelEditorError, match="replace_display_frames"):
+            coordinator.replace_display_frames("|root", _display_frames())
 
     assert backend.events == ["begin:display", "apply:display", "rollback"]
     assert backend.rollback_count == 1
@@ -1253,9 +1263,9 @@ def test_register_bone_canonicalizes_binding_and_persists_generated_identity() -
     assert backend.events == ["begin:bone_register", "commit:bone_register"]
 
 
-def test_register_selected_joint_uses_zero_rest_and_registered_parent() -> None:
+def test_register_joint_uses_zero_rest_and_registered_parent() -> None:
     coordinator, backend, _, bones = _coordinator()
-    result = coordinator.register_selected_joint("|root", "newJoint")
+    result = coordinator.register_joint("|root", "newJoint")
 
     registered = result
     assert registered.name == "newJoint"

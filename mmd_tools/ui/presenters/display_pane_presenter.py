@@ -13,7 +13,7 @@ from ...core.constants import (
     ATTR_MMD_BONE_NAME_EN,
     ATTR_MMD_DISPLAY_FRAMES_JSON,
 )
-from ...core.display_frame_metadata import display_frames_from_json, display_frames_to_json, is_facial_frame
+from ...core.display_frame_metadata import display_frames_from_json, is_facial_frame
 from ...core.logger import get_logger
 from ...core.morph_metadata_reader import read_morph_entries
 from ...core.name_display import morph_name_fallback, preferred_pmx_display_name
@@ -208,7 +208,7 @@ class DisplayPanePresenter:
             return
 
         frame = self.frames[frame_row]
-        is_facial = self._is_facial_frame(frame)
+        is_facial = is_facial_frame(frame)
         if is_facial:
             allowed_types = (1,)
             if element_type is not None:
@@ -284,23 +284,15 @@ class DisplayPanePresenter:
         self._render_items(elements, select_row=target)
 
     def apply(self) -> bool:
-        """作業コピーを検証し、1つのundo chunkでroot metadataへ保存する。"""
+        """作業コピーを1つのundo chunkでroot metadataへ保存する。"""
         root = self.app_state.current_model_root
         if not root or not self.maya_adapter.object_exists(root):
             self._set_status("Select an MMD model")
             return False
-        error = self._validation_error()
-        if error:
-            self._set_status(error)
-            return False
-
-        payload = display_frames_to_json(self.frames)
         try:
             if self.authoring_coordinator is None:
                 raise RuntimeError("Display frame authoring services are unavailable")
-            result = self.authoring_coordinator.write_display_frames(root, payload)
-            if result != payload:
-                raise RuntimeError("Display frame write returned an unexpected result")
+            self.authoring_coordinator.replace_display_frames(root, self.frames)
         except Exception as exc:
             logger.error("Failed to apply display frames", exc_info=True)
             self._set_status(f"Failed to apply display frames: {exc}")
@@ -309,47 +301,6 @@ class DisplayPanePresenter:
         self._original_frames = deepcopy(self.frames)
         self._set_status(f"Applied {len(self.frames)} display frames")
         return True
-
-    def _validation_error(self) -> str:
-        if not self.frames:
-            return "At least one display frame is required"
-        for index, frame in enumerate(self.frames):
-            if not frame["name"].strip() and not frame["name_english"].strip():
-                return f"Display frame {index + 1} requires a name"
-        root_frame = next((frame for frame in self.frames if self._is_root_frame(frame)), None)
-        facial_frame = next((frame for frame in self.frames if self._is_facial_frame(frame)), None)
-        if root_frame is None or facial_frame is None:
-            return "Root and facial special display frames are required"
-        if not any(element["type"] == 0 for element in root_frame["elements"]):
-            return "The Root display frame requires at least one bone"
-        if any(element["type"] != 1 for element in facial_frame["elements"]):
-            return "The facial display frame can contain only morphs"
-
-        bone_indices = set(self._bone_choices.values())
-        morph_indices = set(self._morph_choices.values())
-        for frame_index, frame in enumerate(self.frames):
-            for element in frame["elements"]:
-                valid_indices = bone_indices if element["type"] == 0 else morph_indices
-                if element["index"] not in valid_indices:
-                    item_type = "bone" if element["type"] == 0 else "morph"
-                    return (
-                        f"Display frame {frame_index + 1} contains a missing {item_type} "
-                        f"index: {element['index']}"
-                    )
-        return ""
-
-    @staticmethod
-    def _is_root_frame(frame: dict) -> bool:
-        """PMXの必須Root枠を特殊フラグと既知名で識別する。"""
-        return bool(frame["special_flag"]) and (
-            frame["name"].strip().casefold() == "root"
-            or frame["name_english"].strip().casefold() == "root"
-        )
-
-    @staticmethod
-    def _is_facial_frame(frame: dict) -> bool:
-        """PMXの必須表情枠を特殊フラグと既知名で識別する。"""
-        return is_facial_frame(frame)
 
     @staticmethod
     def _parse_frames(raw: str) -> list[dict]:

@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from maya import cmds
 
-from mmd_tools.converters.vmd_camera_animation import get_or_create_camera
+from mmd_tools.converters.vmd_camera_animation import get_or_create_mmd_camera
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.converters.vmd_light_animation import get_or_create_light
 from mmd_tools.converters.vmd_import_state import clear_existing_motion
@@ -510,7 +510,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
         cmds.setKeyframe(blend_shape, attribute="weight[0]", time=2, value=0.5)
         cmds.playbackOptions(min=0, max=240, animationStartTime=0, animationEndTime=240)
         cmds.currentTime(42, edit=True)
-        get_or_create_camera()
+        get_or_create_mmd_camera()
         get_or_create_light()
 
         transaction = {
@@ -584,7 +584,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
 
     def test_existing_camera_and_light_curves_restore(self):
         root = cmds.group(empty=True, name="cr06103_transaction_scene_model")
-        camera = get_or_create_camera()
+        camera = get_or_create_mmd_camera()
         light = get_or_create_light()
         cmds.setKeyframe(camera, attribute="translateX", time=3, value=4.0)
         cmds.setKeyframe(light, attribute="rotateX", time=3, value=15.0)

@@ -55,15 +55,12 @@ def _populate_preview_lists(tab: AnimationTab) -> None:
     from mmd_tools.ui.application_state import ApplicationState
 
     presenter = AnimationPresenter(tab, ApplicationState(), _PreviewAdapter())
-    presenter._morph_targets = {
-        "笑い": [("faceBS", 0)],
-        "まばたき": [("faceBS", 1)],
-        "あ": [("mouthBS", 0)],
-        "涙": [("faceBS", 2)],
+    presenter._morph_plugs = {
+        "笑い": ("faceBS.weight[0]",),
+        "まばたき": ("faceBS.weight[1]",),
+        "あ": ("mouthBS.weight[0]",),
+        "涙": ("faceBS.weight[2]",),
     }
-    presenter._network_morph_targets = {}
-    presenter._morph_indices = {"笑い": 19, "まばたき": 20, "あ": 24}
-    presenter._morph_controller = None
     presenter._populate_morph_groups(
         categorize_morphs(
             [

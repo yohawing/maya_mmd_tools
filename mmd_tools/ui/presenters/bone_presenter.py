@@ -530,7 +530,7 @@ class BonePresenter:
         if root is None:
             return False
         try:
-            result = self.authoring_coordinator.register_selected_joint(root, joint)
+            result = self.authoring_coordinator.register_joint(root, joint)
         except Exception as exc:
             logger.error("Bone authoring register_selected_joint failed", exc_info=True)
             self.app_state.emit_status(

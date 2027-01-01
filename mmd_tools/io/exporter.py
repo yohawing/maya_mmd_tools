@@ -38,6 +38,8 @@ STATE_CANCELLED = "Cancelled"
 class ExportRequest:
     """What to export. The extension of `file_path` picks the format: PMX, VMD or VPD.
 
+    VPD holds the bone pose of the current frame. Morphs are exported only to PMX and VMD.
+
     Options:
         file_path (all): Output file. An existing one is replaced.
         model_root (all): Model root. Only camera exports can leave it out.
@@ -94,12 +96,12 @@ class ExportResult:
 
     @property
     def succeeded(self) -> bool:
-        """Return whether the file was written, verified and put in place."""
+        """Return whether the file was written, verified and put in place. False after `Exporter.validate`."""
 
         return self.state == STATE_SUCCEEDED
 
     @property
-    def issues(self) -> List[Any]:
+    def issues(self) -> List[ExportValidationIssue]:
         """Return every reported issue as a list, blocking ones included."""
 
         return list(self.report.issues)
@@ -371,7 +373,10 @@ class Exporter:
         *,
         stage_callback: Optional[Callable[[str], None]] = None,
     ) -> ExportResult:
-        """Check the scene without writing anything. The state is Ready or Blocked."""
+        """Check the scene without writing anything. The state is Ready or Blocked.
+
+        VMD and VPD motion is read only by `export`, which can still find problems in it.
+        """
 
         self._emit_stage(stage_callback, "scene_preflight")
         options, metadata, report = self._scene_preflight(request)

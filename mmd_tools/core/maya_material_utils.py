@@ -1,6 +1,7 @@
 """Maya material and MMD texture provenance helpers."""
 
 import os
+from typing import List, NamedTuple
 
 from maya import cmds
 
@@ -14,6 +15,7 @@ from mmd_tools.core.constants import (
 
 from .logger import get_logger
 from . import maya_name_utils
+from .model_registry import REGISTRY_CATEGORY_TEXTURE, list_model_registry_members
 from .texture_path_cache import (
     classify_texture_resolution,
     decode_original_texture_path,
@@ -344,6 +346,47 @@ def resolve_scene_mmd_textures(workspace_root=None, file_nodes=None):
     if rebind_summary["rebound"]:
         cmds.refresh(force=True)
     return results
+
+
+class TextureRepairResult(NamedTuple):
+    """The ``file`` nodes a texture repair fixed, and the ones that still cannot be displayed."""
+
+    resolved: List[str]
+    unresolved: List[str]
+
+
+def repair_texture_paths(model_root: str) -> TextureRepairResult:
+    """Make the textures of a model readable when Maya cannot load their paths.
+
+    Each texture is copied into the ``sourceimages`` folder of the Maya project under an ASCII name.
+    The original files are not changed. The repair cannot be undone.
+    """
+    if not cmds.objExists(model_root):
+        raise ValueError(f"Model root does not exist: {model_root}")
+    resolved, unresolved = [], []
+    for result in resolve_scene_mmd_textures(file_nodes=_model_texture_file_nodes(model_root)):
+        if result.status == "ok":
+            continue
+        fixed = result.status == "resolved" and result.rebind_status != "failed"
+        (resolved if fixed else unresolved).append(result.file_node)
+    return TextureRepairResult(resolved, unresolved)
+
+
+def _model_texture_file_nodes(model_root):
+    """Return the file nodes in the materials and the registry of one model."""
+    def connected(nodes, **flags):
+        # An empty list would make Maya use the selection instead.
+        return list(set(cmds.listConnections(nodes, **flags) or [])) if nodes else []
+
+    shapes = cmds.listRelatives(model_root, allDescendents=True, type="mesh", fullPath=True)
+    around_shading_groups = connected(connected(shapes, type="shadingEngine"))
+    materials = cmds.ls(around_shading_groups, materials=True) if around_shading_groups else []
+    file_nodes = connected(materials, source=True, destination=False, type="file")
+    registered = list_model_registry_members(model_root, REGISTRY_CATEGORY_TEXTURE)
+    if registered is None:
+        # Scenes without a registry own their file nodes through the root message.
+        registered = connected(f"{model_root}.message", source=False, destination=True, type="file")
+    return sorted({*file_nodes, *registered})
 
 
 def create_material(name, color, texture_path=None, texture_dir="", model_path=None):

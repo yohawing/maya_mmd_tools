@@ -50,7 +50,7 @@ class TestCppFastImportRouting(unittest.TestCase):
 
     def setUp(self):
         light_patch = patch(
-            "mmd_tools.io.model_import_pipeline.create_mmd_light_controller",
+            "mmd_tools.io.model_import_pipeline.get_or_create_mmd_light",
             return_value="|mmd_light",
         )
         self.mock_create_light = light_patch.start()
