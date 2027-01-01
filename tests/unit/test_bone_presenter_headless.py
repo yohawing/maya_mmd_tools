@@ -46,6 +46,10 @@ class _FakeSignal:
     def connect(self, callback):
         self.callbacks.append(callback)
 
+    def emit(self, *args):
+        for callback in self.callbacks:
+            callback(*args)
+
 
 class _FakeButton:
     def __init__(self):
@@ -165,7 +169,7 @@ class _FakeList:
         self.items.append(item)
 
     def selectedItems(self):
-        return []
+        return [self.items[self.current_row]] if self.current_row >= 0 else []
 
     def currentRow(self):
         return self.current_row
@@ -178,6 +182,7 @@ class _FakeList:
 
     def setCurrentItem(self, item):
         self.current_row = self.items.index(item)
+        self.itemSelectionChanged.emit()
 
     def clearSelection(self):
         self.current_row = -1
@@ -438,7 +443,9 @@ class TestBonePresenterHeadless(unittest.TestCase):
         app_state.current_model_root = TEST_MODEL
         presenter._model_root_valid = True
 
-        with patch.object(presenter, "load_bones") as reload:
+        with patch.object(presenter, "load_bones") as reload, patch(
+            "mmd_tools.ui.presenters.bone_presenter.object_exists", return_value=True
+        ):
             result = presenter.register_selected_joint()
 
         self.assertIsInstance(result, MmdBoneSpec)
@@ -450,6 +457,8 @@ class TestBonePresenterHeadless(unittest.TestCase):
         self.assertEqual(presenter.current_bone, "|model|new_joint")
         self.assertEqual(presenter.current_bone_index, 2)
         self.assertEqual(view.bone_list.current_row, 0)
+        # Selecting in Maya would add an Undo step after the registration.
+        self.assertNotIn("select", [call[0] for call in adapter.calls])
 
     def test_capture_rest_routes_current_registered_index_and_joint(self):
         coordinator = Mock()
@@ -555,6 +564,21 @@ class TestBonePresenterHeadless(unittest.TestCase):
         question.assert_not_called()
         coordinator.reset_bones.assert_not_called()
         self.assertIn("no scene differences", app_state.status_messages[-1])
+
+    def test_restoring_the_row_after_sync_leaves_the_maya_selection_alone(self):
+        adapter = _FakeMayaAdapter()
+        presenter, view, _, _ = _make_presenter(adapter)
+        item = _FakeListItem("center", TEST_BONE)
+        view.bone_list.addItem(item)
+        presenter.bone_list_items[TEST_BONE] = item
+
+        with patch("mmd_tools.ui.presenters.bone_presenter.object_exists", return_value=True):
+            presenter._restore_bone_selection(TEST_BONE)
+            self.assertEqual(view.bone_list.current_row, 0)
+            self.assertEqual(adapter.calls, [])
+
+            view.bone_list.setCurrentItem(item)
+        self.assertEqual(adapter.calls, [("select", [TEST_BONE], {"replace": True})])
 
     def test_sync_diff_cancel_is_fail_closed(self):
         coordinator = Mock()
