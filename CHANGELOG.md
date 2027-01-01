@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Importing a VMD names the bones whose motion could not be read because their names are longer than the 15 bytes VMD stores.
 - VMD export warns when bones share the first 15 bytes of their names, because VMD stores them under one name.
 - VMD export explains that keys before frame 0 cannot be stored. Before, it stopped with only a bone name.
+- Replacing a motion keeps IK switching at its exact frame, and a motion without IK keys turns every IK on again.
 
 ## [0.9.4] - 2026-12-30
 

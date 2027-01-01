@@ -16,6 +16,8 @@ MODEL = str(DATA / "mmt_test_model.pmx")
 MOTION = str(DATA / "mmt_test_model_test_motion.vmd")
 MORPH_MODEL = str(DATA / "for_unit_test" / "test_vmd_morph_real_gate.pmx")
 MORPH_MOTION = str(DATA / "for_unit_test" / "test_vmd_morph_real_gate.vmd")
+RIG_MORPH_MODEL = str(DATA / "yw_test_model_control_rig_bone_morph.pmx")
+RIG_MORPH_MOTION = str(DATA / "yw_test_model_control_rig_bone_morph.vmd")
 
 
 class TestVmdReimport(MayaTestBase):
@@ -51,6 +53,46 @@ class TestVmdReimport(MayaTestBase):
                     expected = self._pose(root, 5)
                     import_mmd_file(MOTION, options=dict(options))
                     self._assert_same_pose(self._pose(root, 5), expected)
+
+    def test_ik_switches_step_again_after_replacing_a_motion(self):
+        """VMD holds the IK state until its next key, on a reused curve as well."""
+        for control_rig in (False, True):
+            for layers in (False, True):
+                with self.subTest(control_rig=control_rig, layers=layers):
+                    cmds.file(new=True, force=True)
+                    root = import_mmd_file(
+                        RIG_MORPH_MODEL, options={"setup_rig": True, "create_mmd_control_rig": control_rig}
+                    )
+                    options = {
+                        "pmx_path": RIG_MORPH_MODEL,
+                        "use_mmd_control_rig": control_rig,
+                        "use_animation_layers": layers,
+                    }
+
+                    def states(frames=(0, 5, 6, 10, 11, 12, 19, 20)):
+                        return {
+                            cmds.getAttr(f"{node}.mmd_ik_bone_name"): [
+                                bool(cmds.getAttr(f"{node}.enabled", time=frame)) for frame in frames
+                            ]
+                            for node in cmds.ls(type="mmdCcdIk")
+                        }
+
+                    import_vmd(RIG_MORPH_MOTION, root, **options)
+                    expected = states()
+                    self.assertEqual(expected["右足ＩＫ"], [True] * 5 + [False] * 3)
+                    import_vmd(RIG_MORPH_MOTION, root, clear_existing_motion=True, **options)
+                    self.assertEqual(states(), expected)
+
+                    # A motion without IK keys leaves every IK on.
+                    still = VmdData()
+                    frame = VmdBoneFrame()
+                    frame.bone_name, frame.position, frame.rotation = "センター", (0.0,) * 3, (0.0, 0.0, 0.0, 1.0)
+                    still.bone_frames.append(frame)
+                    path = self.get_temp_filename("still.vmd")
+                    still.write_file(path)
+                    cmds.currentTime(20)
+                    import_vmd(path, root, clear_existing_motion=True, **options)
+                    self.assertEqual(states((20,)), {name: [True] for name in expected})
 
     def _renamed_model(self, source, names):
         """Copy a PMX and replace length-prefixed names."""

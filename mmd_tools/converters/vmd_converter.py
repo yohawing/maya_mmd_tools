@@ -1607,10 +1607,12 @@ class VmdConverter:
     ) -> None:
         """Key one CONTROL_OWNED IK state without creating a second writer."""
         if source:
+            # A curve emptied by Clear Existing Motion no longer defaults to step.
             cmds.setKeyframe(
                 source.split(".", 1)[0],
                 time=time,
                 value=int(bool(enabled)),
+                outTangentType="step",
             )
             return
         cmds.setAttr(f"{control}.ikEnabled", bool(enabled))

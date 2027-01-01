@@ -449,9 +449,21 @@ def clear_existing_motion(
             # graph connections remain intact during a root-scoped clear.
             cleared += cut_keyable_attrs(
                 ik_node,
-                ("enabled", "inputRotate"),
+                ("inputRotate",),
                 preserve_curve_nodes=True,
             )
+            # An emptied curve would hold the last IK state; the default is on.
+            enabled_curves = []
+            cleared += cut_keyable_attrs(
+                ik_node,
+                ("enabled",),
+                preserve_curve_nodes=True,
+                detached_curve_nodes=enabled_curves,
+            )
+            if enabled_curves:
+                cmds.setAttr(f"{ik_node}.enabled", True)
+                if detached_curve_nodes is not None:
+                    detached_curve_nodes.extend(enabled_curves)
 
     morph_nodes = set()
     for mapping_entry in context.morph_name_mapping.values():
