@@ -39,17 +39,17 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
 from mmd_tools.core.maya_identity import unique_long_name
 from mmd_tools.core.maya_name_utils import dag_leaf_name
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_EDIT,
     read_mmd_control_rig_metadata,
     resolve_mmd_control_rig_binding_authored_plugs,
     resolve_mmd_control_rig_binding_joint,
 )
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_BONE_MORPH_BASE,
     INPUT_IK_CONTROLLER,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
 from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_names

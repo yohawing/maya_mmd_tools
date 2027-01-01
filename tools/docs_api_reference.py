@@ -128,17 +128,17 @@ PUBLIC = [
         "delete_rigid_body": "", "delete_physics_joint": "", "set_physics_enabled": "",
         "is_physics_enabled": "",
     }),
-    ("core.mmd_control_rig_motion", {
+    ("control_rig.motion", {
         "setup_mmd_control_rig": "", "bake_mmd_control_rig": "", "restore_mmd_control_rig": "",
         "restore_and_remove_mmd_control_rig": "",
     }),
-    ("core.mmd_control_rig_builder", {
+    ("control_rig.builder", {
         "inspect_mmd_control_rig": "",
         "MmdControlRigBuildResult": "model_root control_group selection_set controls state owner",
         "read_control_joints": "",
     }),
-    ("core.mmd_control_rig_range", {"bake_rig_range": "", "bake_limbs": ""}),
-    ("core.mmd_control_rig_arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
+    ("control_rig.range_bake", {"bake_rig_range": "", "bake_limbs": ""}),
+    ("control_rig.arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
     ("core.physics_controls", {
         "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
         "inspect_physics_controls": "", "set_group_visibility": "", "rename_group": "",
@@ -159,8 +159,8 @@ PUBLIC = [
     ("humanik.control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
 ]
 EXPERIMENTAL = {
-    "io.exporter", "core.mmd_control_rig_builder", "core.mmd_control_rig_motion", "core.mmd_control_rig_range",
-    "core.mmd_control_rig_arm_ik", "core.physics_controls", "humanik.session", "humanik.preview",
+    "io.exporter", "control_rig.builder", "control_rig.motion", "control_rig.range_bake",
+    "control_rig.arm_ik", "core.physics_controls", "humanik.session", "humanik.preview",
     "humanik.bake", "humanik.control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
@@ -170,7 +170,7 @@ PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io"
 PACKAGE.update(
     (module, module.rpartition(".")[0])
     for module, _ in PUBLIC
-    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "humanik."))
+    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "control_rig.", "humanik."))
 )
 # Sections of the table of contents: {title: public module names, in page order}
 GROUPS = {
@@ -183,10 +183,7 @@ GROUPS = {
         "core.morph_topology", "core.name_translation", "core.maya_material_utils",
     ],
     "Poses and morphs": ["core.pose", "core.leg_ik", "core.morph_weights"],
-    "MMD Control Rig": [
-        "core.mmd_control_rig_motion", "core.mmd_control_rig_builder", "core.mmd_control_rig_range",
-        "core.mmd_control_rig_arm_ik",
-    ],
+    "MMD Control Rig": ["control_rig"],
     "HumanIK": ["humanik"],
     "Physics": ["core.physics", "core.physics_controls"],
     "Time Editor": ["core.mmd_time_editor"],

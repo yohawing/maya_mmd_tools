@@ -6,7 +6,7 @@ from maya import cmds
 
 from mmd_tools.converters.vpd_scene_collector import VpdSceneCollector
 from mmd_tools.core.exceptions import MMDImportException
-from mmd_tools.core.mmd_control_rig_motion import restore_mmd_control_rig, setup_mmd_control_rig
+from mmd_tools.control_rig.motion import restore_mmd_control_rig, setup_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.vpd_importer import import_vpd
 from tests.common.maya_test_base import MayaTestBase

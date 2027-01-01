@@ -749,7 +749,7 @@ def _evaluation_evidence(
 
 
 def _route_snapshot(root: str, requested_control_rig: bool, profile: Mapping[str, Any]) -> dict[str, Any]:
-    from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+    from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
 
     metadata = read_mmd_control_rig_metadata(root)
     return {
@@ -1799,7 +1799,7 @@ def run(
         try:
             if direct.get("importStatus") != "pass":
                 raise RuntimeError("Control Rig direct VMD import failed; bake was not attempted")
-            from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+            from mmd_tools.control_rig.motion import bake_mmd_control_rig
 
             baked_metadata = bake_mmd_control_rig(direct["root"])
             records = _joint_skin_records(direct["root"])

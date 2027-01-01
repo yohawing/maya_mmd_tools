@@ -2,8 +2,8 @@
 
 import unittest
 
-from mmd_tools.core.mmd_control_rig_analyzer import MmdControlRigBoneBinding
-from mmd_tools.core.mmd_control_rig_channels import (
+from mmd_tools.control_rig.analyzer import MmdControlRigBoneBinding
+from mmd_tools.control_rig.channels import (
     ALL_CHANNELS,
     ROTATE_CHANNELS,
     TRANSLATE_CHANNELS,

@@ -4,8 +4,8 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.control_rig.builder import build_mmd_control_rig, read_mmd_control_rig_metadata
+from mmd_tools.control_rig.motion import activate_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 

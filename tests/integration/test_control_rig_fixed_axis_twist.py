@@ -4,8 +4,8 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
-from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
+from mmd_tools.control_rig.motion import bake_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.io.vmd_exporter import VmdExporter
 from tests.common.maya_test_base import MayaTestBase

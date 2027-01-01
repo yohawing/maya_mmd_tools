@@ -5,9 +5,9 @@ import math
 from contextlib import contextmanager
 from uuid import uuid4
 
-from .exceptions import rig_refusal
-from .mmd_control_rig_basis import matrix_from_quaternion
-from .mmd_control_rig_builder import MmdControlRigBuildError
+from ..core.exceptions import rig_refusal
+from .basis import matrix_from_quaternion
+from .builder import MmdControlRigBuildError
 
 
 def _node(cmds, uuid):

@@ -7,11 +7,11 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from mmd_tools.core import mmd_control_rig_arm_ik as arm
-from mmd_tools.core import mmd_control_rig_builder as builder
-from mmd_tools.core import mmd_control_rig_leg_bake as leg
-from mmd_tools.core import mmd_control_rig_motion as motion
-from mmd_tools.core import mmd_control_rig_range as rig_range
+from mmd_tools.control_rig import arm_ik as arm
+from mmd_tools.control_rig import builder
+from mmd_tools.control_rig import leg_bake as leg
+from mmd_tools.control_rig import motion
+from mmd_tools.control_rig import range_bake as rig_range
 from mmd_tools.core import mmd_time_editor
 from mmd_tools.core import physics_controls as secondary
 from mmd_tools.ui.translations import UITranslator
@@ -109,7 +109,7 @@ class TestControlRigRefusalMessages(TestCase):
         metadata = dict(state="EDIT", owner="CONTROL_OWNED",
                         controls={"right_" + role: role for role in ("leg", "knee", "foot_ik", "toe_ik")})
         self.cmds.getAttr.side_effect = lambda plug: plug == "toe_ik.ikEnabled"
-        with patch("mmd_tools.core.mmd_control_rig_arm_bake.read_mmd_control_rig_metadata", return_value=metadata):
+        with patch("mmd_tools.control_rig.arm_bake.read_mmd_control_rig_metadata", return_value=metadata):
             with self.assertRaises(builder.MmdControlRigBuildError) as caught:
                 leg.bake_leg_fk_to_ik(ROOT, "right", frame_range=(1, 5), cmds_module=self.cmds)
         self.assert_refusal(caught, builder.MmdControlRigBuildError,

@@ -54,7 +54,7 @@ def set_leg_ik_enabled(model_root: str, side: str, enabled: bool, *, cmds_module
         ValueError: The model has no IK on this side.
         RuntimeError: The Control Rig cannot be read, or a switch cannot be changed.
     """
-    from .mmd_control_rig_ik_common import _transaction
+    from ..control_rig.ik_common import _transaction
 
     cmds = _cmds(cmds_module)
     switches = resolve_leg_ik_switches(model_root, cmds_module=cmds)
@@ -93,8 +93,8 @@ def resolve_leg_ik_switches(model_root: str, *, cmds_module: Any = None) -> LegI
             return f"{node}.enabled" if node else None
 
     else:
-        from .mmd_control_rig_analyzer import INPUT_IK_CONTROLLER
-        from .mmd_control_rig_builder import _resolve_uuid_node
+        from ..control_rig.analyzer import INPUT_IK_CONTROLLER
+        from ..control_rig.builder import _resolve_uuid_node
 
         controls = metadata.get("controls") or {}
         bindings = metadata.get("bindings") or {}

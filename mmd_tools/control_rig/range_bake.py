@@ -3,12 +3,12 @@
 import math
 from typing import Any, Dict, Iterable, Tuple
 
-from .exceptions import rig_refusal
-from . import mmd_control_rig_motion as motion
-from .maya_access import maya_cmds
-from .mmd_control_rig_builder import MmdControlRigBuildError, read_mmd_control_rig_metadata, _write_metadata
-from .mmd_control_rig_ik_common import _transaction
-from .mmd_control_rig_rotation_bake import _dense_sample_times
+from ..core.exceptions import rig_refusal
+from . import motion
+from ..core.maya_access import maya_cmds
+from .builder import MmdControlRigBuildError, read_mmd_control_rig_metadata, _write_metadata
+from .ik_common import _transaction
+from .rotation_bake import _dense_sample_times
 
 
 def _source(cmds, plug):
@@ -122,7 +122,7 @@ def _read(cmds, plugs, span):
 
 
 def _to_mmd(cmds, root, metadata, span):
-    from .mmd_control_rig_arm_bake import bake_arm_ik_to_fk
+    from .arm_bake import bake_arm_ik_to_fk
 
     if sum(arm["active"] for arm in metadata.get("armIk", {}).values()) > 1:
         motion.validate_active_arms(cmds, metadata)
@@ -245,7 +245,7 @@ def bake_rig_range(
     ``to_control=True`` keys the Control Rig from the model and makes the rig drive the model.
     ``to_control=False`` keys the model's own controls from the rig and lets them drive it.
     """
-    from .mmd_time_editor import require_direct_rig_edit
+    from ..core.mmd_time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     root = model_root
@@ -271,11 +271,11 @@ def bake_limbs(
     ``limbs`` takes ``"left_arm"``, ``"right_arm"``, ``"left_leg"`` and ``"right_leg"``.
     Arms, and legs whose IK switch is not keyed, change outside the range too. If one limb fails, none is changed.
     """
-    from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, _edit_metadata, bake_arm_ik_to_fk
-    from .mmd_control_rig_arm_ik import bake_arm_fk_to_ik, validate_arm_ik, validate_fk_arm_inputs
-    from .mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk, validate_leg_bake_inputs
+    from .arm_bake import ArmBakeKeyConflict, _edit_metadata, bake_arm_ik_to_fk
+    from .arm_ik import bake_arm_fk_to_ik, validate_arm_ik, validate_fk_arm_inputs
+    from .leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk, validate_leg_bake_inputs
 
-    from .mmd_time_editor import require_direct_rig_edit
+    from ..core.mmd_time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     root = model_root

@@ -40,7 +40,7 @@ class SecondaryBoneControlsTests(unittest.TestCase):
         cmds = Mock()
         cmds.ls.return_value = ["|model"]
         with patch.object(controls, "_read", return_value=None), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig", return_value=None
+            "mmd_tools.control_rig.builder.inspect_mmd_control_rig", return_value=None
         ), patch.object(controls, "_plan") as plan:
             with self.assertRaisesRegex(ValueError, "Set up the Control Rig"):
                 controls.build_physics_controls("|model", cmds_module=cmds)

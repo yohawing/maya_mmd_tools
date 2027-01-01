@@ -505,7 +505,7 @@ def _forget_rotation_time_curves(root):
 
     Otherwise the next VMD import on this rig looks for the deleted curves and fails.
     """
-    from mmd_tools.core.mmd_control_rig_builder import _write_metadata, read_mmd_control_rig_metadata
+    from mmd_tools.control_rig.builder import _write_metadata, read_mmd_control_rig_metadata
 
     metadata = read_mmd_control_rig_metadata(root) if root else None
     if metadata and metadata.get("rotationTimeCurves"):

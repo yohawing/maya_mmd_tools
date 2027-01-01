@@ -24,7 +24,7 @@ from mmd_tools.converters.vmd_rotation_time_curve import (
     resolve_vmd_rotation_time_curve_record,
     stage_vmd_rotation_time_curve_disable,
 )
-from mmd_tools.core import mmd_control_rig_motion
+from mmd_tools.control_rig import motion
 from tests.common.maya_test_base import MayaTestBase
 
 
@@ -411,10 +411,10 @@ class TestVmdRotationTimeCurve(MayaTestBase):
             }
         ]
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ), patch(
-            "mmd_tools.core.mmd_control_rig_builder._write_metadata"
+            "mmd_tools.control_rig.builder._write_metadata"
         ) as write_metadata:
             record_vmd_rotation_time_curve_metadata("|model", records)
 
@@ -426,10 +426,10 @@ class TestVmdRotationTimeCurve(MayaTestBase):
         )
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ), patch(
-            "mmd_tools.core.mmd_control_rig_builder._write_metadata"
+            "mmd_tools.control_rig.builder._write_metadata"
         ) as replace_metadata:
             record_vmd_rotation_time_curve_metadata(
                 "|model", records, replace_existing=True
@@ -481,12 +481,12 @@ class TestVmdRotationTimeCurve(MayaTestBase):
                     "target": target,
                     "source": f"{mmd_curve}.output",
                     "controlSource": control_source,
-                    "routeClass": mmd_control_rig_motion.ROUTE_SAME_BASIS,
+                    "routeClass": motion.ROUTE_SAME_BASIS,
                 }
             )
         cmds.currentTime(3, edit=True)
         before = cmds.xform(joint, query=True, worldSpace=True, matrix=True)
-        mmd_control_rig_motion._commit_control_rotation_group(cmds, rows, sources)
+        motion._commit_control_rotation_group(cmds, rows, sources)
         after = cmds.xform(joint, query=True, worldSpace=True, matrix=True)
         self.assertLess(max(abs(a - b) for a, b in zip(before, after)), 1.0e-7)
         cmds.delete(control, joint)
@@ -521,11 +521,11 @@ class TestVmdRotationTimeCurve(MayaTestBase):
                     "target": target,
                     "source": mmd_source,
                     "controlSource": control_source,
-                    "routeClass": mmd_control_rig_motion.ROUTE_SAME_BASIS,
+                    "routeClass": motion.ROUTE_SAME_BASIS,
                 }
             )
 
-        mmd_control_rig_motion._commit_control_rotation_group(cmds, rows, sources)
+        motion._commit_control_rotation_group(cmds, rows, sources)
 
         for axis in "XYZ":
             curve = cmds.listConnections(
@@ -636,10 +636,10 @@ class TestVmdRotationTimeCurve(MayaTestBase):
             "rotationTimeCurves": [record],
         }
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ), patch(
-            "mmd_tools.core.mmd_control_rig_builder._write_metadata"
+            "mmd_tools.control_rig.builder._write_metadata"
         ) as write_metadata:
             commit_vmd_rotation_time_curve_disable("|model", staged)
 
@@ -653,13 +653,13 @@ class TestVmdRotationTimeCurve(MayaTestBase):
         control, plugs = self._quaternion_control()
         curve = cmds.listConnections(plugs[0], source=True, destination=False)[0]
         cmds.connectAttr("time1.outTime", f"{curve}.input", force=True)
-        states = mmd_control_rig_motion._capture_curve_input_states(
+        states = motion._capture_curve_input_states(
             cmds, [f"{curve}.output"]
         )
         alternate_time = cmds.createNode("animCurveTT")
         cmds.connectAttr(f"{alternate_time}.output", f"{curve}.input", force=True)
 
-        mmd_control_rig_motion._restore_curve_input_states(cmds, states)
+        motion._restore_curve_input_states(cmds, states)
 
         self.assertEqual(
             cmds.listConnections(

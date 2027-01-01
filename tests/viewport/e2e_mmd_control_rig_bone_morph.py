@@ -532,7 +532,7 @@ def _run_eye_ctrl_oracle_at_30fps(
     """
 
     from mmd_tools.core.vmd_data import VmdData
-    from mmd_tools.core.mmd_control_rig_motion import (
+    from mmd_tools.control_rig.motion import (
         activate_mmd_control_rig,
         restore_mmd_control_rig_attached,
     )
@@ -996,15 +996,15 @@ def run_probe(log_path: str, model_path: str, report_path: str) -> None:
             cmds.loadPlugin(str(plugin_path), quiet=True)
         cmds.file(new=True, force=True)
         from mmd_tools.io.mmd_importer import import_mmd_file
-        from mmd_tools.core.mmd_control_rig_analyzer import analyze_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_builder import (
+        from mmd_tools.control_rig.analyzer import analyze_mmd_control_rig
+        from mmd_tools.control_rig.builder import (
             CONTROL_RIG_ATTACHED,
             CONTROL_RIG_BAKED,
             CONTROL_RIG_CONTROL_OWNED,
             CONTROL_RIG_EDIT,
             build_mmd_control_rig,
         )
-        from mmd_tools.core.mmd_control_rig_motion import (
+        from mmd_tools.control_rig.motion import (
             bake_mmd_control_rig,
             activate_mmd_control_rig,
             restore_mmd_control_rig_attached,

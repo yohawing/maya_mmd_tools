@@ -11,8 +11,8 @@ from mmd_tools.converters.vmd_import_state import (
     _restore_joints_to_rest,
 )
 from mmd_tools.converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.control_rig.builder import build_mmd_control_rig
+from mmd_tools.control_rig.motion import activate_mmd_control_rig
 from mmd_tools.core.pose import reset_pose
 from mmd_tools.core.pose_authoring import resolve_uncontrolled_pose_plugs
 from mmd_tools.core.rest_pose_transaction import ResetPoseTransaction

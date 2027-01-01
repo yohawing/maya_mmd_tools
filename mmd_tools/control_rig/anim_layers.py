@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 
-from .exceptions import rig_refusal
+from ..core.exceptions import rig_refusal
 
 
 class MmdControlRigAnimLayerError(RuntimeError):
@@ -425,7 +425,7 @@ def _under_target_scope(cmds, node, root, visited=None):
         # by this rig and still check every downstream destination.
         display_helper = False
         if node_type in {"blendMatrix", "transformGeometry"}:
-            from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+            from .builder import read_mmd_control_rig_metadata
 
             rig = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
             display_helper = _node_uuid(cmds, current) in rig.get("helperNodes", ())

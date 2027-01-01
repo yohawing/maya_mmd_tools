@@ -4,9 +4,9 @@ import math
 import json
 from typing import Any, Dict
 
-from .exceptions import rig_refusal
-from .mmd_control_rig_anim_layers import layer_drives
-from .mmd_control_rig_builder import (
+from ..core.exceptions import rig_refusal
+from .anim_layers import layer_drives
+from .builder import (
     MmdControlRigBuildError,
     _write_metadata,
     _create_control_curve,
@@ -14,8 +14,8 @@ from .mmd_control_rig_builder import (
     _color_control,
     read_mmd_control_rig_metadata,
 )
-from .mmd_control_rig_analyzer import rotation_composer_source
-from .mmd_control_rig_ik_common import (
+from .analyzer import rotation_composer_source
+from .ik_common import (
     _node, _uuid, _ref, _transaction, _numeric_equal, _match_world_pose,
     resolve_ik_plug as resolve_arm_plug, snapshot_ik_graph,
     create_fk_storage, live_control_bases, release_fk_storage,
@@ -99,7 +99,7 @@ def _rotation_composers(cmds, joint, targets):
 
 def new_arm_routes(cmds, metadata, side):
     """Resolve the same EDIT inputs for switching and pre-sampling validation."""
-    from .mmd_control_rig_motion import _resolve_edit_journal
+    from .motion import _resolve_edit_journal
 
     controls = [_node(cmds, metadata["controls"][side + suffix]) for suffix in ("_arm", "_elbow", "_wrist")]
     _, journal, _ = _resolve_edit_journal(cmds, metadata)
@@ -329,7 +329,7 @@ def enable_arm_ik(model_root: str, side: str, *, select_wrist: bool = False, cmd
                         cmds.connectAttr(source, storage_plug)
                         cmds.disconnectAttr(source, plug)
                     cmds.connectAttr(resolve_arm_plug(cmds, item["outputRef"]), plug)
-        from .mmd_control_rig_arm_twist import (
+        from .arm_twist import (
             create_auto_twist,
             link_control_visibility,
             link_ik_control_visibility,
@@ -383,7 +383,7 @@ def enable_arm_ik(model_root: str, side: str, *, select_wrist: bool = False, cmd
 def bake_arm_fk_to_ik(model_root, side, *, frame_range=None, cmds_module=None):
     """Sample one FK arm into editable IK keys, leaving its FK curves intact."""
     from maya import cmds as maya_cmds
-    from .mmd_control_rig_arm_bake import bake_fk_arm
+    from .arm_bake import bake_fk_arm
 
     return bake_fk_arm(cmds_module or maya_cmds, model_root, side, frame_range)
 
@@ -443,7 +443,7 @@ def disable_arm_ik(
             for item in row["inputs"]:
                 cmds.dgdirty(resolve_arm_plug(cmds, item["controlRef"]))
             cmds.currentTime(cmds.currentTime(query=True), update=True)
-        from .mmd_control_rig_arm_twist import release_auto_twist
+        from .arm_twist import release_auto_twist
         release_fk_storage(cmds, row)
         release_auto_twist(cmds, row)
         row["graph"] = _graph_snapshot(cmds, row)
@@ -503,13 +503,13 @@ def _reenable(cmds, root, metadata, side, select_wrist):
         lower = om.MTransformationMatrix(elbow_world * arm_world.inverse()).rotation()
         lower_input = resolve_arm_plug(cmds, row["lowerInputRef"])
         if row.get("bakedSeeds"):
-            from .mmd_control_rig_arm_bake import key_rotation
+            from .arm_bake import key_rotation
             key_rotation(cmds, lower_input, lower, cmds.currentTime(query=True))
         else:
             cmds.setAttr(lower_input, *[math.degrees(value) for value in lower])
         _match_world_pose(cmds, target, cmds.xform(joints[-1], q=True, ws=True, matrix=True))
         _match_world_pose(cmds, pole, list(arm_world), rotate_only=True)
-        from .mmd_control_rig_arm_twist import rematch_auto_twist, set_twist_controls_visible
+        from .arm_twist import rematch_auto_twist, set_twist_controls_visible
         rematch_auto_twist(cmds, metadata, row, fresh)
         set_twist_controls_visible(cmds, row, False)
         for item in fresh:
@@ -688,7 +688,7 @@ def _is_edit_input(cmds, edge, owned):
 
 def _segment_intermediates(cmds, metadata, joints):
     """Check current intermediate routes, including bones without a named control role."""
-    from .mmd_control_rig_analyzer import analyze_mmd_control_rig
+    from .analyzer import analyze_mmd_control_rig
     bindings = {binding["jointUuid"]: binding for binding in metadata["bindings"].values()}
     root = _node(cmds, metadata["modelRootUuid"])
     live = {_uuid(cmds, bone.joint): bone for bone in analyze_mmd_control_rig(root, cmds_module=cmds).bones}

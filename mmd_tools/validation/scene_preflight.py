@@ -86,7 +86,7 @@ def _default_ownership_checker(target: str) -> Dict[str, Any]:
     """Read known Control Rig and HumanIK ownership facts in Maya."""
     result: Dict[str, Any] = {}
     try:
-        from ..core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from ..control_rig.builder import read_mmd_control_rig_metadata
 
         result["control_rig"] = read_mmd_control_rig_metadata(target)
     except Exception:

@@ -5,13 +5,13 @@ segment offsets back into CCD. Existing twist animation remains the baseline.
 """
 import math
 
-from .mmd_control_rig_basis import matrix_from_quaternion
+from .basis import matrix_from_quaternion
 
 
 def _twist_baseline(cmds, control, group, destination, static):
     # A quaternion animCurveTA must stay on a rotate channel. Wiring it
     # directly to the additive node exposes quaternion Z instead of roll.
-    from .mmd_control_rig_ik_common import create_fk_storage
+    from .ik_common import create_fk_storage
 
     storage = create_fk_storage(cmds, control, group, "twist_FK_storage", static)
     baseline = storage + ".rotateZ"
@@ -21,7 +21,7 @@ def _twist_baseline(cmds, control, group, destination, static):
 
 def _tap_twist_axes(cmds, control, baseline, source):
     """Keep quaternion XYZ grouped while the locked X/Y stay on the control."""
-    from .mmd_control_rig_ik_common import _ref
+    from .ik_common import _ref
 
     taps = []
     if source and str(cmds.rotationInterpolation(source.split(".")[0], query=True)).startswith("quaternion"):
@@ -37,7 +37,7 @@ def _tap_twist_axes(cmds, control, baseline, source):
 def create_auto_twist(cmds, metadata, side, group, joints, direction, target, solver, static):
     """Return owned nodes, ordinary EDIT input records, and rematch references."""
     from maya.api import OpenMaya as om
-    from .mmd_control_rig_arm_ik import _node, _ref, _require_fk_curve
+    from .arm_ik import _node, _ref, _require_fk_curve
 
     nodes, inputs, references = [], [], []
     lower_plug = cmds.connectionInfo(solver + ".inputRotate[2]", sourceFromDestination=True)
@@ -142,14 +142,14 @@ def create_auto_twist(cmds, metadata, side, group, joints, direction, target, so
 def rematch_auto_twist(cmds, metadata, row, inputs):
     """Rebase only at an explicit FK-to-IK match; keep the saved FK curves live."""
     from maya.api import OpenMaya as om
-    from .mmd_control_rig_arm_ik import resolve_arm_plug
+    from .arm_ik import resolve_arm_plug
 
     for reference in row.get("autoTwist", ()):
         current = om.MMatrix()
         for matrix in reference["matrices"]:
             current *= om.MMatrix(cmds.getAttr(resolve_arm_plug(cmds, matrix)))
         if reference.get("bakedRotation"):
-            from .mmd_control_rig_arm_bake import key_rotation
+            from .arm_bake import key_rotation
             key_rotation(cmds, resolve_arm_plug(cmds, reference["bakedRotation"]),
                          om.MTransformationMatrix(current).rotation(), cmds.currentTime(query=True))
         else:
@@ -161,7 +161,7 @@ def rematch_auto_twist(cmds, metadata, row, inputs):
         control = resolve_arm_plug(cmds, item["controlRef"]).split(".")[0]
         if item["baselineRef"]["attribute"] == "inputA":
             # Upgrade previously built inactive IK before moving the FK curve.
-            from .mmd_control_rig_ik_common import _node, _ref
+            from .ik_common import _node, _ref
             group = _node(cmds, row["twistVisibilityRef"]["nodeUuid"])
             plug = _twist_baseline(cmds, control, group, plug, row["static"])
             item["baselineRef"] = _ref(cmds, plug)
@@ -210,14 +210,14 @@ def link_ik_control_visibility(cmds, group, controls, side):
 
 def set_twist_controls_visible(cmds, row, visible):
     """Show FK arm and twist shapes again when the arm layer relinquishes its inputs."""
-    from .mmd_control_rig_arm_ik import resolve_arm_plug
+    from .arm_ik import resolve_arm_plug
     if row.get("twistVisibilityRef"):
         cmds.setAttr(resolve_arm_plug(cmds, row["twistVisibilityRef"]), visible)
 
 
 def release_auto_twist(cmds, row):
     """Drop baseline taps when inactive, restoring the original curve fan-out."""
-    from .mmd_control_rig_arm_ik import resolve_arm_plug
+    from .arm_ik import resolve_arm_plug
     for item in row["inputs"]:
         if item.get("baselineRef"):
             for ref in [item["baselineRef"], *item.get("baselineAxes", ())]:

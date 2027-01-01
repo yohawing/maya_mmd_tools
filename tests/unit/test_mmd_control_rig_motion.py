@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 from mmd_tools.core import animation_curve_snapshot as snapshot
 
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     _offset_animation_curve_values,
     _connect_ik_control_visibility,
     _classify_route,
@@ -18,7 +18,7 @@ from mmd_tools.core.mmd_control_rig_motion import (
     _supports_bake_authoring_basis,
     _supports_live_authoring_basis,
 )
-from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
+from mmd_tools.control_rig.builder import MmdControlRigBuildError
 
 
 def _twist_rows(target_prefix="baseRotate"):

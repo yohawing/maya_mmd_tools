@@ -290,7 +290,7 @@ print(reset_pose(root))
 シーンの最初のモデルにコントロールリグを作り、付けた動きを元のボーンへベイクしてから、コントロールリグを削除します。
 
 ```python
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig import (
     bake_mmd_control_rig, restore_and_remove_mmd_control_rig, setup_mmd_control_rig,
 )
 from mmd_tools.scene import SceneModels
@@ -314,9 +314,7 @@ restore_and_remove_mmd_control_rig(root)
 ```python
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_arm_ik import inspect_arm_ik
-from mmd_tools.core.mmd_control_rig_motion import setup_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_range import bake_limbs
+from mmd_tools.control_rig import bake_limbs, inspect_arm_ik, setup_mmd_control_rig
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
@@ -336,7 +334,7 @@ print(inspect_arm_ik(root, "left")["target"])
 シーンの最初のモデルに、物理で動くボーンのコントローラーを作り、1〜30フレームの揺れをキーにします。ベイクが終わると物理は止まります。
 
 ```python
-from mmd_tools.core.mmd_control_rig_motion import setup_mmd_control_rig
+from mmd_tools.control_rig import setup_mmd_control_rig
 from mmd_tools.core.physics import set_physics_enabled
 from mmd_tools.core.physics_controls import bake_physics_controls, build_physics_controls
 from mmd_tools.scene import SceneModels

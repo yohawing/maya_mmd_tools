@@ -1241,8 +1241,8 @@ class VmdConverter:
     def _resolve_mmd_control_rig_ik_controls(target_model: str) -> Dict[str, str]:
         """Resolve VMD IK names to owned ``control.ikEnabled`` nodes."""
         from ..core.constants import ATTR_MMD_BONE_NAME
-        from ..core.mmd_control_rig_analyzer import INPUT_IK_CONTROLLER
-        from ..core.mmd_control_rig_builder import (
+        from ..control_rig.analyzer import INPUT_IK_CONTROLLER
+        from ..control_rig.builder import (
             MmdControlRigBuildError,
             read_mmd_control_rig_metadata,
             resolve_mmd_control_rig_binding_ik_solvers,
@@ -1637,13 +1637,13 @@ class VmdConverter:
         builder/enter APIs own their graph transactions; a newly-created rig
         is removed if entering EDIT fails.
         """
-        from ..core.mmd_control_rig_analyzer import analyze_mmd_control_rig
-        from ..core.mmd_control_rig_anim_layers import (
+        from ..control_rig.analyzer import analyze_mmd_control_rig
+        from ..control_rig.anim_layers import (
             MmdControlRigAnimLayerError,
             capture_mmd_control_rig_anim_layers,
         )
         from ..core.constants import ATTR_MMD_CONTROL_RIG_JSON
-        from ..core.mmd_control_rig_builder import (
+        from ..control_rig.builder import (
             CONTROL_RIG_ATTACHED,
             CONTROL_RIG_BAKED,
             CONTROL_RIG_CONTROL_OWNED,
@@ -1656,7 +1656,7 @@ class VmdConverter:
             read_mmd_control_rig_metadata,
             remove_mmd_control_rig,
         )
-        from ..core.mmd_control_rig_motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
+        from ..control_rig.motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
 
         def fail(code, message, detail=None):
             diagnostic = {"code": code, "severity": "error", "message": message}
@@ -1807,7 +1807,7 @@ class VmdConverter:
             """
             if vmd_data is None or not getattr(vmd_data, "bone_frames", None):
                 return
-            from ..core.mmd_control_rig_motion import control_rig_edit_routes_for_joints
+            from ..control_rig.motion import control_rig_edit_routes_for_joints
 
             routes = control_rig_edit_routes_for_joints(self.bone_name_mapping.values())
             try:
@@ -2432,8 +2432,8 @@ class VmdConverter:
         if not transaction:
             return None
         from ..core.constants import ATTR_MMD_CONTROL_RIG_JSON
-        from ..core.mmd_control_rig_builder import remove_mmd_control_rig
-        from ..core.mmd_control_rig_motion import restore_mmd_control_rig_attached
+        from ..control_rig.builder import remove_mmd_control_rig
+        from ..control_rig.motion import restore_mmd_control_rig_attached
 
         root = transaction["root"]
         errors = []

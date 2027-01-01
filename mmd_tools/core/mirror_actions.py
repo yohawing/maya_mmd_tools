@@ -18,7 +18,7 @@ from uuid import uuid4
 
 from .constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN
 from .pose_authoring import selected_pose_layer, validate_pose_input
-from .mmd_control_rig_basis import (
+from ..control_rig.basis import (
     IDENTITY_QUATERNION,
     bone_to_control,
     control_to_bone,
@@ -280,7 +280,7 @@ def _mirror_entries(model_root: str, metadata: Mapping, cmds) -> list[MirrorEntr
 def _controls_by_joint(metadata: Mapping, cmds) -> dict:
     """Map each bound joint to its controllers and their authoring bases."""
 
-    from .mmd_control_rig_builder import resolve_mmd_control_rig_binding_joint
+    from ..control_rig.builder import resolve_mmd_control_rig_binding_joint
 
     bindings = metadata.get("bindings") or {}
     records = metadata.get("authoringBases") or {}

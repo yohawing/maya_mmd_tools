@@ -301,7 +301,7 @@ def record_vmd_rotation_time_curve_metadata(
 
     A control has one record per stacked animation layer.
     """
-    from mmd_tools.core.mmd_control_rig_builder import (
+    from mmd_tools.control_rig.builder import (
         _write_metadata,
         read_mmd_control_rig_metadata,
     )
@@ -448,7 +448,7 @@ def commit_vmd_rotation_time_curve_disable(
     nodes: Iterable[str],
 ) -> None:
     """Forget and delete staged TT nodes after import."""
-    from mmd_tools.core.mmd_control_rig_builder import (
+    from mmd_tools.control_rig.builder import (
         _write_metadata,
         read_mmd_control_rig_metadata,
     )

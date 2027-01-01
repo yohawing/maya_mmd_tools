@@ -151,7 +151,7 @@ def _authoritative_morph_count(root_group: str) -> int | None:
 
 def _arm_ik_helper_uuids(root_group: str) -> set[str]:
     """Arm IK keeps its helper joints when the user switches back to FK."""
-    from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+    from ..control_rig.builder import read_mmd_control_rig_metadata
 
     metadata = read_mmd_control_rig_metadata(root_group, cmds_module=cmds)
     if not metadata or cmds.ls(root_group, uuid=True) != [metadata["modelRootUuid"]]:

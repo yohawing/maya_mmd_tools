@@ -133,7 +133,7 @@ def inspect_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, 
     root = model_root
     data = _read(cmds, root)
     if not data:
-        from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig
+        from mmd_tools.control_rig.builder import inspect_mmd_control_rig
         ready = inspect_mmd_control_rig(root, cmds_module=cmds) is not None
         world = _physics_world(cmds, root)
         return {"exists": False, "can_build": ready, "world": world,
@@ -278,7 +278,7 @@ def build_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, An
     root = matches[0]
     if _read(cmds, root):
         raise rig_refusal(ValueError("Secondary controls already exist"), "secondary_exists")
-    from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, _namespace_prefix
+    from mmd_tools.control_rig.builder import inspect_mmd_control_rig, _namespace_prefix
     base = inspect_mmd_control_rig(root, cmds_module=cmds)
     if base is None:
         raise rig_refusal(ValueError("Set up the Control Rig before creating physics controllers"), "secondary_rig_required")
@@ -520,7 +520,7 @@ def bake_physics_controls(
             targets.append(row)
     if not targets:
         raise rig_refusal(ValueError("All physics bones are active CCD IK links"), "secondary_all_ik_links")
-    from mmd_tools.core.mmd_control_rig_range import key_samples
+    from mmd_tools.control_rig.range_bake import key_samples
     from mmd_tools.core.physics_preroll import _capture_scene, _restore_interaction, _rollback_physics, run_physics_preroll
     solvers = sorted({solver for row in targets for solver in (
         cmds.listConnections(f"{row['driver']}.inSolverBoneMatrices", source=True,

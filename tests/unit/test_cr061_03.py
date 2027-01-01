@@ -8,9 +8,10 @@ from unittest.mock import MagicMock, patch
 import maya.cmds as cmds
 from maya.api import OpenMayaAnim as oma
 
-from mmd_tools.core import animation_curve_snapshot, maya_animation_utils, mmd_control_rig_motion
+from mmd_tools.control_rig import motion
+from mmd_tools.core import animation_curve_snapshot, maya_animation_utils
 from mmd_tools.core.exceptions import MMDImportException
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_ATTACHED,
     CONTROL_RIG_CONTROL_OWNED,
     CONTROL_RIG_METADATA_SCHEMA,
@@ -489,7 +490,7 @@ class TestControlRigImportPreflight(unittest.TestCase):
         layer = cmds.animLayer("layer_preflight_shared")
         for node in (joint, foreign):
             cmds.animLayer(layer, edit=True, attribute=f"{node}.translateX")
-        with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build:
+        with patch("mmd_tools.control_rig.builder.build_mmd_control_rig") as build:
             with self.assertRaisesRegex(MMDImportException, "layer_preflight_shared") as raised:
                 self.converter._prepare_mmd_control_rig_import(root, vmd_data=_fake_vmd_data())
         self.assertEqual(raised.exception.reason_code, "control_rig_anim_layer_unsupported")
@@ -506,11 +507,11 @@ class TestControlRigImportPreflight(unittest.TestCase):
         }
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=metadata)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=metadata)
             )
-            build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
+            build = stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
             enter = stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig")
+                patch("mmd_tools.control_rig.motion.activate_mmd_control_rig")
             )
             self.converter._prepare_mmd_control_rig_import("|model", vmd_data=_fake_vmd_data())
         build.assert_not_called()
@@ -529,15 +530,15 @@ class TestControlRigImportPreflight(unittest.TestCase):
 
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig", side_effect=build_rig)
+                patch("mmd_tools.control_rig.builder.build_mmd_control_rig", side_effect=build_rig)
             )
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.motion.activate_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
                 patch.object(self.converter, "_capture_mmd_control_rig_scene_snapshot", return_value={})
@@ -563,14 +564,14 @@ class TestControlRigImportPreflight(unittest.TestCase):
         scene_snapshot = {"channels": [{"node": "|model|joint", "attribute": "translateX"}]}
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
             stack.enter_context(
                 patch(
-                    "mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig",
+                    "mmd_tools.control_rig.builder.build_mmd_control_rig",
                     side_effect=MmdControlRigBuildError("forced basis build failure"),
                 )
             )
@@ -661,21 +662,21 @@ class TestControlRigImportPreflight(unittest.TestCase):
 
     def test_rotation_target_normalization_does_not_classify_translation(self):
         self.assertEqual(
-            mmd_control_rig_motion._rotation_attr_for_target("joint.rotateX"),
+            motion._rotation_attr_for_target("joint.rotateX"),
             "rotateX",
         )
         self.assertEqual(
-            mmd_control_rig_motion._rotation_attr_for_target("append.baseRotateY"),
+            motion._rotation_attr_for_target("append.baseRotateY"),
             "rotateY",
         )
         self.assertEqual(
-            mmd_control_rig_motion._rotation_attr_for_target(
+            motion._rotation_attr_for_target(
                 "solver.inputRotateElementZ"
             ),
             "rotateZ",
         )
         self.assertEqual(
-            mmd_control_rig_motion._rotation_attr_for_target("joint.translateX"),
+            motion._rotation_attr_for_target("joint.translateX"),
             "translateX",
         )
 
@@ -735,23 +736,23 @@ class TestControlRigImportPreflight(unittest.TestCase):
             "controls": {"center": "control-uuid"},
         }
         with patch.object(
-            mmd_control_rig_motion,
+            motion,
             "read_mmd_control_rig_metadata",
             return_value=metadata,
         ), patch.object(
-            mmd_control_rig_motion,
+            motion,
             "resolve_mmd_control_rig_binding_joint",
             return_value=joint,
         ), patch.object(
-            mmd_control_rig_motion,
+            motion,
             "_expanded_authored_plugs",
             return_value=(f"{joint}.translateX",),
         ), patch.object(
-            mmd_control_rig_motion,
+            motion,
             "_resolve_uuid",
             return_value="|ns:center_CTRL",
         ):
-            routes = mmd_control_rig_motion.control_rig_edit_routes_for_joints(
+            routes = motion.control_rig_edit_routes_for_joints(
                 [joint], cmds_module=fake_cmds
             )
 
@@ -805,20 +806,20 @@ class TestControlRigImportPreflight(unittest.TestCase):
         }
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
-            build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
+            build = stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
             enter = stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig")
+                patch("mmd_tools.control_rig.motion.activate_mmd_control_rig")
             )
-            remove = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
+            remove = stack.enter_context(patch("mmd_tools.control_rig.builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
                 patch(
-                    "mmd_tools.core.mmd_control_rig_motion.control_rig_edit_routes_for_joints",
+                    "mmd_tools.control_rig.motion.control_rig_edit_routes_for_joints",
                     return_value={
                         "|model|right_leg": {
                             "rotateX": ("|model|right_leg_CTRL", "rotateX"),
@@ -863,18 +864,18 @@ class TestControlRigImportPreflight(unittest.TestCase):
         joint = "|model|right_leg"
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.motion.activate_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
                 patch(
-                    "mmd_tools.core.mmd_control_rig_motion.control_rig_edit_routes_for_joints",
+                    "mmd_tools.control_rig.motion.control_rig_edit_routes_for_joints",
                     return_value={},
                 )
             )
@@ -920,18 +921,18 @@ class TestControlRigImportPreflight(unittest.TestCase):
         }
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.motion.activate_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             stack.enter_context(
                 patch(
-                    "mmd_tools.core.mmd_control_rig_motion.control_rig_edit_routes_for_joints",
+                    "mmd_tools.control_rig.motion.control_rig_edit_routes_for_joints",
                     return_value={},
                 )
             )
@@ -960,15 +961,15 @@ class TestControlRigImportPreflight(unittest.TestCase):
         spec = MagicMock(can_build_mvp=True)
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
-            build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
-            stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.restore_mmd_control_rig_attached"))
-            remove = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig"))
+            build = stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.motion.activate_mmd_control_rig"))
+            stack.enter_context(patch("mmd_tools.control_rig.motion.restore_mmd_control_rig_attached"))
+            remove = stack.enter_context(patch("mmd_tools.control_rig.builder.remove_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             self.converter.bone_name_mapping = {}
             self.converter._prepare_mmd_control_rig_import(
@@ -994,13 +995,13 @@ class TestControlRigImportPreflight(unittest.TestCase):
         identity = {"bone_name": "未対応ボーン", "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
         with ExitStack() as stack:
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=None)
+                patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=None)
             )
             stack.enter_context(
-                patch("mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig", return_value=spec)
+                patch("mmd_tools.control_rig.analyzer.analyze_mmd_control_rig", return_value=spec)
             )
-            build = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
-            enter = stack.enter_context(patch("mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"))
+            build = stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
+            enter = stack.enter_context(patch("mmd_tools.control_rig.motion.activate_mmd_control_rig"))
             stack.enter_context(patch.object(self.converter, "_build_name_mappings"))
             self.converter.bone_name_mapping = {}
             self.converter._prepare_mmd_control_rig_import(
@@ -1070,11 +1071,11 @@ class TestControlRigMotionClear(MayaTestBase):
                 "target": f"{joint}.rotate{axis}",
                 "source": mmd_sources[f"{control}.rotate{axis}"],
                 "controlSource": control_sources[f"{control}.rotate{axis}"],
-                "routeClass": mmd_control_rig_motion.ROUTE_SAME_BASIS,
+                "routeClass": motion.ROUTE_SAME_BASIS,
             }
             for axis in ("X", "Y", "Z")
         ]
-        mmd_control_rig_motion._commit_control_rotation_group(
+        motion._commit_control_rotation_group(
             cmds,
             rows,
             control_sources,
@@ -1096,7 +1097,7 @@ class TestControlRigMotionClear(MayaTestBase):
             {
                 "control": f"|ctrl.rotate{axis}",
                 "target": f"|joint.rotate{axis}",
-                "routeClass": mmd_control_rig_motion.ROUTE_SAME_BASIS,
+                "routeClass": motion.ROUTE_SAME_BASIS,
             }
             for axis in ("X", "Y", "Z")
         ]
@@ -1104,10 +1105,10 @@ class TestControlRigMotionClear(MayaTestBase):
             {
                 "control": "|ctrl.rotateX",
                 "target": "|append.baseRotateX",
-                "routeClass": mmd_control_rig_motion.ROUTE_SAMPLED,
+                "routeClass": motion.ROUTE_SAMPLED,
             }
         )
-        groups = mmd_control_rig_motion._rotation_channel_groups(rows)
+        groups = motion._rotation_channel_groups(rows)
         self.assertEqual(len(groups), 1)
         self.assertEqual(
             [row["target"] for row in groups[0]],
@@ -1119,11 +1120,11 @@ class TestControlRigMotionClear(MayaTestBase):
             {
                 "control": f"|ctrl.rotate{axis}",
                 "target": f"|joint.rotate{axis}",
-                "routeClass": mmd_control_rig_motion.ROUTE_SAMPLED,
+                "routeClass": motion.ROUTE_SAMPLED,
             }
             for axis in ("X", "Y", "Z")
         ]
-        self.assertEqual(mmd_control_rig_motion._rotation_channel_groups(rows), [])
+        self.assertEqual(motion._rotation_channel_groups(rows), [])
 
     def test_bake_rotation_group_requires_quaternion_controller_curves(self):
         control = cmds.createNode("transform", name="cr061_euler_opt_out_control")
@@ -1138,21 +1139,21 @@ class TestControlRigMotionClear(MayaTestBase):
             row = {
                 "control": f"{control}.rotate{axis}",
                 "target": f"{joint}.rotate{axis}",
-                "routeClass": mmd_control_rig_motion.ROUTE_SAME_BASIS,
+                "routeClass": motion.ROUTE_SAME_BASIS,
             }
             rows.append(row)
             sources[row["control"]] = source
 
-        group = mmd_control_rig_motion._rotation_channel_groups(rows)[0]
+        group = motion._rotation_channel_groups(rows)[0]
         self.assertFalse(
-            mmd_control_rig_motion._rotation_group_uses_quaternion(cmds, group, sources)
+            motion._rotation_group_uses_quaternion(cmds, group, sources)
         )
         cmds.rotationInterpolation(
             *(f"{control}.rotate{axis}" for axis in "XYZ"),
             convert="quaternionSlerp",
         )
         self.assertTrue(
-            mmd_control_rig_motion._rotation_group_uses_quaternion(cmds, group, sources)
+            motion._rotation_group_uses_quaternion(cmds, group, sources)
         )
         cmds.delete(control, joint)
 
@@ -1172,10 +1173,10 @@ class TestControlRigMotionClear(MayaTestBase):
                     "control": f"{control}.rotate{axis}",
                     "target": f"{joint}.rotate{axis}",
                     "source": source,
-                    "routeClass": mmd_control_rig_motion.ROUTE_SAME_BASIS,
+                    "routeClass": motion.ROUTE_SAME_BASIS,
                 }
             )
-        states = mmd_control_rig_motion._capture_rotation_interpolation_states(
+        states = motion._capture_rotation_interpolation_states(
             cmds, [rows]
         )
         for row in rows:
@@ -1185,7 +1186,7 @@ class TestControlRigMotionClear(MayaTestBase):
             *(row["target"] for row in rows),
             convert="quaternionSlerp",
         )
-        mmd_control_rig_motion._restore_rotation_interpolation_states(cmds, states)
+        motion._restore_rotation_interpolation_states(cmds, states)
         for axis in "XYZ":
             curve = cmds.listConnections(
                 f"{joint}.rotate{axis}", source=True, destination=False
@@ -1416,7 +1417,7 @@ class TestControlRigMotionClear(MayaTestBase):
         ), patch.object(cmds, "copyKey", wraps=cmds.copyKey) as copy_key, patch.object(
             cmds, "pasteKey", wraps=cmds.pasteKey
         ) as paste_key:
-            mmd_control_rig_motion._copy_animation_curve(cmds, source, destination)
+            motion._copy_animation_curve(cmds, source, destination)
 
         copy_key.assert_called_once_with(source_node, option="curve")
         paste_key.assert_called_once_with(destination_node, option="replaceCompletely")
@@ -1429,7 +1430,7 @@ class TestControlRigMotionClear(MayaTestBase):
         destination_node = cmds.createNode("animCurveTA", name="cr061_empty_capture_destination")
         cmds.setKeyframe(destination_node, time=5, value=123.0)
 
-        mmd_control_rig_motion._copy_animation_curve(
+        motion._copy_animation_curve(
             cmds,
             f"{source_node}.output",
             f"{destination_node}.output",
@@ -1446,7 +1447,7 @@ class TestControlRigMotionClear(MayaTestBase):
         with patch.object(cmds, "keyTangent", side_effect=RuntimeError("unsupported tangent query")), patch.object(
             cmds, "copyKey", wraps=cmds.copyKey
         ) as copy_key:
-            mmd_control_rig_motion._copy_animation_curve(
+            motion._copy_animation_curve(
                 cmds,
                 f"{source_node}.output",
                 f"{destination_node}.output",
@@ -1548,24 +1549,24 @@ class TestControlRigMotionClear(MayaTestBase):
         snapshots = [("destination.output", "backup.output")]
         with ExitStack() as stack:
             stack.enter_context(
-                patch.object(mmd_control_rig_motion, "_capture_plug_states", return_value={})
+                patch.object(motion, "_capture_plug_states", return_value={})
             )
             stack.enter_context(
-                patch.object(mmd_control_rig_motion, "_raw_metadata", return_value=metadata_before)
+                patch.object(motion, "_raw_metadata", return_value=metadata_before)
             )
             stack.enter_context(
-                patch.object(mmd_control_rig_motion, "_capture_curve_snapshots", return_value=snapshots)
+                patch.object(motion, "_capture_curve_snapshots", return_value=snapshots)
             )
-            stack.enter_context(patch.object(mmd_control_rig_motion, "_write_metadata"))
+            stack.enter_context(patch.object(motion, "_write_metadata"))
             stack.enter_context(
-                patch.object(mmd_control_rig_motion, "_undo_chunk", return_value=nullcontext())
+                patch.object(motion, "_undo_chunk", return_value=nullcontext())
             )
-            stack.enter_context(patch.object(mmd_control_rig_motion, "_restore_plug_states"))
-            stack.enter_context(patch.object(mmd_control_rig_motion, "_restore_raw_metadata"))
-            stack.enter_context(patch.object(mmd_control_rig_motion, "_discard_curve_snapshots"))
+            stack.enter_context(patch.object(motion, "_restore_plug_states"))
+            stack.enter_context(patch.object(motion, "_restore_raw_metadata"))
+            stack.enter_context(patch.object(motion, "_discard_curve_snapshots"))
             stack.enter_context(
                 patch.object(
-                    mmd_control_rig_motion,
+                    motion,
                     "_capture_animation_curve_payload",
                     side_effect=(
                         {"times": [0.0], "values": [1.0], "keys": []},
@@ -1575,13 +1576,13 @@ class TestControlRigMotionClear(MayaTestBase):
             )
             copy = stack.enter_context(
                 patch.object(
-                    mmd_control_rig_motion,
+                    motion,
                     "_copy_animation_curve",
                     side_effect=RuntimeError("restore copy failure"),
                 )
             )
             with self.assertRaisesRegex(MmdControlRigBuildError, "rollback was incomplete"):
-                with mmd_control_rig_motion._edit_exit_transaction(
+                with motion._edit_exit_transaction(
                     fake_cmds,
                     "|model",
                     "Test Edit Exit",
@@ -1689,12 +1690,12 @@ class TestControlRigMotionClear(MayaTestBase):
             owner=CONTROL_RIG_CONTROL_OWNED,
             created=False,
         )
-        with patch.object(mmd_control_rig_motion, "inspect_mmd_control_rig", return_value=inspected), patch.object(
-            mmd_control_rig_motion,
+        with patch.object(motion, "inspect_mmd_control_rig", return_value=inspected), patch.object(
+            motion,
             "read_mmd_control_rig_metadata",
             return_value=metadata,
         ):
-            routes = mmd_control_rig_motion.control_rig_edit_ik_enabled_plugs_for_model(
+            routes = motion.control_rig_edit_ik_enabled_plugs_for_model(
                 "|cr061_target_model",
             )
 
@@ -1732,7 +1733,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         journal = {"ikEnabled": []}
 
         with self.assertRaises(MmdControlRigBuildError):
-            mmd_control_rig_motion._connect_ik_enabled(
+            motion._connect_ik_enabled(
                 cmds,
                 control,
                 self._binding(solver),
@@ -1771,7 +1772,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
             MmdControlRigBuildError,
             "different enabled animation sources",
         ):
-            mmd_control_rig_motion._connect_ik_enabled(
+            motion._connect_ik_enabled(
                 cmds,
                 control,
                 binding,
@@ -1800,8 +1801,8 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         target = f"{solver}.enabled"
         representations = [
             {
-                "targetRef": mmd_control_rig_motion._plug_reference(cmds, target),
-                "controlRef": mmd_control_rig_motion._plug_reference(
+                "targetRef": motion._plug_reference(cmds, target),
+                "controlRef": motion._plug_reference(
                     cmds, control_source
                 ),
             }
@@ -1809,7 +1810,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         operations = []
         journal = {"ikEnabled": []}
 
-        mmd_control_rig_motion._connect_ik_enabled(
+        motion._connect_ik_enabled(
             cmds,
             control,
             self._binding(solver),
@@ -1826,7 +1827,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         self.assertTrue(cmds.isConnected(control_source, f"{control}.ikEnabled"))
         self.assertTrue(cmds.isConnected(f"{control}.ikEnabled", target))
 
-        mmd_control_rig_motion._rollback(cmds, operations)
+        motion._rollback(cmds, operations)
         self.assertTrue(cmds.isConnected(source, target))
         self.assertTrue(cmds.isConnected(control_source, f"{control}.ikEnabled"))
         self.assertFalse(cmds.isConnected(f"{control}.ikEnabled", target))
@@ -1843,7 +1844,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         target = f"{solver}.enabled"
         source_times = cmds.keyframe(solver_curve, query=True, timeChange=True)
         source_values = cmds.keyframe(solver_curve, query=True, valueChange=True)
-        states = mmd_control_rig_motion._capture_plug_states(
+        states = motion._capture_plug_states(
             cmds,
             (f"{control}.ikEnabled", target),
         )
@@ -1851,7 +1852,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         journal = {"ikEnabled": []}
         created = []
 
-        mmd_control_rig_motion._connect_ik_enabled(
+        motion._connect_ik_enabled(
             cmds,
             control,
             self._binding(solver),
@@ -1862,11 +1863,11 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         self.assertEqual(len(created), 1)
         self.assertTrue(cmds.isConnected(f"{control}.ikEnabled", target))
 
-        mmd_control_rig_motion._rollback(cmds, operations)
+        motion._rollback(cmds, operations)
         for node in created:
             if cmds.objExists(node):
                 cmds.delete(node)
-        mmd_control_rig_motion._restore_plug_states(cmds, states)
+        motion._restore_plug_states(cmds, states)
 
         self.assertTrue(cmds.isConnected(source, target))
         self.assertFalse(cmds.listConnections(f"{control}.ikEnabled", source=True, destination=False))
@@ -1883,7 +1884,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         cmds.addAttr(foreign, longName="output", attributeType="bool")
         cmds.connectAttr(f"{owned_curve}.output", f"{target}.input")
 
-        states = mmd_control_rig_motion._capture_plug_states(
+        states = motion._capture_plug_states(
             cmds,
             (f"{target}.input",),
         )
@@ -1891,7 +1892,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         cmds.connectAttr(f"{foreign}.output", f"{target}.input")
 
         with self.assertRaisesRegex(MmdControlRigBuildError, "topology drift"):
-            mmd_control_rig_motion._restore_plug_states(cmds, states)
+            motion._restore_plug_states(cmds, states)
 
         self.assertTrue(cmds.isConnected(f"{foreign}.output", f"{target}.input"))
 
@@ -1903,7 +1904,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         cmds.connectAttr(f"{curve}.output", f"{foreign}.input")
 
         with self.assertRaisesRegex(MmdControlRigBuildError, "topology drift"):
-            mmd_control_rig_motion._assert_created_curve_nodes_safe(
+            motion._assert_created_curve_nodes_safe(
                 cmds,
                 (curve,),
                 (),
@@ -1918,7 +1919,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         mult = cmds.createNode("multMatrix", name="cr061_owned_mult")
         cmds.connectAttr(f"{compose}.outputMatrix", f"{mult}.matrixIn[1]")
 
-        mmd_control_rig_motion._assert_created_curve_nodes_safe(
+        motion._assert_created_curve_nodes_safe(
             cmds,
             (compose, mult),
             (),
@@ -1958,7 +1959,7 @@ class TestControlRigIkEnabledOwnership(MayaTestBase):
         ]
 
         with self.assertRaisesRegex(MmdControlRigBuildError, "rollback was incomplete"):
-            with mmd_control_rig_motion._edit_exit_transaction(
+            with motion._edit_exit_transaction(
                 cmds,
                 root,
                 "Topology Drift Transaction",
