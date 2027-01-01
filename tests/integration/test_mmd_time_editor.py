@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from maya import cmds
 
-from mmd_tools.core import mmd_time_editor as te
+from mmd_tools import time_editor as te
 from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame

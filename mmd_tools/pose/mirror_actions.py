@@ -16,8 +16,8 @@ import unicodedata
 from typing import Iterable, Mapping
 from uuid import uuid4
 
-from .constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN
-from .pose_authoring import selected_pose_layer, validate_pose_input
+from ..core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN
+from .authoring import selected_pose_layer, validate_pose_input
 from ..control_rig.basis import (
     IDENTITY_QUATERNION,
     bone_to_control,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 import unittest
 
-from mmd_tools.core.rest_pose_transaction import (
+from mmd_tools.pose.rest_pose_transaction import (
     ResetPoseTransaction,
     ResetPoseTransactionError,
 )

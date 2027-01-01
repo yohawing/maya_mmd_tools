@@ -245,7 +245,7 @@ def bake_rig_range(
     ``to_control=True`` keys the Control Rig from the model and makes the rig drive the model.
     ``to_control=False`` keys the model's own controls from the rig and lets them drive it.
     """
-    from ..core.mmd_time_editor import require_direct_rig_edit
+    from ..time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     root = model_root
@@ -275,7 +275,7 @@ def bake_limbs(
     from .arm_ik import bake_arm_fk_to_ik, validate_arm_ik, validate_fk_arm_inputs
     from .leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk, validate_leg_bake_inputs
 
-    from ..core.mmd_time_editor import require_direct_rig_edit
+    from ..time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     root = model_root

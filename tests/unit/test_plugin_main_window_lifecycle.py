@@ -602,11 +602,11 @@ class TestPluginMainWindowLifecycle(unittest.TestCase):
 
     def test_secondary_callbacks_reinstalled_after_read_and_cleared_on_new(self):
         """Persisted controls regain edit locks without executing scene scripts."""
-        controls = types.ModuleType("mmd_tools.core.physics_controls")
+        controls = types.ModuleType("mmd_tools.physics.controls")
         controls.install_scene_callbacks = MagicMock()
         controls.clear_callbacks = MagicMock()
-        import mmd_tools.core
-        with unittest.mock.patch.object(mmd_tools.core, "physics_controls", controls, create=True):
+        import mmd_tools.physics
+        with unittest.mock.patch.object(mmd_tools.physics, "controls", controls, create=True):
             self.plugin_main._secondary_controls_after_history()
             controls.install_scene_callbacks.assert_called_once_with()
             self.plugin_main._after_scene_new()

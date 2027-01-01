@@ -9,8 +9,8 @@ from mmd_tools.control_rig.motion import (
     restore_mmd_control_rig,
     setup_mmd_control_rig,
 )
-from mmd_tools.core.mmd_time_editor import clip_import_blocker, import_vmd_clip, is_time_editor_driven
-from mmd_tools.core.physics_controls import (
+from mmd_tools.time_editor import clip_import_blocker, import_vmd_clip, is_time_editor_driven
+from mmd_tools.physics.controls import (
     build_physics_controls,
     inspect_physics_controls,
     rename_group,

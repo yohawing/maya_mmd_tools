@@ -10,7 +10,7 @@ from mmd_tools.control_rig import arm_bake
 from mmd_tools.control_rig import arm_ik
 from mmd_tools.control_rig import leg_bake
 from mmd_tools.control_rig import motion
-from mmd_tools.core import physics_controls as secondary
+from mmd_tools.physics import controls as secondary
 from mmd_tools.control_rig.arm_ik import bake_arm_fk_to_ik, disable_arm_ik, enable_arm_ik, inspect_arm_ik
 from mmd_tools.control_rig.builder import (
     MmdControlRigBuildError, build_mmd_control_rig, read_mmd_control_rig_metadata,

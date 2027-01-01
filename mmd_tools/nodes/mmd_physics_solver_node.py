@@ -28,7 +28,7 @@ import maya.api.OpenMaya as om
 
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.native.mmd_anim_runtime import is_native_physics_available
-from mmd_tools.core.physics_bind_basis import (
+from mmd_tools.physics.bind_basis import (
     BIND_BASIS_MISSING,
     BIND_BASIS_SINGULAR,
     BindBasisResolutionError,
@@ -448,9 +448,9 @@ class MmdPhysicsSolverNode(om.MPxNode):
                 reason="modelRoot input has no connected node",
             )
 
-        from mmd_tools.core.physics_solver import _collect_bone_joints
+        from mmd_tools.physics.solver import _collect_bone_joints
         from mmd_tools.core.model_dag_descriptor import build_model_descriptors_from_dag
-        from mmd_tools.core.physics_dag_descriptor import build_descriptors_from_dag
+        from mmd_tools.physics.dag_descriptor import build_descriptors_from_dag
         from mmd_tools.core.native.mmd_anim_runtime_handles import (
             MmdRuntimeInstance,
             MmdRuntimeModel,

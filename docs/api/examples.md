@@ -227,7 +227,7 @@ print(result.state)
 ```python
 from dataclasses import replace
 
-from mmd_tools.core.physics import read_rigid_bodies, set_physics_enabled, update_rigid_body
+from mmd_tools.physics import read_rigid_bodies, set_physics_enabled, update_rigid_body
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
@@ -269,7 +269,7 @@ print(morph.name, cmds.getAttr(plugs[0]))
 ```python
 from maya import cmds
 
-from mmd_tools.core.pose import copy_pose, mirror_pose, paste_pose, reset_pose
+from mmd_tools.pose import copy_pose, mirror_pose, paste_pose, reset_pose
 from mmd_tools.scene import SceneModels
 
 scene = SceneModels()
@@ -335,8 +335,7 @@ print(inspect_arm_ik(root, "left")["target"])
 
 ```python
 from mmd_tools.control_rig import setup_mmd_control_rig
-from mmd_tools.core.physics import set_physics_enabled
-from mmd_tools.core.physics_controls import bake_physics_controls, build_physics_controls
+from mmd_tools.physics import bake_physics_controls, build_physics_controls, set_physics_enabled
 from mmd_tools.scene import SceneModels
 
 root = SceneModels().list_model_roots()[0]
@@ -352,7 +351,7 @@ bake_physics_controls(root, frame_range=(1, 30))
 シーンの最初のモデルに、ボーンの動きを含むVMDをクリップとして2回続けて追加します。`start`を省くと、前のクリップの後ろに並びます。
 
 ```python
-from mmd_tools.core.mmd_time_editor import import_vmd_clip
+from mmd_tools.time_editor import import_vmd_clip
 from mmd_tools.scene import SceneModels
 
 vmd_path = "C:/work/motion.vmd"

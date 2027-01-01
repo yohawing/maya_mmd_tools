@@ -29,8 +29,8 @@ from mmd_tools.core.maya_identity import unique_long_name
 from mmd_tools.core.maya_undo import undo_chunk_or_revert
 from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
 from mmd_tools.core.model_registry import REGISTRY_CATEGORY_PHYSICS, list_model_registry_members
-from mmd_tools.core.physics_dag_descriptor import find_group, find_shapes, get_attr, get_vector
-from mmd_tools.core.physics_form_validation import (
+from mmd_tools.physics.dag_descriptor import find_group, find_shapes, get_attr, get_vector
+from mmd_tools.physics.form_validation import (
     PhysicsFormValidationError,
     parse_joint_form,
     parse_rigid_body_form,

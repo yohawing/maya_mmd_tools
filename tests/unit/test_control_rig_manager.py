@@ -125,7 +125,7 @@ def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
         manager = _manager()
         with patch(f"{motion}.restore_mmd_control_rig_attached") as call, patch(f"{motion}.maya_cmds"), patch(
             f"{motion}.read_mmd_control_rig_metadata", return_value={"state": "EDIT"}
-        ), patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True):
+        ), patch("mmd_tools.time_editor.is_time_editor_driven", return_value=True):
             manager.perform_action(action)
         call.assert_not_called()
         error = manager._set_status.call_args.kwargs["error"]
@@ -234,13 +234,13 @@ def test_secondary_status_is_query_only_and_reflects_physics_authority():
     manager._translator = MagicMock()
     core = MagicMock()
     core.inspect_physics_controls.return_value = {"exists": True, "physics_enabled": True, "groups": []}
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
     manager.secondary_status.setChecked.assert_called_once_with(True)
     manager.secondary_buttons["build"].setEnabled.assert_called_once_with(False)
     manager.secondary_buttons["remove"].setEnabled.assert_called_once_with(True)
     core.inspect_physics_controls.return_value["physics_enabled"] = False
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
     manager.secondary_buttons["remove"].setEnabled.assert_called_with(True)
     core.build_physics_controls.assert_not_called()
@@ -255,7 +255,7 @@ def test_secondary_inspection_failure_disables_mutations():
     manager.secondary_status = MagicMock()
     core = MagicMock()
     core.inspect_physics_controls.side_effect = ValueError("Missing physics world")
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
     for button in manager.secondary_buttons.values():
         button.setEnabled.assert_called_once_with(False)
@@ -265,7 +265,7 @@ def test_secondary_inspection_failure_disables_mutations():
 def test_secondary_group_label_and_visibility_do_not_edit_collision_settings():
     manager = _manager()
     core = MagicMock()
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._edit_secondary_group("|character|MMDModel", 3, label="Hair")
         manager._edit_secondary_group("|character|MMDModel", 3, visible=False)
     core.rename_group.assert_called_once_with("|character|MMDModel", 3, "Hair", cmds_module=manager._cmds)
@@ -281,7 +281,7 @@ def test_secondary_creation_requires_control_rig_base():
     manager._translator = MagicMock()
     core = MagicMock()
     core.inspect_physics_controls.return_value = {"exists": False, "can_build": False, "physics_enabled": False, "groups": []}
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
         manager.secondary_buttons["build"].setEnabled.assert_called_with(False)
         core.inspect_physics_controls.return_value["can_build"] = True
@@ -292,7 +292,7 @@ def test_secondary_creation_requires_control_rig_base():
 def test_physics_checkbox_dispatches_to_selected_model_and_refreshes():
     manager = _manager()
     manager._refresh_secondary_status = MagicMock()
-    with patch("mmd_tools.core.physics.set_physics_enabled") as set_enabled:
+    with patch("mmd_tools.physics.bodies.set_physics_enabled") as set_enabled:
         manager._toggle_secondary_physics(True)
     set_enabled.assert_called_once_with("|character|MMDModel", True)
     manager._refresh_secondary_status.assert_called_once_with()

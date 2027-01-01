@@ -23,7 +23,7 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MmdRuntimeFfiPhysicsJointDesc,
     MmdRuntimeFfiPhysicsRigidbodyDesc,
 )
-from mmd_tools.core.physics_descriptor import (
+from mmd_tools.physics.descriptor import (
     DescriptorValidationError,
     PhysicsDescriptorSet,
     _joint_descriptor,

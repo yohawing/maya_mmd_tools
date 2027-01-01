@@ -105,7 +105,7 @@ class SceneModels:
         repository = MayaBoneMetadataRepository(support, error_factory=MayaSceneMetadataError)
         metadata = sorted(repository.iter_bone_metadata(root), key=lambda bone: bone["index"])
 
-        from .core.physics_bind_basis import resolve_imported_bind_world_matrix
+        from .physics.bind_basis import resolve_imported_bind_world_matrix
 
         bones = []
         for bone in metadata:

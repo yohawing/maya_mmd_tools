@@ -148,7 +148,7 @@ class TestPhysicsPresenterNamespace(MayaTestBase):
             return original_get_attr(attribute, *args, **kwargs)
 
         with patch(
-            "mmd_tools.core.physics.cmds.getAttr",
+            "mmd_tools.physics.bodies.cmds.getAttr",
             side_effect=get_attr,
         ):
             presenter._on_physics_enable_changed(True)

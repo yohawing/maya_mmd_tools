@@ -54,7 +54,7 @@ def _supplemental_shapes(model, controls, cmds, check):
 def _checks(config_path):
     """Import a real PMX and exercise controller ownership and live physics."""
     import maya.cmds as cmds
-    from mmd_tools.core import physics_controls as controls
+    from mmd_tools.physics import controls
     from mmd_tools.io.mmd_importer import import_mmd_file
     from mmd_tools.core.mmd_parser import parse_pmx_file
 
@@ -98,7 +98,7 @@ def _checks(config_path):
         from mmd_tools.control_rig.builder import build_mmd_control_rig
         base = build_mmd_control_rig(root)
         check("base_rig_created", bool(base.controls))
-        from mmd_tools.core.physics_preroll import run_physics_preroll
+        from mmd_tools.physics.preroll import run_physics_preroll
         solvers = cmds.ls(type="mmdPhysicsSolver") or []
         initial_world = cmds.ls(type="mmdPhysicsWorldShape", long=True)[0]
         try:

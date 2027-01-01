@@ -16,8 +16,8 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
 )
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.control_rig import range_bake
-from mmd_tools.core import physics_controls as controls
-from mmd_tools.core.physics import set_physics_enabled
+from mmd_tools.physics import controls
+from mmd_tools.physics.bodies import set_physics_enabled
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
@@ -254,7 +254,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         return keys, connections
 
     def test_mixed_bake_keeps_ik_animation_and_reproduces_physics(self):
-        from mmd_tools.core.physics_preroll import run_physics_preroll
+        from mmd_tools.physics.preroll import run_physics_preroll
 
         root, rows, ik = self._physics_with_ik()
         link, ordinary = rows[-1], rows[0]

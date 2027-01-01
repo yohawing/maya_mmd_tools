@@ -9,10 +9,10 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
+from mmd_tools.pose.leg_ik import LegIkSwitches  # noqa: E402
 from mmd_tools.core.morph_weights import read_morph_infos, resolve_morph_weights  # noqa: E402
-from mmd_tools.core.pose import NoPoseTargetError, PoseTransform  # noqa: E402
-from mmd_tools.core.pose_authoring import resolve_model_pose_plugs  # noqa: E402
+from mmd_tools.pose.actions import NoPoseTargetError, PoseTransform  # noqa: E402
+from mmd_tools.pose.authoring import resolve_model_pose_plugs  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -1598,7 +1598,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter.on_bake_clicked()
             bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
             self.assertIn("Frames baked 0-685", view.status_label.text())
-            with patch("mmd_tools.core.physics_controls.bake_physics_controls", return_value={"physics_enabled": False}) as physics:
+            with patch("mmd_tools.physics.controls.bake_physics_controls", return_value={"physics_enabled": False}) as physics:
                 options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
                 presenter.on_bake_clicked()
                 physics.assert_called_once_with("test_model", frame_range=(12, 48), cmds_module=cmds)

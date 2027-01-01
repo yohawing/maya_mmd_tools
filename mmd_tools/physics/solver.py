@@ -25,7 +25,7 @@ from mmd_tools.core.native.mmd_anim_runtime_handles import (
 from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_PHYSICS_MODE_LIVE,
 )
-from mmd_tools.core.physics_dag_descriptor import build_descriptors_from_dag
+from mmd_tools.physics.dag_descriptor import build_descriptors_from_dag
 from mmd_tools.core.model_dag_descriptor import build_model_descriptors_from_dag
 
 logger = get_logger(__name__)

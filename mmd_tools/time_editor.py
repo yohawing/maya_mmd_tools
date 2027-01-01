@@ -9,9 +9,9 @@ from typing import Any, Dict, Optional
 from maya import cmds
 from maya.api import OpenMaya as om, OpenMayaAnim as oma
 
-from .exceptions import rig_refusal
-from .logger import get_logger
-from .vmd_data import VmdData
+from .core.exceptions import rig_refusal
+from .core.logger import get_logger
+from .core.vmd_data import VmdData
 
 logger = get_logger(__name__)
 
@@ -435,7 +435,7 @@ def import_vmd_clip(
         ValueError: The file has no motion for the target, or the model is on an animation layer.
         MMDImportException: The motion could not be imported.
     """
-    from ..io import vmd_importer
+    from .io import vmd_importer
 
     if vmd_data is None:
         vmd_data = VmdData().parse_file(path)

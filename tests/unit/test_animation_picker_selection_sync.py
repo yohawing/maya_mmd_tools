@@ -7,7 +7,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
+from mmd_tools.pose.leg_ik import LegIkSwitches  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
