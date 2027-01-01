@@ -376,6 +376,8 @@ class TestVmdMotionClear(MayaTestBase):
         vmd_data.light_frames = []
         vmd_data.ik_show_hide_frames = []
         with patch.object(self.converter, "_build_name_mappings"), patch.object(
+            self.converter, "_require_matching_tracks"
+        ), patch.object(
             self.converter,
             "_convert_bone_animation",
             return_value=True,
@@ -419,6 +421,8 @@ class TestVmdMotionClear(MayaTestBase):
         vmd_data.light_frames = []
         vmd_data.ik_show_hide_frames = []
         with patch.object(self.converter, "_build_name_mappings"), patch.object(
+            self.converter, "_require_matching_tracks"
+        ), patch.object(
             self.converter,
             "_convert_bone_animation",
             return_value=True,

@@ -125,7 +125,8 @@ def _partial_import_warning(asset_label: str, file_path: str, warnings: Iterable
         if isinstance(warning, dict):
             code = warning.get("code") or warning.get("reason") or warning.get("message")
             if code:
-                details.append(str(code))
+                bones = warning.get("bones")
+                details.append(f"{code}: {', '.join(bones)}" if bones else str(code))
     suffix = ", ".join(
         code if count == 1 else f"{code} (x{count})"
         for code, count in Counter(details).items()

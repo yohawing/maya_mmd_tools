@@ -1319,6 +1319,46 @@ def restore_mmd_control_rig(model_root: str, *, cmds_module=None) -> None:
     restore_mmd_control_rig_attached(model_root, cmds_module=cmds_module)
 
 
+def release_mmd_control_rig_motion(model_root: str, *, cmds_module=None) -> bool:
+    """Hand the model back to its own controls and empty the rig, so that the next Setup reads the bones.
+
+    Return whether the rig was driving the model.
+    """
+    cmds = cmds_module or maya_cmds()
+    root = _canonical_node(cmds, model_root)
+    metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
+    if metadata is None:
+        return False
+    was_driving = metadata["state"] == CONTROL_RIG_EDIT
+    metadata = restore_mmd_control_rig_attached(root, cmds_module=cmds)
+
+    curves = set()
+    for row in metadata.pop("curveRepresentations", []):
+        control, mmd = ((row.get(key) or {}).get("nodeUuid") for key in ("controlRef", "mmdRef"))
+        if control and control != mmd:
+            curves.update(cmds.ls(control, type="animCurve") or [])
+    plugs = []
+    for uuid in metadata["controls"].values():
+        control = _resolve_uuid(cmds, uuid)
+        for channel in (*_CHANNELS, "ikEnabled"):
+            if not cmds.attributeQuery(channel, node=control, exists=True):
+                continue
+            plug = f"{control}.{channel}"
+            if cmds.listConnections(plug, source=True, destination=False):
+                for layer in cmds.animLayer([plug], query=True, affectedLayers=True) or []:
+                    if layer != cmds.animLayer(query=True, root=True):
+                        cmds.animLayer(layer, edit=True, removeAttribute=plug)
+                curves.update(cmds.listConnections(plug, source=True, destination=False, type="animCurve") or [])
+            plugs.append((plug, channel == "ikEnabled"))
+    if curves:
+        cmds.delete(list(curves))
+    for plug, value in plugs:
+        if cmds.getAttr(plug, settable=True):
+            cmds.setAttr(plug, value)
+    _write_metadata(cmds, root, metadata)
+    return was_driving
+
+
 def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
     """Reconnect the model's own controls and delete the Control Rig.
 
@@ -1383,6 +1423,10 @@ def bake_mmd_control_rig(
     )
     rotation_converters = _resolve_rotation_converters(cmds, metadata)
     rows = ik_rows + channel_rows
+    for recorded, row in zip(metadata["journal"]["ikEnabled"] + metadata["journal"]["channels"], rows):
+        if recorded.get("controlSource") and not row["controlSource"] and not row.get("layerRoute"):
+            # A control without keys bakes its value, not the keys it had on entry.
+            row["source"] = None
     with _arm_ik_exit_stage(
         cmds, root, metadata, rows, bake=True, frame_range=dense_frame_range
     ) as arm_sample_nodes:
@@ -2209,6 +2253,12 @@ def _resolve_plug_reference(
     raise MmdControlRigBuildError(f"{description} UUID reference is missing")
 
 
+def _control_curve_was_deleted(cmds, row, key) -> bool:
+    """Maya deletes a control's curve with its last key. Animation layers share that curve with the bone."""
+    curve, control = ((row.get(name) or {}).get("nodeUuid") for name in (key, "controlSourceRef"))
+    return bool(curve and curve == control and not cmds.ls(curve))
+
+
 def _resolve_journal_plug_row(cmds, row: Mapping[str, Any]) -> Dict[str, Any]:
     """Resolve one connection journal row without mutating persisted metadata."""
     resolved = dict(row)
@@ -2229,7 +2279,7 @@ def _resolve_journal_plug_row(cmds, row: Mapping[str, Any]) -> Dict[str, Any]:
             row.get("sourceRef"),
             "journal source",
         )
-        if source
+        if source and not _control_curve_was_deleted(cmds, row, "sourceRef")
         else None
     )
     control_source = row.get("controlSource")
@@ -2239,7 +2289,7 @@ def _resolve_journal_plug_row(cmds, row: Mapping[str, Any]) -> Dict[str, Any]:
             row.get("controlSourceRef"),
             "journal control curve source",
         )
-        if control_source
+        if control_source and not _control_curve_was_deleted(cmds, row, "controlSourceRef")
         else None
     )
     baseline_output = row.get("translateBaselineOutput")
@@ -2912,10 +2962,6 @@ def _disconnect_layer_control_source(cmds, row: Mapping[str, Any]) -> None:
 
     control = row.get("control")
     expected = row.get("controlSource")
-    if not control or not expected:
-        raise MmdControlRigBuildError(
-            f"translate animation-layer control source is missing: {control}"
-        )
     base_plug = anim_layer_base_plug(cmds, str(control))
     incoming = [
         str(value)
@@ -2929,11 +2975,11 @@ def _disconnect_layer_control_source(cmds, row: Mapping[str, Any]) -> None:
             or []
         )
     ]
-    if incoming != [expected]:
+    if incoming != ([expected] if expected else []):
         raise MmdControlRigBuildError(
             f"foreign animation-layer controller source: {control}"
         )
-    if cmds.isConnected(expected, base_plug):
+    if expected:
         cmds.disconnectAttr(expected, base_plug)
 
 

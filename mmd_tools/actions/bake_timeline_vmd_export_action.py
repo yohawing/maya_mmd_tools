@@ -263,6 +263,21 @@ def _augment_dependency_bake_report(
                 },
             )
         )
+    shared_bones = diagnostics.get("bones_sharing_track_name")
+    if shared_bones:
+        names = list(map(str, shared_bones))
+        appended_issues.append(
+            ExportValidationIssue(
+                "UNSUPPORTED_FEATURE",
+                "warning",
+                False,
+                "scene.bones.vmd_same_name",
+                "VMD stores only the first 15 bytes of a bone name, so these bones cannot be told apart: "
+                + ", ".join(names),
+                "Rename these bones so that their first 15 bytes (7 full-width characters) differ.",
+                details={"names": names, "aggregation_discriminator": "bones"},
+            )
+        )
     same_name_morphs = diagnostics.get("omitted_same_name_morphs")
     if isinstance(same_name_morphs, Mapping) and same_name_morphs:
         names = sorted(set(map(str, same_name_morphs.values())))

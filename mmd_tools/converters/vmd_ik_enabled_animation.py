@@ -129,11 +129,11 @@ def _key_ik_enabled(
     if not anim_layer:
         source = cmds.connectionInfo(f"{node}.enabled", sourceFromDestination=True) or ""
         if source.endswith(".ikEnabled"):
-            cmds.setKeyframe(source, time=time, value=int(bool(value)))
+            cmds.setKeyframe(source, time=time, value=int(bool(value)), outTangentType="step")
             return
     if set_value and not anim_layer:
         cmds.setAttr(f"{node}.enabled", bool(value))
-    key_args = {"attribute": "enabled", "time": time, "value": int(bool(value))}
+    key_args = {"attribute": "enabled", "time": time, "value": int(bool(value)), "outTangentType": "step"}
     if anim_layer:
         key_args["animLayer"] = anim_layer
     cmds.setKeyframe(node, **key_args)

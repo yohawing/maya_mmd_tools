@@ -28,6 +28,7 @@ from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
+from ..control_rig.motion import release_mmd_control_rig_motion, setup_mmd_control_rig
 from .vmd_append_decomposition import (
     collect_append_info,
     decompose_append_own_rotation,
@@ -98,6 +99,7 @@ from .vmd_morph_animation import convert_morph_animation
 from .vmd_morph_mapping import (
     build_morph_mappings,
     iter_morph_mappings,
+    truncated_track_names,
 )
 from .vmd_name_mapping import build_name_mappings
 from .vmd_runtime_rig_helper import (
@@ -610,6 +612,8 @@ class VmdConverter:
             bake_motion=bake_motion,
         ):
             return False
+        if clear_existing_motion:
+            self._require_matching_tracks(vmd_data, target_namespace, target_model)
         removed_follow_count = 0
         if getattr(vmd_data, "bone_frames", None):
             from .authored_follow_rig import remove_authored_follow_rig
@@ -652,6 +656,7 @@ class VmdConverter:
         refresh_suspended = False
         legacy_bone_key_routes = None
         detached_motion_curves = []
+        reconnect_control_rig = False
         import_context = self._import_context(
             vmd_data=vmd_data,
             target_namespace=target_namespace,
@@ -718,6 +723,7 @@ class VmdConverter:
                     import_context.target_namespace,
                     target_model=import_context.target_model,
                 )
+            self._warn_long_bone_names(import_context.vmd_data, import_context.profile)
             _emit_progress(40)
             motion_kind = self._detect_vmd_motion_kind(import_context.vmd_data)
             if (
@@ -728,6 +734,9 @@ class VmdConverter:
                     and control_rig_transaction.get("motion_cleared")
                 )
             ):
+                if target_model and not import_context.use_mmd_control_rig and not import_context.bake_motion:
+                    # Read the motion onto the bones, where it stays when the rig is restored or deleted.
+                    reconnect_control_rig = release_mmd_control_rig_motion(target_model)
                 try:
                     legacy_bone_key_routes = self._build_legacy_bone_key_routes()
                 except Exception:
@@ -752,11 +761,15 @@ class VmdConverter:
             # animation layers can turn held rotation samples back into base
             # values after the last VMD key, so bake mode keys the base attrs.
             # Stacked Control Rig imports key the resolved controller plugs
-            # on a new layer. Explicit replacement retains the base-key path.
+            # on a new layer. Explicit replacement retains the base-key path,
+            # unless clearing kept the layer, which still drives those plugs.
             use_animation_layers_for_import = (
                 self.use_animation_layers
                 and not import_context.bake_motion
-                and not (import_context.use_mmd_control_rig and import_context.clear_existing_motion)
+                and (
+                    self._reuse_cleared_anim_layer
+                    or not (import_context.use_mmd_control_rig and import_context.clear_existing_motion)
+                )
             )
 
             # Names are user-editable. Match only the layer created by this
@@ -950,6 +963,9 @@ class VmdConverter:
                 if not cmds.objExists(last_motion):
                     cmds.addAttr(target_model, longName="mmdLastVmdLayer", dataType="string", hidden=True)
                 cmds.setAttr(last_motion, f"{motion_id}:{cmds.ls(self.anim_layer, uuid=True)[0]}", type="string")
+            if reconnect_control_rig:
+                reconnect_control_rig = False
+                setup_mmd_control_rig(target_model)
             self.logger.info("VMD animation conversion completed")
             converted = True
             return True
@@ -981,6 +997,11 @@ class VmdConverter:
         finally:
             if not converted:
                 self._restore_authored_follow_rig(target_model, removed_follow_count)
+            if reconnect_control_rig:
+                try:
+                    setup_mmd_control_rig(target_model)
+                except Exception:
+                    self.logger.error("Could not reconnect the Control Rig after the failed import", exc_info=True)
             self._current_import_live_rig_target = False
             self._restore_anim_layer_selection(anim_layer_selection)
             self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
@@ -1603,10 +1624,12 @@ class VmdConverter:
     ) -> None:
         """Key one CONTROL_OWNED IK state without creating a second writer."""
         if source:
+            # A curve emptied by Clear Existing Motion no longer defaults to step.
             cmds.setKeyframe(
                 source.split(".", 1)[0],
                 time=time,
                 value=int(bool(enabled)),
+                outTangentType="step",
             )
             return
         cmds.setAttr(f"{control}.ikEnabled", bool(enabled))
@@ -2308,9 +2331,13 @@ class VmdConverter:
         if not snapshot:
             return None
         from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT
-        from ..core.animation_curve_snapshot import restore_animation_channel_snapshot
+        from ..core.animation_curve_snapshot import (
+            reconnect_animation_channels,
+            restore_animation_channel_snapshot,
+        )
 
         errors = []
+        reconnect_animation_channels(cmds, snapshot.get("channels") or [], recreate_curve=True)
         for row in snapshot.get("channels", []) or []:
             node = row.get("node")
             attr = row.get("attribute")
@@ -2392,9 +2419,13 @@ class VmdConverter:
     @staticmethod
     def _restore_mmd_control_rig_animation_snapshot(snapshot) -> Optional[str]:
         """Restore controller keys captured before an EDIT-owned import."""
-        from ..core.animation_curve_snapshot import restore_animation_channel_snapshot
+        from ..core.animation_curve_snapshot import (
+            reconnect_animation_channels,
+            restore_animation_channel_snapshot,
+        )
 
         errors = []
+        reconnect_animation_channels(cmds, snapshot or [])
         for row in snapshot or []:
             control = row.get("control")
             attr = row.get("attribute")
@@ -2628,6 +2659,49 @@ class VmdConverter:
             return
         converter_profile = profile.setdefault("vmd_converter", {})
         converter_profile.setdefault("warnings", []).append(dict(warning))
+
+    def _require_matching_tracks(self, vmd_data, target_namespace, target_model) -> None:
+        """Refuse to replace the existing motion with one that moves nothing on the model."""
+        if self._detect_vmd_motion_kind(vmd_data) not in {"model", "mixed"}:
+            return
+        self._build_name_mappings(target_namespace, target_model=target_model)
+
+        def names(frames, attribute):
+            return {
+                str(getattr(frame, attribute) if hasattr(frame, attribute) else frame.get(attribute, ""))
+                for frame in frames or ()
+            }
+
+        bones = names(getattr(vmd_data, "bone_frames", None), "bone_name")
+        bones.update(name for _frame, name, _enabled in self._iter_vmd_ik_states(vmd_data))
+        if not bones.isdisjoint(self.bone_name_mapping):
+            return
+        morphs = names(getattr(vmd_data, "morph_frames", None), "morph_name")
+        if morphs.isdisjoint(self.morph_name_mapping):
+            raise MMDImportException(
+                "No bone or morph of the VMD exists on the model, so the existing motion was kept",
+                reason_code="vmd_no_matching_tracks",
+            )
+
+    def _warn_long_bone_names(self, vmd_data, profile) -> None:
+        """Report moving tracks that were cut to the 15 bytes VMD stores and match no bone name."""
+        cut_names = {name: truncated_track_names(name) for name in self.bone_name_mapping}
+        candidates = set().union(*cut_names.values()).difference(self.bone_name_mapping)
+        if not candidates:
+            return
+        tracks = self._active_vmd_bone_names(getattr(vmd_data, "bone_frames", None) or (), candidates)
+        bones = sorted(name for name, cut in cut_names.items() if cut & tracks)
+        if bones:
+            self._record_profile_warning(
+                profile,
+                {
+                    "source": "vmd_converter",
+                    "code": "vmd_bone_name_too_long",
+                    "severity": "warning",
+                    "message": "Motion was not read for bones whose names exceed the 15 bytes VMD can store",
+                    "bones": bones,
+                },
+            )
 
     def vmd_frame_to_maya_time(self, frame_number: float) -> float:
         """Convert VMD's fixed 30fps frame number to the target Maya time unit."""

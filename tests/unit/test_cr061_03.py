@@ -1638,10 +1638,9 @@ class TestControlRigMotionClear(MayaTestBase):
             clear_existing_motion(context, "missing_layer", target_model=root)
         self.assertIsNone(cmds.keyframe(control, attribute="rotateX", query=True, timeChange=True))
         self.assertEqual((cmds.ls(control_curve, uuid=True) or [None])[0], control_curve_uuid)
-        self.assertEqual(
-            cmds.listConnections(f"{control}.rotateX", source=True, destination=False),
-            [control_curve],
-        )
+        # An empty curve left connected would hold the last displayed value.
+        self.assertIsNone(cmds.listConnections(f"{control}.rotateX", source=True, destination=False))
+        self.assertEqual(cmds.getAttr(f"{control}.rotateX"), 0.0)
         self.assertIsNone(cmds.keyframe(control, attribute="ikEnabled", query=True, timeChange=True))
         self.assertEqual((cmds.ls(ik_curve, uuid=True) or [None])[0], ik_curve_uuid)
         self.assertEqual(

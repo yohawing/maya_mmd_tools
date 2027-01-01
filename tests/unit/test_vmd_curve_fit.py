@@ -27,6 +27,10 @@ class TestVmdCurveFit(unittest.TestCase):
         self.assertEqual(validation_times(times, lambda t: 2 * t + 0.25), sorted(grid + [0.123]))
         self.assertEqual(times, {0.0, 0.123, 0.5})
 
+    def test_keys_before_frame_zero_are_explained(self):
+        with self.assertRaisesRegex(ValueError, "before 0, but this motion starts at frame -5"):
+            fit_scene_track("頭", [-5, 0], lambda t: ((0.,) * 3, (0., 0., 0., 1.)))
+
     def test_invalid_quaternions_are_rejected_before_interpolation(self):
         for q in ((), (1., 2., 3.), (0.,) * 4, (1.,) * 5, (math.inf, 0., 0., 1.)):
             with self.subTest(q=q), self.assertRaisesRegex(ValueError, "invalid quaternion"):

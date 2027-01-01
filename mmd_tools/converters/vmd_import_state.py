@@ -1,6 +1,7 @@
 """Import state and cleanup helpers for VMD conversion."""
 
 import json
+import re
 from typing import Any, Dict, Optional, Set, Tuple, Union
 
 import maya.cmds as cmds
@@ -21,6 +22,7 @@ from ..control_rig.builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_control_ri
 from ..control_rig.motion import (
     control_rig_edit_ik_enabled_plugs_for_model,
     control_rig_edit_routes_for_joints,
+    control_rig_edit_translate_baselines,
 )
 from .bone_morph_runtime import _joint_bind_world_orientation
 from .light_converter import (
@@ -378,6 +380,7 @@ def clear_existing_motion(
                 node,
                 tuple(sorted(attrs)),
                 preserve_curve_nodes=True,
+                detached_curve_nodes=detached_curve_nodes if detached_curve_nodes is not None else [],
             )
 
     # IK visibility animation is authored on the Control Rig controller rather
@@ -447,9 +450,21 @@ def clear_existing_motion(
             # graph connections remain intact during a root-scoped clear.
             cleared += cut_keyable_attrs(
                 ik_node,
-                ("enabled", "inputRotate"),
+                ("inputRotate",),
                 preserve_curve_nodes=True,
             )
+            # An emptied curve would hold the last IK state; the default is on.
+            enabled_curves = []
+            cleared += cut_keyable_attrs(
+                ik_node,
+                ("enabled",),
+                preserve_curve_nodes=True,
+                detached_curve_nodes=enabled_curves,
+            )
+            if enabled_curves:
+                cmds.setAttr(f"{ik_node}.enabled", True)
+                if detached_curve_nodes is not None:
+                    detached_curve_nodes.extend(enabled_curves)
 
     morph_nodes = set()
     for mapping_entry in context.morph_name_mapping.values():
@@ -472,6 +487,8 @@ def clear_existing_motion(
                 )
                 morph_nodes.add(morph_node)
 
+    if target_model:
+        cleared += _delete_stacked_vmd_layers(layer_name, owned_motion_nodes)
     can_delete_layer = not target_model or _anim_layer_is_exclusively_owned_by(
         layer_name,
         owned_motion_nodes,
@@ -493,6 +510,10 @@ def clear_existing_motion(
             cleared += 1
         except Exception as exc:
             context.logger.debug(f"failed to delete existing animLayer {layer_name}: {exc}")
+    elif retains_morph_controller:
+        emptied = _detach_empty_layer_curves(layer_name)
+        if detached_curve_nodes is not None:
+            detached_curve_nodes.extend(emptied)
     elif cmds.objExists(layer_name) and not can_delete_layer:
         context.logger.warning(
             "Preserving shared/unowned animation layer during root-scoped VMD clear: %s",
@@ -504,6 +525,7 @@ def clear_existing_motion(
     _restore_joints_to_rest(target_joints, fallback_translates, context.logger)
     # Empty direct curves were detached above and kept alive for rollback.
     # Restore the authored rest values without introducing new motion keys.
+    _restore_controls_to_rest(control_routes, fallback_translates)
     for (node, attr), value in secondary_defaults.items():
         plug = f"{node}.{attr}"
         if cmds.connectionInfo(plug, isDestination=True):
@@ -545,8 +567,8 @@ def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, 
 def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, float, float]], logger) -> None:
     """Restore joints to their bind pose after animation keys have been removed.
 
-    Uses dagPose -restore -bindPose first.  MMD bones outside that pose, or all
-    joints when there is none, get the captured rest translate and zero rotation.
+    Uses dagPose -restore -bindPose first.  MMD bones, or all joints when there
+    is no bind pose, then get the captured rest translate and zero rotation.
     """
     if not joints:
         return
@@ -569,20 +591,38 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
 
     restored = 0
     for joint in joints:
-        if not cmds.objExists(joint) or _long_names([joint]) & restored_by_pose:
+        if not cmds.objExists(joint):
             continue
+        # dagPose skips a joint whose cached matrix still shows the bind pose,
+        # although removing the keys already changed its channels.
         if restored_by_pose and not has_bind_translate(joint):
             continue  # not an MMD bone, such as a user-added prop
-        try:
-            cmds.setAttr(f"{joint}.rotate", 0.0, 0.0, 0.0)
-            translate = fallback_translates.get(joint)
-            if translate is not None:
-                cmds.setAttr(f"{joint}.translate", translate[0], translate[1], translate[2])
-            restored += 1
-        except Exception as exc:
-            logger.debug("Failed to restore joint fallback rest pose for %s: %s", joint, exc)
+        for attr, value in (("rotate", (0.0, 0.0, 0.0)), ("translate", fallback_translates.get(joint))):
+            if value is None:
+                continue
+            try:
+                cmds.setAttr(f"{joint}.{attr}", *value)
+            except Exception as exc:
+                logger.debug("Failed to restore %s.%s to the rest pose: %s", joint, attr, exc)
+        restored += 1
     if restored:
-        logger.debug(f"Restored {restored} joints outside the bind pose from rest values")
+        logger.debug(f"Restored {restored} joints from rest values")
+
+
+def _restore_controls_to_rest(control_routes, fallback_translates) -> None:
+    """Return Control Rig channels to rest; without keys they hold the last displayed pose."""
+    baselines = control_rig_edit_translate_baselines() if control_routes else {}
+    for joint, route in control_routes.items():
+        translate = fallback_translates.get(joint)
+        for channel, destination in route.items():
+            plug = ".".join(destination)
+            if cmds.connectionInfo(plug, isDestination=True) or not cmds.getAttr(plug, settable=True):
+                continue  # a surviving layer already returns to its own base
+            value = 0.0
+            if channel.startswith("translate") and translate is not None:
+                bind = translate["XYZ".index(channel[-1])]
+                value = bind - baselines.get(plug, bind)
+            cmds.setAttr(plug, value)
 
 
 def store_bind_translate(
@@ -731,6 +771,38 @@ def _anim_layer_is_exclusively_owned_by(layer_name: str, owned_nodes) -> bool:
             return False
         checked.add(node)
     return True
+
+
+def _delete_stacked_vmd_layers(layer_name: str, owned_nodes) -> int:
+    """Delete the numbered layers that later VMD imports added for this model only."""
+    stacked = [
+        layer for layer in cmds.ls(type="animLayer") or []
+        if re.fullmatch(re.escape(layer_name) + r"\d+", layer)
+        and cmds.animLayer(layer, query=True, attribute=True)
+        and _anim_layer_is_exclusively_owned_by(layer, owned_nodes)
+    ]
+    for layer in reversed(stacked):
+        for plug in cmds.animLayer(layer, query=True, attribute=True):
+            # Deleting a layer also deletes the morph controller it drives.
+            if cmds.nodeType(plug.split(".", 1)[0]) == "mmdMorphController":
+                cmds.animLayer(layer, edit=True, removeAttribute=plug)
+        _delete_layer_preserving_static_bases(layer)
+    return len(stacked)
+
+
+def _detach_empty_layer_curves(layer_name: str) -> list:
+    """Neutralize additive layer inputs whose emptied curves hold their last value."""
+    detached = []
+    for curve in cmds.animLayer(layer_name, query=True, animCurves=True) or []:
+        if cmds.keyframe(curve, query=True, keyframeCount=True):
+            continue
+        output = f"{curve}.output"
+        for plug in cmds.listConnections(output, source=False, destination=True, plugs=True) or []:
+            if cmds.nodeType(plug.split(".", 1)[0]).startswith("animBlendNodeAdditive"):
+                cmds.disconnectAttr(output, plug)
+                cmds.setAttr(plug, 0.0)
+                detached.append(curve)
+    return detached
 
 
 def _anim_layer_targets_morph_controller(layer_name: str) -> bool:

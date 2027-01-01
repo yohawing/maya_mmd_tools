@@ -343,6 +343,8 @@
     "vmd_reduction_summary": "缩减关键帧: {source_key_count} -> {reduced_key_count}（缩减 {reduction_percent}%）",
     "vmd_import_partial": "VMD 导入完成但有警告 ({warning_count}): {file_path}",
     "vmd_import_partial_title": "VMD 导入警告",
+    "vmd_bone_name_too_long": "名称超过15字节（7个全角字符）的骨骼动作未能读取。请缩短这些名称: {bones}",
+    "vmd_no_matching_tracks": "VMD中的骨骼和表情在模型中均不存在，因此未导入。原有动作保持不变。",
     "morph_key_not_removed": "未删除关键帧。请选择一个动画层，并确认当前时间已有关键帧",
     "loading": "加载中...",
     "saving": "保存中...",
