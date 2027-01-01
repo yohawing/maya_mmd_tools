@@ -757,7 +757,8 @@ class VmdConverter:
                     rig_controls = mmd_control_rig_driving_controls(target_model)
                     if rig_controls:
                         rig_backup = AnimationBackup(rig_controls)
-                    reconnect_control_rig = release_mmd_control_rig_motion(target_model)
+                        reconnect_control_rig = True
+                    release_mmd_control_rig_motion(target_model)
                 try:
                     legacy_bone_key_routes = self._build_legacy_bone_key_routes()
                 except Exception:
@@ -987,8 +988,8 @@ class VmdConverter:
                     cmds.addAttr(target_model, longName="mmdLastVmdLayer", dataType="string", hidden=True)
                 cmds.setAttr(last_motion, f"{motion_id}:{cmds.ls(self.anim_layer, uuid=True)[0]}", type="string")
             if reconnect_control_rig:
-                reconnect_control_rig = False
                 setup_mmd_control_rig(target_model)
+                reconnect_control_rig = False
             for backup in (motion_backup, rig_backup):
                 if backup:
                     backup.discard()
@@ -1029,8 +1030,8 @@ class VmdConverter:
                     setup_mmd_control_rig(target_model)
                 except Exception:
                     self.logger.error("Could not reconnect the Control Rig after the failed import", exc_info=True)
-                else:
-                    self._restore_cleared_motion(rig_backup)
+                # The keys made on the rig come back even if it stays disconnected.
+                self._restore_cleared_motion(rig_backup)
             self._current_import_live_rig_target = False
             self._restore_anim_layer_selection(anim_layer_selection)
             self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)

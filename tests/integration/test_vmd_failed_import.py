@@ -5,7 +5,12 @@ from unittest import mock
 
 from maya import cmds
 
-from mmd_tools.control_rig.motion import mmd_control_rig_driving_controls, setup_mmd_control_rig
+from mmd_tools.control_rig.motion import (
+    mmd_control_rig_driving_controls,
+    release_mmd_control_rig_motion,
+    setup_mmd_control_rig,
+)
+from mmd_tools.converters import vmd_converter
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.io.mmd_importer import import_mmd_file
@@ -34,7 +39,7 @@ class TestVmdFailedImport(MayaTestBase):
             for curve in cmds.ls(type="animCurve")
         }
 
-    def _check(self, rig=False, layers=False, direct=False, prepare=None):
+    def _check(self, rig=False, layers=False, direct=False, prepare=None, clear=True, failure=None):
         options = {"pmx_path": MODEL, "use_animation_layers": layers}
         root = import_mmd_file(MODEL, options={"setup_rig": True, "import_physics": False})
         import_mmd_file(FIRST_MOTION, options={"target_model": root, **options})
@@ -51,10 +56,12 @@ class TestVmdFailedImport(MayaTestBase):
         pose, curves = self._pose(root), self._curves()
         layer_names = cmds.ls(type="animLayer")
 
-        with mock.patch.object(VmdConverter, "_convert_scene_channels", side_effect=RuntimeError("injected")):
+        failure = failure or mock.patch.object(
+            VmdConverter, "_convert_scene_channels", side_effect=RuntimeError("injected"))
+        with failure:
             with self.assertRaises(MMDImportException):
                 import_mmd_file(SECOND_MOTION, options={
-                    "target_model": root, "clear_existing_motion": True, "use_mmd_control_rig": direct, **options,
+                    "target_model": root, "clear_existing_motion": clear, "use_mmd_control_rig": direct, **options,
                 })
 
         after = self._pose(root)
@@ -77,6 +84,25 @@ class TestVmdFailedImport(MayaTestBase):
 
     def test_control_rig_layers(self):
         self._check(rig=True, layers=True)
+
+    def test_releasing_the_control_rig_fails(self):
+        def release(root):
+            release_mmd_control_rig_motion(root)
+            raise RuntimeError("injected")
+
+        self._check(rig=True, failure=mock.patch.object(
+            vmd_converter, "release_mmd_control_rig_motion", side_effect=release))
+
+    def test_reconnecting_the_control_rig_fails_once(self):
+        results = [RuntimeError("injected"), mock.DEFAULT]
+        self._check(rig=True, failure=mock.patch.object(
+            vmd_converter, "setup_mmd_control_rig", wraps=setup_mmd_control_rig, side_effect=results))
+
+    def test_direct_control_rig_import_without_clearing(self):
+        for layers in (False, True):
+            with self.subTest(layers=layers):
+                cmds.file(new=True, force=True)
+                self._check(rig=True, layers=layers, direct=True, clear=False)
 
     def test_direct_control_rig_import(self):
         self._check(rig=True, direct=True)

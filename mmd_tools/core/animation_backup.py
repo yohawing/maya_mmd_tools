@@ -141,8 +141,8 @@ class AnimationBackup:
             if not cmds.ls(uuid):
                 cmds.rename(cmds.animLayer(layer, parent=parent), uuid, uuid=True)
             cmds.setAttr(f"{layer}.lock", False)
-            current = cmds.animLayer(layer, query=True, attribute=True) or []
-            for plug in set(current) - set(plugs):
+            current = set(cmds.animLayer(layer, query=True, attribute=True) or [])
+            for plug in current.difference(plugs):
                 cmds.animLayer(layer, edit=True, removeAttribute=plug)
             for plug in plugs:
                 if plug not in current and cmds.objExists(plug):
