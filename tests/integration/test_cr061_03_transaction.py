@@ -758,10 +758,9 @@ class TestCr06103SceneTransaction(MayaTestBase):
         )
 
         self.assertFalse(cmds.keyframe(target_enabled, query=True, timeChange=True))
-        self.assertEqual(
-            (cmds.listConnections(target_enabled, source=True, destination=False, type="animCurve") or [None])[0],
-            target_enabled_curve,
-        )
+        # An emptied curve would hold the last state, so it is detached and IK is on.
+        self.assertFalse(cmds.listConnections(target_enabled, source=True, destination=False))
+        self.assertTrue(cmds.getAttr(target_enabled))
         self.assertEqual(cmds.ls(target_enabled_curve, uuid=True)[0], target_enabled_curve_uuid)
         for input_plug in target_inputs:
             self.assertFalse(cmds.keyframe(input_plug, query=True, timeChange=True))
