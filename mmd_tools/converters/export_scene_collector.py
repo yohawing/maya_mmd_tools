@@ -29,6 +29,7 @@ from mmd_tools.converters.morph_converter import (
     MorphConverter,
     _order_morphs_by_index_if_grouped,
 )
+from mmd_tools.core import maya_mesh_utils
 from mmd_tools.core.constants import (
     ATTR_MMD_ADDITIONAL_UVS_JSON,
     ATTR_MMD_AMBIENT_COLOR,
@@ -1512,9 +1513,7 @@ def _collect_vertex_skin_weights_api(
         shape_selection.add(shape)
         shape_path = shape_selection.getDagPath(0)
 
-        component_fn = om.MFnSingleIndexedComponent()
-        component = component_fn.create(om.MFn.kMeshVertComponent)
-        component_fn.addElements(list(range(vertex_count)))
+        component = maya_mesh_utils.all_mesh_vertices(vertex_count)
 
         weights, influence_count = skin_fn.getWeights(shape_path, component)
         influence_count = int(influence_count)

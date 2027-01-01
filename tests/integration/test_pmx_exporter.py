@@ -1269,12 +1269,13 @@ class TestPmxExporter(MayaTestBase):
         transform, _joints, _skin_cluster = self._make_skinned_triangle("pmx_skinned_tri")
         output_path = self.get_temp_filename("skinned_triangle.pmx")
 
-        result = ExportModelAction().execute(
-            ExportModelRequest(
-                file_path=output_path,
-                options={"export_format": "pmx", "target_mesh": transform},
+        with patch.object(cmds, "skinPercent", side_effect=AssertionError("expected bulk skin read")):
+            result = ExportModelAction().execute(
+                ExportModelRequest(
+                    file_path=output_path,
+                    options={"export_format": "pmx", "target_mesh": transform},
+                )
             )
-        )
 
         self.assertTrue(result.succeeded)
         pmx = _parse_pmx(output_path)

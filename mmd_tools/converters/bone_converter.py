@@ -635,9 +635,7 @@ class BoneConverter:
                 f"packed={len(flat_weights)}, expected={expected_weight_count}"
             )
 
-        vertex_component = om.MFnSingleIndexedComponent()
-        vertex_component_obj = vertex_component.create(om.MFn.kMeshVertComponent)
-        vertex_component.addElements(list(range(vertex_count)))
+        vertex_component_obj = maya_mesh_utils.all_mesh_vertices(vertex_count)
 
         influence_indices = om.MIntArray(list(range(influence_count)))
 

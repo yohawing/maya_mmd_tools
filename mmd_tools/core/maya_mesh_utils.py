@@ -314,6 +314,14 @@ def get_materials_from_mesh(mesh_name):
     return assigned_materials
 
 
+def all_mesh_vertices(vertex_count):
+    """Represent all mesh vertices in index order without a Python index list."""
+    component = om.MFnSingleIndexedComponent()
+    vertices = component.create(om.MFn.kMeshVertComponent)
+    component.setCompleteData(vertex_count)
+    return vertices
+
+
 def apply_vertex_weights(
     skin_cluster,
     mesh_node,
@@ -334,10 +342,7 @@ def apply_vertex_weights(
     mesh_fn = om.MFnMesh(shape_dag_path)
     vertex_count = mesh_fn.numVertices
 
-    vertex_component = om.MFnSingleIndexedComponent()
-    vertex_component_obj = vertex_component.create(om.MFn.kMeshVertComponent)
-    vertex_indices = list(range(vertex_count))
-    vertex_component.addElements(vertex_indices)
+    vertex_component_obj = all_mesh_vertices(vertex_count)
 
     influence_indices = list(range(influence_count))
 
