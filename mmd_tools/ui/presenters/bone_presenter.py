@@ -66,6 +66,8 @@ class BoneAuthoringCoordinator(Protocol):
 
     def update_bone(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec: ...
 
+    def bone_matches_live_rig(self, model_root: str, bone: MmdBoneSpec) -> bool: ...
+
 
     def reindex_bones(self, model_root: str, ordered_indices: Sequence[int]) -> object: ...
 
@@ -1276,7 +1278,15 @@ class BonePresenter:
             self.load_bone_properties()
 
             logger.info(f"Applied changes to bone '{self.current_bone}'")
-            self.app_state.emit_status(tr_message_format("bone_changes_applied", bone=self.current_bone))
+            rig_fields = ("ik_target_index", "ik_loop_count", "ik_limit_radians", "ik_links", "grant_parent_index",
+                          "grant_ratio", "grant_local")
+            message = "bone_changes_applied"
+            if (
+                (existing.flags ^ flags) & (PmxBoneFlag.IK | PmxBoneFlag.GRANT_PARENT_ROTATE | PmxBoneFlag.GRANT_PARENT_MOVE)
+                or any(getattr(existing, field) != getattr(replacement, field) for field in rig_fields)
+            ) and not self.authoring_coordinator.bone_matches_live_rig(root, result):
+                message = "bone_changes_need_reimport"
+            self.app_state.emit_status(tr_message_format(message, bone=self.current_bone))
 
         except Exception as e:
             logger.error(f"Failed to apply bone changes: {e}", exc_info=True)

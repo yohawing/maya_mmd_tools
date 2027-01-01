@@ -376,6 +376,7 @@
     "select_joint": "Please select a joint",
     "select_joint_for_ik_link": "Please select a joint to add as an IK link",
     "bone_changes_applied": "Applied bone changes: {bone}",
+    "bone_changes_need_reimport": "Applied bone changes: {bone} (the rig follows the changed IK or grant connections after you export and import the PMX again)",
     "bone_changes_failed": "Failed to apply bone changes: {error}",
     "bone_authoring_unavailable": "Bone authoring is not available in this session",
     "bone_authoring_root_missing": "Select an MMD model first",

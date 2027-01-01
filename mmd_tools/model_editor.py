@@ -1112,7 +1112,7 @@ class ModelEditor:
             "update_bone",
             (model_root, bone.maya_node),
             lambda _: self._backend.begin_bone_structure(model_root, previous, bone, references),
-            lambda _: self._backend.apply_bone_structure(model_root),
+            lambda _: self._update_live_rig(model_root, self._backend.apply_bone_structure(model_root)),
             lambda _result, _targets: self._backend.commit_bone_structure(model_root),
         )
 
@@ -1144,8 +1144,30 @@ class ModelEditor:
             return self._update_bone_structure(model_root, bone)
         current = self._read_current(model_root, "update_bone")
         target = self._pure("update_bone", lambda: replace_bone_semantic_spec(current, bone))
-        result = self._execute(model_root, "update_bone", target, lambda: target)
-        return self._bone(result, bone.index)
+
+        def write() -> MmdModelSpec:
+            self._update_live_rig(model_root, bone)
+            return target
+
+        return self._bone(self._execute(model_root, "update_bone", target, write), bone.index)
+
+    @staticmethod
+    def _update_live_rig(model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
+        from mmd_tools.converters.bone_live_rig import update_live_rig
+
+        update_live_rig(model_root, bone)
+        return bone
+
+    def bone_matches_live_rig(self, model_root: str, bone: MmdBoneSpec) -> bool:
+        """Return whether the IK and grants in the scene follow this bone's settings.
+
+        ``update_bone`` carries over values such as the grant ratio, the IK loop count and the angle limits.
+        After a change of the grant parent, the IK target or the IK links it returns ``False``: the rig follows
+        them once the model is exported and imported again.
+        """
+        from mmd_tools.converters.bone_live_rig import live_rig_matches
+
+        return live_rig_matches(model_root, bone)
 
     # Morph operations ----------------------------------------------------
     def create_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:

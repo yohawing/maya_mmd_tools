@@ -12,7 +12,7 @@ from mmd_tools.core.model_spec import MmdBoneSpec
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from tests.common.mock_ui import attach_mocks
 from tests.common.maya_test_base import MayaTestBase
-from mmd_tools.ui.presenters.bone_presenter import BonePresenter
+from mmd_tools.ui.presenters.bone_presenter import BonePresenter, tr_message_format
 from mmd_tools.ui.tabs.bone_tab import BoneTab
 from mmd_tools.ui.application_state import ApplicationState
 from mmd_tools.ui.translations import UITranslator
@@ -447,6 +447,29 @@ class TestBonePresenter(MayaTestBase):
         self.assertEqual(replacement.name_english, "new_name")
         self.assertEqual(replacement.transform_layer, 2)
 
+
+    def test_apply_says_when_the_rig_needs_a_reimport(self):
+        """A grant change that the live rig cannot follow is named in the status."""
+        self.presenter.current_bone, self.presenter.current_bone_index = self.test_bone1, 0
+        existing = MmdBoneSpec("テストボーン1", index=0, maya_node=self.test_bone1)
+        coordinator = Mock()
+        coordinator.read_bone_value.return_value = existing
+        coordinator.read_bone_for_edit.return_value = (existing, ())
+        coordinator.update_bone.side_effect = lambda _root, bone: bone
+        self.presenter.authoring_coordinator = coordinator
+        self.mock_view.bone_name_jp_edit.text.return_value = existing.name
+        self.mock_view.bone_name_en_edit.text.return_value = ""
+        self.mock_view.rotation_grant_check.isChecked.return_value = True
+        self.mock_view.deform_layer_spin.value.return_value = 0
+        self.mock_view.grant_rate_spin.value.return_value = 0.5
+        with patch.object(self.presenter, "_resolve_bone_reference", return_value=1), patch.object(
+            self.presenter, "load_bone_properties"
+        ), patch.object(self.presenter.app_state, "emit_status") as status:
+            for matches, expected in ((True, "bone_changes_applied"), (False, "bone_changes_need_reimport")):
+                coordinator.bone_matches_live_rig.return_value = matches
+                self.presenter.bone_data = {"structural": None}
+                self.presenter.apply_changes()
+                status.assert_called_with(tr_message_format(expected, bone=self.test_bone1))
 
     def test_grant_settings_toggle(self):
         """付与設定のトグルテスト"""

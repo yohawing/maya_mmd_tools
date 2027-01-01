@@ -49,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A motion that replaces another one on a Control Rig stays on the model after the rig is restored or deleted. Before, the model went back to the first motion, and with animation layers the two were mixed.
 - Clearing the existing motion removes every `VMD_Motion` layer of the model, not only the first. Setting up a Control Rig on a model with several of them explains why it is refused.
 - The Control Rig can be restored and deleted after all keys of a control are deleted, and baked when no animation layer is used. Before, each of them failed.
+- Grant ratios, IK loop counts and IK angle limits changed on the Bone tab take effect on the rig in the scene. Before, they only reached the exported PMX. Changing the grant parent or the IK bones still needs an export and a new import, and the status bar says so.
 
 ## [0.9.4] - 2026-12-30
 

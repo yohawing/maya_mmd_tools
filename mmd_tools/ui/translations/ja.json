@@ -376,6 +376,7 @@
     "select_joint": "ジョイントを選択してください",
     "select_joint_for_ik_link": "IKリンクとして追加するジョイントを選択してください",
     "bone_changes_applied": "ボーン変更を適用しました: {bone}",
+    "bone_changes_need_reimport": "ボーン変更を適用しました: {bone}（IK・付与のつながりの変更は、PMXに書き出して読み直すとリグに反映されます）",
     "bone_changes_failed": "ボーン変更の適用に失敗しました: {error}",
     "bone_authoring_unavailable": "このセッションではボーン編集を利用できません",
     "bone_authoring_root_missing": "MMDモデルを選択してください",
