@@ -1264,17 +1264,30 @@ class TestPmxExporter(MayaTestBase):
         self.assertEqual(pmx.display_frames[2].name_english, "Controls")
         self.assertEqual(pmx.display_frames[2].elements, [{"type": 0, "index": 0}])
 
+    def test_skin_pair_iterator_keeps_influence_order_for_equal_weights(self):
+        normalize = export_scene_collector._normalize_export_skin_pairs
+        pairs = zip([8, 7, 6, 5, 4, 3], [1e-8, 0.5, 0.5, 0.5, 0.5, 0.5])
+        self.assertEqual(normalize(pairs), {
+            "bone_indices": [7, 6, 5, 4],
+            "bone_weights": [0.25] * 4,
+        })
+        self.assertEqual(normalize(iter([(2, 0.0), (3, 1e-8)])), {
+            "bone_indices": [0],
+            "bone_weights": [1.0],
+        })
+
     def test_export_model_action_collects_skincluster_weights_to_pmx(self):
         """skinCluster の influence と weight を PMX bones/BDEF に書き出す。"""
         transform, _joints, _skin_cluster = self._make_skinned_triangle("pmx_skinned_tri")
         output_path = self.get_temp_filename("skinned_triangle.pmx")
 
-        result = ExportModelAction().execute(
-            ExportModelRequest(
-                file_path=output_path,
-                options={"export_format": "pmx", "target_mesh": transform},
+        with patch.object(cmds, "skinPercent", side_effect=AssertionError("expected bulk skin read")):
+            result = ExportModelAction().execute(
+                ExportModelRequest(
+                    file_path=output_path,
+                    options={"export_format": "pmx", "target_mesh": transform},
+                )
             )
-        )
 
         self.assertTrue(result.succeeded)
         pmx = _parse_pmx(output_path)

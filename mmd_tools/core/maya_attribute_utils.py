@@ -42,13 +42,6 @@ def _add_compound_attribute_with_cmds(object_name, attr_name, attr_type):
         logger.error(f"Failed to add typed attribute '{attr_name}' to '{object_name}': {e}")
 
 
-def _ensure_compound_attribute_created(object_name, attr_name, attr_type):
-    if attr_type not in {"double3", "long3", "double4"}:
-        return
-    if not cmds.attributeQuery(attr_name, node=object_name, exists=True):
-        _add_compound_attribute_with_cmds(object_name, attr_name, attr_type)
-
-
 def _set_compound_attribute_with_cmds(object_name, attr_name, attr_value, attr_type):
     cmds.setAttr(f"{object_name}.{attr_name}", *attr_value, type=attr_type)
 
@@ -70,6 +63,18 @@ def set_custom_attributes(object_name, attributes):
             "customAttr3": [0.5, 0.5, 0.5],
         })
     """
+    if not attributes:
+        return
+
+    selection = om.MSelectionList()
+    try:
+        selection.add(object_name)
+    except RuntimeError as exc:
+        raise TypeError(f"Cannot resolve a unique Maya node: {object_name}") from exc
+    if selection.length() != 1:
+        raise TypeError(f"Expected one Maya node: {object_name}")
+    depend_fn = om.MFnDependencyNode(selection.getDependNode(0))
+
     for attr_name, attr_value in attributes.items():
         attr_type = type(attr_value).__name__
         actual_attr_type = attr_type  # 実際に使用する型を保存
@@ -78,14 +83,15 @@ def set_custom_attributes(object_name, attributes):
             actual_attr_type = _infer_sequence_attribute_type(attr_value)
 
         # アトリビュートが存在しない場合は作成
-        if not cmds.attributeQuery(attr_name, node=object_name, exists=True):
+        if not depend_fn.hasAttribute(attr_name) and depend_fn.findAlias(attr_name).isNull():
             if attr_type in ["int", "float", "bool"]:
                 add_numeric_attribute(object_name, attr_name, attr_type)
             elif attr_type in ["str", "bytes"]:
                 add_typed_attribute(object_name, attr_name, attr_type)
             elif attr_type in ["list", "tuple"]:
                 add_typed_attribute(object_name, attr_name, actual_attr_type)
-                _ensure_compound_attribute_created(object_name, attr_name, actual_attr_type)
+                if actual_attr_type in {"double3", "long3", "double4"} and not depend_fn.hasAttribute(attr_name):
+                    _add_compound_attribute_with_cmds(object_name, attr_name, actual_attr_type)
 
         # 値を設定（既存・新規両方に対応）
         try:

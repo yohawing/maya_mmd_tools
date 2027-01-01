@@ -193,7 +193,8 @@ def load_texture_alpha(path):
             return None
         count = width * height * 4
         buffer = (ctypes.c_ubyte * count).from_address(image.pixels())
-        alpha = bytes(buffer[3:count:4])
+        # Slice bytes, not the ctypes array, to avoid a Python list per image.
+        alpha = bytes(buffer)[3::4]
         return alpha, width, height
     except Exception:
         return None
@@ -291,7 +292,11 @@ def classify_material(
         return MODE_OPAQUE
     # Fast path: a fully opaque texture (every texel >= threshold) is opaque
     # regardless of UV coverage.
-    if min(alpha) >= opaque_threshold:
+    if isinstance(alpha, bytes) and opaque_threshold == 255:
+        opaque = alpha.count(255) == len(alpha)
+    else:
+        opaque = min(alpha) >= opaque_threshold
+    if opaque:
         return MODE_OPAQUE
     return classify_uv_triangles(
         alpha, width, height, uv_triangles, resolution=resolution, opaque_threshold=opaque_threshold
