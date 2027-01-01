@@ -14,7 +14,7 @@ from mmd_tools.converters.vmd_light_animation import get_or_create_light
 from mmd_tools.converters.vmd_import_state import clear_existing_motion
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
-from mmd_tools.core import mmd_control_rig_builder
+from mmd_tools.control_rig import builder
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
@@ -412,7 +412,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
         self.assertNotEqual(evaluated_a, bind_matrix)
 
         observed_build_joint_matrices = []
-        real_build = mmd_control_rig_builder.build_mmd_control_rig
+        real_build = builder.build_mmd_control_rig
 
         def observe_build(*args, **kwargs):
             observed_build_joint_matrices.append(
@@ -424,7 +424,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
             ("グルーブ", 21, (0.4, 0.0, 0.0)),
             ("グルーブ", 27, (1.1, 0.0, 0.0)),
         )
-        with patch.object(mmd_control_rig_builder, "build_mmd_control_rig", side_effect=observe_build):
+        with patch.object(builder, "build_mmd_control_rig", side_effect=observe_build):
             control_converter = VmdConverter()
             control_converter.use_animation_layers = False
             self.assertTrue(
@@ -566,10 +566,10 @@ class TestCr06103SceneTransaction(MayaTestBase):
             "scene_snapshot": snapshot,
         }
         with patch(
-            "mmd_tools.core.mmd_control_rig_motion.restore_mmd_control_rig_attached",
+            "mmd_tools.control_rig.motion.restore_mmd_control_rig_attached",
             side_effect=lambda _root: events.append("rig_restore"),
         ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig",
+            "mmd_tools.control_rig.builder.remove_mmd_control_rig",
             side_effect=lambda _root: events.append("rig_remove"),
         ), patch.object(
             converter,

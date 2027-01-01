@@ -5,7 +5,7 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_motion import setup_mmd_control_rig
+from mmd_tools.control_rig.motion import setup_mmd_control_rig
 from mmd_tools.io import import_model
 from mmd_tools.model_editor import ModelEditor
 from tests.common.maya_test_base import MayaTestBase

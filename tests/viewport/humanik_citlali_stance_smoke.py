@@ -121,11 +121,11 @@ def main() -> int:
         _load_plugin()
         root = _load_model(Path(args.pmx))
         report["modelRoot"] = root
-        from mmd_tools.core.humanik_builder import resolve_scene_humanik_assignments
+        from mmd_tools.humanik.builder import resolve_scene_humanik_assignments
 
         resolved = resolve_scene_humanik_assignments(root, cmds_module=cmds)
         before_state = _transform_snapshot(resolved.assignments)
-        from mmd_tools.core.humanik_session import HumanIkSession
+        from mmd_tools.humanik.session import HumanIkSession
 
         session = HumanIkSession()
         try:

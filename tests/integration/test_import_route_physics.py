@@ -23,7 +23,7 @@ from mmd_tools.core.model_registry import (
 from mmd_tools.core.native.mmd_anim_runtime import is_native_physics_available
 from mmd_tools.core.native.mmd_anim_runtime_handles import MmdRuntimePhysicsWorld
 from mmd_tools.core.coordinate_transform import mmd_matrix_to_maya
-from mmd_tools.core.physics_bind_basis import resolve_imported_bind_world_matrix
+from mmd_tools.physics.bind_basis import resolve_imported_bind_world_matrix
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.import_route import ImportRoute, import_pmx_via_route
 from tests.common.maya_test_base import MayaTestBase

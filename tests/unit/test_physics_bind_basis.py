@@ -74,7 +74,7 @@ with _temporary_openmaya_attrs(
     MTypeId=lambda value: value,
 ):
     from mmd_tools.nodes import mmd_physics_solver_node as solver
-from mmd_tools.core import physics_bind_basis as basis
+from mmd_tools.physics import bind_basis as basis
 
 
 IDENTITY = [

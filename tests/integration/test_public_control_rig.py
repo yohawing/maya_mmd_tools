@@ -3,15 +3,15 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, read_control_joints
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.builder import inspect_mmd_control_rig, read_control_joints
+from mmd_tools.control_rig.motion import (
     bake_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig,
     setup_mmd_control_rig,
 )
-from mmd_tools.core.mmd_time_editor import clip_import_blocker, import_vmd_clip, is_time_editor_driven
-from mmd_tools.core.physics_controls import (
+from mmd_tools.time_editor import clip_import_blocker, import_vmd_clip, is_time_editor_driven
+from mmd_tools.physics.controls import (
     build_physics_controls,
     inspect_physics_controls,
     rename_group,

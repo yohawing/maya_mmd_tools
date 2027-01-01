@@ -36,12 +36,12 @@ logger = get_logger(__name__)
 
 def perform_arm_ik_action(cmds, root, side, action):
     """Switch one arm of the supplied character to IK ("ik") or FK ("fk")."""
-    from ..core import mmd_control_rig_arm_ik
+    from ..control_rig import arm_ik
 
     if action == "ik":
-        mmd_control_rig_arm_ik.enable_arm_ik(root, side, select_wrist=True, cmds_module=cmds)
+        arm_ik.enable_arm_ik(root, side, select_wrist=True, cmds_module=cmds)
     elif action == "fk":
-        mmd_control_rig_arm_ik.disable_arm_ik(root, side, match_fk=True, select_wrist=True, cmds_module=cmds)
+        arm_ik.disable_arm_ik(root, side, match_fk=True, select_wrist=True, cmds_module=cmds)
     else:
         raise ValueError(f"unknown arm action: {action}")
 
@@ -325,7 +325,7 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core.mmd_control_rig_motion import (
+            from ..control_rig.motion import (
                 restore_and_remove_mmd_control_rig,
                 restore_mmd_control_rig,
                 setup_mmd_control_rig,
@@ -370,7 +370,7 @@ class ControlRigManagerWindow(QWidget):
 
     def _sync_selected_state(self) -> None:
         """Show only actions applicable to the selected character's current rig."""
-        from ..core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from ..control_rig.builder import read_mmd_control_rig_metadata
 
         root = self.selected_model_root()
         try:
@@ -394,7 +394,7 @@ class ControlRigManagerWindow(QWidget):
         state = {"exists": False, "physics_enabled": False, "groups": []}
         try:
             if root:
-                from ..core import physics_controls
+                from ..physics import controls as physics_controls
 
                 state = physics_controls.inspect_physics_controls(root, cmds_module=self._maya_cmds())
         except Exception as exc:
@@ -444,8 +444,8 @@ class ControlRigManagerWindow(QWidget):
         if not root:
             return
         try:
-            from ..core import physics
-            physics.set_physics_enabled(root, enabled)
+            from ..physics import bodies
+            bodies.set_physics_enabled(root, enabled)
         except Exception as exc:
             logger.error("Physics toggle failed", exc_info=True)
             self._set_status("status_error", error=exc)
@@ -455,7 +455,7 @@ class ControlRigManagerWindow(QWidget):
     def _edit_secondary_group(self, root, group_id, *, visible=None, label=None) -> None:
         """Edit only the controller group's presentation metadata."""
         try:
-            from ..core import physics_controls
+            from ..physics import controls as physics_controls
 
             if visible is not None:
                 physics_controls.set_group_visibility(root, group_id, visible, cmds_module=self._maya_cmds())
@@ -471,7 +471,7 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core import physics_controls
+            from ..physics import controls as physics_controls
 
             cmds = self._maya_cmds()
             if action == "build":

@@ -10,8 +10,8 @@ from maya import cmds
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.core.vmd_data import VmdBoneFrame, VmdData, VmdMorphFrame
 from mmd_tools.core.exceptions import MMDImportException
-from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.builder import MmdControlRigBuildError
+from mmd_tools.control_rig.motion import (
     read_mmd_control_rig_metadata,
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig,

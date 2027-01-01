@@ -18,8 +18,8 @@ from .vmd_morph_mapping import morph_node_is_owned_by_root
 from .vmd_redirected_authoring_proxy import resolve_redirected_authoring_proxy
 from .vmd_rotation_time_curve import delete_vmd_rotation_time_curves_for_controls
 from .vmd_runtime_rig_helper import _ls_mmd_ccd_ik_nodes
-from ..core.mmd_control_rig_builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_control_rig_metadata
-from ..core.mmd_control_rig_motion import (
+from ..control_rig.builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_control_rig_metadata
+from ..control_rig.motion import (
     control_rig_edit_ik_enabled_plugs_for_model,
     control_rig_edit_routes_for_joints,
     control_rig_edit_translate_baselines,

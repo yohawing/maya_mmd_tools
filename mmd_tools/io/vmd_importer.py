@@ -191,7 +191,7 @@ def import_vmd_file(
             if "target_model" in options:
                 raise MMDImportException("Camera Motion must not specify target_model")
             # Same reason as the model check below: keys would be hidden by the clip.
-            from ..core.mmd_time_editor import is_time_editor_driven
+            from ..time_editor import is_time_editor_driven
             if (getattr(parser, "camera_frames", None) and options.get("import_camera_animation", True)
                     and is_time_editor_driven(None)):
                 raise MMDImportException(
@@ -203,7 +203,7 @@ def import_vmd_file(
             # Keys written under a Time Editor clip would be hidden by it (and
             # clear_existing_motion could break it). The clip import path
             # detaches the clips before calling this importer, so it passes.
-            from ..core.mmd_time_editor import is_time_editor_driven
+            from ..time_editor import is_time_editor_driven
             if is_time_editor_driven(target_model):
                 raise MMDImportException(
                     "This model is driven by Time Editor clips. Use MMD > Tools > Time Editor > Import VMD as Clip to add more motion, "

@@ -19,11 +19,11 @@ from mmd_tools.core.constants import (
 )
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_CONTROL_OWNED,
     read_mmd_control_rig_metadata,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
 from mmd_tools.converters.vmd_anim_layer import TRANSFORM_LAYER_ATTRS

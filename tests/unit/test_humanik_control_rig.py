@@ -4,7 +4,7 @@ import unittest
 from contextlib import nullcontext
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_control_rig import (
+from mmd_tools.humanik.control_rig import (
     HumanIkControlRigBakeResult,
     HumanIkControlRigTransaction,
     bake_humanik_control_rig,
@@ -14,7 +14,7 @@ from mmd_tools.core.humanik_control_rig import (
     stop_humanik_control_rig,
     unregister_control_rig_transaction,
 )
-from mmd_tools.core.humanik_transaction import HumanIkRestoreState
+from mmd_tools.humanik.transaction import HumanIkRestoreState
 
 
 class FakeCmds:
@@ -192,7 +192,7 @@ CLEAN_POST_REPORT = {
 
 def _patch_classify(*reports):
     return patch(
-        "mmd_tools.core.humanik_control_rig.collect_hik_ownership_report",
+        "mmd_tools.humanik.control_rig.collect_hik_ownership_report",
         side_effect=list(reports),
     )
 
@@ -202,7 +202,7 @@ def _patch_facts():
 
     ``begin_humanik_control_rig`` now calls the consolidated
     ``collect_hik_ownership_report`` helper (see
-    ``mmd_tools.core.humanik_constraints``) instead of calling
+    ``mmd_tools.humanik.constraints``) instead of calling
     ``collect_humanik_constraint_facts``/``classify_humanik_constraints``
     directly, so there is nothing left here to patch; ``_patch_classify``
     above covers the whole report.
@@ -237,7 +237,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
                         cmds.downstream["arm_ik"].append("utility.input")
 
                 with _patch_classify(report, {"rows": []}), patch(
-                    "mmd_tools.core.humanik_control_rig.create_humanik_control_rig", side_effect=create
+                    "mmd_tools.humanik.control_rig.create_humanik_control_rig", side_effect=create
                 ):
                     if inject_utility:
                         with self.assertRaisesRegex(RuntimeError, "post-scan found blocker in arm IK"):
@@ -263,7 +263,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             cmds.values["|hips.translateZ"] = 10.0
 
         with _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig", side_effect=create
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig", side_effect=create
         ):
             transaction = begin_humanik_control_rig("owner:rig", "Character", {"|hips"}, cmds, mel)
 
@@ -277,7 +277,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
         report = {"rows": [{"node": "physics", "classification": "physics_blocker", "writes": []}]}
 
         with _patch_facts(), _patch_classify(report), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig"
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig"
         ) as create:
             with self.assertRaisesRegex(RuntimeError, "blocked"):
                 begin_humanik_control_rig("owner:rig", "Character", {"|hips"}, cmds, mel)
@@ -321,7 +321,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             return True
 
         with _patch_classify({"rows": [safe_row, grant]}, clean_post), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             transaction = begin_humanik_control_rig(
@@ -356,7 +356,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
         }
 
         with _patch_classify({"rows": [safe_shape_without_context]}), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig"
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig"
         ) as create:
             with self.assertRaisesRegex(RuntimeError, "blocked"):
                 begin_humanik_control_rig("owner:rig", "Character", {"|hips"}, cmds, mel)
@@ -386,7 +386,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             cmds.connections["|left_foot.rotateX"] = [source]
 
         with _patch_classify({"rows": [safe_row]}, {"rows": [residual_row]}), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ), self.assertRaisesRegex(RuntimeError, "residual muted HIK writers"):
             begin_humanik_control_rig(
@@ -411,7 +411,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             transaction = begin_humanik_control_rig(
@@ -448,7 +448,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, residual_report), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             with self.assertRaisesRegex(RuntimeError, "residual muted HIK writers: ik->\\|left_foot"):
@@ -476,7 +476,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             with self.assertRaisesRegex(RuntimeError, "new DG cycles"):
@@ -498,7 +498,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             transaction = begin_humanik_control_rig(
@@ -519,7 +519,7 @@ class TestBeginHumanIkControlRig(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             transaction = begin_humanik_control_rig(
@@ -555,7 +555,7 @@ class TestStopControlRigExceptionSafety(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             return begin_humanik_control_rig("owner:rig", "Character", {"|hips"}, cmds, mel)
@@ -614,7 +614,7 @@ class TestStopControlRigExceptionSafety(unittest.TestCase):
         transaction = self._begin(cmds, mel)
 
         with patch(
-            "mmd_tools.core.humanik_control_rig._delete_control_rig",
+            "mmd_tools.humanik.control_rig._delete_control_rig",
             side_effect=RuntimeError("delete failed"),
         ) as delete:
             with self.assertRaisesRegex(RuntimeError, "deletion failed"):
@@ -628,7 +628,7 @@ class TestStopControlRigExceptionSafety(unittest.TestCase):
 
 class TestControlRigTransactionRegistry(unittest.TestCase):
     """The module-level registry ``begin_humanik_control_rig``/
-    ``stop_humanik_control_rig`` maintain, which ``humanik_control_rig_watch``
+    ``stop_humanik_control_rig`` maintain, which ``humanik.control_rig_watch``
     reads (read-only) to decide whether the plugin path already owns a
     character's Control Rig before warning about an out-of-band one."""
 
@@ -643,7 +643,7 @@ class TestControlRigTransactionRegistry(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             transaction = begin_humanik_control_rig(
@@ -663,14 +663,14 @@ class TestControlRigTransactionRegistry(unittest.TestCase):
             return True
 
         with _patch_facts(), _patch_classify(MUTE_REPORT, CLEAN_POST_REPORT), patch(
-            "mmd_tools.core.humanik_control_rig.create_humanik_control_rig",
+            "mmd_tools.humanik.control_rig.create_humanik_control_rig",
             side_effect=fake_create,
         ):
             plugin_transaction = begin_humanik_control_rig(
                 "owner:rig", "Character", {"|hips"}, cmds, mel
             )
 
-        # humanik_control_rig_watch checks this registry before warning about
+        # humanik.control_rig_watch checks this registry before warning about
         # an out-of-band Control Rig and must see the plugin path's own
         # transaction and stay silent.
         self.assertIs(get_active_control_rig_transaction("Character"), plugin_transaction)
@@ -727,7 +727,7 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
 
     def test_native_bake_uses_explicit_range_and_restores_playback_state(self):
         cmds, mel = FakeBakeCmds(), FakeBakeMel()
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"):
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"):
             result = bake_humanik_control_rig(self._transaction(), 2, 18, cmds, mel)
 
         self.assertIsInstance(result, HumanIkControlRigBakeResult)
@@ -751,7 +751,7 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
 
     def test_native_bake_restores_previous_current_character(self):
         cmds, mel = FakeBakeCmds(), FakeBakeMel(current_character="OtherCharacter")
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"):
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"):
             bake_humanik_control_rig(self._transaction(), 2, 18, cmds, mel)
 
         self.assertEqual(mel.current_character, "OtherCharacter")
@@ -766,7 +766,7 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
     def test_native_bake_failure_restores_playback_and_keeps_transaction_active(self):
         cmds, mel = FakeBakeCmds(), FakeBakeMel(fail=True)
         transaction = self._transaction()
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"):
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"):
             with self.assertRaisesRegex(RuntimeError, "native bake failed"):
                 bake_humanik_control_rig(transaction, 2, 18, cmds, mel)
 
@@ -777,7 +777,7 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
     def test_native_bake_failure_restores_previous_current_character(self):
         cmds, mel = FakeBakeCmds(), FakeBakeMel(fail=True, current_character="OtherCharacter")
         transaction = self._transaction()
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"):
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"):
             with self.assertRaisesRegex(RuntimeError, "native bake failed"):
                 bake_humanik_control_rig(transaction, 2, 18, cmds, mel)
 
@@ -794,8 +794,8 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
             return original_playback(query=query, edit=edit, **kwargs)
 
         cmds.playbackOptions = fail_playback_restore
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"), patch(
-            "mmd_tools.core.humanik_control_rig.logger.error"
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"), patch(
+            "mmd_tools.humanik.control_rig.logger.error"
         ) as log_error:
             with self.assertRaisesRegex(RuntimeError, "native bake failed"):
                 bake_humanik_control_rig(self._transaction(), 2, 18, cmds, mel)
@@ -813,8 +813,8 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
             return original_playback(query=query, edit=edit, **kwargs)
 
         cmds.playbackOptions = fail_playback_restore
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"), patch(
-            "mmd_tools.core.humanik_control_rig.logger.error"
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"), patch(
+            "mmd_tools.humanik.control_rig.logger.error"
         ) as log_error:
             result = bake_humanik_control_rig(self._transaction(), 2, 18, cmds, mel)
 
@@ -824,7 +824,7 @@ class TestBakeHumanIkControlRig(unittest.TestCase):
 
     def test_native_bake_with_no_previous_current_character_restores_empty_selection(self):
         cmds, mel = FakeBakeCmds(), FakeBakeMel(current_character="")
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded"):
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded"):
             bake_humanik_control_rig(self._transaction(), 2, 18, cmds, mel)
 
         self.assertEqual(mel.current_character, "")

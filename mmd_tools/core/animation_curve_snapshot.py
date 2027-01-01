@@ -8,7 +8,7 @@ import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
+from mmd_tools.control_rig.builder import MmdControlRigBuildError
 
 _LOGGER = get_logger(__name__)
 

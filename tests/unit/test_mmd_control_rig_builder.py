@@ -4,7 +4,7 @@ import copy
 import json
 import unittest
 
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_ATTACHED,
     CONTROL_RIG_CONTROL_OWNED,
     CONTROL_RIG_EDIT,

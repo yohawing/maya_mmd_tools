@@ -28,7 +28,7 @@ from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
-from ..core.mmd_control_rig_motion import release_mmd_control_rig_motion, setup_mmd_control_rig
+from ..control_rig.motion import release_mmd_control_rig_motion, setup_mmd_control_rig
 from .vmd_append_decomposition import (
     collect_append_info,
     decompose_append_own_rotation,
@@ -192,12 +192,12 @@ except Exception:
 # ``HumanIkImportLock.blocked`` value -> ``MMDImportException.reason_code`` for
 # ``VmdConverter._enforce_humanik_import_gate``. Deliberately duplicated as
 # plain string literals (not imported) instead of importing
-# ``mmd_tools.core.humanik_session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
+# ``mmd_tools.humanik.session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
 # ``REASON_IMPORT_BLOCKED_CONTROL_RIG`` directly -- that module pulls in the
 # full HumanIK frontend session stack, which would turn a lazy, defensive
 # import (see ``_enforce_humanik_import_gate``'s "never hard-depends on
 # HumanIK" contract) into a much heavier one. The string values must stay in
-# sync with ``humanik_session.py``'s constants; keep them equal in the same
+# sync with ``humanik/session.py``'s constants; keep them equal in the same
 # change if either side is renamed.
 _IMPORT_LOCK_REASON_CODE_BY_BLOCKED = {
     "target_preview": "import_blocked_target_preview",
@@ -1209,7 +1209,7 @@ class VmdConverter:
         model is a HumanIK TARGET preview or has an active Control Rig.
 
         Detection is scene-fact based (see
-        ``mmd_tools.core.humanik_retarget.describe_humanik_import_lock``), not
+        ``mmd_tools.humanik.retarget.describe_humanik_import_lock``), not
         session based, and the HumanIK module is imported lazily/defensively
         here so VMD import never hard-depends on HumanIK MEL availability: a
         missing plugin, missing MEL, or any detection failure allows the
@@ -1223,7 +1223,7 @@ class VmdConverter:
         ``Restore MMD Rig`` in the editor.
         The raised exception also carries a ``reason_code`` attribute
         (``_IMPORT_LOCK_REASON_CODE_BY_BLOCKED``) mirroring
-        ``humanik_session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
+        ``humanik.session.REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
         ``REASON_IMPORT_BLOCKED_CONTROL_RIG`` so a caller can classify the
         failure without parsing the message string.
 
@@ -1236,7 +1236,7 @@ class VmdConverter:
                 ``reason_code`` attribute (see above).
         """
         try:
-            from ..core.humanik_retarget import describe_humanik_import_lock
+            from ..humanik.retarget import describe_humanik_import_lock
         except Exception:
             self.logger.debug("HumanIK import gate module unavailable; allowing import", exc_info=True)
             return
@@ -1262,8 +1262,8 @@ class VmdConverter:
     def _resolve_mmd_control_rig_ik_controls(target_model: str) -> Dict[str, str]:
         """Resolve VMD IK names to owned ``control.ikEnabled`` nodes."""
         from ..core.constants import ATTR_MMD_BONE_NAME
-        from ..core.mmd_control_rig_analyzer import INPUT_IK_CONTROLLER
-        from ..core.mmd_control_rig_builder import (
+        from ..control_rig.analyzer import INPUT_IK_CONTROLLER
+        from ..control_rig.builder import (
             MmdControlRigBuildError,
             read_mmd_control_rig_metadata,
             resolve_mmd_control_rig_binding_ik_solvers,
@@ -1660,13 +1660,13 @@ class VmdConverter:
         builder/enter APIs own their graph transactions; a newly-created rig
         is removed if entering EDIT fails.
         """
-        from ..core.mmd_control_rig_analyzer import analyze_mmd_control_rig
-        from ..core.mmd_control_rig_anim_layers import (
+        from ..control_rig.analyzer import analyze_mmd_control_rig
+        from ..control_rig.anim_layers import (
             MmdControlRigAnimLayerError,
             capture_mmd_control_rig_anim_layers,
         )
         from ..core.constants import ATTR_MMD_CONTROL_RIG_JSON
-        from ..core.mmd_control_rig_builder import (
+        from ..control_rig.builder import (
             CONTROL_RIG_ATTACHED,
             CONTROL_RIG_BAKED,
             CONTROL_RIG_CONTROL_OWNED,
@@ -1679,7 +1679,7 @@ class VmdConverter:
             read_mmd_control_rig_metadata,
             remove_mmd_control_rig,
         )
-        from ..core.mmd_control_rig_motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
+        from ..control_rig.motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
 
         def fail(code, message, detail=None):
             diagnostic = {"code": code, "severity": "error", "message": message}
@@ -1830,7 +1830,7 @@ class VmdConverter:
             """
             if vmd_data is None or not getattr(vmd_data, "bone_frames", None):
                 return
-            from ..core.mmd_control_rig_motion import control_rig_edit_routes_for_joints
+            from ..control_rig.motion import control_rig_edit_routes_for_joints
 
             routes = control_rig_edit_routes_for_joints(self.bone_name_mapping.values())
             try:
@@ -2463,8 +2463,8 @@ class VmdConverter:
         if not transaction:
             return None
         from ..core.constants import ATTR_MMD_CONTROL_RIG_JSON
-        from ..core.mmd_control_rig_builder import remove_mmd_control_rig
-        from ..core.mmd_control_rig_motion import restore_mmd_control_rig_attached
+        from ..control_rig.builder import remove_mmd_control_rig
+        from ..control_rig.motion import restore_mmd_control_rig_attached
 
         root = transaction["root"]
         errors = []
@@ -2975,11 +2975,11 @@ class VmdConverter:
         else:
             if target_model:
                 try:
-                    from mmd_tools.core.physics_dag_descriptor import (
+                    from mmd_tools.physics.dag_descriptor import (
                         build_descriptors_from_dag,
                     )
 
-                    from mmd_tools.core.physics_solver import (
+                    from mmd_tools.physics.solver import (
                         _collect_bone_joints,
                     )
 

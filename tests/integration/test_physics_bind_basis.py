@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import maya.api.OpenMaya as om
 from maya import cmds
 
-from mmd_tools.core import physics_bind_basis as basis
+from mmd_tools.physics import bind_basis as basis
 from mmd_tools.nodes.mmd_physics_solver_node import MmdPhysicsSolverNode as MayaBindSolverNode
 from tests.common.maya_test_base import MayaTestBase
 

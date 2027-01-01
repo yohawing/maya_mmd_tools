@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
-from mmd_tools.core.physics_form_validation import (
+from mmd_tools.physics.form_validation import (
     PhysicsFormValidationError,
     parse_joint_form,
     parse_rigid_body_form,

@@ -65,19 +65,19 @@ import maya.cmds as cmds
 import maya.mel as mel
 import maya.standalone
 
-from mmd_tools.core.humanik_bake import bake_humanik_target_preview
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.bake import bake_humanik_target_preview
+from mmd_tools.humanik.builder import (
     create_humanik_definition,
     get_humanik_finger_solving_property_node,
     lock_humanik_definition,
     resolve_scene_humanik_assignments,
 )
-from mmd_tools.core.humanik_constraints import (
+from mmd_tools.humanik.constraints import (
     classify_humanik_constraints,
     collect_humanik_constraint_facts,
 )
-from mmd_tools.core.humanik_retarget import collect_humanik_incoming_writer_census
-from mmd_tools.core.humanik_preview import BLOCKING_CLASSIFICATIONS, begin_humanik_target_preview
+from mmd_tools.humanik.retarget import collect_humanik_incoming_writer_census
+from mmd_tools.humanik.preview import BLOCKING_CLASSIFICATIONS, begin_humanik_target_preview
 
 
 FRAME_START = 0

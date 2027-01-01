@@ -13,18 +13,18 @@ from ...core.constants import (
     ATTR_MMD_DISPLAY_FRAMES_JSON,
 )
 from ...core.display_frame_resolver import PickerGroup, resolve_display_frames
-from ...core.leg_ik import LegIkSwitches, resolve_leg_ik_switches, set_leg_ik_enabled
+from ...pose.leg_ik import LegIkSwitches, resolve_leg_ik_switches, set_leg_ik_enabled
 from ...core.logger import get_logger
 from ...core.mmd_bone_names import normalize_mmd_bone_name
 from ...core.name_display import morph_name_fallback, preferred_pmx_display_name
-from ...core.mmd_control_rig_builder import inspect_mmd_control_rig
+from ...control_rig.builder import inspect_mmd_control_rig
 from ...core.morph_metadata_reader import (
     CategorizedMorphs,
     MorphInfo,
     categorize_morphs,
 )
 from ...core.morph_weights import read_morph_infos, resolve_morph_weights
-from ...core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
+from ...pose.actions import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
 from ...core.visibility_state import (
     VisibilityState,
     get_visibility_state,
@@ -525,8 +525,8 @@ class AnimationPresenter:
         self._set_status("ik_enabled" if enable else "ik_disabled", side=side_label)
 
     def _bake_state(self, root):
-        from ...core import physics_controls
-        from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from ...physics import controls as physics_controls
+        from ...control_rig.builder import read_mmd_control_rig_metadata
 
         cmds = self.maya_adapter._cmds
         try:
@@ -539,7 +539,7 @@ class AnimationPresenter:
         except Exception:
             logger.warning("Cannot inspect physics for %s", root, exc_info=True)
             physics = {}
-        from ...core.mmd_control_rig_leg_bake import leg_bake_sides
+        from ...control_rig.leg_bake import leg_bake_sides
 
         arms = _arm_ik_states_from_metadata(metadata)
         available = {}
@@ -554,9 +554,9 @@ class AnimationPresenter:
     def on_bake_clicked(self):
         from ..rig_bake_dialog import ask_bake_options
         from ..control_rig_manager import ControlRigManagerWindow
-        from ...core import physics_controls
-        from ...core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
-        from ...core.mmd_control_rig_range import bake_limbs, bake_rig_range
+        from ...physics import controls as physics_controls
+        from ...control_rig.arm_bake import ArmBakeKeyConflict
+        from ...control_rig.range_bake import bake_limbs, bake_rig_range
 
         cmds = self.maya_adapter._cmds
         root = self.app_state.current_model_root
@@ -1042,7 +1042,7 @@ class AnimationPresenter:
             # Readable metadata can identify controls, but cannot establish
             # their group or its visibility after a failed topology inspection.
             try:
-                from ...core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+                from ...control_rig.builder import read_mmd_control_rig_metadata
 
                 metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds_module)
             except Exception:
@@ -1128,7 +1128,7 @@ class AnimationPresenter:
             if cmds is None:
                 from maya import cmds
 
-            from ...core.mmd_control_rig_builder import (
+            from ...control_rig.builder import (
                 read_mmd_control_rig_metadata,
                 resolve_mmd_control_rig_binding_joint,
             )
@@ -1371,7 +1371,7 @@ class AnimationPresenter:
             return _UNKNOWN_LEG_IK
 
     def _read_ik_metadata(self, root: str):
-        from ...core.mmd_control_rig_builder import (
+        from ...control_rig.builder import (
             read_mmd_control_rig_metadata,
             read_mmd_control_rig_metadata_json,
         )

@@ -7,13 +7,13 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from mmd_tools.core import mmd_control_rig_arm_ik as arm
-from mmd_tools.core import mmd_control_rig_builder as builder
-from mmd_tools.core import mmd_control_rig_leg_bake as leg
-from mmd_tools.core import mmd_control_rig_motion as motion
-from mmd_tools.core import mmd_control_rig_range as rig_range
-from mmd_tools.core import mmd_time_editor
-from mmd_tools.core import physics_controls as secondary
+from mmd_tools.control_rig import arm_ik as arm
+from mmd_tools.control_rig import builder
+from mmd_tools.control_rig import leg_bake as leg
+from mmd_tools.control_rig import motion
+from mmd_tools.control_rig import range_bake as rig_range
+from mmd_tools import time_editor
+from mmd_tools.physics import controls as secondary
 from mmd_tools.ui.translations import UITranslator
 
 ROOT = "|model"
@@ -56,7 +56,7 @@ class TestControlRigRefusalMessages(TestCase):
             ("EDIT", True, (1, 1), invalid, "bake_control_state", "MMD"),
             ("ATTACHED", False, (1, 1), invalid, "bake_mmd_state", "編集"),
         ):
-            with self.subTest(span=span, state=state), patch.object(mmd_time_editor, "is_time_editor_driven",
+            with self.subTest(span=span, state=state), patch.object(time_editor, "is_time_editor_driven",
                                                                   return_value=False), patch.object(
                 rig_range, "read_mmd_control_rig_metadata", return_value={"state": state}
             ):
@@ -109,16 +109,16 @@ class TestControlRigRefusalMessages(TestCase):
         metadata = dict(state="EDIT", owner="CONTROL_OWNED",
                         controls={"right_" + role: role for role in ("leg", "knee", "foot_ik", "toe_ik")})
         self.cmds.getAttr.side_effect = lambda plug: plug == "toe_ik.ikEnabled"
-        with patch("mmd_tools.core.mmd_control_rig_arm_bake.read_mmd_control_rig_metadata", return_value=metadata):
+        with patch("mmd_tools.control_rig.arm_bake.read_mmd_control_rig_metadata", return_value=metadata):
             with self.assertRaises(builder.MmdControlRigBuildError) as caught:
                 leg.bake_leg_fk_to_ik(ROOT, "right", frame_range=(1, 5), cmds_module=self.cmds)
         self.assert_refusal(caught, builder.MmdControlRigBuildError,
                             "Leg and toe must both be in the source mode before baking", "leg_bake_source_mode", "脚", "つま先")
 
     def test_time_editor_blocks_restore(self):
-        with patch.object(mmd_time_editor, "is_time_editor_driven", return_value=True):
+        with patch.object(time_editor, "is_time_editor_driven", return_value=True):
             with self.assertRaises(ValueError) as caught:
-                mmd_time_editor.require_direct_rig_edit(ROOT)
+                time_editor.require_direct_rig_edit(ROOT)
         self.assert_refusal(caught, ValueError, "This model is driven by Time Editor clips. "
                             "Remove its clips in the Time Editor first, then try again", "rig_time_editor", "クリップ", "削除")
 

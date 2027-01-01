@@ -5,10 +5,10 @@ from types import SimpleNamespace
 from maya import cmds
 
 from mmd_tools.converters.vmd_converter import VmdConverter
-from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.control_rig.arm_bake import ArmBakeKeyConflict
+from mmd_tools.control_rig.builder import build_mmd_control_rig, read_mmd_control_rig_metadata
+from mmd_tools.control_rig.leg_bake import bake_leg_fk_to_ik, bake_leg_ik_to_fk
+from mmd_tools.control_rig.motion import activate_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_pose_layers import curve_snapshot

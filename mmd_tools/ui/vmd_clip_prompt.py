@@ -3,7 +3,7 @@ from pathlib import Path
 
 from maya import cmds
 
-from ..core import mmd_time_editor as editor
+from .. import time_editor as editor
 from ..core.vmd_data import VmdData
 from ..scene import SceneModels
 from .presenters.list_presenter_helpers import tr_message as tr

@@ -44,10 +44,10 @@ def probe(config_path, phase):
               "cases": [], "messages": [], "errors": [],
               "scope": "Animator input and pose behavior; not a rendering gate",
               "source_sha256": {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-                                for path in ("mmd_tools/core/pose.py",
-                                             "mmd_tools/core/pose_authoring.py",
+                                for path in ("mmd_tools/pose/actions.py",
+                                             "mmd_tools/pose/authoring.py",
                                              "mmd_tools/core/native_layer_routes.py",
-                                             "mmd_tools/core/mmd_control_rig_analyzer.py",
+                                             "mmd_tools/control_rig/analyzer.py",
                                              "mmd_tools/converters/rig_converter.py",
                                              "mmd_tools/ui/presenters/animation_presenter.py")}}
 

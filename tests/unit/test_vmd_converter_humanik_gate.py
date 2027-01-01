@@ -11,7 +11,7 @@ from contextlib import ExitStack
 from unittest.mock import patch
 
 from mmd_tools.core.exceptions import MMDImportException
-from mmd_tools.core.humanik_retarget import HumanIkImportLock
+from mmd_tools.humanik.retarget import HumanIkImportLock
 from mmd_tools.converters.vmd_converter import VmdConverter
 
 
@@ -33,7 +33,7 @@ class TestEnforceHumanIkImportGate(unittest.TestCase):
         self.converter = VmdConverter()
 
     @patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=HumanIkImportLock(blocked=None, character=None),
     )
     def test_unblocked_lock_allows_import(self, describe):
@@ -41,7 +41,7 @@ class TestEnforceHumanIkImportGate(unittest.TestCase):
         describe.assert_called_once_with("|model")
 
     @patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=HumanIkImportLock(blocked="target_preview", character="Character1", input_source="Source"),
     )
     def test_target_preview_lock_raises_with_restore_message(self, describe):
@@ -56,7 +56,7 @@ class TestEnforceHumanIkImportGate(unittest.TestCase):
         self.assertEqual(ctx.exception.reason_code, "import_blocked_target_preview")
 
     @patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=HumanIkImportLock(blocked="control_rig", character="Character1", has_control_rig=True),
     )
     def test_control_rig_lock_raises_with_restore_message(self, describe):
@@ -70,7 +70,7 @@ class TestEnforceHumanIkImportGate(unittest.TestCase):
         self.assertEqual(ctx.exception.reason_code, "import_blocked_control_rig")
 
     @patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         side_effect=RuntimeError("detection blew up"),
     )
     def test_detection_failure_allows_import(self, describe):
@@ -79,7 +79,7 @@ class TestEnforceHumanIkImportGate(unittest.TestCase):
         self.converter._enforce_humanik_import_gate("|model")
 
     def test_missing_humanik_module_allows_import(self):
-        with patch.dict("sys.modules", {"mmd_tools.core.humanik_retarget": None}):
+        with patch.dict("sys.modules", {"mmd_tools.humanik.retarget": None}):
             self.converter._enforce_humanik_import_gate("|model")
 
 
@@ -90,7 +90,7 @@ class TestConvertGatesBeforeMutation(unittest.TestCase):
         self.converter = VmdConverter()
 
     @patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=HumanIkImportLock(blocked="target_preview", character="Character1", input_source="Source"),
     )
     def test_blocked_target_raises_before_any_mutating_call(self, describe):
@@ -119,7 +119,7 @@ class TestConvertGatesBeforeMutation(unittest.TestCase):
         convert_bone.assert_not_called()
 
     @patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=HumanIkImportLock(blocked=None, character=None),
     )
     def test_unblocked_proceeds_to_mutation_path(self, describe):

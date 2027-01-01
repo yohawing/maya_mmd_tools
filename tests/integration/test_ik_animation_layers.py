@@ -82,7 +82,7 @@ def ownership(root):
     """Compare canonical model joints, not collector aliases or blend nodes."""
     from mmd_tools.converters.vmd_ik_passthrough import collect_mmd_ik_passthrough_info
     from mmd_tools.converters.vmd_legacy_bone_routes import collect_ik_link_joints
-    from mmd_tools.core.mmd_control_rig_analyzer import analyze_mmd_control_rig
+    from mmd_tools.control_rig.analyzer import analyze_mmd_control_rig
 
     joints = cmds.listRelatives(root, allDescendents=True, type="joint", fullPath=True) or []
     passthrough = collect_mmd_ik_passthrough_info()
@@ -223,7 +223,7 @@ class TestIkAnimationLayers(MayaTestBase):
 
     def test_control_rig_second_motion_keeps_first_interpolation(self):
         """A stacked motion must not delete the time curves of the first one."""
-        from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
 
         root = self._load_rig_scene(create_rig=True)
         first_curves = set(cmds.ls(cmds.ls(type="animCurveTT"), uuid=True))
@@ -249,7 +249,7 @@ class TestIkAnimationLayers(MayaTestBase):
 
         # Deleting a layer also deletes its time curves; that must not block
         # the next motion or the removal of the rig.
-        from mmd_tools.core.mmd_control_rig_motion import restore_and_remove_mmd_control_rig
+        from mmd_tools.control_rig.motion import restore_and_remove_mmd_control_rig
 
         cmds.delete(layer)
         self._stack_motion(root)
@@ -260,8 +260,8 @@ class TestIkAnimationLayers(MayaTestBase):
         """A motion stacked on the controls must not trap the rig in EDIT."""
         from unittest.mock import patch
 
-        from mmd_tools.core import mmd_control_rig_motion as motion
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig import motion
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
 
         root = self._load_rig_scene(create_rig=False)
         original = samples(root)
@@ -371,7 +371,7 @@ class TestIkAnimationLayers(MayaTestBase):
         cmds.connectAttr(writer + ".output1D", blend + ".inputBX", force=True)
         with self.assertRaises(NativeLayerRouteError):
             resolve_joint_input_source(joint, "rotate", cmds_module=cmds)
-        from mmd_tools.core.mmd_control_rig_analyzer import analyze_mmd_control_rig
+        from mmd_tools.control_rig.analyzer import analyze_mmd_control_rig
 
         binding = next(bone for bone in analyze_mmd_control_rig(root).bones if bone.joint == joint)
         self.assertEqual(binding.input_kind, "unsupported")

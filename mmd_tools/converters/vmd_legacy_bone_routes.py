@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 import maya.cmds as cmds
 
 from ..core.maya_identity import unique_long_name
-from ..core.mmd_control_rig_motion import (
+from ..control_rig.motion import (
     control_rig_edit_authoring_bases_for_joints,
     control_rig_edit_routes_for_joints,
     control_rig_edit_translate_baselines,
@@ -16,7 +16,7 @@ from ..core.mmd_control_rig_motion import (
 )
 from ..core.native_layer_routes import source_joint_destinations
 from ..core.model_registry import get_model_registry
-from ..core.physics_controls import secondary_control_input_route
+from ..physics.controls import secondary_control_input_route
 from .bone_morph_runtime import resolve_owned_bone_morph_base_routes
 from .vmd_runtime_rig_helper import _ls_mmd_ccd_ik_nodes
 

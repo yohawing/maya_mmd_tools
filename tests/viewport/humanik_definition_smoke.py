@@ -16,7 +16,7 @@ import maya.cmds as cmds
 import maya.standalone
 
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME
-from mmd_tools.core.humanik_builder import create_humanik_definition_from_scene, resolve_scene_humanik_assignments
+from mmd_tools.humanik.builder import create_humanik_definition_from_scene, resolve_scene_humanik_assignments
 
 
 def _parse_args() -> argparse.Namespace:

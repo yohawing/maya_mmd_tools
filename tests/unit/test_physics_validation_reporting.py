@@ -10,7 +10,7 @@ install_headless_ui_stubs()
 
 from maya import cmds  # noqa: E402
 
-from mmd_tools.core.physics_form_validation import PhysicsFormValidationError  # noqa: E402
+from mmd_tools.physics.form_validation import PhysicsFormValidationError  # noqa: E402
 from mmd_tools.ui.presenters.physics_presenter import PhysicsPresenter, UITranslator  # noqa: E402
 
 

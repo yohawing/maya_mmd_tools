@@ -3,16 +3,16 @@
 import unittest
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_mmd_control_rig import (
+from mmd_tools.humanik.mmd_control_rig import (
     HumanIkMmdControlRigInterop,
     inspect_humanik_mmd_control_rig_interop,
     require_humanik_mmd_control_rig_interop,
 )
-from mmd_tools.core.humanik_control_rig import (
+from mmd_tools.humanik.control_rig import (
     HumanIkControlRigTransaction,
     begin_humanik_control_rig,
 )
-from mmd_tools.core.humanik_transaction import HumanIkRestoreState
+from mmd_tools.humanik.transaction import HumanIkRestoreState
 
 
 class _Cmds:
@@ -32,7 +32,7 @@ class _Cmds:
 class TestHumanIkMmdControlRigInterop(unittest.TestCase):
     def test_missing_native_rig_is_allowed_without_a_lease(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=None,
         ):
             report = inspect_humanik_mmd_control_rig_interop("|model", cmds_module=_Cmds())
@@ -44,7 +44,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_attached_mmd_owned_is_the_only_overlay_lease(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={
                 "state": "ATTACHED",
                 "owner": "MMD_OWNED",
@@ -59,7 +59,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_edit_control_owned_blocks_humanik_before_mutation(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={
                 "state": "EDIT",
                 "owner": "CONTROL_OWNED",
@@ -76,7 +76,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_baked_mmd_owned_still_blocks_overlay(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={
                 "state": "BAKED",
                 "owner": "MMD_OWNED",
@@ -90,7 +90,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_metadata_read_failure_is_fail_closed_for_an_injected_scene(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("stale UUID"),
         ):
             report = inspect_humanik_mmd_control_rig_interop("|model", cmds_module=_Cmds())
@@ -161,7 +161,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
             "|model", True, False, "EDIT", "CONTROL_OWNED", "native_control_rig_owned",
             True, None, "model-uuid"
         ).to_dict()
-        with patch("mmd_tools.core.humanik_control_rig.ensure_humanik_mel_loaded") as ensure:
+        with patch("mmd_tools.humanik.control_rig.ensure_humanik_mel_loaded") as ensure:
             with self.assertRaisesRegex(RuntimeError, "ownership contract"):
                 begin_humanik_control_rig(
                     "owner:rig",

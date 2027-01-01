@@ -21,7 +21,7 @@ from mmd_tools.ui.tabs.animation_tab import AnimationTab  # noqa: E402
 
 
 _PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
-_CORE = _PROJECT_ROOT / "mmd_tools" / "core"
+_CONTROL_RIG = _PROJECT_ROOT / "mmd_tools" / "control_rig"
 _ANIMATION_PRESENTER = (
     _PROJECT_ROOT / "mmd_tools" / "ui" / "presenters" / "animation_presenter.py"
 )
@@ -234,12 +234,12 @@ class MmdControlRigReleaseIsolationTest(unittest.TestCase):
     def test_control_rig_modules_hold_no_process_owned_transaction_state(self):
         """Scene new/open cannot strand a transaction that lives in metadata."""
         for name in (
-            "mmd_control_rig_motion",
-            "mmd_control_rig_builder",
-            "mmd_control_rig_analyzer",
+            "motion",
+            "builder",
+            "analyzer",
         ):
             with self.subTest(module=name):
-                tree = ast.parse((_CORE / f"{name}.py").read_text(encoding="utf-8"))
+                tree = ast.parse((_CONTROL_RIG / f"{name}.py").read_text(encoding="utf-8"))
 
                 rebinds = [
                     node for node in ast.walk(tree) if isinstance(node, ast.Global)

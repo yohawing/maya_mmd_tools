@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_constraints import (
+from mmd_tools.humanik.constraints import (
     HumanIkConstraintFacts,
     classify_humanik_constraints,
     collect_hik_ownership_report,
@@ -24,7 +24,7 @@ class TestHumanIkConstraints(unittest.TestCase):
 
         for outputs in ([], ["utility.input"]):
             with self.subTest(outputs=outputs), patch(
-                "mmd_tools.core.humanik_constraints._connected_joint_plugs",
+                "mmd_tools.humanik.constraints._connected_joint_plugs",
                 side_effect=[{"|head.rotate"}, set()],
             ):
                 facts = collect_humanik_constraint_facts(Cmds(), node_types=("mmdCcdIk",))
@@ -118,7 +118,7 @@ class TestHumanIkConstraints(unittest.TestCase):
         ]
 
         with patch(
-            "mmd_tools.core.humanik_constraints.collect_humanik_constraint_facts",
+            "mmd_tools.humanik.constraints.collect_humanik_constraint_facts",
             return_value=facts,
         ):
             report = collect_hik_ownership_report(
@@ -141,7 +141,7 @@ class TestHumanIkConstraints(unittest.TestCase):
         )
 
         with patch(
-            "mmd_tools.core.humanik_constraints.collect_humanik_constraint_facts",
+            "mmd_tools.humanik.constraints.collect_humanik_constraint_facts",
             return_value=[fact],
         ):
             report = collect_hik_ownership_report(

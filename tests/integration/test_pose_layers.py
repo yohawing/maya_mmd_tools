@@ -6,7 +6,7 @@ from unittest import mock
 
 from maya import cmds
 
-from mmd_tools.core.pose import copy_pose, paste_pose
+from mmd_tools.pose.actions import copy_pose, paste_pose
 from tests.common.maya_test_base import MayaTestBase
 
 
@@ -34,17 +34,17 @@ def create_pose_case(kind, mode):
         plugs = [joint + "." + attr + axis for attr in ("translate", "rotate") for axis in "XYZ"]
         source = (1, 2, 3, 10, 20, 30)
     else:
-        from mmd_tools.core.mmd_control_rig_analyzer import analyze_mmd_control_rig
+        from mmd_tools.control_rig.analyzer import analyze_mmd_control_rig
         from mmd_tools.io.mmd_importer import import_mmd_file
 
         root = import_mmd_file(str(ROOT / "tests/data/mmt_test_model.pmx"), options={
             "setup_rig": True, "setup_bone_orientation": True, "import_physics": False,
         })
         if kind.startswith("control_"):
-            from mmd_tools.core.mmd_control_rig_builder import (
+            from mmd_tools.control_rig.builder import (
                 build_mmd_control_rig, read_mmd_control_rig_metadata, resolve_mmd_control_rig_binding_joint,
             )
-            from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+            from mmd_tools.control_rig.motion import activate_mmd_control_rig
 
             build_mmd_control_rig(root)
             activate_mmd_control_rig(root)
