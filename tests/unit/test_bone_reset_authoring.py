@@ -244,24 +244,25 @@ def test_reset_uses_one_structural_transaction_and_one_rebase():
     assert backend.events == ["begin:bones", "rebase", "model", "bones", "commit"]
 
 
-def test_reset_that_renumbers_a_bone_morph_writes_the_whole_model():
+@pytest.mark.parametrize("references_bone", [True, False])
+def test_renumbering_writes_the_whole_model_only_when_a_morph_changes(references_bone):
+    bones = tuple(MmdBoneSpec(name, index=index, maya_node=name) for index, name in enumerate(("a", "b", "c")))
+    offsets = ({"bone_index": 0 if references_bone else 2, "translation": [0.0] * 3, "rotation": [0.0, 0.0, 0.0, 1.0]},)
     spec = replace(
         _spec(),
-        morphs=(
-            MmdMorphSpec(
-                "Morph", index=0, morph_type="bone", maya_node="morph",
-                offsets=({"bone_index": 0, "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]},),
-            ),
-        ),
+        bones=bones,
+        morphs=(MmdMorphSpec("Morph", index=0, morph_type="bone", maya_node="morph", offsets=offsets),),
     )
     backend = _Backend(spec)
-    coordinator = _coordinator(backend, _Bones(backend))
-    plan = coordinator.plan_bone_reset("|root")
-    moved = replace(plan.target_spec.morphs[0], name="Renumbered")
-    coordinator.reset_bones(
-        "|root", replace(plan, target_spec=replace(plan.target_spec, morphs=(moved,)))
-    )
-    assert backend.events == ["begin", "rebase", "model", "bones", "materials", "morphs", "commit"]
+    plan = make_bone_reset_plan(spec, bones, requested_order=("b", "a", "c"))
+    assert [bone.maya_node for bone in plan.target_spec.bones] == ["b", "a", "c"]
+    assert plan.target_spec.morphs[0].offsets[0]["bone_index"] == (1 if references_bone else 2)
+
+    _coordinator(backend, _Bones(backend)).reset_bones("|root", plan)
+
+    assert ("morphs" in backend.events) is references_bone
+    assert ("materials" in backend.events) is references_bone
+    assert backend.events[0] == ("begin" if references_bone else "begin:bones")
 
 
 def test_reset_rejects_stale_plan_without_opening_transaction():

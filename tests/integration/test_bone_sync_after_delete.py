@@ -6,6 +6,7 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
+from mmd_tools.core.model_spec import MmdMorphSpec
 from mmd_tools.io.mmd_importer import import_mmd_file
 from tests.common.maya_test_base import MayaTestBase
 
@@ -116,3 +117,36 @@ class TestBoneSyncAfterDelete(MayaTestBase):
             [bone.name for bone in plan.target_spec.bones],
             [bone.name for bone in self.spec.bones],
         )
+
+    def _add_bone_morph(self, bone):
+        morph = self.coordinator.create_morph(self.root, MmdMorphSpec("late", morph_type="bone", panel=3))
+        offset = {"bone_index": bone.index, "translation": [1.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}
+        self.coordinator.replace_morph_offsets(self.root, morph.index, (offset,))
+        return f"{morph.maya_node}.mmd_bone_morph_offsets_json"
+
+    def test_sync_leaves_morphs_alone_when_their_bones_keep_their_numbers(self):
+        attr = self._add_bone_morph(self.spec.bones[0])
+        text = json.dumps(json.loads(cmds.getAttr(attr)), indent=1)
+        cmds.setAttr(attr, text, type="string")
+        cmds.move(1.0, 0.0, 0.0, self.spec.bones[-1].maya_node, relative=True)
+
+        plan = self.coordinator.plan_bone_reset(self.root)
+        self.assertEqual(plan.blockers, ())
+        self.assertGreater(plan.diff["rest_updated"], 0)
+        self.coordinator.reset_bones(self.root, plan)
+
+        self.assertEqual(cmds.getAttr(attr), text)
+
+    def test_morph_added_after_the_plan_follows_its_renumbered_bone(self):
+        first, second, *rest = self.spec.bones
+        rows = tuple(bone.maya_node for bone in (second, first, *rest))
+        plan = self.coordinator.plan_bone_reset(self.root, requested_order=rows)
+        self.assertEqual(plan.blockers, ())
+        attr = self._add_bone_morph(first)
+
+        self.coordinator.reset_bones(self.root, plan)
+
+        synced = self.coordinator.read_spec(self.root)
+        index = json.loads(cmds.getAttr(attr))[0]["bone_index"]
+        self.assertNotEqual(index, first.index)
+        self.assertEqual({bone.index: bone.name for bone in synced.bones}[index], first.name)

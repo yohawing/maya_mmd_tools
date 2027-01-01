@@ -1406,7 +1406,11 @@ class ModelEditor:
         plan: BoneResetPlan | None = None,
         requested_order: Sequence[str] | None = None,
     ) -> MmdModelSpec:
-        """Apply one complete add/remove/rest/reindex transaction atomically."""
+        """Apply one complete add/remove/rest/reindex transaction atomically.
+
+        When the plan changes no material or morph, those two sections are not
+        read again, and the returned spec holds them as they were planned.
+        """
         if plan is None:
             plan = self.plan_bone_reset(model_root, requested_order=requested_order)
         if not isinstance(plan, BoneResetPlan) or not plan.is_valid or plan.target_spec is None:
