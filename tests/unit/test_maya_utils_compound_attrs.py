@@ -14,6 +14,7 @@ class TestMayaUtilsCompoundAttrs(unittest.TestCase):
         self.original_om = maya_attribute_utils.om
         self.cmds = MagicMock(name="cmds")
         self.om = MagicMock(name="om")
+        self.om.MSelectionList.return_value.length.return_value = 1
         maya_attribute_utils.cmds = self.cmds
         maya_attribute_utils.om = self.om
 
@@ -66,7 +67,8 @@ class TestMayaUtilsCompoundAttrs(unittest.TestCase):
         logger_error.assert_not_called()
 
     def test_set_custom_attributes_falls_back_to_cmds_add_attr_for_double3_creation(self):
-        self.cmds.attributeQuery.return_value = False
+        self.om.MFnDependencyNode.return_value.hasAttribute.return_value = False
+        self.om.MFnDependencyNode.return_value.findAlias.return_value.isNull.return_value = True
 
         with patch.object(maya_attribute_utils, "add_typed_attribute") as add_typed_attribute:
             with patch.object(maya_attribute_utils, "set_attribute") as set_attribute:
@@ -89,7 +91,7 @@ class TestMayaUtilsCompoundAttrs(unittest.TestCase):
         )
 
     def test_set_custom_attributes_infers_numeric_sequence_types(self):
-        self.cmds.attributeQuery.return_value = True
+        self.om.MFnDependencyNode.return_value.hasAttribute.return_value = True
 
         with patch.object(maya_attribute_utils, "set_attribute") as set_attribute:
             maya_attribute_utils.set_custom_attributes(

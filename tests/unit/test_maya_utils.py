@@ -295,6 +295,33 @@ class TestMayaUtils(MayaTestBase):
         self.assertAlmostEqual(vector_value[1], 5.0, places=5)
         self.assertAlmostEqual(vector_value[2], 6.0, places=5)
 
+    def test_custom_attributes_do_not_create_an_attribute_over_an_alias(self):
+        node = cmds.createNode("transform")
+        cmds.aliasAttr("existingAlias", node + ".translateX")
+        with patch.object(maya_attribute_utils, "add_numeric_attribute") as add, \
+                patch.object(maya_attribute_utils, "set_attribute") as write:
+            maya_attribute_utils.set_custom_attributes(node, {"existingAlias": 1.0})
+        add.assert_not_called()
+        write.assert_called_once_with(node, "existingAlias", 1.0, "float")
+
+    def test_custom_attributes_resolve_one_dag_path(self):
+        set_attrs = maya_attribute_utils.set_custom_attributes
+        set_attrs("missingJoint", {})
+        with self.assertRaises(TypeError):
+            set_attrs("missingJoint", {"marker": 1})
+        for parent in ("attrParentA", "attrParentB"):
+            cmds.createNode("transform", name=parent)
+            cmds.createNode("joint", name="sharedJoint", parent=parent)
+        with self.assertRaises(TypeError):
+            set_attrs("sharedJoint", {"marker": 1})
+
+        node = "|attrParentA|sharedJoint"
+        set_attrs(node, {"marker": 2, "offsetData": (0.1, 0.2, 0.3)})
+        set_attrs(node, {"marker": 3, "offsetData": (0.4, 0.5, 0.6)})
+        self.assertEqual(cmds.getAttr(node + ".marker"), 3)
+        self.assertEqual(cmds.getAttr(node + ".offsetData")[0], (0.4, 0.5, 0.6))
+        self.assertFalse(cmds.objExists("|attrParentB|sharedJoint.marker"))
+
     def test_set_custom_attributes(self):
         """カスタムアトリビュートを設定できるか"""
         mesh_name = "test_mesh_for_custom_attr"
