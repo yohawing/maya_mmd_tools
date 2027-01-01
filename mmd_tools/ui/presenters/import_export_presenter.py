@@ -500,6 +500,10 @@ class ImportExportPresenter(QObject):
             summary = self._vmd_reduction_summary(profile)
             if summary:
                 message = f"{message} — {summary}"
+            for warning in warnings or []:
+                if isinstance(warning, dict) and warning.get("code") == "vmd_bone_name_too_long":
+                    detail = tr_message_format("vmd_bone_name_too_long", bones=", ".join(warning["bones"]))
+                    message = f"{message} — {detail}"
         self.app_state.emit_status(message)
         if show_dialog:
             self._show_import_partial_warning(title, message, warnings)
@@ -578,7 +582,9 @@ class ImportExportPresenter(QObject):
                 self._maybe_show_model_readme(result.model_root, file_path)
         except Exception as e:
             logger.error(f"Import failed: {e}", exc_info=True)
-            self.app_state.emit_status(tr_message_format("import_error", error=str(e)))
+            self.app_state.emit_status(
+                self._vmd_error_status(e) if is_vmd else tr_message_format("import_error", error=str(e))
+            )
             self.app_state.emit_progress(0)
 
     @staticmethod
@@ -588,6 +594,8 @@ class ImportExportPresenter(QObject):
         while cause is not None:
             if getattr(cause, "reason_code", None) in ("time_editor_clip_owns_model", "time_editor_clip_owns_camera"):
                 return tr_message("vmd_blocked_by_time_editor")
+            if getattr(cause, "reason_code", None) == "vmd_no_matching_tracks":
+                return tr_message("vmd_no_matching_tracks")
             cause = cause.__cause__
         return tr_message_format("vmd_import_error", error=str(error))
 

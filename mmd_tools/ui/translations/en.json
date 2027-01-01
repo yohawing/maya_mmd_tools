@@ -359,6 +359,8 @@
     "vmd_reduction_summary": "Reduced keys: {source_key_count} -> {reduced_key_count} ({reduction_percent}% reduced)",
     "vmd_import_partial": "VMD import completed with warnings ({warning_count}): {file_path}",
     "vmd_import_partial_title": "VMD import warnings",
+    "vmd_bone_name_too_long": "Motion was not read for bones whose names are longer than 15 bytes (7 full-width characters). Shorten these names: {bones}",
+    "vmd_no_matching_tracks": "Nothing was imported because no bone or morph of the VMD exists on the model. The existing motion is unchanged.",
     "clip_title": "Time Editor is active",
     "clip_target": "Target",
     "clip_question": "Time Editor drives this target. Add the VMD as a new clip?",

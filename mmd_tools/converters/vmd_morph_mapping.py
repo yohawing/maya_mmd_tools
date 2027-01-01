@@ -311,15 +311,21 @@ def build_morph_mappings(converter, target_model: Optional[str] = None) -> None:
     _add_truncated_track_names(converter.morph_name_mapping)
 
 
+def truncated_track_names(name: str) -> Set[str]:
+    """Return the VMD track names a name longer than 15 bytes can be cut to."""
+    encoded = encodeCp932String(name)
+    if len(encoded) <= 15:
+        return set()
+    # Writers either cut inside a CP932 character or drop it.
+    return {decodePMDString(encoded[:15]), decodePMDString(encodePMDString(name, 15))}
+
+
 def _add_truncated_track_names(mapping) -> None:
     """Let the 15-byte VMD track names reach longer PMX names when unambiguous."""
     owners = defaultdict(list)
     for name, entry in mapping.items():
-        encoded = encodeCp932String(name)
-        if len(encoded) > 15:
-            # Writers either cut inside a CP932 character or drop it.
-            for track in {decodePMDString(encoded[:15]), decodePMDString(encodePMDString(name, 15))}:
-                owners[track].append(entry)
+        for track in truncated_track_names(name):
+            owners[track].append(entry)
     for track, entries in owners.items():
         if track and track not in mapping and all(entry == entries[0] for entry in entries):
             mapping[track] = entries[0]

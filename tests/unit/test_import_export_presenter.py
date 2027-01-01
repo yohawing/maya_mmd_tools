@@ -624,6 +624,28 @@ class TestImportExportPresenter(unittest.TestCase):
         ])
         self.assertFalse(any("VMD import complete:" in status for status in app_state.statuses))
 
+    def test_vmd_import_names_the_bones_that_were_not_read(self):
+        view = _FakeView()
+        app_state = _FakeAppState()
+        importer = _importer(warnings=[{"code": "vmd_bone_name_too_long", "bones": ["とても長いボーン名"]}])
+        presenter = ImportExportPresenter(view, app_state, import_vmd=importer)
+        presenter._show_import_partial_warning = MagicMock()
+
+        presenter.import_vmd_file()
+
+        self.assertIn("とても長いボーン名", app_state.statuses[-1])
+        self.assertIn("とても長いボーン名", presenter._show_import_partial_warning.call_args.args[1])
+
+    def test_vmd_without_matching_tracks_says_the_motion_was_kept(self):
+        for entry in ("import_file", "import_vmd_file"):
+            with self.subTest(entry=entry):
+                view = _FakeView()
+                view.import_path_edit = _FakeLineEdit("motion.vmd")
+                app_state = _FakeAppState()
+                importer = MagicMock(side_effect=MMDImportException("x", reason_code="vmd_no_matching_tracks"))
+                getattr(ImportExportPresenter(view, app_state, import_vmd=importer), entry)()
+                self.assertIn("existing motion is unchanged", app_state.statuses[-1])
+
     def test_import_file_leaves_rig_options_unset_when_bake_mode_enabled(self):
         # bake_motion only controls VMD animation import; model import still builds rig by default.
         settings.set("ui.general.development_mode", True)

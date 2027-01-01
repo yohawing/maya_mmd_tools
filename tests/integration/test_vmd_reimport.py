@@ -7,7 +7,8 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.core.vmd_data import VmdBoneFrame, VmdData, VmdMorphFrame
-from mmd_tools.io.mmd_importer import import_mmd_file
+from mmd_tools.core.exceptions import MMDImportException
+from mmd_tools.io.mmd_importer import import_mmd_file, import_vmd
 from tests.common.maya_test_base import MayaTestBase
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -145,6 +146,32 @@ class TestVmdReimport(MayaTestBase):
                 import_mmd_file(first, options=dict(options))
                 import_mmd_file(second, options=dict(options))
                 self._assert_same_pose(self._pose(root, 10), expected)
+
+    def test_motion_without_matching_tracks_keeps_the_existing_motion(self):
+        other = self._bone_motion("other.vmd", "存在しない骨", (1.0, 0.0, 0.0), 0.3)
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(MODEL, options={"setup_rig": True, "create_mmd_control_rig": control_rig})
+                options = {"pmx_path": MODEL, "use_mmd_control_rig": control_rig}
+                import_vmd(MOTION, root, **options)
+                expected = self._pose(root, 5)
+                with self.assertRaises(MMDImportException) as caught:
+                    import_vmd(other, root, clear_existing_motion=True, **options)
+                self.assertEqual(caught.exception.reason_code, "vmd_no_matching_tracks")
+                self._assert_same_pose(self._pose(root, 5), expected)
+
+    def test_bone_names_longer_than_fifteen_bytes_are_reported(self):
+        name = "とても長いボーン名前"
+        model = self._renamed_model(MODEL, {"左ダミー": name})
+        motion = self._bone_motion("long.vmd", name, (3.0, 0.0, 0.0), 0.0)
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(model, options={"setup_rig": True, "create_mmd_control_rig": control_rig})
+                result = import_vmd(motion, root, pmx_path=model, use_mmd_control_rig=control_rig)
+                reported = [item["bones"] for item in result.warnings if item["code"] == "vmd_bone_name_too_long"]
+                self.assertEqual(reported, [[name]])
 
     def test_clearing_on_a_moved_frame_returns_every_bone_to_rest(self):
         still = self._bone_motion("still.vmd", "センター", (0.0, 0.0, 0.0), 0.0)

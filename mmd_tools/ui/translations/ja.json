@@ -359,6 +359,8 @@
     "vmd_reduction_summary": "削減キー: {source_key_count} → {reduced_key_count}（{reduction_percent}%削減）",
     "vmd_import_partial": "警告付きでVMDインポート完了 ({warning_count}): {file_path}",
     "vmd_import_partial_title": "VMDインポート警告",
+    "vmd_bone_name_too_long": "名前が15バイト（全角7文字）を超える骨の動きは読み込めませんでした。骨の名前を短くしてください: {bones}",
+    "vmd_no_matching_tracks": "VMDの骨・モーフがモデルに1つも見つからないため、読み込みませんでした。元の動きは残っています。",
     "clip_title": "Time Editorを使用中です",
     "clip_target": "対象",
     "clip_question": "このモデルまたはカメラはTime Editorで動いています。新しいクリップとして追加しますか？",

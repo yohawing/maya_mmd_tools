@@ -98,6 +98,7 @@ from .vmd_morph_animation import convert_morph_animation
 from .vmd_morph_mapping import (
     build_morph_mappings,
     iter_morph_mappings,
+    truncated_track_names,
 )
 from .vmd_name_mapping import build_name_mappings
 from .vmd_runtime_rig_helper import (
@@ -610,6 +611,8 @@ class VmdConverter:
             bake_motion=bake_motion,
         ):
             return False
+        if clear_existing_motion:
+            self._require_matching_tracks(vmd_data, target_namespace, target_model)
         removed_follow_count = 0
         if getattr(vmd_data, "bone_frames", None):
             from .authored_follow_rig import remove_authored_follow_rig
@@ -718,6 +721,7 @@ class VmdConverter:
                     import_context.target_namespace,
                     target_model=import_context.target_model,
                 )
+            self._warn_long_bone_names(import_context.vmd_data, import_context.profile)
             _emit_progress(40)
             motion_kind = self._detect_vmd_motion_kind(import_context.vmd_data)
             if (
@@ -2628,6 +2632,47 @@ class VmdConverter:
             return
         converter_profile = profile.setdefault("vmd_converter", {})
         converter_profile.setdefault("warnings", []).append(dict(warning))
+
+    def _require_matching_tracks(self, vmd_data, target_namespace, target_model) -> None:
+        """Refuse to replace the existing motion with one that moves nothing on the model."""
+        if self._detect_vmd_motion_kind(vmd_data) not in {"model", "mixed"}:
+            return
+        self._build_name_mappings(target_namespace, target_model=target_model)
+
+        def names(frames, attribute):
+            return {
+                str(getattr(frame, attribute) if hasattr(frame, attribute) else frame.get(attribute, ""))
+                for frame in frames or ()
+            }
+
+        bones = names(getattr(vmd_data, "bone_frames", None), "bone_name")
+        bones.update(name for _frame, name, _enabled in self._iter_vmd_ik_states(vmd_data))
+        morphs = names(getattr(vmd_data, "morph_frames", None), "morph_name")
+        if bones.isdisjoint(self.bone_name_mapping) and morphs.isdisjoint(self.morph_name_mapping):
+            raise MMDImportException(
+                "No bone or morph of the VMD exists on the model, so the existing motion was kept",
+                reason_code="vmd_no_matching_tracks",
+            )
+
+    def _warn_long_bone_names(self, vmd_data, profile) -> None:
+        """Report moving tracks that were cut to the 15 bytes VMD stores and match no bone name."""
+        cut_names = {name: truncated_track_names(name) for name in self.bone_name_mapping}
+        candidates = set().union(*cut_names.values()).difference(self.bone_name_mapping)
+        if not candidates:
+            return
+        tracks = self._active_vmd_bone_names(getattr(vmd_data, "bone_frames", None) or (), candidates)
+        bones = sorted(name for name, cut in cut_names.items() if cut & tracks)
+        if bones:
+            self._record_profile_warning(
+                profile,
+                {
+                    "source": "vmd_converter",
+                    "code": "vmd_bone_name_too_long",
+                    "severity": "warning",
+                    "message": "Motion was not read for bones whose names exceed the 15 bytes VMD can store",
+                    "bones": bones,
+                },
+            )
 
     def vmd_frame_to_maya_time(self, frame_number: float) -> float:
         """Convert VMD's fixed 30fps frame number to the target Maya time unit."""
