@@ -10,6 +10,7 @@ the package remains safe in unit-test and tooling processes.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import time
@@ -29,6 +30,20 @@ _LIGHT_MARKER = "mmd_light"
 _BAKE_TIMELINE_EXPORT_STRATEGY = "bake_timeline"
 _PRESERVE_KEYS_EXPORT_STRATEGY = "preserve_keys"
 _CAMERA_LIGHT_VMD_MODEL_NAME = "カメラ・照明"
+
+
+@contextmanager
+def _evaluate_on_demand(cmds: Any):
+    """Turn the evaluation manager off, which would compute every mesh for every sample."""
+    mode = (cmds.evaluationManager(query=True, mode=True) or ["off"])[0]
+    if mode == "off":
+        yield
+        return
+    cmds.evaluationManager(mode="off")
+    try:
+        yield
+    finally:
+        cmds.evaluationManager(mode=mode)
 
 
 @dataclass(frozen=True)
@@ -365,7 +380,8 @@ class MayaVmdExportBackend:
             raise BakeTimelineVmdExportError("VMD collector does not expose collect_to_sink(options, sink)")
         collect_started = time.perf_counter()
         try:
-            result = collect_to_sink(collector_options, sink)
+            with _evaluate_on_demand(self._cmds_api()):
+                result = collect_to_sink(collector_options, sink)
         except BaseException as exc:
             self._diagnostics["raw_collector"] = {
                 "wall_sec": round(time.perf_counter() - collect_started, 6),
