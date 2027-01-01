@@ -25,6 +25,7 @@ if str(ROOT_DIR) not in sys.path:
 os.environ.setdefault("MMD_TEST_DEFER_MAYA_INIT", "1")
 os.environ.setdefault("MAYA_SKIP_USERSETUP_PY", "1")
 
+from tests.common.child_processes import end_children_with_this_process  # noqa: E402
 from tests.common.maya_location import maya_location  # noqa: E402
 from tests.common.maya_location import mayapy as resolve_mayapy  # noqa: E402
 from tests.common.output_hygiene import (  # noqa: E402
@@ -282,6 +283,7 @@ def _run_shards(
 
 def main():
     """メイン関数。引数を解析してmayapyを起動します。"""
+    end_children_with_this_process()
     # 引数解析
     parser = argparse.ArgumentParser(description="Run tests for the MMD Tools project.")
     parser.add_argument(
