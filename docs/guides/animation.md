@@ -40,7 +40,7 @@ VMDファイルをMayaのウィンドウへドラッグ＆ドロップしても�
 | 3 | `Bake Physics`（物理をベイク） | 物理演算の結果もキーにベイクします。`Bake Motion`が有効なときに使えます。詳しくは[物理](/guides/physics)を参照してください。 |
 | 4 | `Reduce Bake Keys`（ベイクキーを削減） | ベイクしたキーを許容誤差の範囲で間引きます。`Bake Motion`が有効なときに使えます。 |
 | — | `Reduce Quality`（削減品質） | 削減の強さです（1.0が最高精度、0.0が最大削減）。`Bake Motion`と`Reduce Bake Keys`が有効なときに表示されます。 |
-| 5 | `Clear Existing Motion`（既存モーションをクリア） | 読み込み前に、対象モデルの既存のVMDキーと`VMD_Motion`レイヤーを削除します。 |
+| 5 | `Clear Existing Motion`（既存モーションをクリア） | 読み込み前に、対象モデルの既存のVMDキーと、`VMD_Motion`・`VMD_Motion1`などのVMD用レイヤーをすべて削除します。 |
 
 ![Bake Motionを有効にするとBake PhysicsとReduce Bake Keysが選べるようになり、Reduce Bake Keysを有効にするとReduce Qualityが表示される操作の様子](../assets/screenshots/ui/animation-bake-options.gif)
 

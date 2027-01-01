@@ -1,6 +1,7 @@
 """Import state and cleanup helpers for VMD conversion."""
 
 import json
+import re
 from typing import Any, Dict, Optional, Set, Tuple, Union
 
 import maya.cmds as cmds
@@ -486,6 +487,8 @@ def clear_existing_motion(
                 )
                 morph_nodes.add(morph_node)
 
+    if target_model:
+        cleared += _delete_stacked_vmd_layers(layer_name, owned_motion_nodes)
     can_delete_layer = not target_model or _anim_layer_is_exclusively_owned_by(
         layer_name,
         owned_motion_nodes,
@@ -768,6 +771,23 @@ def _anim_layer_is_exclusively_owned_by(layer_name: str, owned_nodes) -> bool:
             return False
         checked.add(node)
     return True
+
+
+def _delete_stacked_vmd_layers(layer_name: str, owned_nodes) -> int:
+    """Delete the numbered layers that later VMD imports added for this model only."""
+    stacked = [
+        layer for layer in cmds.ls(type="animLayer") or []
+        if re.fullmatch(re.escape(layer_name) + r"\d+", layer)
+        and cmds.animLayer(layer, query=True, attribute=True)
+        and _anim_layer_is_exclusively_owned_by(layer, owned_nodes)
+    ]
+    for layer in reversed(stacked):
+        for plug in cmds.animLayer(layer, query=True, attribute=True):
+            # Deleting a layer also deletes the morph controller it drives.
+            if cmds.nodeType(plug.split(".", 1)[0]) == "mmdMorphController":
+                cmds.animLayer(layer, edit=True, removeAttribute=plug)
+        _delete_layer_preserving_static_bases(layer)
+    return len(stacked)
 
 
 def _detach_empty_layer_curves(layer_name: str) -> list:

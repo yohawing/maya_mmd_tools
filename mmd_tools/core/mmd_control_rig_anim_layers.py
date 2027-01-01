@@ -277,7 +277,9 @@ def _capture_route(cmds, layer, layer_row, target, blend_nodes):
     blend_output = f"{blend_node}.output{suffix}"
     target_sources = [str(value) for value in (cmds.listConnections(target, source=True, destination=False, plugs=True) or [])]
     if target_sources != [blend_output]:
-        raise MmdControlRigAnimLayerError(f"animLayer target has an unknown writer: {target}")
+        error = MmdControlRigAnimLayerError(f"animLayer target has an unknown writer: {target}")
+        stacked = target_sources and cmds.nodeType(target_sources[0].split(".", 1)[0]).startswith("animBlendNode")
+        raise rig_refusal(error, "rig_layer") if stacked else error
     if curve and not cmds.isConnected(curve, layered):
         raise MmdControlRigAnimLayerError(f"animLayer curve is not connected directly: {curve}")
     return {

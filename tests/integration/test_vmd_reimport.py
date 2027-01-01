@@ -3,11 +3,20 @@
 import math
 import struct
 from pathlib import Path
+from unittest.mock import patch
 
 from maya import cmds
 
+from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.core.vmd_data import VmdBoneFrame, VmdData, VmdMorphFrame
 from mmd_tools.core.exceptions import MMDImportException
+from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
+from mmd_tools.core.mmd_control_rig_motion import (
+    read_mmd_control_rig_metadata,
+    restore_and_remove_mmd_control_rig,
+    restore_mmd_control_rig,
+    setup_mmd_control_rig,
+)
 from mmd_tools.io.mmd_importer import import_mmd_file, import_vmd
 from tests.common.maya_test_base import MayaTestBase
 
@@ -77,6 +86,95 @@ class TestVmdReimport(MayaTestBase):
                 for frame, pose in zip((0, end / 2, end), expected):
                     self._assert_same_pose(self._pose(root, frame), pose)
                 self.assertEqual(cmds.ls(type="animLayer"), layers)
+
+    def _other_motion(self):
+        """Write a motion whose bones, IK switches and key times differ from RIG_MORPH_MOTION."""
+        motion = VmdData().parse_file(RIG_MORPH_MOTION)
+        for frame in motion.bone_frames:
+            frame.position = tuple(value * 0.5 for value in frame.position)
+            x, y, z, w = frame.rotation
+            frame.rotation = (-x, -y, -z, w)
+            frame.frame_number += 2 if frame.frame_number else 0
+        path = self.get_temp_filename("other.vmd")
+        motion.write_file(path)
+        return path
+
+    def _import_rig_model(self):
+        cmds.file(new=True, force=True)
+        return import_mmd_file(RIG_MORPH_MODEL, options={"setup_rig": True})
+
+    def test_motion_replaced_under_a_control_rig_stays_after_deleting_the_rig(self):
+        """The rig shows the new motion, and the bones keep it without the rig."""
+        other = self._other_motion()
+        frames = (0, 3, 7, 20, 30)
+        for layers in (True, False):
+            options = {"pmx_path": RIG_MORPH_MODEL, "use_animation_layers": layers}
+            root = self._import_rig_model()
+            import_vmd(other, root, **options)
+            expected = [self._pose(root, frame) for frame in frames]
+            for restored_first in (False, True):
+                with self.subTest(layers=layers, restored_first=restored_first):
+                    root = self._import_rig_model()
+                    import_vmd(RIG_MORPH_MOTION, root, **options)
+                    setup_mmd_control_rig(root)
+                    if restored_first:
+                        restore_mmd_control_rig(root)
+                    import_vmd(other, root, clear_existing_motion=True, **options)
+                    self.assertEqual(
+                        read_mmd_control_rig_metadata(root)["state"], "ATTACHED" if restored_first else "EDIT"
+                    )
+                    if restored_first:
+                        setup_mmd_control_rig(root)
+                    for frame, pose in zip(frames, expected):
+                        self._assert_same_pose(self._pose(root, frame), pose)
+                    restore_and_remove_mmd_control_rig(root)
+                    for frame, pose in zip(frames, expected):
+                        self._assert_same_pose(self._pose(root, frame), pose)
+
+    def test_failed_replacement_reconnects_the_control_rig(self):
+        """A late failure must not leave the rig in the scene without driving the model."""
+        root = self._import_rig_model()
+        import_vmd(RIG_MORPH_MOTION, root, pmx_path=RIG_MORPH_MODEL)
+        setup_mmd_control_rig(root)
+        with patch.object(VmdConverter, "_convert_morph_animation", side_effect=RuntimeError("forced")):
+            with self.assertRaises(MMDImportException):
+                import_vmd(self._other_motion(), root, pmx_path=RIG_MORPH_MODEL, clear_existing_motion=True)
+        self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "EDIT")
+
+    def test_rig_can_leave_after_motion_was_replaced_on_its_controls(self):
+        """Importing straight onto the rig deletes the curves that Setup recorded."""
+        for layers in (True, False):
+            with self.subTest(layers=layers):
+                root = self._import_rig_model()
+                options = {"pmx_path": RIG_MORPH_MODEL, "use_animation_layers": layers}
+                import_vmd(RIG_MORPH_MOTION, root, **options)
+                setup_mmd_control_rig(root)
+                import_vmd(
+                    self._other_motion(), root, clear_existing_motion=True, use_mmd_control_rig=True, **options
+                )
+                self.assertTrue(restore_and_remove_mmd_control_rig(root))
+
+    def test_stacked_motions_are_all_cleared(self):
+        """Setup names the layers as its reason to refuse, and clearing removes each of them."""
+        other = self._other_motion()
+        root = self._import_rig_model()
+        import_vmd(other, root, pmx_path=RIG_MORPH_MODEL)
+        expected = self._pose(root, 20)
+        root = self._import_rig_model()
+        import_vmd(RIG_MORPH_MOTION, root, pmx_path=RIG_MORPH_MODEL)
+        import_vmd(other, root, pmx_path=RIG_MORPH_MODEL)
+        stacked, nodes = self._pose(root, 20), set(cmds.ls())
+        with self.assertRaises(MmdControlRigBuildError) as refused:
+            setup_mmd_control_rig(root)
+        self.assertEqual(refused.exception.reason_code, "rig_layer")
+        self.assertEqual(set(cmds.ls()), nodes)
+        self._assert_same_pose(self._pose(root, 20), stacked)
+
+        import_vmd(other, root, pmx_path=RIG_MORPH_MODEL, clear_existing_motion=True)
+        self._assert_same_pose(self._pose(root, 20), expected)
+        self.assertEqual(cmds.ls(type="animLayer"), ["BaseAnimation", "VMD_Motion"])
+        self.assertEqual(len(cmds.ls(type="mmdMorphController")), 1)
+        setup_mmd_control_rig(root)
 
     def test_ik_switches_step_again_after_replacing_a_motion(self):
         """VMD holds the IK state until its next key, on a reused curve as well."""

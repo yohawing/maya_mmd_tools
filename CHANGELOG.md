@@ -46,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VMD export explains that keys before frame 0 cannot be stored. Before, it stopped with only a bone name.
 - Replacing a motion keeps IK switching at its exact frame, and a motion without IK keys turns every IK on again.
 - Replacing a motion on a model with a Control Rig, morphs, and the default animation layer no longer fails.
+- A motion that replaces another one on a Control Rig stays on the model after the rig is restored or deleted. Before, the model went back to the first motion, and with animation layers the two were mixed.
+- Clearing the existing motion removes every `VMD_Motion` layer of the model, not only the first. Setting up a Control Rig on a model with several of them explains why it is refused.
 - The Control Rig can be restored and deleted after all keys of a control are deleted, and baked when no animation layer is used. Before, each of them failed.
 
 ## [0.9.4] - 2026-12-30

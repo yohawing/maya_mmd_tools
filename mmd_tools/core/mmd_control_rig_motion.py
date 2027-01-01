@@ -1319,6 +1319,46 @@ def restore_mmd_control_rig(model_root: str, *, cmds_module=None) -> None:
     restore_mmd_control_rig_attached(model_root, cmds_module=cmds_module)
 
 
+def release_mmd_control_rig_motion(model_root: str, *, cmds_module=None) -> bool:
+    """Hand the model back to its own controls and empty the rig, so that the next Setup reads the bones.
+
+    Return whether the rig was driving the model.
+    """
+    cmds = cmds_module or maya_cmds()
+    root = _canonical_node(cmds, model_root)
+    metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
+    if metadata is None:
+        return False
+    was_driving = metadata["state"] == CONTROL_RIG_EDIT
+    metadata = restore_mmd_control_rig_attached(root, cmds_module=cmds)
+
+    curves = set()
+    for row in metadata.pop("curveRepresentations", []):
+        control, mmd = ((row.get(key) or {}).get("nodeUuid") for key in ("controlRef", "mmdRef"))
+        if control and control != mmd:
+            curves.update(cmds.ls(control, type="animCurve") or [])
+    plugs = []
+    for uuid in metadata["controls"].values():
+        control = _resolve_uuid(cmds, uuid)
+        for channel in (*_CHANNELS, "ikEnabled"):
+            if not cmds.attributeQuery(channel, node=control, exists=True):
+                continue
+            plug = f"{control}.{channel}"
+            if cmds.listConnections(plug, source=True, destination=False):
+                for layer in cmds.animLayer([plug], query=True, affectedLayers=True) or []:
+                    if layer != cmds.animLayer(query=True, root=True):
+                        cmds.animLayer(layer, edit=True, removeAttribute=plug)
+                curves.update(cmds.listConnections(plug, source=True, destination=False, type="animCurve") or [])
+            plugs.append((plug, channel == "ikEnabled"))
+    if curves:
+        cmds.delete(list(curves))
+    for plug, value in plugs:
+        if cmds.getAttr(plug, settable=True):
+            cmds.setAttr(plug, value)
+    _write_metadata(cmds, root, metadata)
+    return was_driving
+
+
 def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
     """Reconnect the model's own controls and delete the Control Rig.
 

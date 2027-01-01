@@ -28,6 +28,7 @@ from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
+from ..core.mmd_control_rig_motion import release_mmd_control_rig_motion, setup_mmd_control_rig
 from .vmd_append_decomposition import (
     collect_append_info,
     decompose_append_own_rotation,
@@ -655,6 +656,7 @@ class VmdConverter:
         refresh_suspended = False
         legacy_bone_key_routes = None
         detached_motion_curves = []
+        reconnect_control_rig = False
         import_context = self._import_context(
             vmd_data=vmd_data,
             target_namespace=target_namespace,
@@ -732,6 +734,9 @@ class VmdConverter:
                     and control_rig_transaction.get("motion_cleared")
                 )
             ):
+                if target_model and not import_context.use_mmd_control_rig and not import_context.bake_motion:
+                    # Read the motion onto the bones, where it stays when the rig is restored or deleted.
+                    reconnect_control_rig = release_mmd_control_rig_motion(target_model)
                 try:
                     legacy_bone_key_routes = self._build_legacy_bone_key_routes()
                 except Exception:
@@ -958,6 +963,9 @@ class VmdConverter:
                 if not cmds.objExists(last_motion):
                     cmds.addAttr(target_model, longName="mmdLastVmdLayer", dataType="string", hidden=True)
                 cmds.setAttr(last_motion, f"{motion_id}:{cmds.ls(self.anim_layer, uuid=True)[0]}", type="string")
+            if reconnect_control_rig:
+                reconnect_control_rig = False
+                setup_mmd_control_rig(target_model)
             self.logger.info("VMD animation conversion completed")
             converted = True
             return True
@@ -989,6 +997,11 @@ class VmdConverter:
         finally:
             if not converted:
                 self._restore_authored_follow_rig(target_model, removed_follow_count)
+            if reconnect_control_rig:
+                try:
+                    setup_mmd_control_rig(target_model)
+                except Exception:
+                    self.logger.error("Could not reconnect the Control Rig after the failed import", exc_info=True)
             self._current_import_live_rig_target = False
             self._restore_anim_layer_selection(anim_layer_selection)
             self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
