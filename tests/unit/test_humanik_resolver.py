@@ -3,7 +3,7 @@
 import unittest
 
 from mmd_tools.config.humanik_mapping import HIK_BONE_INDICES
-from mmd_tools.core.humanik_resolver import (
+from mmd_tools.humanik.resolver import (
     HumanIkJointCandidate,
     normalize_mmd_bone_name,
     resolve_humanik_assignments,

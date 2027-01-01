@@ -7,7 +7,7 @@ from maya import cmds
 from mmd_tools.converters.light_converter import find_mmd_light, set_mmd_light_direction
 from mmd_tools.converters.vmd_camera_animation import find_mmd_camera, get_or_create_mmd_camera
 from mmd_tools.core.constants import ATTR_MMD_CAMERA
-from mmd_tools.core.humanik_session import HumanIkSession
+from mmd_tools.humanik.session import HumanIkSession
 from mmd_tools.core.model_template import list_model_templates
 from mmd_tools.core.name_translation import translate_names
 from mmd_tools.core.physics import (

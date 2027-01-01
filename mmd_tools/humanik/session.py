@@ -11,8 +11,8 @@ from dataclasses import dataclass, field, replace
 import math
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from mmd_tools.core.humanik_bake import HumanIkBakeResult, bake_humanik_target_preview
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.bake import HumanIkBakeResult, bake_humanik_target_preview
+from mmd_tools.humanik.builder import (
     HumanIkCharacterCreationError,
     create_humanik_definition,
     delete_humanik_character,
@@ -20,14 +20,14 @@ from mmd_tools.core.humanik_builder import (
     lock_humanik_definition,
     resolve_scene_humanik_assignments,
 )
-from mmd_tools.core.humanik_constraints import (
+from mmd_tools.humanik.constraints import (
     BLOCKING_CLASSIFICATIONS,
     collect_hik_ownership_report,
     is_preisolated_mmd_ccdik_feedback_row,
     is_supported_mmd_feedback_row,
     preisolated_mmd_ccdik_nodes_from_disconnected_edges,
 )
-from mmd_tools.core.humanik_control_rig import (
+from mmd_tools.humanik.control_rig import (
     HumanIkControlRigBakeResult,
     HumanIkControlRigTransaction,
     bake_humanik_control_rig,
@@ -36,33 +36,33 @@ from mmd_tools.core.humanik_control_rig import (
     register_control_rig_transaction,
     stop_humanik_control_rig,
 )
-from mmd_tools.core.humanik_mmd_control_rig import (
+from mmd_tools.humanik.mmd_control_rig import (
     inspect_humanik_mmd_control_rig_interop,
     require_humanik_mmd_control_rig_interop,
 )
-from mmd_tools.core.humanik_preview import (
+from mmd_tools.humanik.preview import (
     HumanIkTargetPreview,
     begin_humanik_target_preview,
     stop_humanik_target_preview,
 )
-from mmd_tools.core.humanik_resolver import (
+from mmd_tools.humanik.resolver import (
     HumanIkBoneAssignment,
     HumanIkResolveResult,
 )
-from mmd_tools.core.humanik_retarget import (
+from mmd_tools.humanik.retarget import (
     HIK_CHARACTER_NODE_TYPE,
     HUMANIK_DIRECT_INPUT_TYPE,
     describe_humanik_import_lock,
     find_humanik_character_for_model,
     list_scene_hik_characters,
 )
-from mmd_tools.core.humanik_stance import HumanIkStanceTransaction, canonical_stance_targets
-from mmd_tools.core.humanik_transaction import (
+from mmd_tools.humanik.stance import HumanIkStanceTransaction, canonical_stance_targets
+from mmd_tools.humanik.transaction import (
     HumanIkRestoreState,
     load_humanik_restore_state,
     persist_humanik_restore_state,
 )
-from mmd_tools.core.humanik_utils import maya_cmds, maya_mel, mel_string
+from mmd_tools.core.maya_access import maya_cmds, maya_mel, mel_string
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_identity import unique_node_uuid
 from mmd_tools.scene import SceneModels
@@ -105,7 +105,7 @@ REASON_NOTHING_TO_RESTORE = "nothing_to_restore"
 REASON_MODEL_REQUIRED = "model_required"
 REASON_MMD_CONTROL_RIG_OWNER = "mmd_control_rig_owner"
 
-# VMD import lock reasons, mirroring ``humanik_retarget.HumanIkImportLock.blocked``.
+# VMD import lock reasons, mirroring ``humanik.retarget.HumanIkImportLock.blocked``.
 REASON_IMPORT_BLOCKED_TARGET_PREVIEW = "import_blocked_target_preview"
 REASON_IMPORT_BLOCKED_CONTROL_RIG = "import_blocked_control_rig"
 _IMPORT_LOCK_REASON_BY_BLOCKED = {
@@ -2196,7 +2196,7 @@ class HumanIkSession:
     def find_binding_by_character(self, character: str) -> Optional[HumanIkBinding]:
         """Return the characterized binding for ``character``, if tracked.
 
-        Used by ``humanik_control_rig_watch`` to map a HIK character name
+        Used by ``humanik.control_rig_watch`` to map a HIK character name
         (read off a newly created ``HIKState2SK`` node) back to the
         characterized MMD model and its HIK joints, without exposing the
         session's internal ``_bindings`` dict directly.

@@ -10,14 +10,14 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Mapping, Optional
 
-from mmd_tools.core.humanik_session import (
+from mmd_tools.humanik.session import (
     FRONTEND_ASSIGNMENT_PROFILE,
     FULL_ASSIGNMENT_PROFILE,
     REASON_NOT_CHARACTERIZED,
     HumanIkSession,
 )
 from mmd_tools.core.logger import get_logger, install_maya_script_editor_handler
-from mmd_tools.core.humanik_retarget import find_humanik_character_for_model
+from mmd_tools.humanik.retarget import find_humanik_character_for_model
 from mmd_tools.scene import SceneModels
 
 
@@ -461,7 +461,7 @@ def _find_target_animcurves(session, target_model_root: str) -> list:
     Uses ``inspect_model`` (a pure resolve, no characterization required) so
     this works whether or not ``target_model_root`` is characterized yet.
     Fails soft to an empty list on any query error, matching every other
-    scene-fact helper this module and ``humanik_session`` use.
+    scene-fact helper this module and ``humanik.session`` use.
     """
     try:
         report = session.inspect_model(target_model_root)

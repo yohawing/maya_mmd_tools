@@ -6,7 +6,7 @@ the S2 restore_state.  It does not bake animation or modify physics owners.
 
 ``begin_humanik_target_preview`` also disables the TARGET character's
 ``FingerSolving`` property for the preview's lifetime (HUMANIK-RETARGET-S5;
-see ``HUMANIK_FINGER_SOLVING_DISABLED`` in ``humanik_builder.py``). It also
+see ``HUMANIK_FINGER_SOLVING_DISABLED`` in ``humanik/builder.py``). It also
 scopes the Aida-proven TARGET ``LeftElbowKillPitch`` correction to the preview
 and restores both prior values on ``stop_humanik_target_preview`` or rollback,
 exactly like ``input_source``/``lock_state`` are restored via the restore_state.
@@ -18,13 +18,13 @@ from dataclasses import dataclass
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.builder import (
     HUMANIK_FINGER_SOLVING_DISABLED,
     HUMANIK_LEFT_ELBOW_KILL_PITCH_ENABLED,
     set_humanik_left_elbow_kill_pitch_state,
     set_humanik_finger_solving_state,
 )
-from mmd_tools.core.humanik_constraints import (
+from mmd_tools.humanik.constraints import (
     BLOCKING_CLASSIFICATIONS,
     classify_humanik_constraints,
     collect_humanik_constraint_facts,
@@ -32,20 +32,20 @@ from mmd_tools.core.humanik_constraints import (
     is_supported_mmd_feedback_row,
     split_ownership_rows,
 )
-from mmd_tools.core.humanik_retarget import connect_humanik_source
-from mmd_tools.core.humanik_transaction import (
+from mmd_tools.humanik.retarget import connect_humanik_source
+from mmd_tools.humanik.transaction import (
     HumanIkRestoreState,
     capture_humanik_restore_state,
     apply_humanik_restore_state,
     include_unconnected_hik_trs,
 )
-from mmd_tools.core.humanik_utils import maya_cmds
+from mmd_tools.core.maya_access import maya_cmds
 
 
 # Re-exported here for backward compatibility: several callers (control_rig,
 # frontend, stance, and tests/viewport/humanik_roundtrip_smoke.py) import
 # BLOCKING_CLASSIFICATIONS from this module. The canonical definition now
-# lives in humanik_constraints.py, next to the classification strings it
+# lives in humanik/constraints.py, next to the classification strings it
 # names (see classify_humanik_constraints._classify_constraint).
 
 

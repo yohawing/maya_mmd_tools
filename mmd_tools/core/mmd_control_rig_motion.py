@@ -24,7 +24,7 @@ from mmd_tools.core.animation_curve_snapshot import (
     set_sampled_curve_tangents as _set_sampled_curve_tangents,
 )
 from mmd_tools.core.constants import ATTR_MMD_BONE_NAME, ATTR_MMD_CONTROL_RIG_JSON
-from mmd_tools.core.humanik_utils import maya_cmds
+from mmd_tools.core.maya_access import maya_cmds
 from mmd_tools.core.mmd_control_rig_builder import (
     CONTROL_RIG_ATTACHED,
     CONTROL_RIG_BAKED,
@@ -735,7 +735,7 @@ def setup_mmd_control_rig(model_root: str, *, cmds_module=None) -> MmdControlRig
         ValueError: HumanIK is driving the model.
         MmdControlRigBuildError: The model cannot have a Control Rig.
     """
-    from .humanik_retarget import describe_humanik_import_lock
+    from ..humanik.retarget import describe_humanik_import_lock
 
     cmds = cmds_module or maya_cmds()
     if describe_humanik_import_lock(model_root).blocked:

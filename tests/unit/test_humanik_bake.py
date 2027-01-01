@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_bake import (
+from mmd_tools.humanik.bake import (
     _bake_route,
     _ccd_bone_slot,
     _capture_route_values,
@@ -254,7 +254,7 @@ class TestHumanIkBake(unittest.TestCase):
         def stop(fake_preview, cmds_module=None, mel_module=None):
             fake_preview.active = False
 
-        with patch("mmd_tools.core.humanik_bake.stop_humanik_target_preview", side_effect=stop) as stop_mock:
+        with patch("mmd_tools.humanik.bake.stop_humanik_target_preview", side_effect=stop) as stop_mock:
             result = bake_humanik_target_preview(
                 preview,
                 ["|joint"],
@@ -280,7 +280,7 @@ class TestHumanIkBake(unittest.TestCase):
         def stop(fake_preview, cmds_module=None, mel_module=None):
             fake_preview.active = False
 
-        with patch("mmd_tools.core.humanik_bake.stop_humanik_target_preview", side_effect=stop) as stop_mock:
+        with patch("mmd_tools.humanik.bake.stop_humanik_target_preview", side_effect=stop) as stop_mock:
             with self.assertRaisesRegex(RuntimeError, "sample failed"):
                 bake_humanik_target_preview(
                     preview,
@@ -366,7 +366,7 @@ class TestHumanIkBake(unittest.TestCase):
         def stop(fake_preview, cmds_module=None, mel_module=None):
             fake_preview.active = False
 
-        with patch("mmd_tools.core.humanik_bake.stop_humanik_target_preview", side_effect=stop):
+        with patch("mmd_tools.humanik.bake.stop_humanik_target_preview", side_effect=stop):
             with self.assertRaisesRegex(RuntimeError, "key failure"):
                 bake_humanik_target_preview(
                     preview,
@@ -394,7 +394,7 @@ class TestHumanIkBake(unittest.TestCase):
         def stop(fake_preview, cmds_module=None, mel_module=None):
             fake_preview.active = False
 
-        with patch("mmd_tools.core.humanik_bake.stop_humanik_target_preview", side_effect=stop):
+        with patch("mmd_tools.humanik.bake.stop_humanik_target_preview", side_effect=stop):
             with self.assertRaisesRegex(RuntimeError, "key failure"):
                 bake_humanik_target_preview(
                     preview,

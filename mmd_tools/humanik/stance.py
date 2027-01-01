@@ -17,13 +17,13 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from mmd_tools.core.humanik_constraints import (
+from mmd_tools.humanik.constraints import (
     BLOCKING_CLASSIFICATIONS,
     collect_hik_ownership_report,
     is_supported_mmd_feedback_row,
 )
-from mmd_tools.core.humanik_resolver import HumanIkBoneAssignment
-from mmd_tools.core.humanik_utils import incoming_sources, maya_cmds
+from mmd_tools.humanik.resolver import HumanIkBoneAssignment
+from mmd_tools.core.maya_access import incoming_sources, maya_cmds
 from mmd_tools.core.logger import get_logger
 
 

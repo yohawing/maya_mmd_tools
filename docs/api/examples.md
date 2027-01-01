@@ -372,7 +372,7 @@ for name in ("first", "second"):
 MMDモデルを2体だけ読み込み、動きを渡す側を選択します。もう一方に再生範囲のキーを書き込みます。
 
 ```python
-from mmd_tools.core.humanik_session import HumanIkSession
+from mmd_tools.humanik import HumanIkSession
 from mmd_tools.scene import SceneModels
 
 scene = SceneModels()

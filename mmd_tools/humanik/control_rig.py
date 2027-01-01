@@ -16,14 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
-from mmd_tools.core.humanik_builder import create_humanik_control_rig, ensure_humanik_mel_loaded
-from mmd_tools.core.humanik_constraints import (
+from mmd_tools.humanik.builder import create_humanik_control_rig, ensure_humanik_mel_loaded
+from mmd_tools.humanik.constraints import (
     BLOCKING_CLASSIFICATIONS,
     collect_hik_ownership_report,
     is_supported_mmd_feedback_row,
     split_ownership_rows,
 )
-from mmd_tools.core.humanik_preview import (
+from mmd_tools.humanik.preview import (
     HumanIkTargetPreview,
     disconnect_residual_muted_writers,
     disconnect_reviewed_writers,
@@ -31,18 +31,18 @@ from mmd_tools.core.humanik_preview import (
     re_isolate_reviewed_edges,
     row_hik_writes,
 )
-from mmd_tools.core.humanik_mmd_control_rig import (
+from mmd_tools.humanik.mmd_control_rig import (
     HumanIkMmdControlRigInterop,
     inspect_humanik_mmd_control_rig_interop,
 )
-from mmd_tools.core.humanik_transaction import (
+from mmd_tools.humanik.transaction import (
     HumanIkRestoreState,
     capture_humanik_restore_state,
     deserialize_humanik_restore_state,
     apply_humanik_restore_state,
     include_unconnected_hik_trs,
 )
-from mmd_tools.core.humanik_utils import maya_cmds, maya_mel, mel_string
+from mmd_tools.core.maya_access import maya_cmds, maya_mel, mel_string
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_identity import unique_node_uuid
 
@@ -224,7 +224,7 @@ class HumanIkControlRigBakeResult:
 
 # Module-level registry of active Control Rig transactions, keyed by HIK
 # character name. ``begin_humanik_control_rig`` (plugin/frontend path)
-# registers its transaction here so ``humanik_control_rig_watch`` can cheaply
+# registers its transaction here so ``humanik.control_rig_watch`` can cheaply
 # answer "does this character already have an active, writer-isolated
 # Control Rig transaction?" before deciding whether to warn about a Control
 # Rig it sees appear out of band (Maya's standard HumanIK UI, or a raw

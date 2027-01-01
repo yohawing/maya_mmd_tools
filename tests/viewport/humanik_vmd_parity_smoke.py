@@ -22,7 +22,7 @@ starting from a **fresh Maya scene**:
 An optional sixth scenario, ``char_fail_restore_then_vmd``, runs only when
 ``--inject-restore-failure`` is passed.  It engineers a minimal trigger for
 the suspected ``HumanIkStanceTransaction.restore()`` failure path
-(``mmd_tools/core/humanik_stance.py``).  A plain attribute connection made
+(``mmd_tools/humanik/stance.py``).  A plain attribute connection made
 before ``setup_and_characterize`` was tried first and did not reproduce the
 failure: the model's default pose already satisfies the stance's horizontal
 T-pose tolerance, so ``HumanIkStanceTransaction.enter()`` applies only a
@@ -82,10 +82,10 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import maya.cmds as cmds
 import maya.standalone
 
-from mmd_tools.core.humanik_builder import resolve_scene_humanik_assignments
-from mmd_tools.core.humanik_constraints import collect_humanik_constraint_facts
-from mmd_tools.core.humanik_session import HumanIkSession
-from mmd_tools.core.humanik_stance import HumanIkStanceTransaction
+from mmd_tools.humanik.builder import resolve_scene_humanik_assignments
+from mmd_tools.humanik.constraints import collect_humanik_constraint_facts
+from mmd_tools.humanik.session import HumanIkSession
+from mmd_tools.humanik.stance import HumanIkStanceTransaction
 
 
 DEFAULT_MODEL = r"F:\MMD\pmx\【珊瑚宫心海】_by_原神_32c242c2043da5bac0d24f1b07a2f3f8\珊瑚宫心海.pmx"
@@ -348,7 +348,7 @@ def _capture_topology(joint_map: Mapping[int, Mapping[str, Any]]) -> Dict[str, A
 
 
 def _capture_hik_state(mel_module) -> Dict[str, Any]:
-    from mmd_tools.core.humanik_builder import get_humanik_definition_lock_state
+    from mmd_tools.humanik.builder import get_humanik_definition_lock_state
 
     characters = sorted(cmds.ls(type="HIKCharacterNode") or [])
     rows = []
@@ -487,7 +487,7 @@ class _RestoreFailureStanceTransaction(HumanIkStanceTransaction):
     ``rotateX`` (one of ``restore_joints``, captured pre-stance by the real
     ``prepare()``) away from its snapshot and connect an ``animCurveTA`` to
     it. That guarantees ``_restore_attribute_if_changed`` (in
-    ``mmd_tools/core/humanik_stance.py``) sees both a residual over
+    ``mmd_tools/humanik/stance.py``) sees both a residual over
     ``STANCE_ATTRIBUTE_WRITE_TOLERANCE`` and a live incoming connection when
     the real ``restore()`` runs, so it raises -- without this test file
     editing ``mmd_tools/`` itself. See the module docstring for the earlier

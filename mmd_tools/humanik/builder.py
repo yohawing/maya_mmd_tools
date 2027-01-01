@@ -11,13 +11,13 @@ from __future__ import annotations
 from typing import Iterable, List, Optional, Sequence
 
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN
-from mmd_tools.core.humanik_resolver import (
+from mmd_tools.humanik.resolver import (
     HumanIkBoneAssignment,
     HumanIkJointCandidate,
     HumanIkResolveResult,
     resolve_humanik_assignments,
 )
-from mmd_tools.core.humanik_utils import maya_cmds, maya_mel, mel_string
+from mmd_tools.core.maya_access import maya_cmds, maya_mel, mel_string
 
 
 _HIK_MEL_SCRIPTS = (

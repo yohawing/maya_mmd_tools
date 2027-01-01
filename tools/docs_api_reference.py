@@ -148,20 +148,20 @@ PUBLIC = [
         "import_vmd_clip": "", "convert_scene_animation_to_clip": "",
         "TimeEditorClip": "clip_id name source track target_count",
     }),
-    ("core.humanik_session", {
+    ("humanik.session", {
         "HumanIkSession": "inspect_model inspect_target_ownership setup_and_characterize list_source_candidates set_source set_external_source "
         "create_control_rig start_preview active_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig "
         "disconnect_retarget restore_mmd_rig diagnostics",
         "HumanIkBinding": "model_root character profile control_rig_created",
     }),
-    ("core.humanik_preview", {"HumanIkTargetPreview": "source_character target_character active"}),
-    ("core.humanik_bake", {"HumanIkBakeResult": "start_frame end_frame key_count routes max_error warnings"}),
-    ("core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
+    ("humanik.preview", {"HumanIkTargetPreview": "source_character target_character active"}),
+    ("humanik.bake", {"HumanIkBakeResult": "start_frame end_frame key_count routes max_error warnings"}),
+    ("humanik.control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
 ]
 EXPERIMENTAL = {
     "io.exporter", "core.mmd_control_rig_builder", "core.mmd_control_rig_motion", "core.mmd_control_rig_range",
-    "core.mmd_control_rig_arm_ik", "core.physics_controls", "core.humanik_session", "core.humanik_preview",
-    "core.humanik_bake", "core.humanik_control_rig",
+    "core.mmd_control_rig_arm_ik", "core.physics_controls", "humanik.session", "humanik.preview",
+    "humanik.bake", "humanik.control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
 HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data", "use_native_pmx_parse", "require_native_pmx_parse"}
@@ -170,7 +170,7 @@ PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io"
 PACKAGE.update(
     (module, module.rpartition(".")[0])
     for module, _ in PUBLIC
-    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data."))
+    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "humanik."))
 )
 # Sections of the table of contents: {title: public module names, in page order}
 GROUPS = {
@@ -187,7 +187,7 @@ GROUPS = {
         "core.mmd_control_rig_motion", "core.mmd_control_rig_builder", "core.mmd_control_rig_range",
         "core.mmd_control_rig_arm_ik",
     ],
-    "HumanIK": ["core.humanik_session", "core.humanik_preview", "core.humanik_bake", "core.humanik_control_rig"],
+    "HumanIK": ["humanik"],
     "Physics": ["core.physics", "core.physics_controls"],
     "Time Editor": ["core.mmd_time_editor"],
     "Camera and light": ["converters.vmd_camera_animation", "converters.light_converter"],
@@ -300,6 +300,7 @@ def generate(output=OUTPUT):
         raise ValueError("GROUPS must list every public module name once")
     pages = {}
     entries = {}
+    experimental = set()
     for module, names in PUBLIC:
         path = f"mmd_tools/{module.replace('.', '/')}"
         path += "/__init__.py" if (ROOT / path).is_dir() else ".py"
@@ -308,7 +309,9 @@ def generate(output=OUTPUT):
         public_name = PACKAGE.get(module, module)
         title = public_name.split(".")[-1]
         link = f"/api/reference/{title}"
-        note = ["", "Experimental."] if module in EXPERIMENTAL else []
+        note = ["", "Experimental."] if module in EXPERIMENTAL and public_name not in experimental else []
+        if note:
+            experimental.add(public_name)
         if public_name not in pages:
             pages[public_name] = ["---", f"title: {title}", "---", *code(import_line(public_name, exports[public_name]))]
             entries[public_name] = ["", f"### [mmd_tools.{public_name}]({link})", *note, ""]
