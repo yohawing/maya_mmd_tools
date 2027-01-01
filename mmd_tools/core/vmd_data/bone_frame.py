@@ -1,4 +1,5 @@
 import struct
+from typing import Tuple
 
 from mmd_tools.core import utils
 
@@ -10,17 +11,20 @@ _ROTATION = struct.Struct("<4f")
 
 
 class VmdBoneFrame:
-    """VMDファイルのボーンフレームデータを保持するクラス。"""
+    """One bone key of a VMD motion.
+
+    ``rotation`` is an x, y, z, w quaternion. ``interpolation`` holds the 64 bytes of the Bezier curves.
+    """
 
     def __init__(self):
         # ボーン名は15文字までの文字列で表現され、VMDファイル内のボーンを識別する。
-        self.bone_name = ""
+        self.bone_name: str = ""
         # フレーム番号は整数で表現され、VMDファイル内のフレームの順序を示す。
-        self.frame_number = 0
+        self.frame_number: int = 0
         # 位置は3次元座標で表現される。形式は (x, y, z)
-        self.position = (0.0, 0.0, 0.0)
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
         # 回転はクォータニオンで表現される。形式は (x, y, z, w)
-        self.rotation = (0.0, 0.0, 0.0, 0.0)  # Quaternion
+        self.rotation: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # Quaternion
         # 補間データ 	キーフレーム間のモーションを算出するためのパラメタ
         # 補間パラメータは4点のベジェ曲線(0,0),(x1,y1),(x2,y2),(127,127)で
         # 表している．各軸のパラメータを
@@ -37,7 +41,7 @@ class VmdBoneFrame:
         # Z_x2,R_x2,X_y2,Y_y2,Z_y2,R_y2, 01, 00,
         # R_x1,X_y1,Y_y1,Z_y1,R_y1,X_x2,Y_x2,Z_x2,
         # R_x2,X_y2,Y_y2,Z_y2,R_y2, 01, 00, 00
-        self.interpolation = DEFAULT_BONE_INTERPOLATION
+        self.interpolation: bytes = DEFAULT_BONE_INTERPOLATION
 
     @classmethod
     def size(cls):

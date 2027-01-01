@@ -60,6 +60,8 @@ class FakeCmds:
     def list_relatives(self, node: str, **kwargs: Any) -> list[str]:
         if kwargs.get("parent"):
             return list(self.parents.get(node, []))
+        if kwargs.get("noIntermediate"):
+            return self.meshes
         assert node == "|root"
         assert kwargs.get("allDescendents") is True
         node_type = kwargs.get("type")

@@ -39,7 +39,7 @@ def run_probe(output, plugin):
 
 def _probe_steps(output, plugin):
     from maya import cmds, mel, OpenMayaUI
-    from mmd_tools.converters.light_converter import create_mmd_light_controller
+    from mmd_tools.converters.light_converter import get_or_create_mmd_light
     from mmd_tools.ui import render_settings
     try:
         from PySide6 import QtWidgets
@@ -71,7 +71,7 @@ def _probe_steps(output, plugin):
         yield
         cmds.undoInfo(openChunk=True)
         try:
-            light = create_mmd_light_controller()
+            light = get_or_create_mmd_light()
         finally:
             cmds.undoInfo(closeChunk=True)
         yield

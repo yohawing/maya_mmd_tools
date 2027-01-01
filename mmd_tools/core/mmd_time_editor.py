@@ -1,14 +1,17 @@
 """Import VMD motion normally and move its scene animation into the Time Editor."""
 from bisect import bisect_left, bisect_right
+from dataclasses import dataclass
 import math
 from pathlib import Path
 import re
+from typing import Any, Dict, Optional
 
 from maya import cmds
 from maya.api import OpenMaya as om, OpenMayaAnim as oma
 
 from .exceptions import rig_refusal
 from .logger import get_logger
+from .vmd_data import VmdData
 
 logger = get_logger(__name__)
 
@@ -16,6 +19,30 @@ _CURVE_TYPES = ("animCurveTA", "animCurveTL", "animCurveTU")
 COMPOSITION_NAME = "MMD_Composition"
 # Morph-only VMDs (facial, lip sync) play alongside the dance on tracks with this name.
 MORPH_TRACK_NAME = "MMD_Morph"
+# ``import_vmd`` arguments that a clip import decides itself.
+_FIXED_OPTIONS = {
+    "model_root", "use_animation_layers", "import_camera_animation", "import_light_animation", "clear_existing_motion",
+}
+
+
+@dataclass(frozen=True)
+class TimeEditorClip:
+    """A clip that was added to the Time Editor.
+
+    ``clip_id`` is the ID that ``cmds.timeEditorClip`` takes. ``source`` is the node that holds the
+    animation, and ``target_count`` the number of attributes it animates.
+    """
+
+    clip_id: int
+    name: str
+    source: str
+    track: str
+    target_count: int
+
+
+def clip_options(options: Dict[str, Any]) -> Dict[str, Any]:
+    """Reduce ``import_vmd`` arguments to those that ``import_vmd_clip`` takes."""
+    return {name: value for name, value in options.items() if name not in _FIXED_OPTIONS}
 
 
 def _upstream(root, node_type):
@@ -49,9 +76,9 @@ def _has_upstream(root, node_type):
     return bool(_upstream(root, node_type))
 
 
-def is_time_editor_driven(root=None):
-    """Return whether a Time Editor interpolator drives the model or camera."""
-    return _has_upstream(root, "timeEditorInterpolator")
+def is_time_editor_driven(model_root: Optional[str] = None) -> bool:
+    """Return whether Time Editor clips drive a model, or the MMD camera without ``model_root``."""
+    return _has_upstream(model_root, "timeEditorInterpolator")
 
 
 def require_direct_rig_edit(root):
@@ -63,9 +90,9 @@ def require_direct_rig_edit(root):
         ), "rig_time_editor")
 
 
-def clip_import_blocker(root):
-    """Return why ``root`` cannot get a Time Editor clip, or None when it can."""
-    if root and _has_upstream(root, "animBlendNodeBase"):
+def clip_import_blocker(model_root: Optional[str]) -> Optional[str]:
+    """Return why a model cannot get a Time Editor clip, or None when it can."""
+    if model_root and _has_upstream(model_root, "animBlendNodeBase"):
         return ("This model's motion is on an animation layer, which a Time Editor clip cannot take. "
                 "Delete the layer, or re-import the VMD with Animation Layers turned off, then try again")
     return None
@@ -373,65 +400,104 @@ def _place_clip(source, plugs, name, start, morph_only=False):
         start = end if end is not None else cmds.timeEditorAnimSource(
             source, query=True, calculateTiming=True)[0]
     clip_id = cmds.timeEditorClip(name, animSource=source, track=track, startTime=float(start))
-    return {"clipId": clip_id, "clip": cmds.timeEditorClip(clip_id, query=True, clipNode=True),
-            "source": source, "track": track, "targets": len(plugs)}
+    return TimeEditorClip(clip_id, cmds.timeEditorClip(clip_id, query=True, clipNode=True), source, track, len(plugs))
 
 
-def import_vmd_clip(root, vmd_data, vmd_path, options, name=None, start=None):
-    """Import the VMD motion and move the resulting scene curves into a clip.
+def import_vmd_clip(
+    path: str,
+    model_root: Optional[str] = None,
+    *,
+    name: Optional[str] = None,
+    start: Optional[float] = None,
+    pmx_path: Optional[str] = None,
+    scene_fps: int = 30,
+    motion_scale: float = 1.0,
+    use_mmd_control_rig: bool = False,
+    use_quaternion_interpolation: Optional[bool] = None,
+    use_vmd_rotation_time_curve: bool = False,
+    bake_motion: bool = False,
+    bake_physics: bool = False,
+    reduce_bake_keys: bool = False,
+    reduce_translate_tolerance: float = 5.0e-4,
+    reduce_rotate_tolerance_radians: float = 1.0e-4,
+    reduce_morph_tolerance: float = 1.0e-3,
+    vmd_data: Any = None,
+) -> TimeEditorClip:
+    """Add a VMD motion to the Time Editor as a clip of a model, or of the MMD camera without ``model_root``.
 
-    With a model ``root`` the bone, morph and IK state motion drives the model;
-    without one the camera motion drives the MMD camera rig (created if needed).
+    Without ``start`` the clip follows the last clip that animates the same bones. A VMD with only
+    morphs gets its own track and starts at its first key. Light motion is left out.
+    The other options are those of ``import_vmd``.
 
-    Args:
-        root: MMD model root transform, or None for a camera VMD.
-        vmd_data: Parsed ``VmdData``. Frames the clip does not take (light,
-            shadow, and camera for a model clip) are cleared.
-        vmd_path: Source VMD path (used for the clip name and by the importer).
-        options: VMD import options (``pmx_path``, ``scene_fps``, ...).
-        name: Optional clip name; defaults to the ASCII form of the file name.
-        start: Optional clip start time; defaults to the end of the previous clip sharing channels
-            (morph-only VMDs: their own morph track) or the first key.
-
-    Returns:
-        dict with ``clipId``, ``clip``, ``source``, ``track`` and ``targets`` (animated plug count).
+    Raises:
+        FileNotFoundError: The file does not exist.
+        MMDParseException: The file is not a valid VMD.
+        ValueError: The file has no motion for the target, or the model is on an animation layer.
+        MMDImportException: The motion could not be imported.
     """
     from ..io import vmd_importer
 
-    import_options = dict(options or {})
-    import_options.update(use_animation_layers=False, clear_existing_motion=False, import_light_animation=False)
-    if root:
+    if vmd_data is None:
+        vmd_data = VmdData().parse_file(path)
+    import_options = {
+        "pmx_path": pmx_path,
+        "scene_fps": scene_fps,
+        "motion_scale": motion_scale,
+        "use_mmd_control_rig": use_mmd_control_rig,
+        "use_quaternion_interpolation": use_quaternion_interpolation,
+        "use_vmd_rotation_time_curve": use_vmd_rotation_time_curve,
+        "bake_motion": bake_motion,
+        "bake_physics": bake_physics,
+        "reduce_bake_keys": reduce_bake_keys,
+        "reduce_translate_tolerance": reduce_translate_tolerance,
+        "reduce_rotate_tolerance_radians": reduce_rotate_tolerance_radians,
+        "reduce_morph_tolerance": reduce_morph_tolerance,
+        "use_animation_layers": False,
+        "clear_existing_motion": False,
+        "import_light_animation": False,
+        "import_camera_animation": not model_root,
+        "scene_animation_only": not model_root,
+    }
+    if model_root:
         if not (vmd_data.bone_frames or vmd_data.morph_frames):
             raise ValueError("Time Editor clips need VMD bone or morph motion for a model; this file has none")
-        blocker = clip_import_blocker(root)
+        blocker = clip_import_blocker(model_root)
         if blocker:
             raise ValueError(blocker)
         dropped = ("camera_frames", "light_frames", "shadow_frames")
-        import_options.update(target_model=root, scene_animation_only=False, import_camera_animation=False)
+        import_options["target_model"] = model_root
     else:
         if not getattr(vmd_data, "camera_frames", None):
             if vmd_data.bone_frames or vmd_data.morph_frames:
                 raise ValueError("This VMD has model motion; select the target model and try again")
             raise ValueError("Time Editor clips need VMD bone, morph or camera motion; this file has none")
         dropped = ("light_frames", "shadow_frames")
-        import_options.pop("target_model", None)
-        import_options.update(scene_animation_only=True, import_camera_animation=True)
     dropped = [attr for attr in dropped if getattr(vmd_data, attr, None)]
     for attr in dropped:
         setattr(vmd_data, attr, [])
     if dropped:
         logger.info("Time Editor clip skips other motion; dropped: %s", ", ".join(dropped))
+
     def load_motion():
-        vmd_importer.import_vmd_file(vmd_data, str(vmd_path), import_options)
+        vmd_importer.import_vmd_file(vmd_data, str(path), import_options)
 
-    morph_only = bool(root) and not vmd_data.bone_frames
-    return _convert_clip(root, _clip_name(name, vmd_path), start, load_motion, morph_only)
+    morph_only = bool(model_root) and not vmd_data.bone_frames
+    return _convert_clip(model_root, _clip_name(name, path), start, load_motion, morph_only)
 
 
-def convert_scene_animation_to_clip(root=None, name=None, start=None):
-    """Move the selected model or MMD camera's scene curves into a Time Editor clip."""
-    default_name = root.rsplit("|", 1)[-1] if root else "MMD_Camera"
-    return _convert_clip(root, _clip_name(name or default_name, ""), start)
+def convert_scene_animation_to_clip(
+    model_root: Optional[str] = None, *, name: Optional[str] = None, start: Optional[float] = None
+) -> TimeEditorClip:
+    """Move the keys of a model, or of the MMD camera without ``model_root``, into a Time Editor clip.
+
+    Motion on an animation layer cannot be converted. The change cannot be undone, and locked
+    attributes that clips drive are unlocked.
+
+    Raises:
+        ValueError: There is no animation that can be converted.
+    """
+    default_name = model_root.rsplit("|", 1)[-1] if model_root else "MMD_Camera"
+    return _convert_clip(model_root, _clip_name(name or default_name, ""), start)
 
 
 def _forget_rotation_time_curves(root):

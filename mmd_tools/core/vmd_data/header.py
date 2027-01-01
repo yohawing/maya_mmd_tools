@@ -4,7 +4,7 @@ from mmd_tools.core import utils
 
 
 class VmdHeader:
-    """VMDファイルのヘッダ情報を保持するクラス。"""
+    """The name of the model that a VMD motion was made for."""
 
     # VMD 2の標準シグネチャ。固定30バイトの残りはゼロパディングする。
     SIGNATURE = b"Vocaloid Motion Data 0002"
@@ -13,7 +13,7 @@ class VmdHeader:
 
     def __init__(self):
         self.magic = b""
-        self.model_name = ""
+        self.model_name: str = ""
 
     def parse(self, f):
         """

@@ -2,15 +2,7 @@
 
 
 class VpdHeader:
-    """VPDファイルのヘッダー情報を格納するクラス
-
-    VPDファイルのヘッダー部分に含まれる情報を管理します。
-
-    Attributes:
-        signature (str): ファイル識別子 ("Vocaloid Pose Data file")
-        parent_file (str): 親ファイル名（通常は.osmファイル）
-        bone_count (int): ボーンの総数
-    """
+    """The header of a VPD pose file."""
 
     def __init__(self) -> None:
         """VpdHeaderの初期化"""

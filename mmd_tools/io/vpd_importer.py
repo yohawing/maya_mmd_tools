@@ -1,168 +1,51 @@
 """VPDファイルのインポート機能を提供するモジュール"""
 
-import os
-from typing import Any, Dict, Optional
+from pathlib import Path
 
 import maya.cmds as cmds
 
 from mmd_tools.core.exceptions import MMDImportException
-from mmd_tools.core.logger import get_logger
-from mmd_tools.core.namespace_utils import NamespaceUtils
+from mmd_tools.core.maya_undo import undo_chunk_or_revert
+from mmd_tools.core.mmd_control_rig_builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_control_rig_metadata
+from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.converters.vpd_converter import VpdConverter
 from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 
-logger = get_logger(__name__)
 
+def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> int:
+    """Apply a VPD pose to a model at the current frame and return the number of bones posed.
 
-def import_vpd_file(parser: Any, filepath: str, options: Optional[Dict[str, Any]] = None) -> bool:
-    """VPDファイルをMayaシーンにインポートしてポーズを適用
-
-    Args:
-        parser (VpdData): VPDファイルを解析したパーサーオブジェクト
-        filepath (str): インポートするVPDファイルのパス
-        options (dict): インポートオプション
-            - target_model: ターゲットモデル（指定しない場合は選択オブジェクトから取得）
-            - create_keyframe: 現在のフレームにキーフレームを作成するか（デフォルト: True）
-            - apply_to_all: 全てのモデルに適用するか（デフォルト: False）
-
-    Returns:
-        bool: インポートが成功したか
+    With ``create_keyframe``, every joint of the model is keyed, including joints that the pose leaves out. Channels
+    that the pose changes go to the ``VPD_Pose`` animation layer. Bones that are locked or driven by something else are
+    skipped. The import is one undo step.
 
     Raises:
-        MMDImportException: VPD インポート中に予期しないエラーが発生した場合。
+        MMDImportException: The pose could not be read, no bone of it is in the model, or a Control Rig drives the model.
     """
-    if options is None:
-        options = {}
-
-    logger.info(f"Starting VPD file import: {filepath}")
-
+    if Path(path).suffix.lower() != ".vpd":
+        raise MMDImportException(f"Not a VPD pose: {path}")
+    if not cmds.objExists(model_root):
+        raise MMDImportException(f"Model not found: {model_root}")
+    if (read_mmd_control_rig_metadata(model_root) or {}).get("owner") == CONTROL_RIG_CONTROL_OWNED:
+        raise MMDImportException("The MMD Control Rig drives this model. Bake and restore it before applying a VPD pose")
     try:
-        # オプションからターゲットモデルを取得
-        target_namespace = None
-        target_model = options.get("target_model")
-        apply_to_all = options.get("apply_to_all", False)
-        create_keyframe = options.get("create_keyframe", True)
-
-        if target_model:
-            # ターゲットモデルからネームスペースを取得
-            target_namespace = NamespaceUtils.get_namespace_from_node(target_model)
-            if target_namespace:
-                logger.debug(f"Target namespace: {target_namespace}")
-        else:
-            # 選択されているオブジェクトからターゲットを取得
-            selected = cmds.ls(selection=True)
-            if selected:
-                for sel in selected:
-                    # ジョイントまたはメッシュから関連するネームスペースを取得
-                    if cmds.nodeType(sel) == "joint" or cmds.nodeType(sel) == "transform":
-                        target_namespace = NamespaceUtils.get_namespace_from_node(sel)
-                        if target_namespace:
-                            logger.debug(f"Target namespace from selected object: {target_namespace}")
-                            break
-
-            if not target_namespace and not apply_to_all:
-                # ネームスペースが見つからない場合は、選択されたジョイントに直接適用を試みる
-                selected_joints = cmds.ls(selection=True, type="joint")
-                if not selected_joints:
-                    logger.warning("Target model is not specified. Select model joints.")
-                    cmds.warning("Please select target model joints to apply the pose.")
-                    return False
-
-        # 現在のフレームを取得
-        current_frame = cmds.currentTime(query=True)
-
-        # VpdConverterを使用してポーズを変換・適用
-        converter = VpdConverter()
-
-        if apply_to_all:
-            # 全てのモデルに適用
-            logger.info("Applying pose to all models")
-            namespaces = NamespaceUtils.list_model_namespaces()
-            success_count = 0
-
-            for ns in namespaces:
-                if ns and ns != ":":  # ルートネームスペースは除外
-                    if converter.convert(parser, ns, options):
-                        success_count += 1
-                        if create_keyframe:
-                            _create_keyframes_for_namespace(ns, current_frame)
-
-            if success_count == 0:
-                # ネームスペースなしのジョイントに適用を試みる
-                if converter.convert(parser, None, options):
-                    success_count = 1
-                    if create_keyframe:
-                        _create_keyframes_for_namespace(None, current_frame)
-
-            success = success_count > 0
-            if success:
-                logger.info(f"Applied pose to {success_count} model(s)")
-        else:
-            # 特定のモデルに適用
-            success = converter.convert(parser, target_namespace, options)
-
-            if success and create_keyframe:
-                _create_keyframes_for_target(target_model, target_namespace, current_frame)
-
-        if success:
-            logger.info("VPD file import completed")
-
-            # ビューポートにメッセージを表示
-            cmds.inViewMessage(
-                amg=f"VPD pose applied successfully from: {os.path.basename(filepath)}",
-                pos="midCenter",
-                fade=True,
-                fadeStayTime=2000,
-                fadeOutTime=500,
-            )
-        else:
-            logger.warning("VPD file import failed")
-            cmds.warning(f"Failed to apply VPD pose from: {filepath}")
-
-        return success
-
-    except Exception as e:
-        logger.error(f"Failed to import VPD file: {e}", exc_info=True)
-        raise MMDImportException(f"Failed to import VPD file {filepath}: {e}") from e
+        pose = parse_mmd_file(path)
+    except Exception as exc:
+        raise MMDImportException(f"Failed to read VPD file {path}: {exc}") from exc
+    with undo_chunk_or_revert(cmds, "Import VPD Pose"):
+        try:
+            joints = cmds.listRelatives(model_root, allDescendents=True, type="joint", fullPath=True) or []
+            count = VpdConverter().convert(pose, model_root, create_keyframe=create_keyframe)
+            if count and create_keyframe:
+                _key_joints(joints, cmds.currentTime(query=True), model_root)
+        except Exception as exc:
+            raise MMDImportException(f"Failed to apply VPD file {path}: {exc}") from exc
+        if not count:
+            raise MMDImportException(f"No bone of the pose could be applied to the model: {path}")
+    return count
 
 
-def _create_keyframes_for_namespace(namespace: Optional[str], frame: float) -> None:
-    """指定されたネームスペースのジョイントにキーフレームを作成
-
-    Args:
-        namespace (str): ネームスペース
-        frame (float): キーフレームを作成するフレーム
-    """
-    if namespace:
-        pattern = f"{namespace}:*"
-    else:
-        pattern = "*"
-
-    joints = cmds.ls(pattern, type="joint")
-
-    _key_joints(joints, frame)
-
-    logger.debug(f"Created keyframes for {len(joints)} joints at frame {frame}")
-
-
-def _create_keyframes_for_target(
-    target_model: Optional[str], namespace: Optional[str], frame: float
-) -> None:
-    """対象モデル root が分かる場合は、その配下のジョイントだけにキーを作成する。"""
-    if not target_model or not cmds.objExists(target_model):
-        _create_keyframes_for_namespace(namespace, frame)
-        return
-
-    joints = cmds.listRelatives(target_model, allDescendents=True, type="joint", fullPath=True) or []
-    if cmds.nodeType(target_model) == "joint":
-        joints.append(target_model)
-
-    _key_joints(joints, frame, target_model)
-
-    logger.debug(f"Created keyframes for {len(joints)} target joints at frame {frame}")
-
-
-def _key_joints(joints, frame, target_model=None):
+def _key_joints(joints, frame, target_model):
     input_plugs = resolve_vpd_input_plugs(joints, target_model)
     for joint in joints:
         # 移動可能なジョイント（センターなど）の場合は位置もキーフレーム化

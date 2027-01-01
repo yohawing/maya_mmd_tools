@@ -92,13 +92,15 @@ def classify_bone_change(old: MmdBoneSpec, new: MmdBoneSpec) -> str:
 
 @dataclass(frozen=True)
 class BoneResetPlan:
-    """Immutable preflight result for one scene-as-authority bone reset.
+    """What a bone reset would change.
 
-    ``current_spec`` is the snapshot used during planning and
-    ``target_spec`` is the complete semantic payload that a transaction may
-    apply.  The plan deliberately contains no Maya handles or mutable lists;
-    adapters can therefore reject a stale plan before opening an undo chunk.
+    ``added_bindings`` and ``removed_bindings`` are joints, and ``blockers`` the reasons why it cannot run.
     """
+
+    # ``current_spec`` is the snapshot used during planning and ``target_spec``
+    # is the complete semantic payload that a transaction may apply.  The plan
+    # deliberately contains no Maya handles or mutable lists; adapters can
+    # therefore reject a stale plan before opening an undo chunk.
 
     current_spec: MmdModelSpec
     target_spec: MmdModelSpec | None
@@ -112,6 +114,7 @@ class BoneResetPlan:
 
     @property
     def is_valid(self) -> bool:
+        """Whether the reset can run."""
         return not self.blockers and self.target_spec is not None
 
     @property

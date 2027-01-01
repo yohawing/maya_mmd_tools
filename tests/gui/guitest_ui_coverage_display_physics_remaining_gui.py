@@ -258,7 +258,7 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
             joint = cmds.createNode("joint", name=name, parent=self.root)
             cmds.xform(joint, translation=(0.0, y, 0.0), worldSpace=True)
             cmds.select(joint, replace=True)
-            coordinator.register_selected_joint(self.root, joint)
+            coordinator.register_joint(self.root, joint)
         self.window.bone_presenter.load_bones()
         self.presenter = self.window.display_pane_presenter
         self.presenter.refresh()
@@ -477,11 +477,11 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
         QApplication.processEvents()
         coordinator = self.window.authoring_composition.coordinator
         apply_spy = ActionInvocationSpy.wrap(
-            "ModelEditor.write_display_frames",
-            coordinator.write_display_frames,
+            "ModelEditor.replace_display_frames",
+            coordinator.replace_display_frames,
             view.apply_btn,
         )
-        coordinator.write_display_frames = apply_spy
+        coordinator.replace_display_frames = apply_spy
         clicked_spy = QSignalSpy(view.apply_btn.clicked)
         QTest.mouseClick(view.apply_btn, Qt.LeftButton)
         QApplication.processEvents()
@@ -561,11 +561,11 @@ class TestDisplayPaneRemainingGUI(GuiTestBase):
         QApplication.processEvents()
         coordinator = self.window.authoring_composition.coordinator
         apply_spy = ActionInvocationSpy.wrap(
-            "ModelEditor.write_display_frames.two_model",
-            coordinator.write_display_frames,
+            "ModelEditor.replace_display_frames.two_model",
+            coordinator.replace_display_frames,
             view.apply_btn,
         )
-        coordinator.write_display_frames = apply_spy
+        coordinator.replace_display_frames = apply_spy
         QTest.mouseClick(view.apply_btn, Qt.LeftButton)
         QApplication.processEvents()
         self.assertEqual(apply_spy.action_count, 1)

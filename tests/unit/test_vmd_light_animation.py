@@ -12,7 +12,7 @@ import mmd_tools.converters.vmd_light_animation as vmd_light_animation_module
 from mmd_tools.converters.light_converter import (
     MMD_SELF_SHADOW_DISTANCE_ATTR,
     MMD_SELF_SHADOW_MODE_ATTR,
-    create_mmd_light_controller,
+    get_or_create_mmd_light,
 )
 from mmd_tools.converters.vmd_context import VmdLightAnimationContext
 from mmd_tools.converters.vmd_converter import VmdConverter
@@ -176,7 +176,7 @@ class TestVmdLightAnimation(MayaTestBase):
 
     def test_convert_light_animation_drives_mmd_light_controller_color(self):
         """PMX light controllers receive shader-facing color keys."""
-        controller = create_mmd_light_controller()
+        controller = get_or_create_mmd_light()
         frame = _light_frame(10, (0.5, -1.0, 1.0), (0.25, 0.5, 0.75))
 
         self.assertTrue(self.converter._convert_light_animation([frame]))
@@ -193,7 +193,7 @@ class TestVmdLightAnimation(MayaTestBase):
     def test_convert_self_shadow_animation_keys_mode_and_distance(self):
         """Self-shadow mode is stepped while its raw distance stays linear."""
         self.converter.use_animation_layers = False
-        controller = create_mmd_light_controller()
+        controller = get_or_create_mmd_light()
         cmds.setKeyframe(controller, attribute="rotateX", time=0, value=15.0)
         cmds.setKeyframe(controller, attribute="mmd_light_colorR", time=0, value=0.25)
         frames = [_shadow_frame(0, 1, 3.0), _shadow_frame(10, 2, 7.0)]
@@ -226,7 +226,7 @@ class TestVmdLightAnimation(MayaTestBase):
 
     def test_convert_self_shadow_animation_resolves_anim_layer_curve(self):
         """Layered self-shadow keys use the layer curve for stepped tangents."""
-        controller = create_mmd_light_controller()
+        controller = get_or_create_mmd_light()
         cmds.setAttr(f"{controller}.{MMD_SELF_SHADOW_MODE_ATTR}", 2)
         cmds.setAttr(f"{controller}.{MMD_SELF_SHADOW_DISTANCE_ATTR}", 0.9)
         self.converter.anim_layer = cmds.animLayer("shadow_layer", override=False, weight=1.0)
@@ -261,7 +261,7 @@ class TestVmdLightAnimation(MayaTestBase):
 
     def test_clear_existing_light_motion_clears_controller_and_shape_color_keys(self):
         """Clearing light motion removes controller and legacy shape color keys."""
-        controller = create_mmd_light_controller()
+        controller = get_or_create_mmd_light()
         light_shape = cmds.listRelatives(controller, shapes=True, type="directionalLight")[0]
 
         for source_plug in cmds.listConnections(f"{light_shape}.color", source=True, destination=False, plugs=True) or []:
@@ -285,7 +285,7 @@ class TestVmdLightAnimation(MayaTestBase):
 
     def test_reimport_on_new_layer_does_not_keep_previous_layer_offset(self):
         """A second layered import plays the new light, not the sum of both."""
-        controller = create_mmd_light_controller()
+        controller = get_or_create_mmd_light()
         frames = [_light_frame(0, (0.5, -1.0, 0.5), (0.2, 0.4, 0.6)), _light_frame(10, (-0.5, -1.0, 0.5), (0.8, 0.6, 0.4))]
         attrs = ("rotateX", "rotateY", "mmd_light_colorR", "mmd_light_colorG")
         results = []
@@ -302,7 +302,7 @@ class TestVmdLightAnimation(MayaTestBase):
 
     def test_clear_existing_shadow_motion_preserves_light_keys(self):
         """Shadow-only clearing preserves existing light direction and color keys."""
-        controller = create_mmd_light_controller()
+        controller = get_or_create_mmd_light()
         cmds.setKeyframe(controller, attribute="rotateX", time=3, value=20.0)
         cmds.setKeyframe(controller, attribute="mmd_light_colorR", time=3, value=0.4)
         cmds.setKeyframe(controller, attribute=MMD_SELF_SHADOW_MODE_ATTR, time=3, value=2)

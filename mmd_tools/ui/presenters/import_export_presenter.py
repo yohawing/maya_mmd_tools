@@ -13,10 +13,6 @@ from ...core.constants import (
     ATTR_MMD_TEXTURE_CACHE_PATH,
 )
 from ...core.logger import get_logger
-from ...core.model_registry import (
-    REGISTRY_CATEGORY_TEXTURE,
-    list_model_registry_members_from_adapter,
-)
 from ...core.model_template import list_model_templates
 from ...io.mmd_importer import import_model, import_vmd
 from ...services.settings_service import SettingsService
@@ -31,9 +27,9 @@ logger = get_logger(__name__)
 def _get_or_create_mmd_camera():
     """Load the Maya camera helper only when the user requests a camera."""
 
-    from ...converters.vmd_camera_animation import get_or_create_camera
+    from ...converters.vmd_camera_animation import get_or_create_mmd_camera
 
-    return get_or_create_camera()
+    return get_or_create_mmd_camera()
 
 
 class ImportExportPresenter(QObject):
@@ -382,85 +378,22 @@ class ImportExportPresenter(QObject):
             issues.append(self._texture_resolution_to_issue(file_node, classification))
         return issues
 
-    def _current_model_texture_file_nodes(self):
-        """Return MMD texture file nodes used by the currently selected model."""
-
-        model_root = getattr(self.app_state, "current_model_root", None)
-        if not model_root or not self.maya_adapter.object_exists(model_root):
-            return []
-        shapes = self.maya_adapter.list_relatives(
-            model_root,
-            allDescendents=True,
-            type="mesh",
-            fullPath=True,
-        ) or []
-        shading_groups = self.maya_adapter.list_connections(shapes, type="shadingEngine") or []
-        materials = []
-        for shading_group in set(shading_groups):
-            materials.extend(self.maya_adapter.ls(self.maya_adapter.list_connections(shading_group) or [], materials=True))
-        file_nodes = []
-        for material in set(materials):
-            file_nodes.extend(
-                self.maya_adapter.list_connections(material, source=True, destination=False, type="file") or []
-            )
-
-        registry_file_nodes = list_model_registry_members_from_adapter(
-            self.maya_adapter,
-            model_root,
-            REGISTRY_CATEGORY_TEXTURE,
-        )
-        if registry_file_nodes is None:
-            # Old scenes use an explicit root message owner so failed/
-            # disconnected shader binds remain instance-scoped.  Do not use
-            # this broad destination scan when a registry exists: new scenes
-            # keep those links off the DAG root for selection performance.
-            file_nodes.extend(
-                self.maya_adapter.list_connections(
-                    f"{model_root}.message",
-                    source=False,
-                    destination=True,
-                    type="file",
-                )
-                or []
-            )
-        else:
-            file_nodes.extend(registry_file_nodes)
-        return sorted(
-            {
-                node
-                for node in file_nodes
-                if self.maya_adapter.attribute_exists(ATTR_MMD_ORIGINAL_TEXTURE_PATH, node=node)
-            }
-        )
-
     def fix_texture_paths(self):
         """Repair texture paths for the current model and publish a concise result."""
 
         translator = UITranslator.instance()
-        if not getattr(self.app_state, "current_model_root", None):
+        model_root = getattr(self.app_state, "current_model_root", None)
+        if not model_root:
             self.app_state.emit_status(translator.translate("status_select_model", "texture_issues"))
             return {"resolved": 0, "unresolved": 0}
         try:
-            file_nodes = self._current_model_texture_file_nodes()
-            if not file_nodes:
-                self.app_state.emit_status(translator.translate("status_no_issues", "texture_issues"))
-                return {"resolved": 0, "unresolved": 0}
-            results = maya_material_utils.resolve_scene_mmd_textures(file_nodes=file_nodes)
+            result = maya_material_utils.repair_texture_paths(model_root)
         except Exception as exc:
             logger.error("Failed to repair model texture paths: %s", exc, exc_info=True)
             self.app_state.emit_status(translator.translate("status_scan_failed", "texture_issues"))
             return {"resolved": 0, "unresolved": 0}
 
-        resolved = sum(
-            getattr(result, "status", "") == "resolved"
-            and getattr(result, "rebind_status", "") != "failed"
-            for result in results or []
-        )
-        unresolved = sum(
-            getattr(result, "status", "") not in ("ok", "resolved")
-            or getattr(result, "rebind_status", "") == "failed"
-            for result in results or []
-        )
+        resolved, unresolved = len(result.resolved), len(result.unresolved)
         if not resolved and not unresolved:
             message = translator.translate("status_no_issues", "texture_issues")
         else:

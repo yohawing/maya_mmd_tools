@@ -5,7 +5,7 @@ from maya import cmds, mel
 from mmd_tools.converters.light_converter import (
     MMD_SELF_SHADOW_DISTANCE_ATTR,
     MMD_SELF_SHADOW_MODE_ATTR,
-    create_mmd_light_controller,
+    get_or_create_mmd_light,
     ensure_mmd_light_shadow_attrs,
 )
 
@@ -20,7 +20,7 @@ def install():
 
 def _prepare_light(light=None):
     if light is None:
-        light = create_mmd_light_controller()
+        light = get_or_create_mmd_light()
     ensure_mmd_light_shadow_attrs(light)
     show()
 

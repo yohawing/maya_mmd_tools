@@ -93,7 +93,11 @@ _FORBIDDEN_DETAIL_KEYS = frozenset({"reason_id", "subcode"})
 
 @dataclass(frozen=True)
 class ExportValidationIssue:
-    """One deterministic finding produced by model-data preflight."""
+    """One problem found while checking an export.
+
+    ``severity`` is ``fatal``, ``warning`` or ``info``. ``path`` names the part of the model, ``reason``
+    says what is wrong and ``action`` how to fix it. An export stops when any issue is ``blocking``.
+    """
 
     code: str
     severity: str
@@ -255,7 +259,7 @@ def _build_issue_groups(
 
 @dataclass(frozen=True)
 class ExportValidationReport:
-    """Structured result of PMX model-data preflight."""
+    """Issues found before an export. ``is_blocking`` is True when the file cannot be written."""
 
     export_format: Optional[str]
     issues: Tuple[ExportValidationIssue, ...]

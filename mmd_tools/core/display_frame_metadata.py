@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import Any, Iterable
 
 
@@ -74,3 +74,35 @@ def is_facial_frame(frame: Mapping[str, Any]) -> bool:
         or str(frame.get("name_english", "")).strip().casefold()
         in {"exp", "facial", "expression", "expressions"}
     )
+
+
+def is_root_frame(frame: Mapping[str, Any]) -> bool:
+    """Return whether *frame* is the required PMX Root special frame."""
+    return bool(frame["special_flag"]) and "root" in (
+        frame["name"].strip().casefold(), frame["name_english"].strip().casefold()
+    )
+
+
+def display_frames_error(
+    frames: list[dict[str, Any]], bone_indices: Collection[int], morph_indices: Collection[int]
+) -> str:
+    """Return why a model cannot use *frames*, or an empty string."""
+    if not frames:
+        return "At least one display frame is required"
+    for index, frame in enumerate(frames):
+        if not frame["name"].strip() and not frame["name_english"].strip():
+            return f"Display frame {index + 1} requires a name"
+    root_frame = next(filter(is_root_frame, frames), None)
+    facial_frame = next(filter(is_facial_frame, frames), None)
+    if root_frame is None or facial_frame is None:
+        return "Root and facial special display frames are required"
+    if not any(element["type"] == 0 for element in root_frame["elements"]):
+        return "The Root display frame requires at least one bone"
+    if any(element["type"] != 1 for element in facial_frame["elements"]):
+        return "The facial display frame can contain only morphs"
+    for index, frame in enumerate(frames):
+        for element in frame["elements"]:
+            item_type, valid = ("bone", bone_indices) if element["type"] == 0 else ("morph", morph_indices)
+            if element["index"] not in valid:
+                return f"Display frame {index + 1} contains a missing {item_type} index: {element['index']}"
+    return ""

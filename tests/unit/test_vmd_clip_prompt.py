@@ -17,6 +17,7 @@ class TestClipPrompt(unittest.TestCase):
             self.addCleanup(mock.stop)
         self.cmds.ls.side_effect = lambda *args, **kw: list(args) or ["interpolator"]
         self.cmds.optionVar.return_value = True
+        self.editor.clip_options.side_effect = lambda options: {}
         self.targets = ["|a", "|b", "|c"]
         self.SceneModels.return_value.list_model_roots.return_value = self.targets
         self.editor.is_time_editor_driven.side_effect = lambda root: root != "|c"
@@ -26,7 +27,7 @@ class TestClipPrompt(unittest.TestCase):
         self._choose.return_value = True, "|b", False
         self.assertEqual(prompt.route_vmd("walk.vmd", self.options), "clip")
         self._choose.assert_called_once_with(self.targets, "|a", "walk.vmd")
-        self.assertEqual(self.editor.import_vmd_clip.call_args.args[0], "|b")
+        self.assertEqual(self.editor.import_vmd_clip.call_args.args, ("walk.vmd", "|b"))
         self.assertNotIn("pmx_path", self.options)
 
     def test_switch_to_direct_model(self):

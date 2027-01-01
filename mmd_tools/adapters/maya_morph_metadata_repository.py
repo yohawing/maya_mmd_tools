@@ -7,6 +7,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from mmd_tools.adapters.maya_metadata_read_support import MayaMetadataReadSupport
@@ -18,7 +19,7 @@ from mmd_tools.adapters.maya_morph_read_projection import (
     CachedMorphBindingQueryAdapter,
     MayaMorphReadProjectionAdapter,
 )
-from mmd_tools.core.utils import edited_mesh_vertex_base, unique_json_object
+from mmd_tools.core.utils import unmapped_mesh_vertex_base, unique_json_object
 from mmd_tools.core.constants import (
     ATTR_MMD_FLIP_MORPH_OFFSETS_JSON,
     ATTR_MMD_IMPULSE_MORPH_OFFSETS_JSON,
@@ -526,11 +527,6 @@ class MayaMorphMetadataRepository:
                 )
             for geometry, geometry_index in zip(geometries, geometry_indices):
                 geometry = self._material_identity(str(geometry))
-                source_indices = source_cache.get(geometry) if source_cache is not None else None
-                if source_indices is None:
-                    source_indices = self._read_vertex_source_indices(geometry)
-                    if source_cache is not None:
-                        source_cache[geometry] = source_indices
                 group = (
                     f"{blend_shape}.inputTarget[{int(geometry_index)}]."
                     f"inputTargetGroup[{target_index}]"
@@ -541,6 +537,11 @@ class MayaMorphMetadataRepository:
                 if 6000 not in {int(value) for value in item_indices}:
                     continue
                 target_seen = True
+                source_indices = source_cache.get(geometry) if source_cache is not None else None
+                if source_indices is None:
+                    source_indices = self._read_vertex_source_indices(geometry)
+                    if source_cache is not None:
+                        source_cache[geometry] = source_indices
                 item = f"{group}.inputTargetItem[6000]"
                 points = self._call_adapter("get_attr", f"{item}.inputPointsTarget") or ()
                 components = self._call_adapter(
@@ -640,26 +641,18 @@ class MayaMorphMetadataRepository:
             or vertex_count < 0
         ):
             raise self._error(f"geometry {geometry!r} returned an invalid vertex count")
-        if not self._has_attr(owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
-            return list(range(vertex_count))
-
-        raw = self._call_adapter("get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
+        raw = None
+        if self._has_attr(owner, ATTR_MMD_SOURCE_VERTEX_INDICES):
+            raw = self._call_adapter("get_attr", f"{owner}.{ATTR_MMD_SOURCE_VERTEX_INDICES}")
         if isinstance(raw, tuple) and len(raw) == 1 and isinstance(raw[0], (list, tuple)):
             raw = raw[0]
-        if isinstance(raw, (str, bytes, bytearray)) or not isinstance(raw, (list, tuple)):
+        if raw is not None and not isinstance(raw, (list, tuple)):
             raise self._error(
                 f"geometry {geometry!r} has invalid source vertex mapping"
             )
-        if len(raw) != vertex_count:
-            # Editing the mesh after import makes the saved map stale.
-            mapped = self._call_adapter(
-                "ls",
-                f"*.{ATTR_MMD_SOURCE_VERTEX_INDICES}",
-                recursive=True,
-                objectsOnly=True,
-                long=True,
-            )
-            base = edited_mesh_vertex_base(owner, mapped or ())
+        if raw is None or len(raw) != vertex_count:
+            # Made in Maya, or edited after import, which makes the saved map stale.
+            base = unmapped_mesh_vertex_base(owner, partial(self._call_adapter, "list_relatives"))
             return list(range(base, base + vertex_count))
         source_indices: list[int] = []
         seen: set[int] = set()

@@ -88,6 +88,7 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.coordinate_transform import maya_point_to_mmd
 from mmd_tools.core.display_frame_metadata import display_frames_from_json
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.utils import unmapped_mesh_vertex_base
 from mmd_tools.core.model_registry import ModelRegistryError, list_model_registry_members
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.morph_metadata_reader import (
@@ -134,7 +135,7 @@ def _mesh_source_vertex_indices(
     shape: str,
     vertex_count: int,
 ) -> list[int]:
-    """Return local Maya vertex indices mapped to imported PMX source indices."""
+    """Return the source index of each Maya vertex, with the numbering of the morph metadata reader."""
 
     for node in (transform, shape):
         if not cmds.attributeQuery(ATTR_MMD_SOURCE_VERTEX_INDICES, node=node, exists=True):
@@ -153,7 +154,8 @@ def _mesh_source_vertex_indices(
                 )
             result.append(value)
         return result
-    return list(range(vertex_count))
+    base = unmapped_mesh_vertex_base(shape, cmds.listRelatives)
+    return list(range(base, base + vertex_count))
 
 
 def _source_vertex_map_is_stale(transform: str, shape: str, vertex_count: int) -> bool:

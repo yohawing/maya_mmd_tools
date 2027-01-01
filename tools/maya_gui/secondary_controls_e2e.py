@@ -26,13 +26,13 @@ def _supplemental_shapes(model, controls, cmds, check):
     cmds.file(new=True, force=True)
     root = import_mmd_file(model, options={"import_physics": True, "create_mmd_shaders": False, "setup_rig": True})
     build_mmd_control_rig(root)
-    initial = controls.build(root)
+    initial = controls.build_physics_controls(root)
     collider = initial["controls"][0]["collider"]
-    controls.remove(root)
+    controls.remove_physics_controls(root)
     original = cmds.getAttr(collider + ".shapeType")
     for kind in (0, 1):
         cmds.setAttr(collider + ".shapeType", kind)
-        state = controls.build(root)
+        state = controls.build_physics_controls(root)
         row = next(item for item in state["controls"] if item["collider"] == collider)
         cvs = cmds.ls(row["control"] + ".cv[*]", flatten=True)
         points = [cmds.pointPosition(cv, world=True) for cv in cvs]
@@ -47,14 +47,14 @@ def _supplemental_shapes(model, controls, cmds, check):
             local = [om.MPoint(*point) * inverse for point in points]
             error = max(abs(abs(point[axis])-size[axis]) for point in local for axis in range(3))
             check("supplemental_box_dimensions", len(points) == 16 and error < 1e-4, {"max_component_delta": error, "cv_count": len(points)})
-        controls.remove(root)
+        controls.remove_physics_controls(root)
     cmds.setAttr(collider + ".shapeType", original)
 
 
 def _checks(config_path):
     """Import a real PMX and exercise controller ownership and live physics."""
     import maya.cmds as cmds
-    from mmd_tools.core import secondary_bone_controls as controls
+    from mmd_tools.core import physics_controls as controls
     from mmd_tools.io.mmd_importer import import_mmd_file
     from mmd_tools.core.mmd_parser import parse_pmx_file
 
@@ -89,7 +89,7 @@ def _checks(config_path):
         yield
         before_nodes = set(cmds.ls(long=True))
         try:
-            controls.build(root)
+            controls.build_physics_controls(root)
         except ValueError as exc:
             check("requires_base_rig", "Control Rig" in str(exc), str(exc))
         else:
@@ -109,11 +109,11 @@ def _checks(config_path):
         cmds.namespace(add="unrelatedBuildContext")
         cmds.namespace(set=":unrelatedBuildContext")
         build_namespace = cmds.namespaceInfo(currentNamespace=True)
-        state = controls.build(root)
+        state = controls.build_physics_controls(root)
         cmds.undo()
-        check("undo_build", not controls.inspect(root)["exists"], {"redo_name": cmds.undoInfo(query=True, redoName=True)})
+        check("undo_build", not controls.inspect_physics_controls(root)["exists"], {"redo_name": cmds.undoInfo(query=True, redoName=True)})
         cmds.redo()
-        state = controls.inspect(root)
+        state = controls.inspect_physics_controls(root)
         check("redo_build", state["exists"] and bool(state["controls"]))
         check("current_namespace_preserved", cmds.namespaceInfo(currentNamespace=True) == build_namespace)
         cmds.namespace(set=":")
@@ -171,7 +171,7 @@ def _checks(config_path):
         group_id = state["groups"][0]["id"]
         controls.rename_group(root, group_id, "Hair test")
         controls.set_group_visibility(root, group_id, False)
-        group = next(item for item in controls.inspect(root)["groups"] if item["id"] == group_id)
+        group = next(item for item in controls.inspect_physics_controls(root)["groups"] if item["id"] == group_id)
         check("group_hide_rename", not group["visible"] and group["label"] == "Hair test")
         controls.set_group_visibility(root, group_id, True)
         world = state["world"]
@@ -226,13 +226,13 @@ def _checks(config_path):
         check("physics_solver_ready", all(status in ("stepped", "reset", "pose-updated", "cached") for status in statuses.values()), statuses, fatal=False)
         check("on_proxy_follows", max(abs(a-b) for a,b in zip(matrix(entry["proxy"]), matrix(joint))) < 1e-4)
         check("no_cycles", not cmds.cycleCheck(all=True, list=True))
-        controls.bake(root, 1, 10)
+        controls.bake_physics_controls(root, frame_range=(1, 10))
         report["bake_undo_name"] = cmds.undoInfo(query=True, undoName=True)
         cmds.undo()
-        check("undo_bake_world", controls.inspect(root)["physics_enabled"])
+        check("undo_bake_world", controls.inspect_physics_controls(root)["physics_enabled"])
         check("undo_bake_keys", cmds.keyframe(curves, query=True, valueChange=True) == keys)
         cmds.redo()
-        state = controls.inspect(root)
+        state = controls.inspect_physics_controls(root)
         check("bake_off", not state["physics_enabled"])
         baked_curves = cmds.listConnections(control, source=True, destination=False, type="animCurve") or []
         baked_counts = {curve: cmds.keyframe(curve, query=True, keyframeCount=True) for curve in baked_curves}
@@ -251,7 +251,7 @@ def _checks(config_path):
         cmds.file(save=True, type="mayaAscii", force=True)
         cmds.file(str(scene), open=True, force=True)
         yield
-        state = controls.inspect(root)
+        state = controls.inspect_physics_controls(root)
         check("reload_controls", state["exists"] and len(state["controls"]) == report["control_count"])
         check("reload_namespaces", all(
             node.rsplit("|", 1)[-1].rpartition(":")[0] == expected_namespace
@@ -283,13 +283,13 @@ def _checks(config_path):
         viewport = output / "secondary-controls-viewport.png"
         cmds.playblast(format="image", completeFilename=str(viewport), compression="png", frame=10, widthHeight=(960, 720), viewer=False, offScreen=False, showOrnaments=False, percent=100, forceOverwrite=True, editorPanelName=panel)
         check("viewport_capture", viewport.is_file() and viewport.stat().st_size > 0)
-        controls.remove(root)
-        check("remove", not controls.inspect(root)["exists"])
+        controls.remove_physics_controls(root)
+        check("remove", not controls.inspect_physics_controls(root)["exists"])
         check("remove_preserves_pose", max(abs(a-b) for a,b in zip(expected[10], matrix(joint))) < 1e-4)
         cmds.undo()
-        check("undo_remove", controls.inspect(root)["exists"])
+        check("undo_remove", controls.inspect_physics_controls(root)["exists"])
         cmds.redo()
-        check("redo_remove", not controls.inspect(root)["exists"])
+        check("redo_remove", not controls.inspect_physics_controls(root)["exists"])
         check("base_rig_after_remove", inspect_mmd_control_rig(root) is not None)
         check("removed_no_cycles", not cmds.cycleCheck(all=True, list=True))
         _supplemental_shapes(config["model"], controls, cmds, check)

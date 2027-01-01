@@ -7,6 +7,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -158,7 +159,7 @@ def test_select_all_reads_metadata_once_for_multiple_joints():
 
 def test_ik_refresh_reuses_validated_metadata_until_json_changes():
     presenter = _presenter(model_root="|model")
-    presenter._ik_authority_owner = "MMD_OWNED"
+    presenter._leg_ik = LegIkSwitches("MMD_OWNED", {}, {})
     first = '{"controls":{"head":"a"}}'
     second = '{"controls":{"thumb":"b"}}'
     with patch(

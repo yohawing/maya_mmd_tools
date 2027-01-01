@@ -10,6 +10,7 @@ import maya.cmds as cmds
 
 from ..core.constants import ATTR_MMD_CAMERA, DEFAULT_CAMERA_NAME
 from ..core.coordinate_transform import mmd_point_to_maya
+from ..core.maya_undo import undo_chunk_or_revert
 from .vmd_bone_interpolation import VMD_CONTROL_VALUES
 from .vmd_context import VmdCameraAnimationContext, vmd_frame_value
 
@@ -76,7 +77,7 @@ def parse_vmd_camera_interpolation(interpolation_bytes) -> Dict[str, Tuple[float
 
 
 def viewing_angle_to_focal_length(camera_shape: str, viewing_angle: float) -> float:
-    """Convert VMD vertical viewing_angle(deg) to Maya camera focalLength(mm)."""
+    """Return the ``focalLength`` that gives a camera shape the vertical viewing angle, in degrees, of a VMD."""
     aperture_inch = cmds.getAttr(f"{camera_shape}.verticalFilmAperture")
     return float(aperture_inch) * 25.4 / (2.0 * _tan_half_fov(viewing_angle))
 
@@ -373,21 +374,42 @@ def _sparse_camera_samples_from_frames(context: VmdCameraAnimationContext, camer
     return samples
 
 
-def get_or_create_camera() -> str:
-    """Return the MMD camera transform, creating one if needed."""
+def find_mmd_camera() -> Optional[str]:
+    """Return the transform of the scene's MMD camera, or None when there is none."""
     existing = cmds.ls(f"*.{ATTR_MMD_CAMERA}", objectsOnly=True)
-    if existing:
-        camera_transform = existing[0]
-        if not cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera_transform, exists=True):
-            return _ensure_mmd_camera_rig(camera_transform)
+    return existing[0] if existing else None
+
+
+def find_mmd_camera_target(camera: str) -> Optional[str]:
+    """Return the transform that an MMD camera orbits, or None when the camera has none.
+
+    On an imported camera, animate ``translate``, ``rotateX`` and ``rotateY`` of this transform, ``translateZ`` and
+    ``rotateZ`` of the camera, and ``focalLength`` of the camera shape. A camera that was imported with
+    ``bake_motion`` has its keys on ``translate`` and ``rotate`` of the camera instead.
+    """
+    if not cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera, exists=True):
+        return None
+    targets = cmds.listConnections(f"{camera}.{ATTR_MMD_CAMERA_TARGET_NODE}", source=True, destination=False)
+    return targets[0] if targets else None
+
+
+def get_or_create_mmd_camera() -> str:
+    """Return the transform of the scene's MMD camera, which is created if there is none.
+
+    A new camera does not follow its target. Keep the target in the center of the view, or the exported framing differs.
+    """
+    camera_transform = find_mmd_camera()
+    if camera_transform and cmds.attributeQuery(ATTR_MMD_CAMERA_TARGET_NODE, node=camera_transform, exists=True):
         return camera_transform
 
-    root = cmds.group(empty=True, name=MMD_CAMERA_RIG_ROOT_NAME)
-    camera_transform, _ = cmds.camera(name=DEFAULT_CAMERA_NAME)
-    cmds.parent(camera_transform, root)
-    cmds.addAttr(camera_transform, longName=ATTR_MMD_CAMERA, attributeType="bool")
-    cmds.setAttr(f"{camera_transform}.{ATTR_MMD_CAMERA}", True)
-    return _ensure_mmd_camera_rig(camera_transform)
+    with undo_chunk_or_revert(cmds, "Create MMD Camera"):
+        if not camera_transform:
+            root = cmds.group(empty=True, name=MMD_CAMERA_RIG_ROOT_NAME)
+            camera_transform, _ = cmds.camera(name=DEFAULT_CAMERA_NAME)
+            cmds.parent(camera_transform, root)
+            cmds.addAttr(camera_transform, longName=ATTR_MMD_CAMERA, attributeType="bool")
+            cmds.setAttr(f"{camera_transform}.{ATTR_MMD_CAMERA}", True)
+        return _ensure_mmd_camera_rig(camera_transform)
 
 
 def _ensure_mmd_camera_rig(camera_transform: str, *, orbit_hierarchy: bool = False) -> str:
@@ -408,13 +430,9 @@ def _ensure_mmd_camera_rig(camera_transform: str, *, orbit_hierarchy: bool = Fal
 
 
 def _ensure_mmd_camera_target(camera_transform: str) -> str:
-    connected = cmds.listConnections(
-        f"{camera_transform}.{ATTR_MMD_CAMERA_TARGET_NODE}",
-        source=True,
-        destination=False,
-    ) or []
-    if connected and cmds.objExists(connected[0]):
-        return connected[0]
+    connected = find_mmd_camera_target(camera_transform)
+    if connected:
+        return connected
     short_camera = camera_transform.rsplit("|", 1)[-1]
     target_name = MMD_CAMERA_TARGET_NAME if short_camera == DEFAULT_CAMERA_NAME else f"{short_camera}_target"
     target = cmds.spaceLocator(name=target_name)[0]

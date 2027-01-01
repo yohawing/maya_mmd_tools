@@ -1,25 +1,28 @@
 """Model-scoped Mirror Pose and Mirror Select primitives.
 
-    The helpers are deliberately Maya-command agnostic at the pairing layer.  A
-    presenter supplies UUID-resolved nodes and MMD bone names; scene mutation is
-    limited to current transform values and is rolled back atomically on failure.
-    The MMD reflection contract is local X-plane reflection: ``tx``, ``ry`` and
+    The helpers are deliberately Maya-command agnostic at the pairing layer.
+    ``resolve_mirror_mappings`` supplies UUID-resolved nodes and MMD bone names;
+    scene mutation is limited to current transform values and is rolled back
+    atomically on failure.  The MMD reflection contract is local X-plane reflection: ``tx``, ``ry`` and
     ``rz`` negate while ``ty``, ``tz`` and ``rx`` are unchanged.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import re
 import unicodedata
 from typing import Iterable, Mapping
+from uuid import uuid4
 
-from ..core.pose_authoring import selected_pose_layer, validate_pose_input
-from ..core.mmd_control_rig_basis import (
+from .constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN
+from .pose_authoring import selected_pose_layer, validate_pose_input
+from .mmd_control_rig_basis import (
     IDENTITY_QUATERNION,
     bone_to_control,
     control_to_bone,
+    validate_basis_record,
 )
 
 
@@ -194,6 +197,149 @@ def mirrored_transform_values(
     return (-tx, ty, tz), _euler_degrees_from_quaternion(target_quaternion)
 
 
+def resolve_mirror_mappings(model_root: str, nodes: Iterable[str], metadata: Mapping, cmds) -> list[MirrorMapping]:
+    """Pair joints or controllers with their opposite side.
+
+    ``metadata`` is the Control Rig metadata with an explicit ``owner``.
+    """
+
+    entries = _mirror_entries(model_root, metadata, cmds)
+    entry_by_node = {entry.node: entry for entry in entries}
+    pair_by_identity = build_mirror_pairs(entries)
+    mappings = []
+    for node in nodes:
+        paths = cmds.ls(node, long=True) or []
+        entry = entry_by_node.get(str(paths[0])) if len(paths) == 1 else None
+        if entry is None:
+            raise ValueError(f"selection is not a validated MMD node: {node}")
+        target = pair_by_identity.get(entry.identity)
+        if target is None:
+            raise ValueError(f"no unique mirror pair for {node}")
+        mappings.append(MirrorMapping(entry, target))
+    if metadata["owner"] != "CONTROL_OWNED":
+        return mappings
+    oriented = [
+        mapping
+        for mapping in mappings
+        if mapping.source.authoring_basis != IDENTITY_QUATERNION
+        and mapping.target.authoring_basis != IDENTITY_QUATERNION
+    ]
+    if not oriented:
+        return mappings
+    contexts = _joint_contexts(
+        [entry.joint for mapping in oriented for entry in (mapping.source, mapping.target)], cmds
+    )
+    return [
+        MirrorMapping(
+            replace(mapping.source, **contexts[mapping.source.joint]),
+            replace(mapping.target, **contexts[mapping.target.joint]),
+        )
+        if mapping in oriented
+        else mapping
+        for mapping in mappings
+    ]
+
+
+def _mirror_entries(model_root: str, metadata: Mapping, cmds) -> list[MirrorEntry]:
+    """Build UUID-authoritative joint/control entries for this model."""
+
+    joints = [
+        str(joint)
+        for joint in cmds.listRelatives(model_root, allDescendents=True, type="joint", fullPath=True) or []
+        if cmds.attributeQuery(ATTR_MMD_BONE_INDEX, node=joint, exists=True)
+    ]
+    control_owned = metadata["owner"] == "CONTROL_OWNED"
+    controls = _controls_by_joint(metadata, cmds) if control_owned else {}
+    contexts = {} if control_owned else _joint_contexts(joints, cmds)
+    entries = []
+    seen_nodes = set()
+    for joint in joints:
+        names = [
+            cmds.getAttr(f"{joint}.{attribute}")
+            for attribute in (ATTR_MMD_BONE_NAME, ATTR_MMD_BONE_NAME_EN)
+            if cmds.attributeQuery(attribute, node=joint, exists=True)
+        ]
+        names = tuple(dict.fromkeys(str(name) for name in names if name))
+        if not names:
+            continue
+        identity = str(cmds.ls(joint, uuid=True)[0])
+        if not control_owned:
+            entries.append(MirrorEntry(identity, joint, joint, names, **contexts[joint]))
+            continue
+        # A joint without exactly one controller cannot be mirrored.
+        if len(controls.get(joint, {})) != 1:
+            continue
+        ((node, basis),) = controls[joint].items()
+        if node in seen_nodes:
+            raise MirrorActionError("ambiguous Control Rig mirror node ownership")
+        seen_nodes.add(node)
+        entries.append(MirrorEntry(identity, node, joint, names, basis))
+    return entries
+
+
+def _controls_by_joint(metadata: Mapping, cmds) -> dict:
+    """Map each bound joint to its controllers and their authoring bases."""
+
+    from .mmd_control_rig_builder import resolve_mmd_control_rig_binding_joint
+
+    bindings = metadata.get("bindings") or {}
+    records = metadata.get("authoringBases") or {}
+    bases = {}
+    result = {}
+    for role, control_uuid in (metadata.get("controls") or {}).items():
+        paths = cmds.ls(control_uuid, long=True) or []
+        if len(paths) != 1 or records.get(role) is None:
+            raise MirrorActionError(f"Control Rig mirror basis is unavailable: {role}")
+        path = str(paths[0])
+        basis = validate_basis_record(records[role]).quaternion
+        if bases.setdefault(path, basis) != basis:
+            raise MirrorActionError(f"ambiguous Control Rig mirror basis: {path}")
+        if bindings.get(role):
+            joint = resolve_mmd_control_rig_binding_joint(cmds, bindings[role])
+            result.setdefault(joint, {})[path] = basis
+    return result
+
+
+def _joint_contexts(joints: Iterable[str], cmds) -> dict:
+    """Build JO and bind-world records without changing Maya time."""
+
+    import maya.api.OpenMaya as om
+
+    from ..converters.vmd_import_state import has_bind_translate, resolve_bind_translate
+
+    parents = {}
+    pending = list(joints)
+    while pending:
+        joint = pending.pop()
+        if joint in parents:
+            continue
+        parents[joint] = (cmds.listRelatives(joint, parent=True, type="joint", fullPath=True) or [None])[0]
+        if parents[joint]:
+            pending.append(parents[joint])
+    canonical = {}
+    local_records = {}
+    for joint in parents:
+        if not cmds.attributeQuery(ATTR_MMD_BONE_INDEX, node=joint, exists=True):
+            raise MirrorActionError(f"MMD mirror parent context is unavailable: {joint}")
+        index = int(cmds.getAttr(f"{joint}.{ATTR_MMD_BONE_INDEX}"))
+        if index in canonical:
+            raise MirrorActionError(f"MMD mirror bone index is ambiguous: {index}")
+        if not has_bind_translate(joint):
+            raise MirrorActionError(f"MMD mirror bind translation is unavailable: {joint}")
+        canonical[index] = joint
+        translation = resolve_bind_translate(joint)
+        orient = om.MEulerRotation(
+            *(math.radians(value) for value in cmds.getAttr(f"{joint}.jointOrient")[0])
+        ).asQuaternion()
+        transform = om.MTransformationMatrix()
+        transform.setTranslation(om.MVector(*translation), om.MSpace.kTransform)
+        transform.setRotation(orient)
+        local_records[index] = (transform.asMatrix(), orient, translation)
+    index_by_joint = {joint: index for index, joint in canonical.items()}
+    parent_by_index = {index: index_by_joint.get(parents[joint]) for index, joint in canonical.items()}
+    return bind_world_contexts(canonical, parent_by_index, local_records)
+
+
 class MirrorPoseTransaction:
     """Mirror current transform values without changing animation topology."""
 
@@ -220,9 +366,7 @@ class MirrorPoseTransaction:
 
         if not self.mappings:
             raise MirrorActionError("no mirror mappings")
-        cmds = getattr(self.adapter, "_cmds", None)
-        if cmds is None:
-            return self._apply_headless()
+        cmds = self.adapter._cmds
         self._assert_model_uuid(cmds)
         nodes = []
         for mapping in self.mappings:
@@ -240,7 +384,8 @@ class MirrorPoseTransaction:
             if target in target_locals:
                 raise MirrorActionError(f"duplicate mirror target: {target}")
             target_locals[target] = self._mirrored_local_transform(cmds, mapping)
-        opened = self._open_undo("Animator Mirror Pose")
+        chunk = "Animator Mirror Pose " + uuid4().hex
+        opened = self._open_undo(chunk)
         try:
             # Parent-side targets must settle before descendants are solved.
             # Stable depth ordering also covers intervening, unselected joints
@@ -303,7 +448,10 @@ class MirrorPoseTransaction:
                 if opened:
                     self._close_undo(opened)
                     opened = False
-                    cmds.undo()
+                    # An empty chunk never enters the queue. Undo would then
+                    # revert the user's preceding action.
+                    if cmds.undoInfo(query=True, undoName=True) == chunk:
+                        cmds.undo()
                     self._restore(cmds)
                 else:
                     self._restore(cmds)
@@ -640,39 +788,6 @@ class MirrorPoseTransaction:
             return str(cmds.nodeType(node)).startswith("animCurve")
         except Exception:
             return False
-
-    def _apply_headless(self) -> int:
-        snapshots = {}
-        try:
-            for mapping in self.mappings:
-                for node in (mapping.source.node, mapping.target.node):
-                    if node not in snapshots:
-                        snapshots[node] = (
-                            list(self.adapter.xform(node, query=True, translation=True) or (0, 0, 0)),
-                            list(self.adapter.xform(node, query=True, rotation=True) or (0, 0, 0)),
-                        )
-            for mapping in self.mappings:
-                translation, rotation = snapshots[mapping.source.node]
-                target = mapping.target.node
-                mirrored_translation, mirrored_rotation = mirrored_transform_values(
-                    translation,
-                    rotation,
-                    source_basis=mapping.source.authoring_basis,
-                    target_basis=mapping.target.authoring_basis,
-                )
-                self.adapter.xform(
-                    target,
-                    translation=mirrored_translation,
-                    rotation=mirrored_rotation,
-                )
-            return len(self.mappings)
-        except Exception as exc:
-            for node, (translation, rotation) in snapshots.items():
-                try:
-                    self.adapter.xform(node, translation=translation, rotation=rotation)
-                except Exception:
-                    pass
-            raise MirrorActionError(str(exc)) from exc
 
     def _assert_model_uuid(self, cmds) -> None:
         roots = cmds.ls(self.model_root, uuid=True) or []

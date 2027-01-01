@@ -598,12 +598,12 @@ def _deregister_humanik_control_rig_watch():
 def _sync_secondary_control_callbacks(*, clear=False):
     """Keep secondary-control edit locks in sync with the current scene."""
     try:
-        from mmd_tools.core import secondary_bone_controls
+        from mmd_tools.core import physics_controls
 
         if clear:
-            secondary_bone_controls.clear_callbacks()
+            physics_controls.clear_callbacks()
         else:
-            secondary_bone_controls.install_scene_callbacks()
+            physics_controls.install_scene_callbacks()
     except Exception as exc:
         om.MGlobal.displayWarning(f"MMD secondary controller callbacks failed: {exc}")
 

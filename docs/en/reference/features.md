@@ -18,7 +18,7 @@ Legend: ✅ Supported · ℹ️ Partially supported / limited · 🧪 Experiment
 | Bones, skeleton, and rig (IK, append/grant, local axes) | ℹ️ | Supports basic PMX 2.0 IK, append (grant), axes, deform-after-physics, and more. Complex rigs have known issues. |
 | [Display frames](/guides/editing#表示枠を編集する) | ✅ | You can edit display frame names, special frames, and bone/morph entries. |
 | Morphs (vertex, bone, material, group, UV) | ℹ️ | Vertex, bone, material, and group morphs are supported. PMX 2.0 UV and additional UV morphs (types 3–7) keep their metadata but are not applied to Maya UV sets. |
-| [Physics (rigid bodies and joints)](/guides/physics#剛体とジョイントの値を編集する) | ℹ️ | There are known performance and quality issues. Creating, duplicating, and deleting are not supported yet. |
+| [Physics (rigid bodies and joints)](/guides/physics#剛体とジョイントの値を編集する) | ℹ️ | There are known performance and quality issues. |
 | Export | 🧪 | PMX 2.0 export is experimental and has not been tested across a wide range of models. PMD is import-only. |
 
 ## Animation (VMD/VPD) [#アニメーションvmdvpd]

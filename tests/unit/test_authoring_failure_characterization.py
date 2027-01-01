@@ -277,6 +277,7 @@ def test_display_add_attr_success_then_set_attr_failure_rolls_back_atomically():
     adapter = _DisplayFailureAdapter()
     coordinator, _fake_backend, _materials, _bones = _make_coordinator()
     coordinator._backend = MayaSceneMetadataBackend(adapter)
+    coordinator._cmds = adapter
     presenter = DisplayPanePresenter(
         view,
         app_state,

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Optional, Sequence, Tuple
 
 from mmd_tools.core.name_translation import (
+    DEFAULT_TRANSLATION_DICTIONARY_PATH,
     NameChange,
     NameEntry,
     NameTranslationError,
@@ -41,12 +42,6 @@ _SOURCE_ATTRIBUTES = {
 MENU_ITEM_ID = "MMDTranslateNamesMenuItem"
 MENU_ITEM_NAME = MENU_ITEM_ID
 MENU_LABEL = "Translate MMD Names"
-DEFAULT_TRANSLATION_DICTIONARY_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "config"
-    / "name_translation_presets"
-    / "mmd_standard_names.csv"
-)
 _ACTIVE_DIALOG: Optional["NameTranslationDialog"] = None
 
 

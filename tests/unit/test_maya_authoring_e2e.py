@@ -219,7 +219,7 @@ class _FakeCoordinator:
         self._set(move_material(self.spec, index, new_position))
         return MaterialReindexResult(*sorted((index, new_position)))
 
-    def register_selected_joint(self, _root, joint):
+    def register_joint(self, _root, joint):
         bone = MmdBoneSpec(
             name="e2eBone",
             name_english="e2eBone",

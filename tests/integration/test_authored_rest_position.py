@@ -74,7 +74,7 @@ class TestAuthoredRestPosition(MayaTestBase):
 
             cmds.select(chain[1])
             single = cmds.ls(cmds.joint(position=(3 * scale, 16 * scale, 0)), long=True)[0]
-            self._assert_bones_match_the_scene([coordinator.register_selected_joint(root, single)])
+            self._assert_bones_match_the_scene([coordinator.register_joint(root, single)])
 
         self._in_each_unit(check)
 
