@@ -7,8 +7,8 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core import mirror_actions  # noqa: E402
-from mmd_tools.core.mirror_actions import MirrorEntry  # noqa: E402
+from mmd_tools.pose import mirror_actions  # noqa: E402
+from mmd_tools.pose.mirror_actions import MirrorEntry  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 

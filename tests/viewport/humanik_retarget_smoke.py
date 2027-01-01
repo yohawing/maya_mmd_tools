@@ -18,12 +18,12 @@ from typing import Any, Dict, Optional
 import maya.cmds as cmds
 import maya.standalone
 
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.builder import (
     create_humanik_definition_from_scene,
     lock_humanik_definition,
     resolve_scene_humanik_assignments,
 )
-from mmd_tools.core.humanik_retarget import (
+from mmd_tools.humanik.retarget import (
     build_humanik_writer_report,
     connect_humanik_source,
     diff_humanik_connections,

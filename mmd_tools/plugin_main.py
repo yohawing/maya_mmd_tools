@@ -258,7 +258,7 @@ def _close_humanik_window():
     ``uninitializePlugin``. This runs after ``_reset_humanik_menu_session()``
     (see ``uninitializePlugin``), which already restored any HumanIK-owned
     scene state, so this is purely UI/window cleanup -- and drops the
-    presenter's ``humanik_control_rig_watch`` callback subscription via the
+    presenter's ``humanik.control_rig_watch`` callback subscription via the
     window's own ``hideEvent``/``closeEvent`` handling.
     """
     try:
@@ -573,14 +573,14 @@ def _scene_file_is_being_read():
 def _register_humanik_control_rig_watch():
     """Register the out-of-band HumanIK Control Rig detection/adoption watch.
 
-    Best-effort: ``humanik_control_rig_watch`` itself swallows and logs
+    Best-effort: ``humanik.control_rig_watch`` itself swallows and logs
     ``OpenMaya`` failures (mayapy/batch hosts with no HumanIK UI simply never
     fire the callback), so this never raises during plugin initialization.
     """
     try:
-        from mmd_tools.core import humanik_control_rig_watch
+        from mmd_tools.humanik import control_rig_watch
 
-        humanik_control_rig_watch.register_humanik_control_rig_watch()
+        control_rig_watch.register_humanik_control_rig_watch()
     except Exception:
         pass
 
@@ -588,9 +588,9 @@ def _register_humanik_control_rig_watch():
 def _deregister_humanik_control_rig_watch():
     """Deregister the HumanIK Control Rig watch callback, if registered."""
     try:
-        from mmd_tools.core import humanik_control_rig_watch
+        from mmd_tools.humanik import control_rig_watch
 
-        humanik_control_rig_watch.deregister_humanik_control_rig_watch()
+        control_rig_watch.deregister_humanik_control_rig_watch()
     except Exception:
         pass
 
@@ -598,7 +598,7 @@ def _deregister_humanik_control_rig_watch():
 def _sync_secondary_control_callbacks(*, clear=False):
     """Keep secondary-control edit locks in sync with the current scene."""
     try:
-        from mmd_tools.core import physics_controls
+        from mmd_tools.physics import controls as physics_controls
 
         if clear:
             physics_controls.clear_callbacks()

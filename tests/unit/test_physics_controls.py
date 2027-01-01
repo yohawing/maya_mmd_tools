@@ -5,7 +5,7 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from mmd_tools.core import physics, physics_controls as controls
+from mmd_tools.physics import bodies, controls
 
 
 class SecondaryBoneControlsTests(unittest.TestCase):
@@ -40,7 +40,7 @@ class SecondaryBoneControlsTests(unittest.TestCase):
         cmds = Mock()
         cmds.ls.return_value = ["|model"]
         with patch.object(controls, "_read", return_value=None), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig", return_value=None
+            "mmd_tools.control_rig.builder.inspect_mmd_control_rig", return_value=None
         ), patch.object(controls, "_plan") as plan:
             with self.assertRaisesRegex(ValueError, "Set up the Control Rig"):
                 controls.build_physics_controls("|model", cmds_module=cmds)
@@ -51,11 +51,11 @@ class SecondaryBoneControlsTests(unittest.TestCase):
     def test_physics_toggle_updates_existing_world(self):
         cmds = Mock()
         with patch.multiple(
-            physics, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
+            bodies, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
             world_solvers=Mock(return_value=["solver"]),
             solvers_requiring_world_settings_version_repair=Mock(return_value=[]),
         ):
-            physics.set_physics_enabled("root", False)
+            bodies.set_physics_enabled("root", False)
         cmds.setAttr.assert_called_once_with("world.enable", False)
         cmds.undoInfo.assert_any_call(closeChunk=True)
 
@@ -67,12 +67,12 @@ class SecondaryBoneControlsTests(unittest.TestCase):
                     "world.enable": previous, "solver.enable": True, "solver.outSolved": False, "solver.outStatus": 3,
                 }.get
                 with patch.multiple(
-                    physics, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
+                    bodies, cmds=cmds, find_physics_world_shape=Mock(return_value="world"),
                     world_solvers=Mock(return_value=["solver"]),
                     solvers_requiring_world_settings_version_repair=Mock(return_value=[]),
                 ):
                     with self.assertRaisesRegex(RuntimeError, "solver=solver status=3"):
-                        physics.set_physics_enabled("root", True)
+                        bodies.set_physics_enabled("root", True)
                 self.assertEqual(cmds.setAttr.call_args_list, [unittest.mock.call("world.enable", True),
                                                              unittest.mock.call("world.enable", previous)])
                 cmds.undoInfo.assert_any_call(closeChunk=True)

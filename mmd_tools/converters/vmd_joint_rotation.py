@@ -185,7 +185,7 @@ def convert_vmd_quats_to_joint_rotates(converter, joint_name, quaternions, key_r
                            "parent": list(parent), "inverse_parent": list(inverse_parent)}
     basis = (key_route or {}).get("authoring_basis")
     if basis:
-        from ..core.mmd_control_rig_basis import _coerce_quaternion
+        from ..control_rig.basis import _coerce_quaternion
         request["basis"] = _coerce_quaternion(basis, "basis quaternion")
         control = key_route.get("attr_targets", {}).get("rotateX", (joint_name, "rotateX"))[0]
         request["control_order"] = int(cmds.getAttr(f"{control}.rotateOrder"))

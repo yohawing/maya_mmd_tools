@@ -2,7 +2,7 @@
 
 from unittest.mock import Mock
 
-from mmd_tools.core import mmd_control_rig_range as rig
+from mmd_tools.control_rig import range_bake as rig
 
 
 def test_read_combines_driven_axes_and_preserves_order():

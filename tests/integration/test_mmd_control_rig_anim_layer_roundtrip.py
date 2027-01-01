@@ -7,16 +7,16 @@ from unittest import mock
 from maya import cmds
 
 from mmd_tools.core.constants import ATTR_MMD_CONTROL_RIG_JSON
-from mmd_tools.core.mmd_control_rig_anim_layers import (
+from mmd_tools.control_rig.anim_layers import (
     capture_mmd_control_rig_anim_layers,
 )
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     MmdControlRigBuildError,
     build_mmd_control_rig,
     read_mmd_control_rig_metadata,
     resolve_mmd_control_rig_binding_joint,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     bake_mmd_control_rig,
     activate_mmd_control_rig,
     _plug_reaches_control,

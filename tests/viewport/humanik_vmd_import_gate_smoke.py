@@ -118,8 +118,8 @@ def main() -> int:
     maya.standalone.initialize(name="python")
     try:
         from mmd_tools.core.exceptions import MMDImportException
-        from mmd_tools.core.humanik_builder import resolve_scene_humanik_assignments
-        from mmd_tools.core.humanik_session import HumanIkSession
+        from mmd_tools.humanik.builder import resolve_scene_humanik_assignments
+        from mmd_tools.humanik.session import HumanIkSession
 
         _load_plugin()
         model = Path(args.model).resolve()

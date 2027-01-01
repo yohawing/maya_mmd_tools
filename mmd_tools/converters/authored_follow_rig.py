@@ -2,7 +2,7 @@
 
 import maya.cmds as cmds
 
-from ..core.mmd_control_rig_anim_layers import anim_layer_base_plug
+from ..control_rig.anim_layers import anim_layer_base_plug
 from ..core.native_layer_routes import source_joint_destinations
 from ..core.pmx_data.bone import PmxBoneFlag
 from .rig_converter import RigConverter

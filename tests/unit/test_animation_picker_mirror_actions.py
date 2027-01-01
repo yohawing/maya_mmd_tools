@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from mmd_tools.core.mirror_actions import (
+from mmd_tools.pose.mirror_actions import (
     MirrorActionError,
     MirrorEntry,
     MirrorMapping,

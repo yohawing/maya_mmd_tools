@@ -54,8 +54,8 @@ class TestModelDagDescriptor(MayaTestBase):
     def test_arm_ik_helpers_do_not_change_physics_bone_indices(self):
         from pathlib import Path
 
-        from mmd_tools.core.mmd_control_rig_arm_ik import disable_arm_ik, enable_arm_ik
-        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+        from mmd_tools.control_rig.arm_ik import disable_arm_ik, enable_arm_ik
+        from mmd_tools.control_rig.motion import activate_mmd_control_rig
         from mmd_tools.core.model_dag_descriptor import _indexed_joints
         from mmd_tools.io.mmd_importer import import_mmd_file
 

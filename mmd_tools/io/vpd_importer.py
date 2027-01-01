@@ -6,7 +6,7 @@ import maya.cmds as cmds
 
 from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.core.maya_undo import undo_chunk_or_revert
-from mmd_tools.core.mmd_control_rig_builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_control_rig_metadata
+from mmd_tools.control_rig.builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_control_rig_metadata
 from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.converters.vpd_converter import VpdConverter
 from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs

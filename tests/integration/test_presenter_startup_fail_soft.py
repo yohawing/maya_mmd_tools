@@ -5,7 +5,7 @@ import unittest
 from maya import cmds
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
-from mmd_tools.core.physics import connected_node
+from mmd_tools.physics.bodies import connected_node
 from mmd_tools.ui.presenters.morph_presenter import MorphPresenter
 
 

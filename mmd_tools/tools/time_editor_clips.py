@@ -49,7 +49,7 @@ def _choose_model(cmds, targets, default, info, action, blocker):
 
 def _ask_target(cmds, info, action, with_camera):
     """Let the user pick the clip target; the selected model is the default."""
-    from mmd_tools.core import mmd_time_editor
+    from mmd_tools import time_editor
     from mmd_tools.scene import SceneModels
 
     service = SceneModels(cmds_module=cmds)
@@ -67,12 +67,12 @@ def _ask_target(cmds, info, action, with_camera):
         default = None
     else:
         default = targets[0]
-    return _choose_model(cmds, targets, default, info, action, mmd_time_editor.clip_import_blocker)
+    return _choose_model(cmds, targets, default, info, action, time_editor.clip_import_blocker)
 
 
 def _run(cmds, import_file):
     from maya.api import OpenMaya as om
-    from mmd_tools.core import mmd_time_editor
+    from mmd_tools import time_editor
     from mmd_tools.core.vmd_data import VmdData
     from mmd_tools.services.settings_service import SettingsService
 
@@ -89,13 +89,13 @@ def _run(cmds, import_file):
                 proceed, root = _ask_target(cmds, "VMD: " + os.path.basename(path), "Import", False)
                 if not proceed:
                     return None
-            options = mmd_time_editor.clip_options(SettingsService().build_vmd_import_options(root))
-            result = mmd_time_editor.import_vmd_clip(path, root, vmd_data=vmd_data, **options)
+            options = time_editor.clip_options(SettingsService().build_vmd_import_options(root))
+            result = time_editor.import_vmd_clip(path, root, vmd_data=vmd_data, **options)
         else:
             proceed, root = _ask_target(cmds, "Move the target's scene animation into a clip", "Convert", True)
             if not proceed:
                 return None
-            result = mmd_time_editor.convert_scene_animation_to_clip(root)
+            result = time_editor.convert_scene_animation_to_clip(root)
         om.MGlobal.displayInfo("Time Editor clip added: " + result.name)
         return result
     except ValueError as exc:

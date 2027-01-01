@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from maya import cmds
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
-from mmd_tools.core.mirror_actions import MirrorActionError
-from mmd_tools.core.pose import mirror_pose
+from mmd_tools.pose.mirror_actions import MirrorActionError
+from mmd_tools.pose.actions import mirror_pose
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
 from tests.common.maya_test_base import MayaTestBase

@@ -162,7 +162,7 @@ def _assert_humanik_assignment_contract(
     duplicate_assignment_count: int = 0,
 ) -> Dict[str, Any]:
     """Validate and summarize stable HumanIK assignment coverage facts."""
-    from mmd_tools.core.humanik_session import is_humanik_finger_assignment
+    from mmd_tools.humanik.session import is_humanik_finger_assignment
 
     resolved_assignments = tuple(assignments)
     resolved_slots = sorted(str(assignment.hik_bone) for assignment in resolved_assignments)
@@ -217,7 +217,7 @@ def _maya_node_matches_assignment(actual_node: Any, expected_joint: str) -> bool
 
 def _humanik_slot_connections(character: str, assignments: Iterable[Any]) -> Dict[str, Any]:
     """Compare every expected HIK slot with Maya's persisted skeleton readback."""
-    from mmd_tools.core.humanik_utils import maya_mel, mel_string
+    from mmd_tools.core.maya_access import maya_mel, mel_string
 
     mel = maya_mel()
     mismatches = []
@@ -261,8 +261,8 @@ def _characterize_humanik(root: str, manifest: Mapping[str, Any]) -> Dict[str, A
     generated character and joint paths are useful diagnostics, but are not a
     fixture contract and therefore are not persisted in the baseline.
     """
-    from mmd_tools.core.humanik_builder import get_humanik_definition_lock_state
-    from mmd_tools.core.humanik_session import (
+    from mmd_tools.humanik.builder import get_humanik_definition_lock_state
+    from mmd_tools.humanik.session import (
         HumanIkSession,
     )
 
@@ -293,11 +293,11 @@ def _characterize_humanik(root: str, manifest: Mapping[str, Any]) -> Dict[str, A
 
 def _humanik_reopen_contract(root: str, manifest: Mapping[str, Any]) -> Dict[str, Any]:
     """Read back the persisted HumanIK character after scene reopen."""
-    from mmd_tools.core.humanik_builder import (
+    from mmd_tools.humanik.builder import (
         get_humanik_definition_lock_state,
         resolve_scene_humanik_assignments,
     )
-    from mmd_tools.core.humanik_retarget import find_humanik_character_for_model
+    from mmd_tools.humanik.retarget import find_humanik_character_for_model
 
     expected = manifest["import"]["humanik"]
     character = find_humanik_character_for_model(root)

@@ -5,9 +5,9 @@ import types
 import unittest
 from unittest.mock import MagicMock, patch
 
-from mmd_tools.core.humanik_bake import HumanIkBakeResult
-from mmd_tools.core.humanik_control_rig import HumanIkControlRigBakeResult
-from mmd_tools.core.humanik_session import REASON_NOT_CHARACTERIZED
+from mmd_tools.humanik.bake import HumanIkBakeResult
+from mmd_tools.humanik.control_rig import HumanIkControlRigBakeResult
+from mmd_tools.humanik.session import REASON_NOT_CHARACTERIZED
 from mmd_tools.ui import humanik_menu_actions as actions
 
 

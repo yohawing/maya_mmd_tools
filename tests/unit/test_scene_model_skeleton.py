@@ -41,7 +41,7 @@ def scene():
 @pytest.fixture
 def bind_resolver(monkeypatch):
     resolver = Mock(return_value=tuple(float(i) for i in range(16)))
-    monkeypatch.setitem(sys.modules, "mmd_tools.core.physics_bind_basis", SimpleNamespace(
+    monkeypatch.setitem(sys.modules, "mmd_tools.physics.bind_basis", SimpleNamespace(
         resolve_imported_bind_world_matrix=resolver,
     ))
     return resolver

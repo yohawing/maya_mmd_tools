@@ -4,7 +4,7 @@ import math
 from types import SimpleNamespace
 import unittest
 
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_APPEND_BASE,
     INPUT_DIRECT_CHANNEL,
     INPUT_IK_CONTROLLER,
@@ -19,7 +19,7 @@ from mmd_tools.core.mmd_control_rig_analyzer import (
     MmdControlRigConnectionFact,
     classify_mmd_control_rig,
 )
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     MmdControlRigBuildError,
     _apply_fallback_role_aliases,
     _control_curve_display_rotation,
@@ -40,7 +40,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
     resolve_mmd_control_rig_binding_ik_solvers,
     resolve_mmd_control_rig_binding_joint,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     ROUTE_SAMPLED,
     _supports_live_authoring_basis,
 )

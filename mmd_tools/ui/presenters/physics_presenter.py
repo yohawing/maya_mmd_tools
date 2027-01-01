@@ -5,13 +5,13 @@ from __future__ import annotations
 from maya import cmds
 
 from ...adapters.maya_cmds_adapter import MayaCmdsAdapter
-from ...core import physics
+from ...physics import bodies
 from ...core.collider_authoring import migrate_legacy_collider_authoring_pose
 from ...core.constants import CONSTRAINTS_GROUP, PHYSICS_GROUP, RIGID_BODIES_GROUP
 from ...core.logger import get_logger
 from ...core.name_display import preferred_pmx_display_name
-from ...core.physics_dag_descriptor import find_group, find_shapes, get_attr
-from ...core.physics_form_validation import (
+from ...physics.dag_descriptor import find_group, find_shapes, get_attr
+from ...physics.form_validation import (
     PhysicsFormValidationError,
     parse_joint_form,
     parse_rigid_body_form,
@@ -226,12 +226,12 @@ class PhysicsPresenter:
 
     def _on_refresh_requested(self, *_args):
         root = getattr(self.app_state, "current_model_root", None)
-        world = physics.find_physics_world_shape(root)
-        repairs = physics.solvers_requiring_world_settings_version_repair(root, world)
+        world = bodies.find_physics_world_shape(root)
+        repairs = bodies.solvers_requiring_world_settings_version_repair(root, world)
         if repairs:
             cmds.undoInfo(openChunk=True, chunkName="Repair MMD Physics Settings")
             try:
-                physics.repair_world_settings_version_connections(world, repairs)
+                bodies.repair_world_settings_version_connections(world, repairs)
             finally:
                 cmds.undoInfo(closeChunk=True)
         self.refresh_physics(force=True)
@@ -241,11 +241,11 @@ class PhysicsPresenter:
         if checkbox is None:
             return
         root = getattr(self.app_state, "current_model_root", None)
-        world = physics.find_physics_world_shape(root)
+        world = bodies.find_physics_world_shape(root)
         has_physics_data = False
         if world:
             try:
-                has_physics_data = bool(physics.world_solvers(root, world))
+                has_physics_data = bool(bodies.world_solvers(root, world))
                 enabled = bool(cmds.getAttr(f"{world}.enable")) if has_physics_data else False
             except Exception:
                 has_physics_data = False
@@ -259,7 +259,7 @@ class PhysicsPresenter:
 
     def _on_physics_enable_changed(self, enabled):
         try:
-            physics.set_physics_enabled(getattr(self.app_state, "current_model_root", None), enabled)
+            bodies.set_physics_enabled(getattr(self.app_state, "current_model_root", None), enabled)
         except Exception as exc:
             logger.warning(
                 "event=mmd_physics_toggle_failed enabled=%s detail=%s",
@@ -358,7 +358,7 @@ class PhysicsPresenter:
             name_jp = get_attr(shape, "nameJp", "") or ""
             name_en = get_attr(shape, "nameEn", "") or ""
             group = max(0, min(15, int(get_attr(shape, "collisionGroup", 0)))) + 1
-            bone = physics.connected_node(shape, "relatedBone")
+            bone = bodies.connected_node(shape, "relatedBone")
             bone_name = ""
             if bone:
                 bone_name = _related_bone_display(
@@ -451,8 +451,8 @@ class PhysicsPresenter:
         root = self.app_state.current_model_root
         node = cmds.listRelatives(self._current_shape, parent=True, fullPath=True)[0]
         if self._current_kind == "rigid":
-            return physics.read_rigid_body(root, node)
-        return physics.read_joint(root, node)
+            return bodies.read_rigid_body(root, node)
+        return bodies.read_joint(root, node)
 
     def _load_form(self):
         to_form = self._rigid_body_form if self._current_kind == "rigid" else self._joint_form
@@ -506,14 +506,14 @@ class PhysicsPresenter:
             current = self._read_current()
             if self._current_kind == "rigid":
                 body = parse_rigid_body_form(self._collect_rigid_body_form_values(current))
-                physics.update_rigid_body(root, body)
+                bodies.update_rigid_body(root, body)
                 try:
                     cmds.refresh(force=True)
                 except RuntimeError:
                     logger.debug("Collider viewport refresh is unavailable", exc_info=True)
             else:
                 joint = parse_joint_form(self._collect_joint_form_values(current))
-                physics.update_physics_joint(root, joint)
+                bodies.update_physics_joint(root, joint)
             self._form_dirty = False
             self.app_state.emit_status(f"Applied physics changes: {shape}")
             logger.info("Applied physics changes to '%s'", shape)
@@ -624,9 +624,9 @@ class PhysicsPresenter:
         tab_index = list_tabs.currentIndex() if list_tabs else 0
         try:
             if tab_index == 0:
-                physics.create_rigid_body(root)
+                bodies.create_rigid_body(root)
             else:
-                physics.create_physics_joint(root)
+                bodies.create_physics_joint(root)
         except Exception:
             logger.error("Failed to create physics item", exc_info=True)
         self.refresh_physics(force=True)
@@ -640,9 +640,9 @@ class PhysicsPresenter:
             return
         try:
             if self._current_kind == "rigid":
-                physics.duplicate_rigid_body(root, self._read_current())
+                bodies.duplicate_rigid_body(root, self._read_current())
             elif self._current_kind == "joint":
-                physics.duplicate_physics_joint(root, self._read_current())
+                bodies.duplicate_physics_joint(root, self._read_current())
         except Exception:
             logger.error("Failed to duplicate physics item", exc_info=True)
         self.refresh_physics(force=True)
@@ -654,9 +654,9 @@ class PhysicsPresenter:
         root = self.app_state.current_model_root
         try:
             if self._current_kind == "rigid":
-                physics.delete_rigid_body(root, self._read_current())
+                bodies.delete_rigid_body(root, self._read_current())
             elif self._current_kind == "joint":
-                physics.delete_physics_joint(root, self._read_current())
+                bodies.delete_physics_joint(root, self._read_current())
         except Exception:
             logger.error("Failed to delete physics item", exc_info=True)
         self._current_shape = None

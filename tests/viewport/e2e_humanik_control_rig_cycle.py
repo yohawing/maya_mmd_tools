@@ -15,13 +15,13 @@ The legacy pre-fix evidence stages (``frontend``, ``raw_mel``) and the
 fix have been retired -- that evidence is recorded in commit history and
 ``docs-dev/`` and does not need to keep re-running. Passing Maya's own
 Control Rig UI through the cycle gate was also dropped as a requirement
-(see ``TODO.md``): ``humanik_control_rig_watch`` is now a warn-only
+(see ``TODO.md``): ``humanik.control_rig_watch`` is now a warn-only
 detector for that path, not an auto-adopter, so this script only verifies
 the two paths that still matter:
 
 * ``transaction_frontend`` (gates ``status``) -- exercises
   ``HumanIkSession.create_control_rig()``, which wraps
-  ``hikCreateControlRig()`` in ``humanik_control_rig.begin_humanik_control_rig()``
+  ``hikCreateControlRig()`` in ``humanik.control_rig.begin_humanik_control_rig()``
   (restore_state -> isolate MMD writers -> pre-cycle gate -> create -> re-scan/
   re-isolate -> post-cycle gate). Asserts the control-rig-related cycle
   bucket is empty right after creation and after each effector move, that
@@ -36,7 +36,7 @@ the two paths that still matter:
   standard HumanIK UI (Character Controls -> Create Control Rig) rather than
   ``session.create_control_rig()``. After pumping idle events
   (``cmds.refresh()`` + ``maya.utils.processIdleEvents()``) so the
-  ``humanik_control_rig_watch`` node-added callback's deferred handler runs,
+  ``humanik.control_rig_watch`` node-added callback's deferred handler runs,
   asserts only that (a) the watch's warning was emitted (script-editor
   history capture), and (b) the watch itself performed no scene mutation --
   the writer census right after ``hikCreateControlRig()`` and after the idle
@@ -48,7 +48,7 @@ the two paths that still matter:
 For each stage (post-characterize, post-control-rig, post-each-effector-move)
 the script captures:
 
-* A writer census diff (``humanik_retarget.collect_humanik_incoming_writer_census``
+* A writer census diff (``humanik.retarget.collect_humanik_incoming_writer_census``
   / ``diff_humanik_connections``) showing exactly which connections HIK
   creation added.
 * ``cmds.cycleCheck(all=True, list=True)`` and the current
@@ -58,7 +58,7 @@ the script captures:
   can be reconstructed from the JSON report.
 
 Host-side usage (Maya GUI required -- ``hikCreateControlRig`` fails in
-mayapy/batch, see ``humanik_builder._initialize_humanik_control_rig_ui``)::
+mayapy/batch, see ``humanik.builder._initialize_humanik_control_rig_ui``)::
 
     python tests/viewport/e2e_humanik_control_rig_cycle.py --maya 2026 --model "path/to/model.pmx"
 
@@ -133,17 +133,17 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
         _log("=== HumanIK Control Rig Cycle E2E ===")
         report["mayaVersion"] = cmds.about(version=True)
 
-        from mmd_tools.core.humanik_builder import resolve_scene_humanik_assignments
-        from mmd_tools.core.humanik_constraints import (
+        from mmd_tools.humanik.builder import resolve_scene_humanik_assignments
+        from mmd_tools.humanik.constraints import (
             classify_humanik_constraints,
             collect_humanik_constraint_facts,
         )
-        from mmd_tools.core.humanik_control_rig import (
+        from mmd_tools.humanik.control_rig import (
             get_active_control_rig_transaction,
             new_cycle_plugs,
         )
-        from mmd_tools.core.humanik_session import HumanIkSession
-        from mmd_tools.core.humanik_retarget import (
+        from mmd_tools.humanik.session import HumanIkSession
+        from mmd_tools.humanik.retarget import (
             collect_humanik_incoming_writer_census,
             diff_humanik_connections,
         )
@@ -390,7 +390,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
 
         def _pump_idle_events() -> None:
             """Flush Maya's idle queue so ``executeDeferred``/``scriptJob(idle)``
-            callbacks scheduled by ``humanik_control_rig_watch`` actually run.
+            callbacks scheduled by ``humanik.control_rig_watch`` actually run.
 
             An automated commandPort session with no real OS input focus never
             reaches a genuine idle tick on its own (verified empirically: a
@@ -401,7 +401,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             drains it here -- ``processIdleEvents()`` alone was not enough in
             this environment. In normal interactive use this pump is
             unnecessary: mouse movement and UI interaction generate idle ticks
-            naturally, so ``humanik_control_rig_watch`` never needs
+            naturally, so ``humanik.control_rig_watch`` never needs
             ``flushIdleQueue()`` itself.
             """
             try:
@@ -432,7 +432,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             ``transaction_frontend`` stage before ``standard_ui_warning``)
             can have a deep backlog of unrelated deferred jobs queued by
             earlier stages' own Control Rig creations -- each firing a
-            ``humanik_control_rig_watch`` node-added event of its own -- ahead
+            ``humanik.control_rig_watch`` node-added event of its own -- ahead
             of the one this stage cares about, and firing one deferred job
             can itself schedule another. Looping with a bounded attempt count
             (rather than a fixed pass count) is the robust way to wait for a
@@ -449,7 +449,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
 
             Characterizes through the mmd_tools frontend (installed as the
             module-level session via ``humanik_menu_actions.set_humanik_session``
-            so ``humanik_control_rig_watch`` can resolve a binding for it, the
+            so ``humanik.control_rig_watch`` can resolve a binding for it, the
             same way it would from the real MMD > HumanIK menu), then creates
             the Control Rig with RAW MEL (``hikSetCurrentCharacter`` +
             ``hikCreateControlRig()``) instead of
@@ -457,7 +457,7 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             Character Controls directly.
 
             The auto-adoption requirement for this path was dropped (see
-            ``TODO.md``): ``humanik_control_rig_watch`` is warn-only now, so
+            ``TODO.md``): ``humanik.control_rig_watch`` is warn-only now, so
             this stage only asserts two things, both raising (recorded as a
             script error) on failure:
 
@@ -532,20 +532,20 @@ def run_e2e_check(log_path: str, model_path: str, report_path: str) -> None:
             )
             if stage_report["watchMutatedWriters"]:
                 raise RuntimeError(
-                    f"[{mode}] humanik_control_rig_watch mutated writer topology: "
+                    f"[{mode}] humanik.control_rig_watch mutated writer topology: "
                     f"{stage_report['watchMutatedWriters']}"
                 )
 
             if get_active_control_rig_transaction(character) is not None:
                 raise RuntimeError(
-                    f"[{mode}] humanik_control_rig_watch registered a transaction "
+                    f"[{mode}] humanik.control_rig_watch registered a transaction "
                     f"(it must be warn-only): {character}"
                 )
 
             stage_report["warningInScriptHistory"] = _warning_seen()
             if not stage_report["warningInScriptHistory"]:
                 raise RuntimeError(
-                    f"[{mode}] humanik_control_rig_watch warning text not found in "
+                    f"[{mode}] humanik.control_rig_watch warning text not found in "
                     "script editor history"
                 )
 

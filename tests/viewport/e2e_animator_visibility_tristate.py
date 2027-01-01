@@ -118,7 +118,7 @@ def _create_synthetic_model(cmds: Any) -> dict[str, str]:
 
     from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
     from mmd_tools.core.constants import ATTR_MMD_MODEL_NAME, ATTR_MMD_MODEL_NAME_EN
-    from mmd_tools.core.mmd_control_rig_builder import (
+    from mmd_tools.control_rig.builder import (
         CONTROL_RIG_CONTROL_OWNED,
         CONTROL_RIG_EDIT,
         CONTROL_RIG_METADATA_SCHEMA,

@@ -3,12 +3,12 @@
 import unittest
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_preview import (
+from mmd_tools.humanik.preview import (
     HumanIkTargetPreview,
     begin_humanik_target_preview,
     stop_humanik_target_preview,
 )
-from mmd_tools.core.humanik_transaction import HumanIkRestoreState
+from mmd_tools.humanik.transaction import HumanIkRestoreState
 
 
 class FakeCmds:
@@ -184,7 +184,7 @@ class TestHumanIkPreview(unittest.TestCase):
         cmds.connections["legD.sourceMmdLinkQuaternions"] = [f"{node}.outputMmdLinkQuaternions"]
         report["rows"].append({"node": "legD", "nodeType": "mmdAppend", "classification": "keep_post"})
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+            "mmd_tools.humanik.preview.classify_humanik_constraints",
             return_value={"rows": [], "counts": {}},
         ):
             preview = begin_humanik_target_preview(
@@ -253,7 +253,7 @@ class TestHumanIkPreview(unittest.TestCase):
             {"joint": arm, "hikBone": "LeftArm"},
         ]
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+            "mmd_tools.humanik.preview.classify_humanik_constraints",
             return_value={"rows": [], "counts": {}},
         ):
             preview = begin_humanik_target_preview(
@@ -290,8 +290,8 @@ class TestHumanIkPreview(unittest.TestCase):
             cmds.downstream["arm_ik"].append("utility.input")
 
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value={"rows": []}
-        ), patch("mmd_tools.core.humanik_preview.connect_humanik_source", side_effect=connect):
+            "mmd_tools.humanik.preview.classify_humanik_constraints", return_value={"rows": []}
+        ), patch("mmd_tools.humanik.preview.connect_humanik_source", side_effect=connect):
             with self.assertRaisesRegex(RuntimeError, "post-scan found blocker in arm IK"):
                 begin_humanik_target_preview(
                     "owner:target", "Target", "Source", report, {shoulder, arm}, cmds, mel,
@@ -314,7 +314,7 @@ class TestHumanIkPreview(unittest.TestCase):
                 # An isolated toe with no outputs is omitted by fact collection.
                 report = {"rows": [{"node": leg, "nodeType": "mmdCcdIk",
                                     "classification": "manual", "writes": []}]}
-                with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=report):
+                with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=report):
                     if allowed:
                         preview = begin_humanik_target_preview(
                             "owner", "Target", "Source", report, {"|hips"}, cmds, mel,
@@ -353,7 +353,7 @@ class TestHumanIkPreview(unittest.TestCase):
                 }
 
                 with patch(
-                    "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+                    "mmd_tools.humanik.preview.classify_humanik_constraints",
                     return_value=report,
                 ):
                     preview = begin_humanik_target_preview(
@@ -429,7 +429,7 @@ class TestHumanIkPreview(unittest.TestCase):
         }
 
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+            "mmd_tools.humanik.preview.classify_humanik_constraints",
             return_value={"rows": [{"node": "ik", "classification": "manual", "writes": []}]},
         ):
             preview = begin_humanik_target_preview(
@@ -465,7 +465,7 @@ class TestHumanIkPreview(unittest.TestCase):
         }
 
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+            "mmd_tools.humanik.preview.classify_humanik_constraints",
             return_value=post_report,
         ), self.assertRaisesRegex(RuntimeError, "residual muted HIK writers: ik->\\|left_foot"):
             begin_humanik_target_preview(
@@ -488,7 +488,7 @@ class TestHumanIkPreview(unittest.TestCase):
             "writeHikJoints": [],
             "writes": [],
         }]}
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=post_report):
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=post_report):
             preview = begin_humanik_target_preview(
                 "owner:target", "Target", "Source", {"rows": []}, {"|hips"}, cmds, mel
             )
@@ -507,7 +507,7 @@ class TestHumanIkPreview(unittest.TestCase):
             "node": "other_append", "classification": "manual",
             "readHikJoints": [], "writeHikJoints": [], "writes": [],
         }]}
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=report):
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=report):
             preview = begin_humanik_target_preview(
                 "owner:target", "Target", "Source", {"rows": []}, {"|hips"}, cmds, mel
             )
@@ -524,7 +524,7 @@ class TestHumanIkPreview(unittest.TestCase):
             "writeHikJoints": [],
             "writes": [],
         }]}
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=post_report):
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=post_report):
             with self.assertRaisesRegex(RuntimeError, "post-scan found blocker"):
                 begin_humanik_target_preview(
                     "owner:target", "Target", "Source", {"rows": []}, {"|hips"}, cmds, mel
@@ -543,8 +543,8 @@ class TestHumanIkPreview(unittest.TestCase):
             "writeHikJoints": [],
             "writes": [],
         }]}
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=post_report), patch(
-            "mmd_tools.core.humanik_preview.connect_humanik_source"
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=post_report), patch(
+            "mmd_tools.humanik.preview.connect_humanik_source"
         ) as connect:
             with self.assertRaisesRegex(RuntimeError, "pre-scan found blocker"):
                 begin_humanik_target_preview(
@@ -563,7 +563,7 @@ class TestHumanIkPreview(unittest.TestCase):
             "writeHikJoints": [],
             "writes": [],
         }]}
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=post_report):
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=post_report):
             with self.assertRaisesRegex(RuntimeError, "cannot inspect outputs"):
                 begin_humanik_target_preview(
                     "owner:target", "Target", "Source", {"rows": []}, {"|hips"}, cmds, mel
@@ -583,7 +583,7 @@ class TestHumanIkPreview(unittest.TestCase):
             "writes": [],
         }]}
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+            "mmd_tools.humanik.preview.classify_humanik_constraints",
             side_effect=[{"rows": []}, post_report],
         ):
             with self.assertRaisesRegex(RuntimeError, "post-scan found blocker"):
@@ -604,7 +604,7 @@ class TestHumanIkPreview(unittest.TestCase):
             "writes": [],
         }]}
         with patch(
-            "mmd_tools.core.humanik_preview.classify_humanik_constraints",
+            "mmd_tools.humanik.preview.classify_humanik_constraints",
             side_effect=[{"rows": []}, post_report],
         ):
             with self.assertRaisesRegex(RuntimeError, "cannot inspect outputs"):
@@ -630,8 +630,8 @@ class TestHumanIkPreview(unittest.TestCase):
                     "writeHikJoints": [],
                     "writes": [],
                 }]}
-                with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=report), patch(
-                    "mmd_tools.core.humanik_preview.connect_humanik_source"
+                with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=report), patch(
+                    "mmd_tools.humanik.preview.connect_humanik_source"
                 ) as connect:
                     with self.assertRaisesRegex(RuntimeError, "blocked|pre-scan found blocker"):
                         begin_humanik_target_preview(
@@ -651,8 +651,8 @@ class TestHumanIkPreview(unittest.TestCase):
             {"node": append, "nodeType": "mmdAppend", "classification": "keep_post",
              "writes": ["|model|left_leg_d.rotate"]},
         ]}
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=report), patch(
-            "mmd_tools.core.humanik_preview.connect_humanik_source"
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=report), patch(
+            "mmd_tools.humanik.preview.connect_humanik_source"
         ) as connect:
             with self.assertRaisesRegex(RuntimeError, "pre-scan found blocker"):
                 begin_humanik_target_preview(
@@ -676,8 +676,8 @@ class TestHumanIkPreview(unittest.TestCase):
             mel.source = "Source"
             cmds.downstream[append].append("utility.input")
 
-        with patch("mmd_tools.core.humanik_preview.classify_humanik_constraints", return_value=report), patch(
-            "mmd_tools.core.humanik_preview.connect_humanik_source", side_effect=connect
+        with patch("mmd_tools.humanik.preview.classify_humanik_constraints", return_value=report), patch(
+            "mmd_tools.humanik.preview.connect_humanik_source", side_effect=connect
         ):
             with self.assertRaisesRegex(RuntimeError, "post-scan found blocker"):
                 begin_humanik_target_preview(
@@ -754,7 +754,7 @@ class TestHumanIkPreviewFingerSolving(unittest.TestCase):
 
         restore_error = RuntimeError("restore-state failure")
         with patch(
-            "mmd_tools.core.humanik_preview.apply_humanik_restore_state",
+            "mmd_tools.humanik.preview.apply_humanik_restore_state",
             side_effect=restore_error,
         ), self.assertRaisesRegex(RuntimeError, "restore-state failure"):
             stop_humanik_target_preview(preview, cmds, mel)

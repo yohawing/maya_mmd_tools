@@ -13,8 +13,8 @@ from mmd_tools.core.constants import DEFAULT_IMPORT_PHYSICS
 from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.core.import_strategy import resolve_model_import_strategy
 from mmd_tools.core.mmd_parser import parse_mmd_file
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.control_rig.builder import build_mmd_control_rig
+from mmd_tools.control_rig.motion import activate_mmd_control_rig
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.converters import vmd_profile
 from mmd_tools.converters.material_morph_runtime import (

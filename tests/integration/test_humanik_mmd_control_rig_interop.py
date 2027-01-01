@@ -14,22 +14,22 @@ from unittest.mock import patch
 
 from maya import cmds, mel
 
-from mmd_tools.core.humanik_control_rig import (
+from mmd_tools.humanik.control_rig import (
     HumanIkControlRigTransaction,
     begin_humanik_control_rig,
     stop_humanik_control_rig,
 )
-from mmd_tools.core.humanik_mmd_control_rig import (
+from mmd_tools.humanik.mmd_control_rig import (
     inspect_humanik_mmd_control_rig_interop,
     require_humanik_mmd_control_rig_interop,
 )
-from mmd_tools.core.humanik_transaction import HumanIkRestoreState
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.humanik.transaction import HumanIkRestoreState
+from mmd_tools.control_rig.builder import (
     MmdControlRigBuildError,
     build_mmd_control_rig,
     read_mmd_control_rig_metadata,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     activate_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
 )
@@ -178,8 +178,8 @@ class TestHumanIkMmdControlRigInterop(MayaTestBase):
                        lambda: restore_and_remove_mmd_control_rig(self.root)):
             transaction = self._transaction()
             change()
-            with patch("mmd_tools.core.humanik_control_rig._delete_control_rig") as delete, patch(
-                "mmd_tools.core.humanik_control_rig.apply_humanik_restore_state"
+            with patch("mmd_tools.humanik.control_rig._delete_control_rig") as delete, patch(
+                "mmd_tools.humanik.control_rig.apply_humanik_restore_state"
             ) as restore:
                 stop_humanik_control_rig(transaction, cmds_module=cmds, mel_module=mel)
             delete.assert_called_once()

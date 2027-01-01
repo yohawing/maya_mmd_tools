@@ -13,7 +13,7 @@ from mmd_tools.converters.authored_follow_rig import build_authored_follow_rig, 
 from mmd_tools.converters.bone_morph_runtime import build_bone_morph_graph, resolve_owned_bone_morph_base_routes
 from mmd_tools.converters.vmd_converter import VmdConverter
 from mmd_tools.core.exceptions import MMDImportException
-from mmd_tools.core.humanik_retarget import HumanIkImportLock
+from mmd_tools.humanik.retarget import HumanIkImportLock
 from mmd_tools.core.model_registry import REGISTRY_CATEGORY_MORPH, get_model_registry, register_model_members
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
@@ -161,7 +161,7 @@ class TestAuthoredFollowRig(MayaTestBase):
         frame.bone_name = "左足"
         data.bone_frames.append(frame)
         lock = HumanIkImportLock(blocked="target_preview", character="Character", input_source="Source")
-        with patch("mmd_tools.core.humanik_retarget.describe_humanik_import_lock", return_value=lock):
+        with patch("mmd_tools.humanik.retarget.describe_humanik_import_lock", return_value=lock):
             with self.assertRaises(MMDImportException):
                 VmdConverter().convert(data, target_model=self.root)
         self.assertEqual(len(_appends()), 24)
