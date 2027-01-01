@@ -67,12 +67,12 @@ class _FakeContext:
     def canonical_identity(self, root: str) -> str:
         return root
 
-    def read_spec(self, _root: str) -> MmdModelSpec:
+    def read_spec(self, _root: str, bones_only: bool = False) -> MmdModelSpec:
         if self.read_spec_error is not None:
             error = self.read_spec_error
             self.read_spec_error = None
             raise error
-        return self.scene
+        return replace(self.scene, materials=(), morphs=()) if bones_only else self.scene
 
     def call_adapter(self, method: str, *args: Any, **kwargs: Any) -> Any:
         self.calls.append((method, args, kwargs))
@@ -140,6 +140,23 @@ def test_begin_captures_preimage_bindings_and_opens_one_chunk() -> None:
         "openChunk": True,
         "chunkName": "MMD Authoring Metadata",
     }
+
+
+@pytest.mark.parametrize("matches", [True, False])
+def test_bones_only_transaction_checks_bones_and_ignores_other_sections(matches) -> None:
+    context = _FakeContext()
+    authority = context.authority()
+    authority.begin_write("|root", bones_only=True)
+    bones = replace(_spec(suffix="-new"), materials=(), morphs=())
+    context.scene = replace(_spec(), model=bones.model, bones=bones.bones)
+    authority.rebase_write_bindings("|root", bones)
+    if matches:
+        authority.commit_write("|root")
+        assert context.active is None
+    else:
+        context.scene = replace(context.scene, bones=_spec().bones)
+        with pytest.raises(ValueError, match="fingerprint mismatch"):
+            authority.commit_write("|root")
 
 
 def test_rebase_is_single_use_read_only_and_updates_all_bindings() -> None:

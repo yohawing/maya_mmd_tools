@@ -1527,13 +1527,16 @@ class ModelEditor:
         New joints become bones, bones without a joint are removed and rest positions are read again.
         This is the bone sync of the MMD Editor.
 
+        When the plan changes no material or morph, those are not read again,
+        and the returned model holds them as they were planned.
+
         Args:
             model_root: Full path of the model root.
             plan: Result of :meth:`plan_bone_reset`, or None to make one now.
             requested_order: Joints in the new bone order. Ignored when ``plan`` is given.
 
         Raises:
-            ModelEditorError: The plan has blockers, or the model changed after it was made.
+            ModelEditorError: The plan has blockers, or the bones changed after it was made.
         """
         if plan is None:
             plan = self.plan_bone_reset(model_root, requested_order=requested_order)
@@ -1542,8 +1545,17 @@ class ModelEditor:
             raise ModelEditorError(
                 f"bone reset preflight blocked: {'; '.join(blockers) or 'invalid plan'}"
             )
-        current = self._read_current(model_root, "reset_bones")
-        if current.fingerprint() != plan.expected_fingerprint:
+        # Reading every morph offset again takes most of the time, and only a
+        # changed bone order rewrites them.
+        planned, target = plan.current_spec, plan.target_spec
+        bones_only = (planned.materials, planned.morphs) == (target.materials, target.morphs)
+        if bones_only:
+            current = self._read_current(model_root, "reset_bones", bones_only=True)
+            stale = current != replace(planned, materials=(), morphs=())
+        else:
+            current = self._read_current(model_root, "reset_bones")
+            stale = current.fingerprint() != plan.expected_fingerprint
+        if stale:
             raise ModelEditorError(
                 "bone reset plan is stale; scene/spec changed after preflight"
             )
@@ -1559,7 +1571,7 @@ class ModelEditor:
                 raise TypeError("bone reset structural operation returned an invalid spec")
             return result
 
-        return self._execute(model_root, "reset_bones", plan.target_spec, bind)
+        return self._execute(model_root, "reset_bones", target, bind, bones_only=bones_only)
 
 
     # Transaction core ----------------------------------------------------
@@ -1691,9 +1703,14 @@ class ModelEditor:
         operation: str,
         target: MmdModelSpec,
         structural_write: Callable[[], MmdModelSpec],
+        *,
+        bones_only: bool = False,
     ) -> MmdModelSpec:
         def begin_transaction(_targets: tuple[Any, ...]) -> None:
-            self._backend.begin_write(model_root)
+            if bones_only:
+                self._backend.begin_write(model_root, bones_only=True)
+            else:
+                self._backend.begin_write(model_root)
 
         def mutate(_targets: tuple[Any, ...]) -> MmdModelSpec:
             bound_target = structural_write()
@@ -1702,12 +1719,14 @@ class ModelEditor:
             return bound_target
 
         def verify_and_commit(bound_target: MmdModelSpec, _targets: tuple[Any, ...]) -> None:
-            self._backend.rebase_write_bindings(model_root, bound_target)
-            payload = bound_target.to_mapping()
+            written = replace(bound_target, materials=(), morphs=()) if bones_only else bound_target
+            self._backend.rebase_write_bindings(model_root, written)
+            payload = written.to_mapping()
             self._backend.apply_model_metadata(model_root, payload["model"])
             self._backend.apply_bone_metadata(model_root, payload["bones"])
-            self._backend.apply_material_metadata(model_root, payload["materials"])
-            self._backend.apply_morph_metadata(model_root, payload["morphs"])
+            if not bones_only:
+                self._backend.apply_material_metadata(model_root, payload["materials"])
+                self._backend.apply_morph_metadata(model_root, payload["morphs"])
             self._backend.commit_write(model_root)
 
         return self._run_transaction(
@@ -1944,11 +1963,11 @@ class ModelEditor:
             id(topology_type) if topology_type is not None else None,
         )
 
-    def _read_current(self, model_root: str, operation: str) -> MmdModelSpec:
+    def _read_current(self, model_root: str, operation: str, **options: bool) -> MmdModelSpec:
         if not isinstance(model_root, str) or not model_root.strip():
             raise ModelEditorError("model_root must be a non-empty string")
         try:
-            current = self._metadata.read_spec(model_root)
+            current = self._metadata.read_spec(model_root, **options)
         except Exception as exc:
             raise ModelEditorError(
                 f"{operation} read failed for root {model_root!r}: {exc}"

@@ -383,7 +383,7 @@ class MayaSceneMetadataBackend:
                 error_factory=MayaSceneMetadataError,
                 require_root=self._require_root,
                 canonical_identity=self._material_identity,
-                read_spec=lambda root: SceneMetadataAdapter(self).read_spec(root),
+                read_spec=lambda root, **options: SceneMetadataAdapter(self).read_spec(root, **options),
                 call_adapter=self._call_adapter,
                 get_active_transaction=self._get_write_transaction,
                 set_active_transaction=self._set_write_transaction,
@@ -500,9 +500,9 @@ class MayaSceneMetadataBackend:
     ) -> None:
         self._info_metadata_transaction.rollback(model_root, session)
 
-    def begin_write(self, model_root: str) -> None:
+    def begin_write(self, model_root: str, *, bones_only: bool = False) -> None:
         """Capture the current spec and open one Maya undo chunk."""
-        self._full_metadata_transaction.begin_write(model_root)
+        self._full_metadata_transaction.begin_write(model_root, bones_only=bones_only)
 
     def mark_mutation(self) -> None:
         """Mark the first structural Maya write as owned by full metadata."""

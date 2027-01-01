@@ -14,6 +14,7 @@ from mmd_tools.core.model_spec import (
     MmdMaterialSpec,
     MmdModelSpec,
     MmdModelInfo,
+    MmdMorphSpec,
 )
 from mmd_tools.adapters.maya_bone_authoring import plan_bone_reset
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
@@ -34,8 +35,8 @@ class _Backend:
         self.snapshot = scene
         self.fail_bones = False
 
-    def begin_write(self, _root):
-        self.events.append("begin")
+    def begin_write(self, _root, bones_only=False):
+        self.events.append("begin:bones" if bones_only else "begin")
         self.snapshot = self.scene
 
     def rebase_write_bindings(self, _root, target):
@@ -68,8 +69,9 @@ class _Metadata:
     def __init__(self, backend):
         self.backend = backend
 
-    def read_spec(self, _root):
-        return self.backend.scene
+    def read_spec(self, _root, bones_only=False):
+        scene = self.backend.scene
+        return replace(scene, materials=(), morphs=()) if bones_only else scene
 
 
 class _Materials:
@@ -238,9 +240,29 @@ def test_reset_uses_one_structural_transaction_and_one_rebase():
     result = _coordinator(backend, bones).reset_bones("|root", bones.plan_bone_reset("|root", backend.scene, _Cmds()))
     assert result.bones[0].pmx_rest_position == (1.0, 2.0, -3.0)
     assert bones.events == ["reset"]
-    assert backend.events.count("begin") == 1
-    assert backend.events.count("rebase") == 1
-    assert backend.events[-1] == "commit"
+    assert result.materials == backend.scene.materials
+    assert backend.events == ["begin:bones", "rebase", "model", "bones", "commit"]
+
+
+@pytest.mark.parametrize("references_bone", [True, False])
+def test_renumbering_writes_the_whole_model_only_when_a_morph_changes(references_bone):
+    bones = tuple(MmdBoneSpec(name, index=index, maya_node=name) for index, name in enumerate(("a", "b", "c")))
+    offsets = ({"bone_index": 0 if references_bone else 2, "translation": [0.0] * 3, "rotation": [0.0, 0.0, 0.0, 1.0]},)
+    spec = replace(
+        _spec(),
+        bones=bones,
+        morphs=(MmdMorphSpec("Morph", index=0, morph_type="bone", maya_node="morph", offsets=offsets),),
+    )
+    backend = _Backend(spec)
+    plan = make_bone_reset_plan(spec, bones, requested_order=("b", "a", "c"))
+    assert [bone.maya_node for bone in plan.target_spec.bones] == ["b", "a", "c"]
+    assert plan.target_spec.morphs[0].offsets[0]["bone_index"] == (1 if references_bone else 2)
+
+    _coordinator(backend, _Bones(backend)).reset_bones("|root", plan)
+
+    assert ("morphs" in backend.events) is references_bone
+    assert ("materials" in backend.events) is references_bone
+    assert backend.events[0] == ("begin" if references_bone else "begin:bones")
 
 
 def test_reset_rejects_stale_plan_without_opening_transaction():

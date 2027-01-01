@@ -903,6 +903,7 @@ def _morph_nodes(adapter: Any, root: str) -> list[str]:
 
 
 def _remap_bone_morph_json(adapter: Any, node: str, attr: str, mapping: Mapping[int, int]) -> str | None:
+    """Return the remapped offsets, or ``None`` when nothing has to be written."""
     if not _exists(adapter, node, attr):
         return None
     values = _mapping_list(_read_json(adapter, node, attr, field=f"{node}.{attr}"), field=f"{node}.{attr}")
@@ -911,8 +912,9 @@ def _remap_bone_morph_json(adapter: Any, node: str, attr: str, mapping: Mapping[
         old_index = _require_index(offset.get("bone_index"), field=f"{node}.{attr}.bone_index", minimum=0)
         if old_index not in mapping:
             _fail(f"{node}.{attr} references unknown bone index {old_index}")
-        offset["bone_index"] = mapping[old_index]
-        updated.append(offset)
+        updated.append({**offset, "bone_index": mapping[old_index]})
+    if updated == values:
+        return None
     return json.dumps(updated, ensure_ascii=False, separators=(",", ":"))
 
 
