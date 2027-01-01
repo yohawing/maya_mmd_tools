@@ -7,11 +7,13 @@ from maya import cmds
 from mmd_tools.converters.vpd_scene_collector import VpdSceneCollector
 from mmd_tools.core.exceptions import MMDImportException
 from mmd_tools.control_rig.motion import restore_mmd_control_rig, setup_mmd_control_rig
-from mmd_tools.io.mmd_importer import import_mmd_file
+from mmd_tools.io.mmd_importer import import_mmd_file, import_vmd
 from mmd_tools.io.vpd_importer import import_vpd
 from tests.common.maya_test_base import MayaTestBase
 
-MODEL = str(Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx")
+DATA = Path(__file__).resolve().parents[1] / "data"
+MODEL = str(DATA / "yw_test_model.pmx")
+MOTION = str(DATA / "yw_test_model_control_rig_bone_morph.vmd")
 
 
 class TestVpdRiggedModel(MayaTestBase):
@@ -94,11 +96,55 @@ class TestVpdRiggedModel(MayaTestBase):
         cmds.undo()
         self.assertEqual(self._exported(), before)
 
+    def _world_matrices(self, frames):
+        result = {}
+        for frame in frames:
+            cmds.currentTime(frame)
+            result[frame] = {joint: cmds.getAttr(f"{joint}.worldMatrix[0]") for joint in self.joints.values()}
+        return result
+
+    def test_pose_changes_only_its_frame_of_a_motion(self):
+        pose = {
+            "センター": ((1.0, -2.0, 0.5), (0.0, 0.0, 0.0, 1.0)),
+            "左足ＩＫ": ((0.5, 1.0, -1.0), (0.0, 0.0, 0.0, 1.0)),
+            "首": ((0.0, 0.0, 0.0), (0.0, 0.258819, 0.0, 0.965926)),
+        }
+        frames = (0, 2, 3, 4, 6, 7, 8, 10)
+        for use_layers in (False, True):
+            with self.subTest(use_layers=use_layers):
+                cmds.file(new=True, force=True)
+                self.setUp()
+                import_vmd(MOTION, self.root, pmx_path=MODEL, use_animation_layers=use_layers)
+                before = self._world_matrices(frames)
+                # Neighbouring frames share a guard key, and the last one fills a gap between posed frames.
+                for frame in (7, 8, 3):
+                    cmds.currentTime(frame)
+                    self._drop(pose)
+                after = self._world_matrices(frames)
+                for frame in frames:
+                    change = max(
+                        abs(a - b)
+                        for joint, matrix in before[frame].items()
+                        for a, b in zip(matrix, after[frame][joint])
+                    )
+                    if frame in (3, 7, 8):
+                        self.assertGreater(change, 0.5, frame)
+                        cmds.currentTime(frame)
+                        exported = self._exported()
+                        for name, (position, rotation) in pose.items():
+                            for value, target in zip(exported[name][0], position):
+                                self.assertAlmostEqual(value, target, delta=1e-3)
+                            dot = sum(a * b for a, b in zip(exported[name][1], rotation))
+                            self.assertAlmostEqual(abs(dot), 1.0, delta=1e-5)
+                    else:
+                        self.assertLess(change, 1e-3, frame)
+
     def test_pose_is_refused_while_a_control_rig_drives_the_model(self):
         setup_mmd_control_rig(self.root)
         before = set(cmds.ls())
-        with self.assertRaisesRegex(MMDImportException, "Control Rig"):
+        with self.assertRaisesRegex(MMDImportException, "Control Rig") as raised:
             self._drop({"首": ((0.0, 0.0, 0.0), (0.0, 0.258819, 0.0, 0.965926))})
+        self.assertEqual(raised.exception.reason_code, "vpd_control_rig")
         self.assertEqual(set(cmds.ls()), before)
         restore_mmd_control_rig(self.root)
         self._drop({"首": ((0.0, 0.0, 0.0), (0.0, 0.258819, 0.0, 0.965926))})

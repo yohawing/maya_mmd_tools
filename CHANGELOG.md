@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Renaming Maya nodes while translating names keeps their namespace.
 - A rigid body or physics joint edit that fails, for example on a locked attribute, leaves the values as they were.
 - Creating the MMD camera or light is one undo step.
+- Applying a VPD pose to a model with motion changes only the current frame. Before, the whole motion shifted. When a pose is refused, the warning now says why.
 - Switching leg IK that has keys is visible right away instead of after the next time change.
 
 ## [0.9.4] - 2026-12-30

@@ -31,6 +31,7 @@
     "rig_not_buildable": "缺少所需骨骼或連線。請檢查模型的骨骼結構和輸入連線。",
     "rig_shared_layer": "動畫層共用或巢狀排列。請為此模型使用獨立的頂層動畫層。",
     "rig_humanik": "此模型正由 HumanIK 驅動。請先在 HumanIK 視窗中執行「還原 MMD 裝備」。",
+    "vpd_control_rig": "此模型正由控制綁定驅動，無法套用 VPD 姿勢。請先烘焙至 MMD 綁定，或還原 MMD 裝備。",
     "rig_time_editor": "此模型由時間編輯器片段驅動。請先刪除該模型的片段。",
     "rig_undo_required": "Maya 的復原功能已停用。請啟用復原後重試。",
     "secondary_exists": "物理控制器已存在。請先刪除再重建。",

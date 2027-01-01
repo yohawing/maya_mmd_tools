@@ -15,9 +15,10 @@ from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> int:
     """Apply a VPD pose to a model at the current frame and return the number of bones posed.
 
-    With ``create_keyframe``, every joint of the model is keyed, including joints that the pose leaves out. Channels
-    that the pose changes go to the ``VPD_Pose`` animation layer. Bones that are locked or driven by something else are
-    skipped. The import is one undo step.
+    With ``create_keyframe``, channels that the pose changes are keyed on the ``VPD_Pose`` animation layer. On a model
+    without motion, the other joints are keyed too and the pose holds on every frame. On a model with motion, the pose
+    shows on the current frame only and the rest of the motion stays as it is. Bones that are locked or driven by
+    something else are skipped. The import is one undo step.
 
     Raises:
         MMDImportException: The pose could not be read, no bone of it is in the model, or a Control Rig drives the model.
@@ -27,7 +28,10 @@ def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> i
     if not cmds.objExists(model_root):
         raise MMDImportException(f"Model not found: {model_root}")
     if (read_mmd_control_rig_metadata(model_root) or {}).get("owner") == CONTROL_RIG_CONTROL_OWNED:
-        raise MMDImportException("The MMD Control Rig drives this model. Bake and restore it before applying a VPD pose")
+        raise MMDImportException(
+            "The MMD Control Rig drives this model. Bake and restore it before applying a VPD pose",
+            reason_code="vpd_control_rig",
+        )
     try:
         pose = parse_mmd_file(path)
     except Exception as exc:
@@ -35,8 +39,9 @@ def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> i
     with undo_chunk_or_revert(cmds, "Import VPD Pose"):
         try:
             joints = cmds.listRelatives(model_root, allDescendents=True, type="joint", fullPath=True) or []
-            count = VpdConverter().convert(pose, model_root, create_keyframe=create_keyframe)
-            if count and create_keyframe:
+            converter = VpdConverter()
+            count = converter.convert(pose, model_root, create_keyframe=create_keyframe)
+            if count and create_keyframe and not converter.has_motion:
                 _key_joints(joints, cmds.currentTime(query=True), model_root)
         except Exception as exc:
             raise MMDImportException(f"Failed to apply VPD file {path}: {exc}") from exc
