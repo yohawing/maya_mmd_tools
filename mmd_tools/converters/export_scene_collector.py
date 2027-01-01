@@ -15,7 +15,7 @@ from contextlib import contextmanager
 import json
 import math
 from pathlib import Path, PureWindowsPath
-from typing import Optional
+from typing import Iterable, Optional
 
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
@@ -1364,9 +1364,9 @@ def _joint_export_index_from_dag_path(path: om.MDagPath, export_index_by_joint: 
     raise KeyError(path.fullPathName())
 
 
-def _normalize_export_skin_pairs(pairs: list[tuple[int, float]]) -> dict:
+def _normalize_export_skin_pairs(pairs: Iterable[tuple[int, float]]) -> dict:
     """Normalize, trim, and format one vertex's exporter skin weights."""
-    pairs = [(bone_index, float(weight)) for bone_index, weight in pairs if float(weight) > 1e-8]
+    pairs = [(bone_index, weight) for bone_index, weight in pairs if weight > 1e-8]
     if not pairs:
         pairs = [(0, 1.0)]
     pairs.sort(key=lambda pair: pair[1], reverse=True)
@@ -1524,18 +1524,15 @@ def _collect_vertex_skin_weights_api(
             _joint_export_index_from_dag_path(path, export_index_by_joint)
             for path in skin_fn.influenceObjects()
         ]
-        if len(influence_export_indices) < influence_count:
+        if len(influence_export_indices) != influence_count:
             return None
 
-        vertex_weights = []
-        for vertex_index in range(vertex_count):
-            offset = vertex_index * influence_count
-            pairs = [
-                (influence_export_indices[influence_index], float(weights[offset + influence_index]))
-                for influence_index in range(influence_count)
-            ]
-            vertex_weights.append(_normalize_export_skin_pairs(pairs))
-        return vertex_weights
+        # Keep the indices first so zip stops before reading the next vertex.
+        weight_iter = iter(weights)
+        return [
+            _normalize_export_skin_pairs(zip(influence_export_indices, weight_iter))
+            for _ in range(vertex_count)
+        ]
     except Exception:
         return None
 
@@ -1557,7 +1554,7 @@ def _collect_vertex_skin_weights_cmds(
             query=True,
             value=True,
         ) or []
-        vertex_weights.append(_normalize_export_skin_pairs(list(zip(influence_export_indices, weights))))
+        vertex_weights.append(_normalize_export_skin_pairs(zip(influence_export_indices, weights)))
     return vertex_weights
 
 
