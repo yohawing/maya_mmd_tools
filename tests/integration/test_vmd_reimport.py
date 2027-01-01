@@ -54,6 +54,30 @@ class TestVmdReimport(MayaTestBase):
                     import_mmd_file(MOTION, options=dict(options))
                     self._assert_same_pose(self._pose(root, 5), expected)
 
+    def test_replacing_a_layered_motion_with_morphs_keeps_one_layer(self):
+        """The layer that drives the morph controller survives clearing and is keyed again."""
+        for control_rig in (False, True):
+            with self.subTest(control_rig=control_rig):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(
+                    RIG_MORPH_MODEL, options={"setup_rig": True, "create_mmd_control_rig": control_rig}
+                )
+                options = {
+                    "pmx_path": RIG_MORPH_MODEL,
+                    "use_mmd_control_rig": control_rig,
+                    "use_animation_layers": True,
+                }
+                rest = self._pose(root, 0)
+                import_vmd(RIG_MORPH_MOTION, root, **options)
+                end = cmds.playbackOptions(query=True, max=True)
+                expected = [self._pose(root, frame) for frame in (0, end / 2, end)]
+                self.assertNotEqual(expected[1], rest)
+                layers = cmds.ls(type="animLayer")
+                import_vmd(RIG_MORPH_MOTION, root, clear_existing_motion=True, **options)
+                for frame, pose in zip((0, end / 2, end), expected):
+                    self._assert_same_pose(self._pose(root, frame), pose)
+                self.assertEqual(cmds.ls(type="animLayer"), layers)
+
     def test_ik_switches_step_again_after_replacing_a_motion(self):
         """VMD holds the IK state until its next key, on a reused curve as well."""
         for control_rig in (False, True):

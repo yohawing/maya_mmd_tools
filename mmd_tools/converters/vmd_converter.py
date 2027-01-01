@@ -756,11 +756,15 @@ class VmdConverter:
             # animation layers can turn held rotation samples back into base
             # values after the last VMD key, so bake mode keys the base attrs.
             # Stacked Control Rig imports key the resolved controller plugs
-            # on a new layer. Explicit replacement retains the base-key path.
+            # on a new layer. Explicit replacement retains the base-key path,
+            # unless clearing kept the layer, which still drives those plugs.
             use_animation_layers_for_import = (
                 self.use_animation_layers
                 and not import_context.bake_motion
-                and not (import_context.use_mmd_control_rig and import_context.clear_existing_motion)
+                and (
+                    self._reuse_cleared_anim_layer
+                    or not (import_context.use_mmd_control_rig and import_context.clear_existing_motion)
+                )
             )
 
             # Names are user-editable. Match only the layer created by this

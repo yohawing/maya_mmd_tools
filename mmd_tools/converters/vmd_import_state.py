@@ -507,6 +507,10 @@ def clear_existing_motion(
             cleared += 1
         except Exception as exc:
             context.logger.debug(f"failed to delete existing animLayer {layer_name}: {exc}")
+    elif retains_morph_controller:
+        emptied = _detach_empty_layer_curves(layer_name)
+        if detached_curve_nodes is not None:
+            detached_curve_nodes.extend(emptied)
     elif cmds.objExists(layer_name) and not can_delete_layer:
         context.logger.warning(
             "Preserving shared/unowned animation layer during root-scoped VMD clear: %s",
@@ -764,6 +768,21 @@ def _anim_layer_is_exclusively_owned_by(layer_name: str, owned_nodes) -> bool:
             return False
         checked.add(node)
     return True
+
+
+def _detach_empty_layer_curves(layer_name: str) -> list:
+    """Neutralize additive layer inputs whose emptied curves hold their last value."""
+    detached = []
+    for curve in cmds.animLayer(layer_name, query=True, animCurves=True) or []:
+        if cmds.keyframe(curve, query=True, keyframeCount=True):
+            continue
+        output = f"{curve}.output"
+        for plug in cmds.listConnections(output, source=False, destination=True, plugs=True) or []:
+            if cmds.nodeType(plug.split(".", 1)[0]).startswith("animBlendNodeAdditive"):
+                cmds.disconnectAttr(output, plug)
+                cmds.setAttr(plug, 0.0)
+                detached.append(curve)
+    return detached
 
 
 def _anim_layer_targets_morph_controller(layer_name: str) -> bool:
