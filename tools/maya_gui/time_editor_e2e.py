@@ -29,7 +29,7 @@ def _known_render_warning(message):
 
 def _source_hashes():
     sources = [ROOT/path for path in (
-        'mmd_tools/core/mmd_time_editor.py', 'mmd_tools/io/mmd_importer.py',
+        'mmd_tools/time_editor.py', 'mmd_tools/io/mmd_importer.py',
         'mmd_tools/io/vmd_importer.py', 'mmd_tools/converters/vmd_scene_collector.py',
         'mmd_tools/ui/presenters/import_export_presenter.py', 'mmd_tools/ui/tabs/import_export_tab.py',
         'mmd_tools/tools/time_editor_clips.py', 'mmd_tools/services/settings_service.py', 'mmd_tools/plugin_main.py',
@@ -90,7 +90,7 @@ def probe(config_path, phase):
     from unittest.mock import patch
     from mmd_tools.tools import time_editor_clips
     from tests.integration.test_mmd_time_editor import VMD, add_clip, import_model, poses, pose_error
-    from mmd_tools.core.mmd_time_editor import is_time_editor_driven
+    from mmd_tools.time_editor import is_time_editor_driven
     from tools.render_override.common import require_requested_plugin
     config = json.loads(Path(config_path).read_text(encoding='utf8'))
     output = Path(config['out'])

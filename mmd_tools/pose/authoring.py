@@ -258,7 +258,7 @@ def resolve_solver_pose_plugs(
         or any(str(row.source_node_type).startswith("animBlendNode") for row in rotation_rows)
     )
     if layered_or_children:
-        from .native_layer_routes import NativeLayerRouteError, resolve_joint_input_source
+        from ..core.native_layer_routes import NativeLayerRouteError, resolve_joint_input_source
 
         try:
             source = resolve_joint_input_source(target, "rotate", cmds_module=cmds)

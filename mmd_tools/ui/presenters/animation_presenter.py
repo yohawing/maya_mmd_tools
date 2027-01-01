@@ -13,7 +13,7 @@ from ...core.constants import (
     ATTR_MMD_DISPLAY_FRAMES_JSON,
 )
 from ...core.display_frame_resolver import PickerGroup, resolve_display_frames
-from ...core.leg_ik import LegIkSwitches, resolve_leg_ik_switches, set_leg_ik_enabled
+from ...pose.leg_ik import LegIkSwitches, resolve_leg_ik_switches, set_leg_ik_enabled
 from ...core.logger import get_logger
 from ...core.mmd_bone_names import normalize_mmd_bone_name
 from ...core.name_display import morph_name_fallback, preferred_pmx_display_name
@@ -24,7 +24,7 @@ from ...core.morph_metadata_reader import (
     categorize_morphs,
 )
 from ...core.morph_weights import read_morph_infos, resolve_morph_weights
-from ...core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
+from ...pose.actions import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
 from ...core.visibility_state import (
     VisibilityState,
     get_visibility_state,
@@ -525,7 +525,7 @@ class AnimationPresenter:
         self._set_status("ik_enabled" if enable else "ik_disabled", side=side_label)
 
     def _bake_state(self, root):
-        from ...core import physics_controls
+        from ...physics import controls as physics_controls
         from ...control_rig.builder import read_mmd_control_rig_metadata
 
         cmds = self.maya_adapter._cmds
@@ -554,7 +554,7 @@ class AnimationPresenter:
     def on_bake_clicked(self):
         from ..rig_bake_dialog import ask_bake_options
         from ..control_rig_manager import ControlRigManagerWindow
-        from ...core import physics_controls
+        from ...physics import controls as physics_controls
         from ...control_rig.arm_bake import ArmBakeKeyConflict
         from ...control_rig.range_bake import bake_limbs, bake_rig_range
 

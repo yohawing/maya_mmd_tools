@@ -24,7 +24,7 @@ class TestTimeEditorMenu(unittest.TestCase):
         self.import_command, self.convert_command = [item.kwargs["command"] for item in items]
 
     @patch("mmd_tools.tools.time_editor_clips._ask_target")
-    @patch("mmd_tools.core.mmd_time_editor.import_vmd_clip")
+    @patch("mmd_tools.time_editor.import_vmd_clip")
     @patch("mmd_tools.core.vmd_data.VmdData.parse_file")
     @patch("mmd_tools.services.settings_service.SettingsService.build_vmd_import_options")
     def test_import_model_vmd_asks_for_the_model(self, options, parse, add, ask):
@@ -46,7 +46,7 @@ class TestTimeEditorMenu(unittest.TestCase):
         add.assert_not_called()
 
     @patch("mmd_tools.tools.time_editor_clips._ask_target")
-    @patch("mmd_tools.core.mmd_time_editor.import_vmd_clip", return_value=SimpleNamespace(name="camera"))
+    @patch("mmd_tools.time_editor.import_vmd_clip", return_value=SimpleNamespace(name="camera"))
     @patch("mmd_tools.core.vmd_data.VmdData.parse_file")
     @patch("mmd_tools.services.settings_service.SettingsService.build_vmd_import_options")
     def test_camera_vmd_goes_to_camera_without_dialog(self, options, parse, add, ask):
@@ -59,7 +59,7 @@ class TestTimeEditorMenu(unittest.TestCase):
         add.assert_called_once_with("cam.vmd", None, vmd_data=parse.return_value, scene_fps=60)
 
     @patch("mmd_tools.tools.time_editor_clips._ask_target")
-    @patch("mmd_tools.core.mmd_time_editor.convert_scene_animation_to_clip")
+    @patch("mmd_tools.time_editor.convert_scene_animation_to_clip")
     def test_convert_asks_for_model_or_camera(self, convert, ask):
         convert.return_value = SimpleNamespace(name="take")
         for target in ("|model", None):
@@ -74,7 +74,7 @@ class TestTimeEditorMenu(unittest.TestCase):
         self.cmds.fileDialog2.assert_not_called()
 
     @patch("mmd_tools.tools.time_editor_clips._ask_target", return_value=(True, None))
-    @patch("mmd_tools.core.mmd_time_editor.convert_scene_animation_to_clip", side_effect=ValueError("No keys"))
+    @patch("mmd_tools.time_editor.convert_scene_animation_to_clip", side_effect=ValueError("No keys"))
     def test_error_is_reported(self, convert, ask):
         self.assertIsNone(self.convert_command())
         self.cmds.warning.assert_called_once_with("Could not create Time Editor clip: No keys")

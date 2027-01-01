@@ -291,7 +291,7 @@ def _prepare_surface(window: Any, surface: Mapping[str, Any], widget: QWidget) -
         window.physics_presenter._set_apply_reset_enabled(True)
         if surface["id"] == "physics.enable_physics":
             with patch.multiple(
-                "mmd_tools.core.physics",
+                "mmd_tools.physics.bodies",
                 find_physics_world_shape=lambda _root: "|matrixWorld|matrixWorldShape",
                 world_solvers=lambda _root, _world: ("matrixSolver",),
             ):

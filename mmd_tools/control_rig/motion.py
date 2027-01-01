@@ -1313,7 +1313,7 @@ def restore_mmd_control_rig(model_root: str, *, cmds_module=None) -> None:
         ValueError: Time Editor clips drive the model.
         MmdControlRigBuildError: There is no Control Rig, or it cannot be restored.
     """
-    from ..core.mmd_time_editor import require_direct_rig_edit
+    from ..time_editor import require_direct_rig_edit
 
     require_direct_rig_edit(model_root)
     restore_mmd_control_rig_attached(model_root, cmds_module=cmds_module)
@@ -1334,8 +1334,8 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     # reinstates the exact MMD-side connections and channel values before the
     # controls are removed. Physics controls sit on top of the rig, so they are
     # removed first and hand their keys back to the MMD inputs.
-    from ..core import physics_controls
-    from ..core.mmd_time_editor import require_direct_rig_edit
+    from ..physics import controls as physics_controls
+    from ..time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)

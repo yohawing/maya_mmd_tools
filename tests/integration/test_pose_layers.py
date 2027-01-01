@@ -6,7 +6,7 @@ from unittest import mock
 
 from maya import cmds
 
-from mmd_tools.core.pose import copy_pose, paste_pose
+from mmd_tools.pose.actions import copy_pose, paste_pose
 from tests.common.maya_test_base import MayaTestBase
 
 

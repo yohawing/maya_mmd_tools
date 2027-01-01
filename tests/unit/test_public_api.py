@@ -38,7 +38,7 @@ def test_generate_reference(tmp_path):
     index = (tmp_path / "index.md").read_text(encoding="utf-8")
     assert "- [`import_model`](/api/reference/io#import_model): " in index
     assert index.count("### [mmd_tools.io]") == 1 and "## ImportResult" in text and "## ExportRequest" in text
-    assert index.index("## Physics") < index.index("### [mmd_tools.core.physics](/api/reference/physics)")
+    assert index.index("## Physics") < index.index("### [mmd_tools.physics](/api/reference/physics)")
     assert (tmp_path / "(physics)/physics.md").is_file()
 
 

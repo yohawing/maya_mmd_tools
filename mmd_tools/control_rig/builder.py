@@ -988,7 +988,7 @@ def _validate_control_rig_topology(
         for node in set(resolved.values()) - {selection_set}
         if _is_dag_node(cmds, node)
     }
-    from mmd_tools.core.physics_controls import owned_nodes
+    from mmd_tools.physics.controls import owned_nodes
 
     root = cmds.ls(metadata["modelRootUuid"], long=True)[0]
     try:
@@ -1983,7 +1983,7 @@ def _saved_bind_world_matrix(cmds, joint: str, cache=None):
     pose and make the resulting FK controls frame-dependent.
     """
 
-    from mmd_tools.core.physics_bind_basis import (
+    from mmd_tools.physics.bind_basis import (
         BIND_BASIS_MISSING,
         BindBasisResolutionError,
         resolve_imported_bind_world_matrix,

@@ -2901,11 +2901,11 @@ class VmdConverter:
         else:
             if target_model:
                 try:
-                    from mmd_tools.core.physics_dag_descriptor import (
+                    from mmd_tools.physics.dag_descriptor import (
                         build_descriptors_from_dag,
                     )
 
-                    from mmd_tools.core.physics_solver import (
+                    from mmd_tools.physics.solver import (
                         _collect_bone_joints,
                     )
 

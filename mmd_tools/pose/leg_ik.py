@@ -5,8 +5,8 @@ from __future__ import annotations
 from contextlib import nullcontext
 from typing import Any, Dict, NamedTuple
 
-from .mmd_bone_names import normalize_mmd_bone_name
-from .pose import _cmds, _rig_metadata
+from ..core.mmd_bone_names import normalize_mmd_bone_name
+from .actions import _cmds, _rig_metadata
 
 _FOOT_IK = {"left": ("左足ＩＫ", "left_foot_ik"), "right": ("右足ＩＫ", "right_foot_ik")}
 _TOE_IK = {"left": ("左つま先ＩＫ", "left_toe_ik"), "right": ("右つま先ＩＫ", "right_toe_ik")}

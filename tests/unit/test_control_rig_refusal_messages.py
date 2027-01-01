@@ -12,8 +12,8 @@ from mmd_tools.control_rig import builder
 from mmd_tools.control_rig import leg_bake as leg
 from mmd_tools.control_rig import motion
 from mmd_tools.control_rig import range_bake as rig_range
-from mmd_tools.core import mmd_time_editor
-from mmd_tools.core import physics_controls as secondary
+from mmd_tools import time_editor
+from mmd_tools.physics import controls as secondary
 from mmd_tools.ui.translations import UITranslator
 
 ROOT = "|model"
@@ -56,7 +56,7 @@ class TestControlRigRefusalMessages(TestCase):
             ("EDIT", True, (1, 1), invalid, "bake_control_state", "MMD"),
             ("ATTACHED", False, (1, 1), invalid, "bake_mmd_state", "編集"),
         ):
-            with self.subTest(span=span, state=state), patch.object(mmd_time_editor, "is_time_editor_driven",
+            with self.subTest(span=span, state=state), patch.object(time_editor, "is_time_editor_driven",
                                                                   return_value=False), patch.object(
                 rig_range, "read_mmd_control_rig_metadata", return_value={"state": state}
             ):
@@ -116,9 +116,9 @@ class TestControlRigRefusalMessages(TestCase):
                             "Leg and toe must both be in the source mode before baking", "leg_bake_source_mode", "脚", "つま先")
 
     def test_time_editor_blocks_restore(self):
-        with patch.object(mmd_time_editor, "is_time_editor_driven", return_value=True):
+        with patch.object(time_editor, "is_time_editor_driven", return_value=True):
             with self.assertRaises(ValueError) as caught:
-                mmd_time_editor.require_direct_rig_edit(ROOT)
+                time_editor.require_direct_rig_edit(ROOT)
         self.assert_refusal(caught, ValueError, "This model is driven by Time Editor clips. "
                             "Remove its clips in the Time Editor first, then try again", "rig_time_editor", "クリップ", "削除")
 

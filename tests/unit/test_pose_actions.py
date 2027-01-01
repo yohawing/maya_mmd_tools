@@ -7,7 +7,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from mmd_tools.actions.pose_actions import CleanCurvesAction, CleanCurvesRequest
-from mmd_tools.core.pose import NoPoseTargetError, PoseTransform, copy_pose, paste_pose
+from mmd_tools.pose.actions import NoPoseTargetError, PoseTransform, copy_pose, paste_pose
 
 
 class _FakeAdapter:
@@ -253,7 +253,7 @@ class TestPastePose(unittest.TestCase):
             "bindings": {"upper_body": {"jointUuid": "uuid-joint", "inputKind": "direct_channel", "authoredPlugs": ["joint.rotate"]}},
         }
         with patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=metadata):
-            with patch("mmd_tools.core.pose_authoring.resolve_model_pose_plugs", return_value=None), patch(
+            with patch("mmd_tools.pose.authoring.resolve_model_pose_plugs", return_value=None), patch(
                 "mmd_tools.control_rig.builder.resolve_mmd_control_rig_binding_joint", return_value="joint"
             ):
                 pose = copy_pose("model", ["control"], cmds_module=adapter)

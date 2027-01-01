@@ -25,7 +25,7 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.mmd_parser import parse_pmx_file
 from mmd_tools.core.native.mmd_anim_runtime import is_native_physics_available
-from mmd_tools.core.physics_solver import PhysicsSolverSession
+from mmd_tools.physics.solver import PhysicsSolverSession
 from mmd_tools.converters.physics_scene_builder import build_physics_scene
 
 FIXTURE_PATH = Path(__file__).resolve().parents[1] / "data" / "physics" / "test_hair_physics.pmx"

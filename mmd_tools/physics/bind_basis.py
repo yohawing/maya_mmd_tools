@@ -14,7 +14,7 @@ import re
 
 import maya.api.OpenMaya as om
 
-from .maya_animation_utils import is_plug_animated_or_driven
+from ..core.maya_animation_utils import is_plug_animated_or_driven
 
 
 BIND_MATRIX_TOLERANCE = 1e-5

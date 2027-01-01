@@ -723,10 +723,10 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
             "mmd_tools.core.model_dag_descriptor.build_model_descriptors_from_dag",
             return_value=model_descriptors,
         ) as build_model_descriptors, patch(
-            "mmd_tools.core.physics_dag_descriptor.build_descriptors_from_dag",
+            "mmd_tools.physics.dag_descriptor.build_descriptors_from_dag",
             return_value=physics_descriptors,
         ) as build_physics_descriptors, patch(
-            "mmd_tools.core.physics_solver._collect_bone_joints",
+            "mmd_tools.physics.solver._collect_bone_joints",
             return_value=["|joint0", "|joint1"],
         ):
             result = self.converter._convert_using_mmd_runtime(

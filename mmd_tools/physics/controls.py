@@ -12,7 +12,7 @@ import json
 import math
 from typing import Any, Dict, Tuple
 
-from .exceptions import rig_refusal
+from ..core.exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_undo import undo_chunk_or_revert
@@ -521,7 +521,7 @@ def bake_physics_controls(
     if not targets:
         raise rig_refusal(ValueError("All physics bones are active CCD IK links"), "secondary_all_ik_links")
     from mmd_tools.control_rig.range_bake import key_samples
-    from mmd_tools.core.physics_preroll import _capture_scene, _restore_interaction, _rollback_physics, run_physics_preroll
+    from mmd_tools.physics.preroll import _capture_scene, _restore_interaction, _rollback_physics, run_physics_preroll
     solvers = sorted({solver for row in targets for solver in (
         cmds.listConnections(f"{row['driver']}.inSolverBoneMatrices", source=True,
                              destination=False, type="mmdPhysicsSolver") or [])})

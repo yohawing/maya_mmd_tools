@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from mmd_tools.core.mmd_parser import parse_pmx_file
-from mmd_tools.core.physics_descriptor import (
+from mmd_tools.physics.descriptor import (
     _body_from_bone,
     _bone_from_body,
     _quat_from_euler_zyx,

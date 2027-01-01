@@ -30,8 +30,8 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.pmx_data import PmxData
 from mmd_tools.core.pmx_data.morph import PmxMorph, PmxMorphType
 from mmd_tools.core.pmx_data.rigid_body import PmxRigidBody
-from mmd_tools.core.physics_dag_descriptor import build_descriptors_from_dag
-from mmd_tools.core.physics_descriptor import build_descriptors_from_pmx
+from mmd_tools.physics.dag_descriptor import build_descriptors_from_dag
+from mmd_tools.physics.descriptor import build_descriptors_from_pmx
 
 
 _MORPH_TYPE_NAMES = {

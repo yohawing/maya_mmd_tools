@@ -37,7 +37,7 @@ def probe(config_path, phase):
     phase_output = output / phase
     sources = ["mmd_tools/" + path for path in (
         "converters/rig_converter.py", "core/native_layer_routes.py", "control_rig/analyzer.py",
-        "core/pose_authoring.py", "core/pose.py", "converters/vmd_ik_passthrough.py",
+        "pose/authoring.py", "pose/actions.py", "converters/vmd_ik_passthrough.py",
         "converters/vmd_legacy_bone_routes.py", "converters/bone_morph_runtime.py", "converters/vmd_append_decomposition.py",
         "converters/vmd_import_state.py", "converters/vmd_converter.py",
     )]
@@ -142,7 +142,7 @@ def probe(config_path, phase):
                     row["manual_key_plug"] = manual_plug
 
                     if mode == "additive":
-                        from mmd_tools.core.pose import copy_pose, paste_pose
+                        from mmd_tools.pose.actions import copy_pose, paste_pose
 
                         cmds.currentTime(1)
                         copied = copy_pose(root, [leg])

@@ -10,7 +10,7 @@ from mmd_tools.core.constants import ATTR_MMD_CAMERA
 from mmd_tools.humanik.session import HumanIkSession
 from mmd_tools.core.model_template import list_model_templates
 from mmd_tools.core.name_translation import translate_names
-from mmd_tools.core.physics import (
+from mmd_tools.physics.bodies import (
     delete_rigid_body,
     is_physics_enabled,
     read_physics_joints,

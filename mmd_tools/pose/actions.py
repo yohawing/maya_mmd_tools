@@ -6,8 +6,8 @@ import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .maya_undo import undo_chunk_or_revert
-from .pose_authoring import (
+from ..core.maya_undo import undo_chunk_or_revert
+from .authoring import (
     TRANSFORM_CHANNELS,
     PoseAuthoringSnapshot,
     resolve_model_pose_plugs,

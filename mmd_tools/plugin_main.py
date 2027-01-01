@@ -598,7 +598,7 @@ def _deregister_humanik_control_rig_watch():
 def _sync_secondary_control_callbacks(*, clear=False):
     """Keep secondary-control edit locks in sync with the current scene."""
     try:
-        from mmd_tools.core import physics_controls
+        from mmd_tools.physics import controls as physics_controls
 
         if clear:
             physics_controls.clear_callbacks()

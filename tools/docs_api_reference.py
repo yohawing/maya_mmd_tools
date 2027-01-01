@@ -114,15 +114,15 @@ PUBLIC = [
     }),
     ("core.maya_material_utils", {"repair_texture_paths": "", "TextureRepairResult": "resolved unresolved"}),
     ("core.morph_weights", {"get_morph_weight_plugs": "", "reset_morph_weights": ""}),
-    ("core.pose", {
+    ("pose.actions", {
         "copy_pose": "", "paste_pose": "", "reset_pose": "", "mirror_pose": "",
         "PoseTransform": "translation rotation",
     }),
-    ("core.leg_ik", {"inspect_leg_ik": "", "set_leg_ik_enabled": ""}),
+    ("pose.leg_ik", {"inspect_leg_ik": "", "set_leg_ik_enabled": ""}),
     ("converters.light_converter", {"find_mmd_light": "", "get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
     ("converters.vmd_camera_animation", {"find_mmd_camera": "", "find_mmd_camera_target": "",
         "viewing_angle_to_focal_length": "", "get_or_create_mmd_camera": ""}),
-    ("core.physics", {
+    ("physics.bodies", {
         "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
         "delete_rigid_body": "", "delete_physics_joint": "", "set_physics_enabled": "",
@@ -139,11 +139,11 @@ PUBLIC = [
     }),
     ("control_rig.range_bake", {"bake_rig_range": "", "bake_limbs": ""}),
     ("control_rig.arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
-    ("core.physics_controls", {
+    ("physics.controls", {
         "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
         "inspect_physics_controls": "", "set_group_visibility": "", "rename_group": "",
     }),
-    ("core.mmd_time_editor", {
+    ("time_editor", {
         "is_time_editor_driven": "", "clip_import_blocker": "",
         "import_vmd_clip": "", "convert_scene_animation_to_clip": "",
         "TimeEditorClip": "clip_id name source track target_count",
@@ -160,7 +160,7 @@ PUBLIC = [
 ]
 EXPERIMENTAL = {
     "io.exporter", "control_rig.builder", "control_rig.motion", "control_rig.range_bake",
-    "control_rig.arm_ik", "core.physics_controls", "humanik.session", "humanik.preview",
+    "control_rig.arm_ik", "physics.controls", "humanik.session", "humanik.preview",
     "humanik.bake", "humanik.control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
@@ -170,7 +170,9 @@ PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io"
 PACKAGE.update(
     (module, module.rpartition(".")[0])
     for module, _ in PUBLIC
-    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "control_rig.", "humanik."))
+    if module.startswith(
+        ("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "control_rig.", "humanik.", "physics.", "pose.")
+    )
 )
 # Sections of the table of contents: {title: public module names, in page order}
 GROUPS = {
@@ -182,11 +184,11 @@ GROUPS = {
         "scene", "model_editor", "core.model_template", "core.model_spec", "core.bone_authoring",
         "core.morph_topology", "core.name_translation", "core.maya_material_utils",
     ],
-    "Poses and morphs": ["core.pose", "core.leg_ik", "core.morph_weights"],
+    "Poses and morphs": ["pose", "core.morph_weights"],
     "MMD Control Rig": ["control_rig"],
     "HumanIK": ["humanik"],
-    "Physics": ["core.physics", "core.physics_controls"],
-    "Time Editor": ["core.mmd_time_editor"],
+    "Physics": ["physics"],
+    "Time Editor": ["time_editor"],
     "Camera and light": ["converters.vmd_camera_animation", "converters.light_converter"],
 }
 ROOT = Path(__file__).resolve().parents[1]
