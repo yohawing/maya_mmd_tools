@@ -174,23 +174,6 @@ PACKAGE.update(
         ("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "control_rig.", "humanik.", "physics.", "pose.")
     )
 )
-# Sections of the table of contents: {title: public module names, in page order}
-GROUPS = {
-    "Reading and writing": [
-        "io", "validation.export_validator", "validation.report_artifacts",
-        "core.mmd_parser", "core.pmx_data", "core.vmd_data", "core.vpd_data",
-    ],
-    "Model editing": [
-        "scene", "model_editor", "core.model_template", "core.model_spec", "core.bone_authoring",
-        "core.morph_topology", "core.name_translation", "core.maya_material_utils",
-    ],
-    "Poses and morphs": ["pose", "core.morph_weights"],
-    "MMD Control Rig": ["control_rig"],
-    "HumanIK": ["humanik"],
-    "Physics": ["physics"],
-    "Time Editor": ["time_editor"],
-    "Camera and light": ["converters.vmd_camera_animation", "converters.light_converter"],
-}
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/api/reference"
 
@@ -295,8 +278,6 @@ def generate(output=OUTPUT):
     exports = {}
     for module, names in PUBLIC:
         exports.setdefault(PACKAGE.get(module, module), []).extend(names)
-    if sorted(exports) != sorted(name for names in GROUPS.values() for name in names):
-        raise ValueError("GROUPS must list every public module name once")
     pages = {}
     entries = {}
     experimental = set()
@@ -313,7 +294,7 @@ def generate(output=OUTPUT):
             experimental.add(public_name)
         if public_name not in pages:
             pages[public_name] = ["---", f"title: {title}", "---", *code(import_line(public_name, exports[public_name]))]
-            entries[public_name] = ["", f"### [mmd_tools.{public_name}]({link})", *note, ""]
+            entries[public_name] = ["", f"## [mmd_tools.{public_name}]({link})", *note, ""]
         elif note:
             entries[public_name] += [*note, ""]
         index = entries[public_name]
@@ -334,17 +315,14 @@ def generate(output=OUTPUT):
             index += [index_entry(methods[m], link, "  ") for m in members.split() if m in methods]
     index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
     files = {}
-    for order, (group, names) in enumerate(GROUPS.items(), 1):
+    for name in sorted(pages):
+        package, _, title = name.rpartition(".")
         # A folder name in parentheses groups pages in the sidebar without changing their URLs.
-        folder = f"({group.lower().replace(' ', '-')})"
-        titles = [name.split(".")[-1] for name in names]
-        files[f"{folder}/meta.ts"] = [
-            f"export default {json.dumps({'title': group, 'order': order, 'collapsed': False, 'pages': titles})};"
-        ]
-        index += ["", f"## {group}"]
-        for name, title in zip(names, titles):
-            index += entries[name]
-            files[f"{folder}/{title}.md"] = pages[name]
+        folder = f"({package})/" if package else ""
+        if package:
+            files[f"{folder}meta.ts"] = [f"export default {json.dumps({'title': package, 'collapsed': False})};"]
+        index += entries[name]
+        files[f"{folder}{title}.md"] = pages[name]
     files["index.md"] = index
     for name, lines in files.items():
         text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)) + "\n"
