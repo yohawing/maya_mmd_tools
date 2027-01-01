@@ -1319,6 +1319,17 @@ def restore_mmd_control_rig(model_root: str, *, cmds_module=None) -> None:
     restore_mmd_control_rig_attached(model_root, cmds_module=cmds_module)
 
 
+def mmd_control_rig_driving_controls(model_root: str, *, cmds_module=None) -> List[str]:
+    """Return the rig's controls while the rig drives the model, otherwise an empty list."""
+    cmds = cmds_module or maya_cmds()
+    if not cmds.objExists(model_root):
+        return []
+    metadata = read_mmd_control_rig_metadata(_canonical_node(cmds, model_root), cmds_module=cmds)
+    if metadata is None or metadata["state"] != CONTROL_RIG_EDIT:
+        return []
+    return [_resolve_uuid(cmds, uuid) for uuid in metadata["controls"].values()]
+
+
 def release_mmd_control_rig_motion(model_root: str, *, cmds_module=None) -> bool:
     """Hand the model back to its own controls and empty the rig, so that the next Setup reads the bones.
 

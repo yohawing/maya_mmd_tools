@@ -169,7 +169,8 @@ class TestControlRigImportPreflight(unittest.TestCase):
                     use_mmd_control_rig=True,
                 )
             )
-        anim_layer.assert_not_called()
+        # Reading the layers of the scene is fine, creating or editing one is not.
+        self.assertEqual([call for call in anim_layer.call_args_list if not call[1].get("query")], [])
 
     def test_control_rig_failure_reraises_and_rolls_back_transaction(self):
         profile = {}

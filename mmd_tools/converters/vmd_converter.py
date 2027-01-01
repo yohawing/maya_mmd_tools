@@ -28,7 +28,12 @@ from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
-from ..control_rig.motion import release_mmd_control_rig_motion, setup_mmd_control_rig
+from ..core.animation_backup import AnimationBackup
+from ..control_rig.motion import (
+    mmd_control_rig_driving_controls,
+    release_mmd_control_rig_motion,
+    setup_mmd_control_rig,
+)
 from .vmd_append_decomposition import (
     collect_append_info,
     decompose_append_own_rotation,
@@ -78,7 +83,12 @@ from .vmd_import_state import (
     restore_import_timeline_state,
     suspend_import_scene_updates,
 )
-from .vmd_ik_enabled_animation import apply_ik_enabled_animation, collect_ik_nodes_by_bone_name, node_namespace
+from .vmd_ik_enabled_animation import (
+    apply_ik_enabled_animation,
+    collect_ik_nodes_by_bone_name,
+    node_namespace,
+    root_owned_joints,
+)
 from .vmd_ik_passthrough import collect_mmd_ik_passthrough_info, key_mmd_ik_passthrough_rotation
 from .vmd_joint_rotation import (
     convert_vmd_quat_to_joint_rotate,
@@ -625,6 +635,7 @@ class VmdConverter:
             finally:
                 self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
         control_rig_transaction = None
+        motion_backup = rig_backup = None
         try:
             registered_sparse_frames = self._resolve_registered_sparse_frames(
                 vmd_data=vmd_data,
@@ -638,6 +649,12 @@ class VmdConverter:
                 profile=profile,
             )
             if use_mmd_control_rig:
+                self._build_name_mappings(target_namespace, target_model=target_model)
+                motion_backup = AnimationBackup(
+                    self._clearable_nodes(target_model, self._build_legacy_bone_key_routes()).union(
+                        mmd_control_rig_driving_controls(target_model)
+                    )
+                )
                 control_rig_transaction = self._prepare_mmd_control_rig_import(
                     target_model,
                     profile,
@@ -647,6 +664,7 @@ class VmdConverter:
                     layer_name=layer_name,
                 )
         except Exception:
+            self._restore_cleared_motion(motion_backup)
             self._restore_authored_follow_rig(target_model, removed_follow_count)
             raise
         converted = False
@@ -736,11 +754,16 @@ class VmdConverter:
             ):
                 if target_model and not import_context.use_mmd_control_rig and not import_context.bake_motion:
                     # Read the motion onto the bones, where it stays when the rig is restored or deleted.
+                    rig_controls = mmd_control_rig_driving_controls(target_model)
+                    if rig_controls:
+                        rig_backup = AnimationBackup(rig_controls)
                     reconnect_control_rig = release_mmd_control_rig_motion(target_model)
                 try:
                     legacy_bone_key_routes = self._build_legacy_bone_key_routes()
                 except Exception:
                     self.logger.debug("Failed to build VMD clear routes", exc_info=True)
+                if motion_backup is None:
+                    motion_backup = AnimationBackup(self._clearable_nodes(target_model, legacy_bone_key_routes))
                 detached_motion_curves = self._clear_existing_motion(
                     import_context.layer_name,
                     import_context.target_namespace,
@@ -966,6 +989,9 @@ class VmdConverter:
             if reconnect_control_rig:
                 reconnect_control_rig = False
                 setup_mmd_control_rig(target_model)
+            for backup in (motion_backup, rig_backup):
+                if backup:
+                    backup.discard()
             self.logger.info("VMD animation conversion completed")
             converted = True
             return True
@@ -996,15 +1022,38 @@ class VmdConverter:
             return False
         finally:
             if not converted:
+                self._restore_cleared_motion(motion_backup)
                 self._restore_authored_follow_rig(target_model, removed_follow_count)
             if reconnect_control_rig:
                 try:
                     setup_mmd_control_rig(target_model)
                 except Exception:
                     self.logger.error("Could not reconnect the Control Rig after the failed import", exc_info=True)
+                else:
+                    self._restore_cleared_motion(rig_backup)
             self._current_import_live_rig_target = False
             self._restore_anim_layer_selection(anim_layer_selection)
             self._restore_import_scene_updates(undo_was_enabled, refresh_suspended)
+
+    def _clearable_nodes(self, target_model: Optional[str], key_routes: Optional[Dict[str, dict]]) -> set:
+        """Return the nodes whose values the clear step or the import can change."""
+        nodes = root_owned_joints(target_model) if target_model else set(self.bone_name_mapping.values())
+        nodes.update(self._collect_ik_nodes_by_bone_name(target_model=target_model).values())
+        for route in (key_routes or {}).values():
+            nodes.update(node for node, _attribute in route.get("attr_targets", {}).values())
+        for entry in self.morph_name_mapping.values():
+            nodes.update(node for node, _attribute, _name in self._iter_morph_mappings(entry))
+        return {node for node in nodes if cmds.objExists(node)}
+
+    def _restore_cleared_motion(self, backup: Optional[AnimationBackup]) -> None:
+        """Bring back the motion that a failed import cleared."""
+        if backup is None:
+            return
+        try:
+            backup.restore()
+        except Exception:
+            # Keep the import failure as the reported error.
+            self.logger.error("Could not restore the previous motion after the failed import", exc_info=True)
 
     def _restore_authored_follow_rig(self, target_model: str, removed_count: int) -> None:
         """Rebuild the rotation grants that a failed import removed."""
