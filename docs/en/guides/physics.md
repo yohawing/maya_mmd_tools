@@ -72,7 +72,6 @@ If you use the control rig, you can convert hair and skirt motion into controlle
 ## Limitations [#制限事項]
 
 - Real-time playback supports only the Spring 6DOF joint type.
-- Creating, duplicating, and deleting rigid bodies and joints is not supported.
 - Caching physics results is not supported.
 - PMX 2.1 soft bodies are not supported.
 - Depending on the model and motion, clothing may clip into the body.

@@ -11,7 +11,7 @@ from unittest.mock import patch
 import maya.cmds as cmds
 import maya.api.OpenMaya as om
 
-from mmd_tools.converters.light_converter import create_mmd_light_controller
+from mmd_tools.converters.light_converter import get_or_create_mmd_light
 import mmd_tools.converters.vmd_camera_animation as vmd_camera_animation_module
 from mmd_tools.converters.vmd_camera_animation import (
     maya_camera_eye_from_vmd_state,
@@ -175,7 +175,7 @@ class TestVmdCameraScene(MayaTestBase):
     def test_bake_samples_camera_and_light_once_per_vmd_frame(self):
         """Dense bakes sample at VMD frame times for any scene frame rate."""
         camera = cmds.camera(name="plain_camera")[0]
-        light = create_mmd_light_controller()
+        light = get_or_create_mmd_light()
         for unit, fps in (("film", 24), ("ntscf", 60)):
             cmds.currentUnit(time=unit)
             last = fps // 3

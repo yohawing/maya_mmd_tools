@@ -2,7 +2,6 @@
 
 import logging
 from pathlib import Path
-from types import SimpleNamespace
 
 from maya import cmds
 
@@ -14,10 +13,10 @@ from mmd_tools.converters.vmd_import_state import (
 from mmd_tools.converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
 from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
 from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.core.pose import reset_pose
 from mmd_tools.core.pose_authoring import resolve_uncontrolled_pose_plugs
+from mmd_tools.core.rest_pose_transaction import ResetPoseTransaction
 from mmd_tools.io.mmd_importer import import_mmd_file
-from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
-from mmd_tools.ui.rest_pose_transaction import ResetPoseTransaction
 from tests.common.maya_test_base import MayaTestBase
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -62,15 +61,20 @@ class TestRestPoseAfterMotion(MayaTestBase):
             for actual in cmds.getAttr(f"{joint}.rotate")[0]:
                 self.assertAlmostEqual(actual, 0.0, places=6)
 
-    def test_picker_reads_rest_translation_of_authored_bones(self):
-        _first, second = self._authored_joints()
-        presenter = AnimationPresenter.__new__(AnimationPresenter)
-        presenter.maya_adapter = MayaCmdsAdapter()
+    def test_reset_pose_returns_authored_bones_to_their_rest_translation(self):
+        joints = self._authored_joints()
+        root = cmds.ls(cmds.group(empty=True, name="authored"), long=True)[0]
+        for index, (joint, name) in enumerate(zip(joints, ("a", "b"))):
+            cmds.addAttr(joint, longName="mmd_bone_index", attributeType="long", defaultValue=index)
+            cmds.addAttr(joint, longName="mmd_bone_name", dataType="string")
+            cmds.setAttr(f"{joint}.mmd_bone_name", name, type="string")
+        cmds.parent(joints[0], root)
+        second = cmds.ls("b", long=True)[0]
+        cmds.setAttr(f"{second}.translate", 9, 9, 9)
 
-        self.assertEqual(presenter._mirror_bind_translation(second), (1.0, 3.0, -2.0))
-        self.assertEqual(
-            presenter._selected_bind_translations([second]), {second: (1.0, 3.0, -2.0)}
-        )
+        self.assertEqual(reset_pose(root, [second]), 1)
+
+        self.assertEqual(cmds.getAttr(f"{second}.translate")[0], (1.0, 3.0, -2.0))
 
     def test_reset_pose_follows_keys_moved_to_the_authoring_proxy(self):
         import_mmd_file(str(DATA / "yw_test_model.pmx"), options={"setup_rig": True, "import_physics": False})
@@ -121,16 +125,9 @@ class TestRestPoseAfterMotion(MayaTestBase):
         self.assertTrue(ankles)
         for joint in ankles:
             cmds.setAttr(authoring_proxy_channel(plugs[joint][0], cmds), 25.0)
-        status = []
-        presenter = AnimationPresenter.__new__(AnimationPresenter)
-        presenter.maya_adapter = MayaCmdsAdapter()
-        presenter.app_state = SimpleNamespace(current_model_root=root)
-        presenter._set_status = lambda key, **values: status.append((key, values))
-        cmds.select(clear=True)
 
-        presenter._on_reset_pose()
+        reset_pose(root)
 
-        self.assertEqual(status[0][0], "reset_pose_applied", status)
         for joint, expected in rest.items():
             actual = cmds.xform(joint, query=True, worldSpace=True, matrix=True)
             for value, target in zip(actual, expected):

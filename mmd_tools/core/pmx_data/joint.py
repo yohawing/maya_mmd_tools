@@ -1,31 +1,29 @@
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, Tuple
 
 from mmd_tools.core import utils
 from mmd_tools.core.pmx_data.header import PmxEncoding
 
 
 class PmxJoint:
-    """
-    PMXファイルのJointデータを保持するクラス。
-    """
+    """One physics joint of a PMX model. Rotations are in radians."""
 
     def __init__(self, rigid_body_index_size: int, encoding: PmxEncoding):
         self.rigid_body_index_size = rigid_body_index_size
         self.encoding = encoding
-        self.name = ""
-        self.name_english = ""
-        self.joint_type = 0
-        self.rigid_body_a_index = -1
-        self.rigid_body_b_index = -1
-        self.position = (0.0, 0.0, 0.0)
-        self.rotation = (0.0, 0.0, 0.0)
-        self.translation_limit_min = (0.0, 0.0, 0.0)
-        self.translation_limit_max = (0.0, 0.0, 0.0)
-        self.rotation_limit_min = (0.0, 0.0, 0.0)
-        self.rotation_limit_max = (0.0, 0.0, 0.0)
-        self.spring_translation = (0.0, 0.0, 0.0)
-        self.spring_rotation = (0.0, 0.0, 0.0)
+        self.name: str = ""
+        self.name_english: str = ""
+        self.joint_type: int = 0
+        self.rigid_body_a_index: int = -1
+        self.rigid_body_b_index: int = -1
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.rotation: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.translation_limit_min: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.translation_limit_max: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.rotation_limit_min: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.rotation_limit_max: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.spring_translation: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.spring_rotation: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def parse(self, f: BinaryIO) -> None:
         """

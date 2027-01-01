@@ -16,7 +16,7 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
 )
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
 from mmd_tools.core import mmd_control_rig_range
-from mmd_tools.core import secondary_bone_controls as controls
+from mmd_tools.core import physics_controls as controls
 from mmd_tools.core.physics import set_physics_enabled
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
 from mmd_tools.io.mmd_importer import import_mmd_file
@@ -62,7 +62,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 build_mmd_control_rig(root)
                 if secondary:
                     activate_mmd_control_rig(root)
-                    state = controls.build(root)
+                    state = controls.build_physics_controls(root)
                     control = next(item["control"] for item in state["controls"] if item["joint"] == joint)
                     self.assertNotAlmostEqual(cmds.getAttr(control + ".rotateX", time=11), 0)
                     layer = cmds.animLayer("VMD_Motion_user", override=False)
@@ -130,12 +130,12 @@ class SecondaryControlsVmdTests(MayaTestBase):
             "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
         })
         build_mmd_control_rig(root)
-        original = controls.build(root)
+        original = controls.build_physics_controls(root)
         duplicate = cmds.duplicate(root, name="duplicateModel")[0]
         with self.assertRaisesRegex(ValueError, "belongs to another model"):
-            controls.remove(duplicate)
+            controls.remove_physics_controls(duplicate)
         self.assertTrue(all(cmds.objExists(node) for node in original["nodes"]))
-        self.assertTrue(controls.inspect(root)["exists"])
+        self.assertTrue(controls.inspect_physics_controls(root)["exists"])
 
     def test_deleting_the_control_rig_removes_physics_controls_and_keeps_keys(self):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
@@ -150,7 +150,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         })
         build_mmd_control_rig(root)
         activate_mmd_control_rig(root)
-        state = controls.build(root)
+        state = controls.build_physics_controls(root)
         row = next(item for item in state["controls"]
                    if not cmds.getAttr(f"{item['control']}.rotateX", lock=True))
         for frame, value in ((1, 0.0), (10, 20.0)):
@@ -161,7 +161,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
         self.assertTrue(restore_and_remove_mmd_control_rig(root))
         self.assertIsNone(read_mmd_control_rig_metadata(root))
-        self.assertFalse(controls.inspect(root)["exists"])
+        self.assertFalse(controls.inspect_physics_controls(root)["exists"])
         self.assertFalse([node for node in state["nodes"] if cmds.objExists(node)])
         self.assertAlmostEqual(cmds.getAttr(destination, time=5), expected)
         # A removed rig must leave nothing that blocks the next setup.
@@ -190,7 +190,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         cmds.currentTime(1, edit=True)
         build_mmd_control_rig(root)
 
-        state = controls.build(root)
+        state = controls.build_physics_controls(root)
         control = next(item for item in state["controls"] if item["joint"] == joint)["control"]
         rotation = f"{solver}.inputRotate[0].inputRotateElementX"
         self.assertAlmostEqual(cmds.getAttr(rotation), 12.0, places=4)
@@ -205,7 +205,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         VmdSceneCollector()._merge_redirected_authoring_proxy_routes([joint], routes)
         self.assertEqual(cmds.ls(routes[joint]["translateX"][0], long=True), [control])
         self.assertEqual(routes[joint]["rotateX"], (proxy, "rotateX"))
-        controls.remove(root)
+        controls.remove_physics_controls(root)
         self.assertAlmostEqual(cmds.getAttr(f"{proxy}.rotateX"), 30.0, places=4)
         self.assertEqual(resolve_redirected_authoring_proxy_authority(joint)[1], destinations)
 
@@ -240,7 +240,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
             cmds.setAttr(f"{ik}.enabled", True)
         cmds.currentTime(1)
         build_mmd_control_rig(root)
-        state = controls.build(root)
+        state = controls.build_physics_controls(root)
         set_physics_enabled(root, True)
         return root, state["controls"], ik
 
@@ -262,7 +262,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertIn([2.0], [times for times, _ in before[0].values()])
         self.assertTrue(cmds.getAttr(f"{ik}.enabled"))
         self.assertAlmostEqual(cmds.getAttr(f"{ik}.inputRotate[1].inputRotateElementX"), 12)
-        world = controls.inspect(root)["world"]
+        world = controls.inspect_physics_controls(root)["world"]
         solvers = sorted({cmds.listConnections(row["driver"] + ".inSolverBoneMatrices")[0] for row in rows})
         run_physics_preroll(world, solvers, maya_cmds=cmds)
 
@@ -273,7 +273,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         for frame in range(1, 6):
             cmds.currentTime(frame)
             simulated[frame] = pose(ordinary), pose(link)
-        result = controls.bake(root, 1, 5)
+        result = controls.bake_physics_controls(root, frame_range=(1, 5))
         self.assertEqual(self._animation(link), before)
         self.assertEqual(result["skipped_ik_bones"], [link["joint"].split("|")[-1].split(":")[-1]])
         self.assertFalse(result["physics_enabled"])
@@ -292,17 +292,17 @@ class SecondaryControlsVmdTests(MayaTestBase):
         cmds.currentTime(3)
         before = [self._animation(row) for row in rows]
         with self.assertRaises(ValueError) as caught:
-            controls.bake(root, 1, 5)
+            controls.bake_physics_controls(root, frame_range=(1, 5))
         self.assertEqual(caught.exception.reason_code, "secondary_all_ik_links")
-        self.assertTrue(controls.inspect(root)["physics_enabled"])
+        self.assertTrue(controls.inspect_physics_controls(root)["physics_enabled"])
         self.assertEqual(cmds.currentTime(query=True), 3)
         self.assertEqual([self._animation(row) for row in rows], before)
 
     def test_disabled_ik_link_is_baked(self):
         root, rows, ik = self._physics_with_ik()
         cmds.setAttr(f"{ik}.enabled", False)
-        result = controls.bake(root, 1, 5)
-        self.assertEqual(result, controls.inspect(root))
+        result = controls.bake_physics_controls(root, frame_range=(1, 5))
+        self.assertEqual(result, controls.inspect_physics_controls(root))
         self.assertEqual(cmds.keyframe(rows[-1]["control"], attribute="rotateX", query=True, timeChange=True),
                          [1, 2, 3, 4, 5])
 
@@ -318,7 +318,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                     "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
                 })
                 build_mmd_control_rig(root)
-                state = controls.build(root)
+                state = controls.build_physics_controls(root)
                 control = next(item for item in state["controls"] if "rotateX" in item["channels"])["control"]
                 converter = VmdConverter()
                 converter.use_quaternion_interpolation = True
@@ -353,8 +353,8 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
                 outside = [cmds.getAttr(f"{control}.rotateY", time=time) for time in (2, 16)]
                 with patch.object(mmd_control_rig_range, "key_samples", side_effect=record):
-                    result = controls.bake(root, 5, 12)
-                self.assertEqual(result, controls.inspect(root))
+                    result = controls.bake_physics_controls(root, frame_range=(5, 12))
+                self.assertEqual(result, controls.inspect_physics_controls(root))
                 for plug, values in expected.items():
                     self.assertEqual(len(values), 8)
                     for time, value in values:
@@ -393,7 +393,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
         build_mmd_control_rig(root)
         expected = sample()
-        state = controls.build(root)
+        state = controls.build_physics_controls(root)
         built = next(item for item in state["controls"] if item["joint"] == joint)
         control = built["control"]
         self.assertEqual(sample(), expected)
@@ -422,7 +422,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         cmds.currentTime(9, edit=True)
         self.assertAlmostEqual(cmds.getAttr(controls._pre(driver, "translateX")), 4.0)
         before_remove = sample()
-        controls.remove(root)
+        controls.remove_physics_controls(root)
         self.assertEqual(sample(), before_remove)
         self.assertTrue(cmds.objExists(proxy))
         self.assertTrue(cmds.objExists(layer))

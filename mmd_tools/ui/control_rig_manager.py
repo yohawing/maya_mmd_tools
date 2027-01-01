@@ -8,7 +8,6 @@ scene mutation happens exclusively after an explicit action button click.
 
 from __future__ import annotations
 
-from ..core.exceptions import rig_refusal
 from ..core.logger import get_logger
 from ..scene import SceneModels
 from .combo_box_utils import add_combo_item_with_tooltip, configure_model_combo_width
@@ -326,36 +325,16 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core.mmd_control_rig_builder import _undo_chunk, build_mmd_control_rig, remove_mmd_control_rig
             from ..core.mmd_control_rig_motion import (
-                activate_mmd_control_rig,
                 restore_and_remove_mmd_control_rig,
-                restore_mmd_control_rig_attached,
+                restore_mmd_control_rig,
+                setup_mmd_control_rig,
             )
 
-            if action in ("restore", "delete"):
-                from ..core.mmd_time_editor import require_direct_rig_edit
-
-                require_direct_rig_edit(root)
             if action == "setup":
-                from maya import cmds
-
-                from ..core.humanik_retarget import describe_humanik_import_lock
-
-                if describe_humanik_import_lock(root).blocked:
-                    raise rig_refusal(ValueError(
-                        "HumanIK is driving this model. Restore the MMD rig in the HumanIK window first"
-                    ), "rig_humanik")
-                with _undo_chunk(cmds, "Setup MMD Control Rig"):
-                    rig = build_mmd_control_rig(root)
-                    try:
-                        metadata = activate_mmd_control_rig(root)
-                    except Exception:
-                        if rig.created:
-                            remove_mmd_control_rig(root)
-                        raise
+                setup_mmd_control_rig(root)
             elif action == "restore":
-                metadata = restore_mmd_control_rig_attached(root)
+                restore_mmd_control_rig(root)
             elif action == "delete":
                 # Delete is a user-facing lifecycle action, so it must first
                 # return EDIT/BAKED rigs to the MMD-owned graph.  The restore
@@ -370,9 +349,7 @@ class ControlRigManagerWindow(QWidget):
             if action == "delete":
                 self._set_status("status_deleted" if removed else "status_not_found")
             else:
-                self._set_status(
-                    "status_not_found" if not metadata else "status_transition",
-                )
+                self._set_status("status_transition")
         except Exception as exc:
             logger.error("Control Rig Manager action failed", exc_info=True)
             self._set_status("status_error", error=exc)
@@ -417,9 +394,9 @@ class ControlRigManagerWindow(QWidget):
         state = {"exists": False, "physics_enabled": False, "groups": []}
         try:
             if root:
-                from ..core import secondary_bone_controls
+                from ..core import physics_controls
 
-                state = secondary_bone_controls.inspect(root, cmds_module=self._maya_cmds())
+                state = physics_controls.inspect_physics_controls(root, cmds_module=self._maya_cmds())
         except Exception as exc:
             self._set_status("status_error", error=exc)
             self.secondary_status.setEnabled(False)
@@ -478,12 +455,12 @@ class ControlRigManagerWindow(QWidget):
     def _edit_secondary_group(self, root, group_id, *, visible=None, label=None) -> None:
         """Edit only the controller group's presentation metadata."""
         try:
-            from ..core import secondary_bone_controls
+            from ..core import physics_controls
 
             if visible is not None:
-                secondary_bone_controls.set_group_visibility(root, group_id, visible, cmds_module=self._maya_cmds())
+                physics_controls.set_group_visibility(root, group_id, visible, cmds_module=self._maya_cmds())
             if label is not None:
-                secondary_bone_controls.rename_group(root, group_id, label, cmds_module=self._maya_cmds())
+                physics_controls.rename_group(root, group_id, label, cmds_module=self._maya_cmds())
         except Exception as exc:
             self._set_status("status_error", error=exc)
 
@@ -494,13 +471,13 @@ class ControlRigManagerWindow(QWidget):
             self._set_status("status_no_character")
             return
         try:
-            from ..core import secondary_bone_controls
+            from ..core import physics_controls
 
             cmds = self._maya_cmds()
             if action == "build":
-                secondary_bone_controls.build(root, cmds_module=cmds)
+                physics_controls.build_physics_controls(root, cmds_module=cmds)
             elif action == "remove":
-                secondary_bone_controls.remove(root, cmds_module=cmds)
+                physics_controls.remove_physics_controls(root, cmds_module=cmds)
             else:
                 raise ValueError(f"unknown secondary controller action: {action}")
             self._set_status("status_transition")

@@ -6,8 +6,9 @@ from types import SimpleNamespace
 from maya import cmds
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from mmd_tools.core.mirror_actions import MirrorActionError
+from mmd_tools.core.pose import mirror_pose
 from mmd_tools.io.mmd_importer import import_mmd_file
-from mmd_tools.ui.mirror_actions import MirrorActionError, MirrorPoseTransaction
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
 from tests.common.maya_test_base import MayaTestBase
 
@@ -36,8 +37,6 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
         presenter = AnimationPresenter.__new__(AnimationPresenter)
         presenter.maya_adapter = MayaCmdsAdapter()
         presenter.app_state = SimpleNamespace(current_model_root=self.root)
-        presenter._bone_name_to_joint = self.joints
-        presenter._all_model_joints = list(self.joints.values())
         return presenter
 
     def _import_motion(self):
@@ -48,12 +47,7 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
         cmds.currentTime(10)
 
     def _mirror(self, name, node=None):
-        presenter = self._presenter()
-        cmds.select(node or self.joints[name], replace=True)
-        mappings, _owner, model_uuid = presenter._mirror_mappings_for_selection()
-        return MirrorPoseTransaction(
-            presenter.maya_adapter, model_root=self.root, model_uuid=model_uuid, mappings=mappings
-        ).apply()
+        return mirror_pose(self.root, [node or self.joints[name]])
 
     def _values(self, name, channels=TRANSLATE + ROTATE):
         return [cmds.getAttr(f"{self.joints[name]}.{channel}") for channel in channels]
@@ -99,6 +93,7 @@ class TestMirrorPoseAfterMotion(MayaTestBase):
                 before = self._values("右足ＩＫ")
                 with self.assertRaisesRegex(MirrorActionError, message):
                     self._mirror("左足ＩＫ")
+                self.assertTrue(cmds.animLayer(LAYER, query=True, **{flag: True}))
                 self._assert_close(self._values("右足ＩＫ"), before)
                 cmds.animLayer(LAYER, edit=True, **{flag: False})
 

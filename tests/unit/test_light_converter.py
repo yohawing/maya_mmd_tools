@@ -38,7 +38,7 @@ class TestMmdLightShaderWiring(unittest.TestCase):
                 with mock.patch.object(light_converter, "cmds", cmds), mock.patch.object(
                     light_converter, "find_mmd_light", return_value="mmd_light"
                 ):
-                    self.assertEqual(light_converter.create_mmd_light_controller(), "mmd_light")
+                    self.assertEqual(light_converter.get_or_create_mmd_light(), "mmd_light")
                 cmds.addAttr.assert_not_called()
                 cmds.setAttr.assert_not_called()
 

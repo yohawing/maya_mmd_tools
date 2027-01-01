@@ -89,14 +89,14 @@ def _run(cmds, import_file):
                 proceed, root = _ask_target(cmds, "VMD: " + os.path.basename(path), "Import", False)
                 if not proceed:
                     return None
-            options = SettingsService().build_vmd_import_options(root)
-            result = mmd_time_editor.import_vmd_clip(root, vmd_data, path, options)
+            options = mmd_time_editor.clip_options(SettingsService().build_vmd_import_options(root))
+            result = mmd_time_editor.import_vmd_clip(path, root, vmd_data=vmd_data, **options)
         else:
             proceed, root = _ask_target(cmds, "Move the target's scene animation into a clip", "Convert", True)
             if not proceed:
                 return None
             result = mmd_time_editor.convert_scene_animation_to_clip(root)
-        om.MGlobal.displayInfo("Time Editor clip added: " + result["clip"])
+        om.MGlobal.displayInfo("Time Editor clip added: " + result.name)
         return result
     except ValueError as exc:
         # Expected user-facing problems (nothing to convert, blocked model): no traceback.

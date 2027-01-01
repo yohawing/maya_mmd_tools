@@ -1,28 +1,39 @@
 import struct
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
+from .bone import PmxBone
+from .display_frame import PmxDisplayFrame
+from .face import PmxFace
 from .header import PmxHeader, PmxEncoding, is_pmx_21_or_later
+from .ik_link import PmxIKLink as PmxIKLink
+from .joint import PmxJoint
+from .material import PmxMaterial
+from .morph import PmxMorph
+from .rigid_body import PmxRigidBody
+from .vertex import PmxVertex
 
 
 class PmxData:
-    """
-    PMXファイルを解析し、そのデータをPythonオブジェクトとして保持するクラス。
+    """The contents of a PMX file.
+
+    Positions, rotations and sizes are the values in the file: MMD units and axes, not Maya's.
+    ``textures`` holds the texture paths that the materials refer to by index.
     """
 
     def __init__(self):
-        self.header = PmxHeader()
-        self.vertices = []
-        self.faces = []
-        self.materials = []
-        self.bones = []
-        self.morphs = []
-        self.display_frames = []
-        self.rigid_bodies = []
-        self.joints = []
+        self.header: PmxHeader = PmxHeader()
+        self.vertices: List[PmxVertex] = []
+        self.faces: List[PmxFace] = []
+        self.materials: List[PmxMaterial] = []
+        self.bones: List[PmxBone] = []
+        self.morphs: List[PmxMorph] = []
+        self.display_frames: List[PmxDisplayFrame] = []
+        self.rigid_bodies: List[PmxRigidBody] = []
+        self.joints: List[PmxJoint] = []
         # Native parsers may set this neutral hook for PMX 2.1 roundtrip data.
         self.soft_body_loader: Optional[Callable[[], list]] = None
         self.soft_bodies = []
-        self.textures = []
+        self.textures: List[str] = []
         self.toon_textures = []
 
     @property

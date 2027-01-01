@@ -6,7 +6,7 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.adapters import MayaCmdsAdapter
-from mmd_tools.ui.rest_pose_transaction import ResetPoseTransaction
+from mmd_tools.core.rest_pose_transaction import ResetPoseTransaction
 
 
 class TestBoneResetPoseMaya(unittest.TestCase):
@@ -20,7 +20,7 @@ class TestBoneResetPoseMaya(unittest.TestCase):
     def test_bone_sync_does_not_register_secondary_controllers(self):
         from mmd_tools.adapters.maya_authoring_factory import build_maya_authoring_composition
         from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-        from mmd_tools.core import secondary_bone_controls
+        from mmd_tools.core import physics_controls
         from mmd_tools.converters.export_scene_collector import _collect_model_bones
         from mmd_tools.io.mmd_importer import import_mmd_file
 
@@ -34,7 +34,7 @@ class TestBoneResetPoseMaya(unittest.TestCase):
                 "import_physics": True, "create_mmd_shaders": False, "setup_rig": True,
             })
             build_mmd_control_rig(root)
-            state = secondary_bone_controls.build(root)
+            state = physics_controls.build_physics_controls(root)
             coordinator = build_maya_authoring_composition(cmds).coordinator
             before = len(coordinator.read_spec(root).bones)
             plan = coordinator.plan_bone_reset(root)

@@ -5,7 +5,7 @@ import math
 import unittest
 from unittest.mock import Mock, patch
 
-from mmd_tools.core import physics, secondary_bone_controls as controls
+from mmd_tools.core import physics, physics_controls as controls
 
 
 class SecondaryBoneControlsTests(unittest.TestCase):
@@ -31,7 +31,7 @@ class SecondaryBoneControlsTests(unittest.TestCase):
         cmds.ls.side_effect = lambda node, **kwargs: [node]
         cmds.objectType.return_value = True
         with self.assertRaisesRegex(ValueError, "belongs to another model"):
-            controls.remove("|duplicate", cmds)
+            controls.remove_physics_controls("|duplicate", cmds_module=cmds)
         cmds.undoInfo.assert_not_called()
         cmds.delete.assert_not_called()
         cmds.disconnectAttr.assert_not_called()
@@ -43,7 +43,7 @@ class SecondaryBoneControlsTests(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig", return_value=None
         ), patch.object(controls, "_plan") as plan:
             with self.assertRaisesRegex(ValueError, "Set up the Control Rig"):
-                controls.build("|model", cmds)
+                controls.build_physics_controls("|model", cmds_module=cmds)
         plan.assert_not_called()
         cmds.createNode.assert_not_called()
         cmds.undoInfo.assert_not_called()
@@ -155,7 +155,7 @@ class SecondaryBoneControlsTests(unittest.TestCase):
         cmds.listConnections.side_effect = lambda plug, **kw: ["blend.outputX"] if plug == "ctrl.rotateX" else []
         data = {"controls": [{"control": "ctrl", "driver": "driver"}], "nodes": ["ctrl", "proxy"]}
         with patch.object(controls, "_read", return_value=data):
-            controls.remove("root", cmds)
+            controls.remove_physics_controls("root", cmds_module=cmds)
         cmds.disconnectAttr.assert_any_call("blend.outputX", "ctrl.rotateX")
         cmds.connectAttr.assert_any_call("blend.outputX", "driver.inPreRotateX")
         cmds.setAttr.assert_any_call("driver.inPreTranslateX", 3.5)
@@ -167,7 +167,7 @@ class SecondaryBoneControlsTests(unittest.TestCase):
         data = {"controls": [{"control": "ctrl", "driver": "driver"}], "nodes": ["ctrl"]}
         with patch.object(controls, "_read", return_value=data):
             with self.assertRaises(ValueError):
-                controls.remove("root", cmds)
+                controls.remove_physics_controls("root", cmds_module=cmds)
         cmds.disconnectAttr.assert_not_called()
         cmds.delete.assert_not_called()
 

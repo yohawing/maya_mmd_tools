@@ -152,7 +152,7 @@ def _open_window(kind, *, root=None, windows=None):
         window.table.selectRow(0)
     elif kind == "render_settings":
         from mmd_tools.converters.light_converter import (
-            create_mmd_light_controller,
+            get_or_create_mmd_light,
             ensure_mmd_light_shadow_attrs,
         )
         from mmd_tools.ui import render_settings
@@ -161,7 +161,7 @@ def _open_window(kind, *, root=None, windows=None):
             n for n in (cmds.ls("*.mmd_light", objectsOnly=True, long=True) or [])
             if cmds.nodeType(n) == "transform" and cmds.getAttr(n + ".mmd_light")
         ]
-        light = lights[0] if lights else create_mmd_light_controller()
+        light = lights[0] if lights else get_or_create_mmd_light()
         ensure_mmd_light_shadow_attrs(light)
         win_name = render_settings.show()
         _settle(0.4)

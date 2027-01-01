@@ -23,11 +23,13 @@ worldMatrix（→ `MMDLightDirection`）と `mmd_light_color`（→ `MMDLightCol
 from __future__ import annotations
 
 import math
+from typing import Optional, Sequence
 
 from maya import cmds
 
 from ..core.constants import ATTR_MMD_LIGHT, DEFAULT_LIGHT_NAME
 from ..core.logger import get_logger
+from ..core.maya_undo import undo_chunk_or_revert
 from ..core.namespace_utils import NamespaceUtils
 
 logger = get_logger("mmd_tools.converters.light_converter")
@@ -63,8 +65,8 @@ def _direction_to_euler(dx: float, dy: float, dz: float):
     return (math.degrees(rx), math.degrees(ry), 0.0)
 
 
-def find_mmd_light():
-    """既存の MMD ライトコントローラ transform を返す（無ければ None）。"""
+def find_mmd_light() -> Optional[str]:
+    """Return the transform of the scene's MMD light, or None when there is none."""
     existing = cmds.ls(f"*.{ATTR_MMD_LIGHT}", objectsOnly=True, long=True) or []
     root_lights = [
         node
@@ -119,15 +121,19 @@ def _add_arrow_shape(parent: str, length: float = 8.0) -> None:
     cmds.delete(crv)
 
 
-def create_mmd_light_controller() -> str:
-    """MMD ライトコントローラを get-or-create し、transform 名を返す。"""
+def get_or_create_mmd_light() -> str:
+    """Return the transform of the scene's MMD light, which is created if there is none.
+
+    Its attributes hold what a VMD can animate: ``mmd_light_color``, ``mmd_self_shadow_mode``
+    (0 is off) and ``mmd_self_shadow_distance``.
+    """
     existing = find_mmd_light()
     if existing:
         ensure_mmd_light_shadow_attrs(existing)
         logger.debug("Reusing existing MMD light controller: %s", existing)
         return existing
 
-    with NamespaceUtils.root_namespace_context():
+    with undo_chunk_or_revert(cmds, "Create MMD Light"), NamespaceUtils.root_namespace_context():
         # 操作ハンドルとなるヌル。
         ctrl = cmds.group(empty=True, name=DEFAULT_LIGHT_NAME)
 
@@ -160,46 +166,41 @@ def create_mmd_light_controller() -> str:
         except Exception:
             logger.debug("Failed to connect mmd_light_color", exc_info=True)
 
-    # MMD 既定方向へ向ける（進行方向を Maya 空間 (-x, y, -z) に変換して -Z を合わせる）。
-    rx, ry, rz = _direction_to_euler(
-        -_MMD_DEFAULT_DIRECTION[0], _MMD_DEFAULT_DIRECTION[1], -_MMD_DEFAULT_DIRECTION[2]
-    )
-    cmds.setAttr(f"{ctrl}.rotateX", rx)
-    cmds.setAttr(f"{ctrl}.rotateY", ry)
-    cmds.setAttr(f"{ctrl}.rotateZ", rz)
-    # 平行光源なので位置はシェーディングに無関係。掴みやすいようモデル上方へ。
-    cmds.setAttr(f"{ctrl}.translateY", 30.0)
+        # MMD 既定方向へ向ける（進行方向を Maya 空間 (-x, y, -z) に変換して -Z を合わせる）。
+        rx, ry, rz = _direction_to_euler(
+            -_MMD_DEFAULT_DIRECTION[0], _MMD_DEFAULT_DIRECTION[1], -_MMD_DEFAULT_DIRECTION[2]
+        )
+        cmds.setAttr(f"{ctrl}.rotateX", rx)
+        cmds.setAttr(f"{ctrl}.rotateY", ry)
+        cmds.setAttr(f"{ctrl}.rotateZ", rz)
+        # 平行光源なので位置はシェーディングに無関係。掴みやすいようモデル上方へ。
+        cmds.setAttr(f"{ctrl}.translateY", 30.0)
 
     logger.info("Created MMD light controller: %s (rx=%.1f, ry=%.1f)", ctrl, rx, ry)
     matches = cmds.ls(ctrl, long=True) or []
     return matches[0] if matches else ctrl
 
 
-def set_mmd_light_direction(direction, color=None) -> str:
-    """MMD ライトコントローラの向き（と色）を *direction* に合わせる。
+def set_mmd_light_direction(direction: Sequence[float], color: Optional[Sequence[float]] = None) -> str:
+    """Point the scene's MMD light and return its transform. The light is created if there is none. No key is set.
 
-    *direction* は「光が進む向き」（Maya 空間のベクトル）。コントローラのワールド
-    -Z をそれに向けると、結線済みの vectorProduct 経由で各シェーダーの
-    ``MMDLightDirection`` がライブに更新される（= 本番と同じ駆動経路）。
-
-    シェーダー側の ``MMDLightDirection`` は結線済みで setAttr 不可なので、向きは
-    必ずコントローラ経由で与えること。色は ``mmd_light_color`` 経由。
-
-    Returns:
-        str | None: コントローラ transform 名（無ければ None）。
+    ``direction`` is the way the light travels, as a vector in Maya world space. ``color`` is RGB from 0 to 1.
+    To animate the light, key ``rotate`` and ``mmd_light_color`` of the transform.
     """
-    ctrl = find_mmd_light()
-    if not ctrl or not cmds.objExists(ctrl):
-        return None
-    rx, ry, rz = _direction_to_euler(direction[0], direction[1], direction[2])
-    cmds.setAttr(f"{ctrl}.rotateX", rx)
-    cmds.setAttr(f"{ctrl}.rotateY", ry)
-    cmds.setAttr(f"{ctrl}.rotateZ", rz)
-    if color is not None:
-        try:
-            cmds.setAttr(f"{ctrl}.mmd_light_color", float(color[0]), float(color[1]), float(color[2]), type="float3")
-        except Exception:
-            logger.debug("Failed to set mmd_light_color", exc_info=True)
+    # Read every value first, so that a bad one leaves the scene as it was.
+    x, y, z = (float(value) for value in direction)
+    rgb = None if color is None else tuple(float(value) for value in color)
+    if rgb is not None and len(rgb) != 3:
+        raise ValueError("color needs three numbers")
+    rx, ry, rz = _direction_to_euler(x, y, z)
+    # Connected shaders cannot be set directly; they follow the rotation of this transform.
+    with undo_chunk_or_revert(cmds, "Set MMD Light"):
+        ctrl = get_or_create_mmd_light()
+        cmds.setAttr(f"{ctrl}.rotateX", rx)
+        cmds.setAttr(f"{ctrl}.rotateY", ry)
+        cmds.setAttr(f"{ctrl}.rotateZ", rz)
+        if rgb is not None:
+            cmds.setAttr(f"{ctrl}.mmd_light_color", *rgb, type="float3")
     return ctrl
 
 

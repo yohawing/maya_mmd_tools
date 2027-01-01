@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass, replace
 import math
-from typing import Any, Callable
+from typing import Any, Callable, List, Tuple
 
 from mmd_tools.adapters import maya_bone_authoring
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
@@ -31,6 +31,11 @@ from mmd_tools.core.bone_authoring import (
     unregister_bone,
     validate_bone_references,
 )
+from mmd_tools.core.display_frame_metadata import (
+    display_frames_error,
+    display_frames_from_json,
+    display_frames_to_json,
+)
 from mmd_tools.core.material_authoring import (
     classify_material_change,
     delete_material,
@@ -40,6 +45,7 @@ from mmd_tools.core.material_authoring import (
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
+    MmdModelInfo,
     MmdModelSpec,
     MmdMorphSpec,
 )
@@ -58,6 +64,7 @@ from mmd_tools.core.morph_authoring import (
     replace_morph as replace_morph_spec,
     replace_morph_offsets as replace_morph_offsets_spec,
 )
+from mmd_tools.core.morph_metadata_reader import read_morph_entries
 from mmd_tools.core.morph_read_projection import (
     MorphAuthoringReadSnapshot,
     normalize_morph_authoring_snapshot,
@@ -67,8 +74,9 @@ from mmd_tools.core.morph_topology import (
     serialize_group_topology,
 )
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
+from mmd_tools.core.pmx_data.display_frame import PmxDisplayFrame
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.constants import ATTR_MMD_DISPLAY_FRAMES_JSON
+from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_DISPLAY_FRAMES_JSON
 from mmd_tools.adapters.transaction_runner import TransactionFailure, TransactionRunner
 
 
@@ -278,6 +286,16 @@ class ModelEditor:
             self._log_morph_snapshot_rehydration(observed_result, result)
         return result
 
+    def update_model_info(self, model_root: str, info: MmdModelInfo) -> MmdModelInfo:
+        """Replace the names and comments of a model and return them as stored."""
+        if not isinstance(info, MmdModelInfo):
+            raise ModelEditorError("update_model_info requires an MmdModelInfo")
+        current = self._read_current(model_root, "update_model_info")
+        if info == current.model:
+            return info
+        target = replace(current, model=info)
+        return self._execute(model_root, "update_model_info", target, lambda: target).model
+
     def begin_info_metadata_edit(self, model_root: str, attr: str) -> Any:
         """Begin one focus-spanning Info edit with a fixed root and target."""
         try:
@@ -348,7 +366,7 @@ class ModelEditor:
             raise error from exc
 
     def inspect_morph_topology(self, model_root: str) -> MorphTopologyInspection:
-        """Return read-only diagnostics for the derived controller cache."""
+        """Check whether the data that drives group and flip morphs matches their offsets."""
         inspect = getattr(self._backend, "inspect_morph_topology", None)
         if not callable(inspect):
             raise ModelEditorError(
@@ -362,7 +380,11 @@ class ModelEditor:
         return result
 
     def repair_morph_topology(self, model_root: str) -> MorphTopologyInspection:
-        """Explicitly repair only the derived controller cache."""
+        """Rebuild the data that drives group and flip morphs from their offsets.
+
+        Raises:
+            ModelEditorError: There is nothing to repair, or an offset itself is wrong.
+        """
         inspection = self.inspect_morph_topology(model_root)
         if not inspection.repairable:
             raise ModelEditorError("morph topology is not repairable")
@@ -494,10 +516,32 @@ class ModelEditor:
             error_factory=lambda failure: self._transaction_error(model_root, failure),
         ).run()
 
-    def write_display_frames(self, model_root: str, payload: str) -> str:
-        """Persist one display-frame JSON payload without reading the full spec."""
-        if not isinstance(payload, str):
-            raise ModelEditorError("display frame payload must be a string")
+    def read_display_frames(self, model_root: str) -> List[PmxDisplayFrame]:
+        """Read the display frames of a model in order."""
+        if not self._cmds.attribute_exists(ATTR_MMD_DISPLAY_FRAMES_JSON, model_root):
+            return []
+        raw = self._cmds.get_attr(f"{model_root}.{ATTR_MMD_DISPLAY_FRAMES_JSON}")
+        frames = []
+        for values in display_frames_from_json(raw):
+            frame = PmxDisplayFrame()
+            vars(frame).update(values)
+            frames.append(frame)
+        return frames
+
+    def replace_display_frames(self, model_root: str, frames: Sequence[PmxDisplayFrame]) -> None:
+        """Replace all display frames of a model.
+
+        ``Root`` with at least one bone and the facial frame, which holds only morphs, are required.
+
+        Raises:
+            ModelEditorError: A required frame or name is missing, or an element is not in the model.
+        """
+        payload = display_frames_to_json(frames)
+        error = display_frames_error(
+            display_frames_from_json(payload), *self._bone_and_morph_indices(model_root)
+        )
+        if error:
+            raise ModelEditorError(error)
         begin = getattr(self._backend, "begin_display_frames_write", None)
         apply = getattr(self._backend, "apply_display_frames_write", None)
         commit = getattr(self._backend, "commit_display_frames_write", None)
@@ -510,14 +554,24 @@ class ModelEditor:
             apply(model_root, payload)
             return payload
 
-        return self._run_transaction(
+        self._run_transaction(
             model_root,
-            "write_display_frames",
+            "replace_display_frames",
             (model_root, ATTR_MMD_DISPLAY_FRAMES_JSON),
             lambda _targets: begin(model_root),
             mutate,
             lambda result, _targets: commit(model_root, result),
         )
+
+    def _bone_and_morph_indices(self, model_root: str) -> tuple[set[int], set[int]]:
+        """Return the PMX indices in use without reading the whole model."""
+        joints = self._cmds.list_relatives(model_root, allDescendents=True, fullPath=True, type="joint") or []
+        bones = {
+            int(self._cmds.get_attr(f"{joint}.{ATTR_MMD_BONE_INDEX}"))
+            for joint in joints
+            if self._cmds.attribute_exists(ATTR_MMD_BONE_INDEX, joint)
+        }
+        return bones, {int(entry["index"]) for entry in read_morph_entries(self._cmds, model_root)}
 
     def read_material_value(
         self,
@@ -603,12 +657,28 @@ class ModelEditor:
             raise ModelEditorError("selected-morph reader returned the wrong binding")
         return morph
 
+    def create_model(self, template_id: str, name: str, name_english: str = "") -> str:
+        """Create a model from a bundled template and return its root.
+
+        ``list_model_templates`` returns the template IDs.
+
+        Raises:
+            ValueError: The template does not exist.
+        """
+        from mmd_tools.adapters.maya_model_template_initializer import MayaModelTemplateInitializer
+
+        return MayaModelTemplateInitializer(
+            self._cmds,
+            metadata_backend_factory=lambda _adapter: self._backend,
+            material_authoring_factory=lambda _adapter: self._materials,
+        ).create(template_id, name, name_english).root
+
     # Material operations -------------------------------------------------
     def create_material(
         self,
         model_root: str,
     ) -> MmdMaterialSpec:
-        """Add a material with default values."""
+        """Add a material with default values. The shading engine of its ``maya_node`` assigns it to meshes."""
         next_index = self._narrow_next_material_index(model_root, "create_material")
         material = MmdMaterialSpec(
             name=f"Material {next_index}",
@@ -776,7 +846,7 @@ class ModelEditor:
         model_root: str,
         ordered_indices: Sequence[int],
     ) -> MmdModelSpec:
-        """Reorder material bindings and remap material-morph references atomically."""
+        """Reorder the materials. ``ordered_indices`` lists every current index in the new order."""
         current = self._read_current(model_root, "reindex_materials")
         target = self._pure(
             "reindex_materials",
@@ -847,8 +917,11 @@ class ModelEditor:
         )
 
     # Bone operations -----------------------------------------------------
-    def register_selected_joint(self, model_root: str, joint: str) -> MmdBoneSpec:
-        """Register one selected joint through a bone-only transaction."""
+    def register_joint(self, model_root: str, joint: str) -> MmdBoneSpec:
+        """Add a joint below the model to its MMD bones, at the end of the list.
+
+        Its bone name is the joint name. Change it with `update_bone`.
+        """
         canonical = self._canonical_existing_node(joint)
         prepare = getattr(self._bones, "prepare_selected_joint_registration", None)
         begin = getattr(self._backend, "begin_bone_register", None)
@@ -856,14 +929,14 @@ class ModelEditor:
         writer = getattr(self._bones, "register_selected_joint", None)
         if not all(callable(item) for item in (prepare, begin, commit, writer)):
             raise ModelEditorError(
-                "register_selected_joint requires narrow bone registration APIs; "
+                "register_joint requires narrow bone registration APIs; "
                 "no Maya writes were performed"
             )
         try:
             bone = prepare(model_root, canonical, self._cmds)
         except Exception as exc:
             raise ModelEditorError(
-                f"register_selected_joint preflight failed for root {model_root!r}: {exc}"
+                f"register_joint preflight failed for root {model_root!r}: {exc}"
             ) from exc
         if not isinstance(bone, MmdBoneSpec) or bone.maya_node != canonical:
             raise ModelEditorError(
@@ -876,7 +949,7 @@ class ModelEditor:
                 raise TypeError("selected-joint registration returned an invalid bone")
             return result
 
-        return self._execute_bone_register(model_root, "register_selected_joint", bone, begin, bind, commit)
+        return self._execute_bone_register(model_root, "register_joint", bone, begin, bind, commit)
 
     def register_bone(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
         """Register an existing descendant joint through a narrow transaction."""
@@ -912,7 +985,10 @@ class ModelEditor:
         index: int,
         joint: str,
     ) -> MmdBoneSpec:
-        """Capture one selected joint through the narrow value transaction."""
+        """Use the current position of a joint as the rest position of its bone.
+
+        ``joint`` is the ``maya_node`` of the bone. Other bones keep their rest positions.
+        """
         canonical = self._canonical_existing_node(joint)
         bone = self.read_bone_value(model_root, index, canonical)
         if bone.maya_node is None:
@@ -1073,7 +1149,10 @@ class ModelEditor:
 
     # Morph operations ----------------------------------------------------
     def create_morph(self, model_root: str, morph: MmdMorphSpec) -> MmdMorphSpec:
-        """Add a morph that has no offsets yet."""
+        """Add a morph that has no offsets yet and return it with its ``index`` and ``maya_node``.
+
+        ``index`` of ``morph`` is not used. ``offsets`` and ``maya_node`` must be empty.
+        """
         if not isinstance(morph, MmdMorphSpec):
             raise ModelEditorError("create_morph requires an MmdMorphSpec")
         if morph.maya_node is not None or morph.offsets:
@@ -1170,7 +1249,19 @@ class ModelEditor:
         index: int,
         offsets: Sequence[Mapping[str, Any]],
     ) -> MmdModelSpec:
-        """Replace the offsets of a morph."""
+        """Replace the offsets of a morph.
+
+        Every offset is a dictionary. Its keys depend on the type of the morph:
+
+        - vertex: ``vertex_index``, ``position_offset`` (x, y, z)
+        - bone: ``bone_index``, ``translation`` (x, y, z), ``rotation`` (quaternion x, y, z, w)
+        - group: ``morph_index``, ``morph_rate``
+        - flip: ``morph_index``, ``flip_rate``
+        - uv, additional_uv1 to additional_uv4: ``vertex_index``, ``uv_offset`` (four numbers)
+        - material: the keys that ``read_spec`` returns, all of them
+
+        Lengths are in scene units on the axes of PMX, whose Z is the opposite of Maya.
+        """
         current = self._read_current(model_root, "replace_morph_offsets")
         target = self._pure(
             "replace_morph_offsets",
@@ -1185,6 +1276,22 @@ class ModelEditor:
         if narrow is not None:
             return narrow
         return self._execute_morph_change(model_root, "replace_morph_offsets", current, target)
+
+    def read_vertex_indices(self, mesh: str) -> Tuple[int, ...]:
+        """Return the ``vertex_index`` that morph offsets use for each vertex of a mesh, in Maya vertex order.
+
+        The numbers of meshes made in Maya change when a mesh is added before them, removed or edited, and when the
+        model gets its second mesh. Renaming keeps them.
+
+        Raises:
+            ModelEditorError: ``mesh`` is not one mesh.
+        """
+        from mmd_tools.adapters.maya_morph_authoring import MayaMorphAuthoringError, mesh_vertex_indices
+
+        try:
+            return mesh_vertex_indices(mesh, self._cmds)
+        except MayaMorphAuthoringError as exc:
+            raise ModelEditorError(str(exc)) from exc
 
     def delete_morph(self, model_root: str, index: int) -> MmdModelSpec:
         """Delete a morph and renumber the ones after it."""
@@ -1244,7 +1351,7 @@ class ModelEditor:
         model_root: str,
         ordered_indices: Sequence[int],
     ) -> MmdModelSpec:
-        """Apply one explicit morph order and rebuild dependent references."""
+        """Reorder the morphs. ``ordered_indices`` lists every current index in the new order."""
         current = self._read_current(model_root, "reindex_morphs")
         target = self._pure(
             "reindex_morphs",
@@ -1344,7 +1451,7 @@ class ModelEditor:
         model_root: str,
         ordered_indices: Sequence[int],
     ) -> MmdModelSpec:
-        """Reindex scene bindings, display frames, physics, and bone morph refs."""
+        """Reorder the bones. ``ordered_indices`` lists every current index in the new order."""
         current = self._read_current(model_root, "reindex_bones")
         target = self._pure(
             "reindex_bones",
@@ -1358,7 +1465,11 @@ class ModelEditor:
         return self._execute(model_root, "reindex_bones", target, bind)
 
     def unregister_bone(self, model_root: str, index: int) -> MmdModelSpec:
-        """Remove an unreferenced joint binding and compact survivor indices."""
+        """Remove a bone from the MMD bones and keep its joint. Later bones move up one index.
+
+        Raises:
+            ModelEditorError: Another bone or a bone morph uses the bone.
+        """
         current = self._read_current(model_root, "unregister_bone")
         removed = self._bone(current, index)
         if removed.maya_node is None:
@@ -1382,7 +1493,12 @@ class ModelEditor:
         model_root: str,
         requested_order: Sequence[str] | None = None,
     ) -> BoneResetPlan:
-        """Build an immutable scene-as-authority reset plan without writes."""
+        """Compare the bones of a model with the joints in the scene, without changing anything.
+
+        Args:
+            model_root: Full path of the model root.
+            requested_order: Joints in the new bone order, or None to add new bones at the end.
+        """
         current = self._read_current(model_root, "plan_bone_reset")
         planner = getattr(self._bones, "plan_bone_reset", None)
         if callable(planner):
@@ -1406,7 +1522,19 @@ class ModelEditor:
         plan: BoneResetPlan | None = None,
         requested_order: Sequence[str] | None = None,
     ) -> MmdModelSpec:
-        """Apply one complete add/remove/rest/reindex transaction atomically."""
+        """Make the bones of a model match the joints in the scene.
+
+        New joints become bones, bones without a joint are removed and rest positions are read again.
+        This is the bone sync of the MMD Editor.
+
+        Args:
+            model_root: Full path of the model root.
+            plan: Result of :meth:`plan_bone_reset`, or None to make one now.
+            requested_order: Joints in the new bone order. Ignored when ``plan`` is given.
+
+        Raises:
+            ModelEditorError: The plan has blockers, or the model changed after it was made.
+        """
         if plan is None:
             plan = self.plan_bone_reset(model_root, requested_order=requested_order)
         if not isinstance(plan, BoneResetPlan) or not plan.is_valid or plan.target_spec is None:

@@ -82,7 +82,12 @@ class MmdControlRigBuildError(RuntimeError):
 
 @dataclass(frozen=True)
 class MmdControlRigBuildResult:
-    """Stable scene nodes returned by a successful control-rig build."""
+    """The nodes and state of a model's Control Rig.
+
+    ``controls`` maps a role such as ``left_wrist`` to its control. ``state`` is ``EDIT`` while the rig drives
+    the model, ``BAKED`` after a bake and ``ATTACHED`` when the model uses its own controls. ``owner`` is
+    ``CONTROL_OWNED`` while the controls hold the motion and ``MMD_OWNED`` while the joints do.
+    """
 
     model_root: str
     control_group: str
@@ -658,13 +663,10 @@ def inspect_mmd_control_rig(
     *,
     cmds_module=None,
 ) -> Optional[MmdControlRigBuildResult]:
-    """Resolve an existing UUID-owned Control Rig without mutating the scene.
+    """Return the Control Rig of a model, or None when there is none.
 
-    A model with no control-rig metadata returns ``None``.  Any malformed,
-    stale, ambiguous, or model-root-mismatched metadata raises the same
-    :class:`MmdControlRigBuildError` used by build/remove recovery paths.  The
-    result is produced through ``_result_from_metadata`` so inspection and
-    idempotent build share one ownership invariant implementation.
+    Raises:
+        MmdControlRigBuildError: Nodes of the rig were deleted or changed.
     """
 
     cmds = cmds_module or maya_cmds()
@@ -679,6 +681,22 @@ def inspect_mmd_control_rig(
         created=False,
         validate_topology=True,
     )
+
+
+def read_control_joints(model_root: str, *, cmds_module=None) -> Dict[str, str]:
+    """Return the joint that each controller of the Control Rig moves, by the full path of the controller.
+
+    Raises:
+        MmdControlRigBuildError: Nodes of the rig were deleted or changed.
+    """
+    cmds = cmds_module or maya_cmds()
+    metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds) or {}
+    bindings = metadata.get("bindings") or {}
+    return {
+        _resolve_uuid_node(cmds, uuid, f"control {role}"): resolve_mmd_control_rig_binding_joint(cmds, bindings[role])
+        for role, uuid in sorted((metadata.get("controls") or {}).items())
+        if bindings.get(role)
+    }
 
 
 # Resolver spelling for callers that treat inspection as an ownership lookup.
@@ -970,7 +988,7 @@ def _validate_control_rig_topology(
         for node in set(resolved.values()) - {selection_set}
         if _is_dag_node(cmds, node)
     }
-    from mmd_tools.core.secondary_bone_controls import owned_nodes
+    from mmd_tools.core.physics_controls import owned_nodes
 
     root = cmds.ls(metadata["modelRootUuid"], long=True)[0]
     try:

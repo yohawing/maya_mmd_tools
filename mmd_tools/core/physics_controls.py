@@ -10,10 +10,12 @@ from contextlib import contextmanager
 
 import json
 import math
+from typing import Any, Dict, Tuple
 
 from .exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
 from mmd_tools.core.logger import get_logger
+from mmd_tools.core.maya_undo import undo_chunk_or_revert
 
 _ATTR = "mmdSecondaryControls"
 _CHANNELS = tuple(f"{family}{axis}" for family in ("translate", "rotate") for axis in "XYZ")
@@ -37,22 +39,6 @@ def _without_undo(cmds):
         yield
     finally:
         cmds.undoInfo(stateWithoutFlush=enabled)
-
-
-@contextmanager
-def _undo_chunk_or_revert(cmds, name):
-    """Undo the chunk if its body raises an Exception."""
-    cmds.undoInfo(openChunk=True, chunkName=name)
-    failed = False
-    try:
-        yield
-    except Exception:
-        failed = True
-        raise
-    finally:
-        cmds.undoInfo(closeChunk=True)
-        if failed:
-            cmds.undo()
 
 
 def _sources(cmds, plug):
@@ -136,9 +122,15 @@ def _physics_world(cmds, root):
     return next(iter(worlds), None)
 
 
-def inspect(root, cmds_module=None):
-    """Return saved controls and current display/physics state for the UI."""
+def inspect_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
+    """Return the state of a model's physics controls.
+
+    ``exists`` tells whether they were created and ``physics_enabled`` whether physics is on. When they
+    exist, ``controls`` lists the ``joint``, ``control`` and ``group_id`` of each bone, and ``groups`` the
+    ``id``, ``label``, ``count`` and ``visible`` of each group. ``can_build`` is only given when they do not.
+    """
     cmds = _cmds(cmds_module)
+    root = model_root
     data = _read(cmds, root)
     if not data:
         from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig
@@ -273,12 +265,16 @@ def _follow_world(cmds, node, source):
     cmds.connectAttr(f"{source}.worldMatrix[0]", f"{node}.offsetParentMatrix")
 
 
-def build(root, cmds_module=None):
-    """Create controls without replacing non-animation upstream ownership."""
+def build_physics_controls(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
+    """Create controllers for the bones that physics moves, such as hair and skirts.
+
+    Needs a Control Rig. Return the same state as ``inspect_physics_controls``.
+    """
+    # Never replace inputs that another tool, rather than animation, connected to the bones.
     cmds = _cmds(cmds_module)
-    matches = cmds.ls(root, long=True) or []
+    matches = cmds.ls(model_root, long=True) or []
     if len(matches) != 1:
-        raise ValueError(f"Expected one model root: {root}")
+        raise ValueError(f"Expected one model root: {model_root}")
     root = matches[0]
     if _read(cmds, root):
         raise rig_refusal(ValueError("Secondary controls already exist"), "secondary_exists")
@@ -291,7 +287,7 @@ def build(root, cmds_module=None):
     # Geometry is evaluated before any input connection is changed.
     points = [_shape_points(cmds, row) for row in rows]
     data = dict(version=2, world=world, controls=[], groups=[], nodes=[])
-    with _undo_chunk_or_revert(cmds, "Build secondary bone controls"):
+    with undo_chunk_or_revert(cmds, "Build secondary bone controls"):
         container = cmds.createNode("transform", name=f"{namespace}Secondary", parent=base.control_group)
         container = base.control_group + "|" + container.rsplit("|", 1)[-1]
         data["nodes"].append(container)
@@ -365,7 +361,7 @@ def build(root, cmds_module=None):
         _write(cmds, root, data)
         refresh_editability(root, cmds, record_undo=True)
     install_callbacks(root, cmds)
-    return inspect(root, cmds)
+    return inspect_physics_controls(root, cmds_module=cmds)
 
 
 def refresh_editability(root, cmds_module=None, *_, record_undo=False):
@@ -443,20 +439,35 @@ def install_scene_callbacks(cmds_module=None):
             _LOGGER.error("Could not restore secondary control callbacks for %s", root, exc_info=True)
 
 
-def set_group_visibility(root, group_id, visible, cmds_module=None):
+def _find_group(data, group_id):
+    for group in data["groups"] if data else ():
+        if group["id"] == group_id:
+            return group
+    raise ValueError(f"Physics control group not found: {group_id}")
+
+
+def set_group_visibility(model_root: str, group_id: int, visible: bool, *, cmds_module=None) -> None:
+    """Show or hide one group of physics controls.
+
+    Raises:
+        ValueError: The model has no such group.
+    """
     cmds = _cmds(cmds_module)
-    data = _read(cmds, root)
-    group = next(group for group in data["groups"] if group["id"] == group_id)
+    group = _find_group(_read(cmds, model_root), group_id)
     cmds.setAttr(f"{group['node']}.visibility", bool(visible))
 
 
-def rename_group(root, group_id, label, cmds_module=None):
-    """Change only the display label, never the collision configuration."""
+def rename_group(model_root: str, group_id: int, label: str, *, cmds_module=None) -> None:
+    """Change the display name of one group of physics controls.
+
+    Raises:
+        ValueError: The model has no such group.
+    """
     cmds = _cmds(cmds_module)
-    data = _read(cmds, root)
-    group = next(group for group in data["groups"] if group["id"] == group_id)
+    data = _read(cmds, model_root)
+    group = _find_group(data, group_id)
     group["label"] = str(label).strip() or f"Group {group_id + 1}"
-    _write(cmds, root, data)
+    _write(cmds, model_root, data)
 
 
 def _active_ik_link(cmds, joint, frames):
@@ -481,17 +492,21 @@ def _active_ik_link(cmds, joint, frames):
     return False
 
 
-def bake(root, start, end, cmds_module=None):
-    """Bake local channels except active CCD IK links, then turn physics off.
+def bake_physics_controls(
+    model_root: str, *, frame_range: Tuple[float, float], cmds_module=None
+) -> Dict[str, Any]:
+    """Key the simulated motion on the physics controls and turn physics off.
 
-    The shared world is disabled, so other models in that world also stop.
-    Even PMX-locked translation is baked to preserve simulated displacement.
+    Physics must be on. It also stops for other models that share the same physics world. Bones that an active IK
+    drives are not baked; the result names them in ``skipped_ik_bones``.
     """
+    # Even PMX-locked translation is baked to preserve simulated displacement.
     cmds = _cmds(cmds_module)
+    root = model_root
     data = _read(cmds, root)
     if not data or not cmds.getAttr(f"{data['world']}.enable"):
         raise rig_refusal(ValueError("Enable physics before baking secondary controls"), "secondary_physics_required")
-    start, end = float(start), float(end)
+    start, end = map(float, frame_range)
     if not math.isfinite(start) or not math.isfinite(end) or end < start:
         raise rig_refusal(ValueError("Bake end must not precede start"), "secondary_range_invalid")
     frames = [start + step for step in range(int(math.floor(end - start)) + 1)]
@@ -526,25 +541,18 @@ def bake(root, start, end, cmds_module=None):
                 if not cmds.getAttr(f"{solver}.outSolved"):
                     raise ValueError(f"Physics did not solve frame {frame}: {solver}")
             samples.append((frame, [[cmds.getAttr(f"{row['joint']}.{channel}") for channel in _CHANNELS] for row in targets]))
-        cmds.undoInfo(openChunk=True, chunkName="Bake secondary physics controls")
-        failed = False
-        try:
-            cmds.setAttr(f"{data['world']}.enable", False)
-            for row in targets:
-                for channel in _CHANNELS:
-                    cmds.setAttr(f"{row['control']}.{channel}", lock=False)
-            key_samples(cmds, {
-                f"{row['control']}.{channel}": [(frame, values[i][j]) for frame, values in samples]
-                for i, row in enumerate(targets) for j, channel in enumerate(_CHANNELS)
-            })
-        except Exception:
-            failed = True
-            raise
-        finally:
-            refresh_editability(root, cmds, record_undo=True)
-            cmds.undoInfo(closeChunk=True)
-            if failed:
-                cmds.undo()
+        with undo_chunk_or_revert(cmds, "Bake secondary physics controls"):
+            try:
+                cmds.setAttr(f"{data['world']}.enable", False)
+                for row in targets:
+                    for channel in _CHANNELS:
+                        cmds.setAttr(f"{row['control']}.{channel}", lock=False)
+                key_samples(cmds, {
+                    f"{row['control']}.{channel}": [(frame, values[i][j]) for frame, values in samples]
+                    for i, row in enumerate(targets) for j, channel in enumerate(_CHANNELS)
+                })
+            finally:
+                refresh_editability(root, cmds, record_undo=True)
     except Exception:
         with _without_undo(cmds):
             restoration_errors = _rollback_physics(data["world"], snapshot, all_solvers, cmds)
@@ -556,15 +564,16 @@ def bake(root, start, end, cmds_module=None):
             restoration_errors = _restore_interaction(snapshot, cmds)
         if restoration_errors:
             _LOGGER.error("Secondary bake interaction restore: %s", "; ".join(restoration_errors))
-    result = inspect(root, cmds)
+    result = inspect_physics_controls(root, cmds_module=cmds)
     if skipped:
         result["skipped_ik_bones"] = skipped
     return result
 
 
-def remove(root, cmds_module=None):
-    """Restore driver authoring routes, transferring keys instead of deleting them."""
+def remove_physics_controls(model_root: str, *, cmds_module=None) -> None:
+    """Delete the physics controls and hand their keys back to the bones."""
     cmds = _cmds(cmds_module)
+    root = model_root
     data = _read(cmds, root)
     if not data:
         return
@@ -576,7 +585,7 @@ def remove(root, cmds_module=None):
                 raise ValueError(f"Secondary control route changed: {authored}")
             if len(_sources(cmds, authored)) > 1:
                 raise ValueError(f"Ambiguous controller input; preserve animation: {authored}")
-    with _undo_chunk_or_revert(cmds, "Remove secondary bone controls"):
+    with undo_chunk_or_revert(cmds, "Remove secondary bone controls"):
         for row in data["controls"]:
             for channel in _CHANNELS:
                 authored = f"{row['control']}.{channel}"

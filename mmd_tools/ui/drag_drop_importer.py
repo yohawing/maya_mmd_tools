@@ -17,9 +17,8 @@ import maya.api.OpenMaya as om
 
 from mmd_tools.core.constants import ATTR_MMD_MODEL_NAME, ATTR_MMD_MODEL_NAME_EN
 from mmd_tools.core.logger import get_logger
-from mmd_tools.core.mmd_parser import parse_mmd_file
 from mmd_tools.io.mmd_importer import ImportResult, import_model, import_vmd
-from mmd_tools.io.vpd_importer import import_vpd_file
+from mmd_tools.io.vpd_importer import import_vpd
 from mmd_tools.scene import SceneModels
 from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.ui.model_readme_dialog import ModelReadmeDialogAdapter, read_model_readme
@@ -138,8 +137,7 @@ def import_dropped_files(
     *,
     import_model: Callable[..., ImportResult] = import_model,
     import_vmd: Callable[..., ImportResult] = import_vmd,
-    pose_importer: Optional[Callable[..., object]] = None,
-    parser: Optional[Callable[[str], object]] = None,
+    import_vpd: Callable[..., int] = import_vpd,
     settings_service: Optional[SettingsService] = None,
     scene_model_service: Optional[SceneModels] = None,
     model_readme_adapter: Optional[ModelReadmeDialogAdapter] = None,
@@ -157,8 +155,6 @@ def import_dropped_files(
     if not files:
         return False
 
-    pose_importer = pose_importer or import_vpd_file
-    parser = parser or parse_mmd_file
     settings_service = settings_service or SettingsService()
     scene_model_service = scene_model_service or SceneModels()
     model_readme_adapter = model_readme_adapter or ModelReadmeDialogAdapter(
@@ -237,25 +233,13 @@ def import_dropped_files(
             _display_warning(_missing_target_warning(scene_model_service, "VPD pose"))
             continue
         try:
-            pose_data = parser(pose_path)
-            success = bool(
-                pose_importer(
-                    pose_data,
-                    pose_path,
-                    {
-                        "target_model": target_model,
-                        "create_keyframe": True,
-                    },
-                )
-            )
+            import_vpd(pose_path, target_model)
         except Exception as exc:
             logger.warning("VPD pose apply failed for dropped file '%s': %s", pose_path, exc, exc_info=True)
-            success = False
-        if success:
+            _display_warning(f"Maya MMD Tools: VPD pose apply failed: {pose_path}")
+        else:
             imported_any = True
             _display_info(f"Maya MMD Tools: applied pose {Path(pose_path).name}")
-        else:
-            _display_warning(f"Maya MMD Tools: VPD pose apply failed: {pose_path}")
 
     return imported_any
 

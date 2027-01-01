@@ -2,12 +2,12 @@ import struct
 
 
 class VmdShadowFrame:
-    """VMDファイルのセルフシャドウフレームデータを保持するクラス。"""
+    """One self shadow key of a VMD motion. ``mode`` is 0 for off, 1 or 2."""
 
     def __init__(self):
-        self.frame_number = 0  # フレーム番号
-        self.mode = 0  # セルフシャドウ種類, 0:OFF, 1:mode1, 2:mode2
-        self.distance = 0.0  # シャドウ距離
+        self.frame_number: int = 0  # フレーム番号
+        self.mode: int = 0  # セルフシャドウ種類, 0:OFF, 1:mode1, 2:mode2
+        self.distance: float = 0.0  # シャドウ距離
 
     @classmethod
     def size(cls):
