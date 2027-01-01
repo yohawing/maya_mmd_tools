@@ -440,6 +440,27 @@ class TestSceneRevisionService(unittest.TestCase):
         self.assertEqual(remove_count, 14)
         self.assertFalse(watch.usable)
 
+    def test_native_attribute_watch_replaces_the_python_callback(self):
+        calls = []
+        edited = []
+
+        def attribute_watch(action, *args):
+            calls.append((action, *args))
+            return {"start": 7, "edited": bool(edited)}.get(action)
+
+        service = SceneRevisionService(self.om, self.oma, attribute_watch=attribute_watch)
+        watch = service.arm([self.node])
+        self.assertEqual(calls, [("start", "target-uuid")])
+        self.assertEqual(len([item for item in self.om.log if item[0] == "add"]), 13)
+        self.assertEqual(service.current_revision(), 0)
+        self.assertTrue(watch.usable)
+
+        edited.append(True)
+        self.assertEqual(service.current_revision(), 1)
+        self.assertFalse(watch.usable)
+        watch.close()
+        self.assertEqual(calls[-1], ("stop", 7))
+
     def test_target_lookup_can_be_injected_without_maya_fn(self):
         def lookup(value):
             return value.uuid if isinstance(value, _FakeNode) else value
