@@ -2312,9 +2312,13 @@ class VmdConverter:
         if not snapshot:
             return None
         from ..core.constants import ATTR_MMD_CAMERA, ATTR_MMD_LIGHT
-        from ..core.animation_curve_snapshot import restore_animation_channel_snapshot
+        from ..core.animation_curve_snapshot import (
+            reconnect_animation_channels,
+            restore_animation_channel_snapshot,
+        )
 
         errors = []
+        reconnect_animation_channels(cmds, snapshot.get("channels") or [], recreate_curve=True)
         for row in snapshot.get("channels", []) or []:
             node = row.get("node")
             attr = row.get("attribute")
@@ -2396,9 +2400,13 @@ class VmdConverter:
     @staticmethod
     def _restore_mmd_control_rig_animation_snapshot(snapshot) -> Optional[str]:
         """Restore controller keys captured before an EDIT-owned import."""
-        from ..core.animation_curve_snapshot import restore_animation_channel_snapshot
+        from ..core.animation_curve_snapshot import (
+            reconnect_animation_channels,
+            restore_animation_channel_snapshot,
+        )
 
         errors = []
+        reconnect_animation_channels(cmds, snapshot or [])
         for row in snapshot or []:
             control = row.get("control")
             attr = row.get("attribute")
@@ -2647,8 +2655,10 @@ class VmdConverter:
 
         bones = names(getattr(vmd_data, "bone_frames", None), "bone_name")
         bones.update(name for _frame, name, _enabled in self._iter_vmd_ik_states(vmd_data))
+        if not bones.isdisjoint(self.bone_name_mapping):
+            return
         morphs = names(getattr(vmd_data, "morph_frames", None), "morph_name")
-        if bones.isdisjoint(self.bone_name_mapping) and morphs.isdisjoint(self.morph_name_mapping):
+        if morphs.isdisjoint(self.morph_name_mapping):
             raise MMDImportException(
                 "No bone or morph of the VMD exists on the model, so the existing motion was kept",
                 reason_code="vmd_no_matching_tracks",

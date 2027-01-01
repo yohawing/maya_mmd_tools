@@ -234,10 +234,8 @@ class TestCr06103SceneTransaction(MayaTestBase):
 
         center_after = _curve_state(f"{center_control}.translateX")
         groove_after = _curve_state(f"{groove_control}.translateX")
-        self.assertEqual(center_after["curve"], center_before["curve"])
-        self.assertEqual(center_after["uuid"], center_before["uuid"])
-        self.assertEqual(center_after["input"], center_before["input"])
-        self.assertFalse(center_after["times"], "A-only center keys survived clear_existing_motion")
+        self.assertIsNone(center_after["curve"], "A-only center curve survived clear_existing_motion")
+        self.assertAlmostEqual(cmds.getAttr(f"{center_control}.translateX"), 0.0)
         self.assertTrue(groove_after["times"], "B-only groove keys were not authored")
         self.assertEqual(
             _curve_state(f"{foreign_joint}.translateX"),
@@ -338,6 +336,9 @@ class TestCr06103SceneTransaction(MayaTestBase):
         cmds.playbackOptions(min=-20, max=300, animationStartTime=10, animationEndTime=250)
         cmds.currentTime(123, edit=True)
         before = _curve_state(center_plug)
+        rotate_plugs = [f"{center_control}.rotate{axis}" for axis in "XYZ"]
+        before_rotation = [_curve_state(plug) for plug in rotate_plugs]
+        self.assertEqual(cmds.rotationInterpolation(before_rotation[0]["curve"], query=True), "quaternionSlerp")
         before_metadata_raw = cmds.getAttr(f"{target_root}.mmd_control_rig_json")
         before_timeline = _timeline_state()
 
@@ -370,6 +371,7 @@ class TestCr06103SceneTransaction(MayaTestBase):
         self.assertIn("forced late B morph failure", str(raised.exception))
 
         after = _curve_state(center_plug)
+        self.assertEqual([_curve_state(plug) for plug in rotate_plugs], before_rotation)
         self.assertEqual(after["curve"], before["curve"])
         self.assertEqual(after["uuid"], before["uuid"])
         self.assertEqual(after["input"], before["input"])

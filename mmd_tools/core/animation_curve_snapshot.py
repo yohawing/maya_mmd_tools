@@ -7,7 +7,10 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
+from mmd_tools.core.logger import get_logger
 from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
+
+_LOGGER = get_logger(__name__)
 
 
 def set_sampled_curve_tangents(cmds, curve_plug: str, target: str) -> None:
@@ -266,19 +269,33 @@ def clear_animation_curve_keys(cmds, node: str) -> None:
         curve_fn.remove(index)
 
 
-def restore_animation_channel_snapshot(
+def reconnect_animation_channels(cmds, rows, *, recreate_curve: bool = False) -> None:
+    """Reconnect every animCurve channel before any of its keys are restored.
+
+    Maya crashes when it keys a quaternion rotation curve while its sibling
+    axes are disconnected.
+    """
+    for row in rows:
+        node = row.get("control") or row.get("node")
+        if not row.get("curve_node") or not node:
+            continue
+        try:
+            _reconnect_animation_channel(
+                cmds, row, destination=f"{node}.{row['attribute']}", recreate_curve=recreate_curve
+            )
+        except Exception as exc:
+            # The per-channel restore that follows repeats this and reports it.
+            _LOGGER.debug("Could not reconnect %s.%s yet: %s", node, row.get("attribute"), exc)
+
+
+def _reconnect_animation_channel(
     cmds,
     row: Mapping[str, Any],
     *,
     destination: str,
     recreate_curve: bool = False,
-) -> None:
-    """Restore one channel snapshot without replacing the original curve node.
-
-    ``recreate_curve`` is used for scene channels whose original animCurve may
-    have been deleted by the failed import.  Controller snapshots require the
-    source to remain present and therefore fail closed when it is missing.
-    """
+) -> Optional[str]:
+    """Reconnect a channel's original sources and return its animCurve, if any."""
     prior_sources = [str(source) for source in (row.get("incoming") or [])]
     current_sources = [
         str(source)
@@ -301,13 +318,6 @@ def restore_animation_channel_snapshot(
         if cmds.objExists(source_node) and str(cmds.nodeType(source_node)).startswith("animCurve"):
             cmds.delete(source_node)
 
-    payload = row.get("curve_payload")
-    payload_known = (
-        isinstance(payload, Mapping)
-        and "times" in payload
-        and "keys" in payload
-        and not payload.get("captureFailed")
-    )
     curve_node = row.get("curve_node")
     curve_type = row.get("curve_type")
     if curve_node is None and prior_sources:
@@ -317,7 +327,7 @@ def restore_animation_channel_snapshot(
     if curve_node and not cmds.objExists(curve_node):
         if not recreate_curve or not curve_type:
             raise RuntimeError(f"original animation source is missing: {curve_node}")
-        if not payload_known:
+        if not _curve_payload_known(row):
             raise RuntimeError(f"animation curve payload is unavailable: {curve_node}")
         curve_node = str(cmds.createNode(curve_type, name=str(curve_node).rsplit("|", 1)[-1]))
     for source in prior_sources:
@@ -325,9 +335,39 @@ def restore_animation_channel_snapshot(
             raise RuntimeError(f"original animation source is missing: {source}")
         if not cmds.isConnected(source, destination):
             cmds.connectAttr(source, destination, force=True)
+    return curve_node
 
+
+def _curve_payload_known(row: Mapping[str, Any]) -> bool:
+    """Return whether the snapshot holds a complete curve payload."""
+    payload = row.get("curve_payload")
+    return (
+        isinstance(payload, Mapping)
+        and "times" in payload
+        and "keys" in payload
+        and not payload.get("captureFailed")
+    )
+
+
+def restore_animation_channel_snapshot(
+    cmds,
+    row: Mapping[str, Any],
+    *,
+    destination: str,
+    recreate_curve: bool = False,
+) -> None:
+    """Restore one channel snapshot without replacing the original curve node.
+
+    ``recreate_curve`` is used for scene channels whose original animCurve may
+    have been deleted by the failed import.  Controller snapshots require the
+    source to remain present and therefore fail closed when it is missing.
+    """
+    curve_node = _reconnect_animation_channel(
+        cmds, row, destination=destination, recreate_curve=recreate_curve
+    )
     if curve_node and cmds.objExists(curve_node):
-        if not payload_known:
+        payload = row.get("curve_payload")
+        if not _curve_payload_known(row):
             # A failed/partial query is deliberately not treated as an empty
             # curve.  Keep the existing keys when the node survived, while
             # still restoring its incoming connection above.
@@ -340,7 +380,7 @@ def restore_animation_channel_snapshot(
                 value=float(key.get("value", 0.0)),
             )
         _restore_animation_curve_payload(cmds, curve_node, payload)
-    elif not prior_sources and row.get("value") is not None:
+    elif not row.get("incoming") and row.get("value") is not None:
         value = row["value"]
         if (
             isinstance(value, (list, tuple))
