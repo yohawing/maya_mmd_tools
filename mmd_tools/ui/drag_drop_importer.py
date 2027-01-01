@@ -22,6 +22,7 @@ from mmd_tools.io.vpd_importer import import_vpd
 from mmd_tools.scene import SceneModels
 from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.ui.model_readme_dialog import ModelReadmeDialogAdapter, read_model_readme
+from mmd_tools.ui.translations.translator import UITranslator, rig_error_message
 
 logger = get_logger(__name__)
 
@@ -236,7 +237,8 @@ def import_dropped_files(
             import_vpd(pose_path, target_model)
         except Exception as exc:
             logger.warning("VPD pose apply failed for dropped file '%s': %s", pose_path, exc, exc_info=True)
-            _display_warning(f"Maya MMD Tools: VPD pose apply failed: {pose_path}")
+            reason = rig_error_message(exc, UITranslator.instance().translate)
+            _display_warning(f"Maya MMD Tools: VPD pose apply failed: {Path(pose_path).name} ({reason})")
         else:
             imported_any = True
             _display_info(f"Maya MMD Tools: applied pose {Path(pose_path).name}")

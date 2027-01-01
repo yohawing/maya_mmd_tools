@@ -10,8 +10,10 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.exceptions import MMDImportException  # noqa: E402
 from mmd_tools.io import ImportResult  # noqa: E402
 from mmd_tools.ui import drag_drop_importer, qt_compat  # noqa: E402
+from mmd_tools.ui.translations.translator import UITranslator  # noqa: E402
 
 
 def _result(root, warnings=()):
@@ -355,6 +357,25 @@ class TestDragDropImporter(unittest.TestCase):
 
         self.assertTrue(result)
         pose_importer.assert_called_once_with(str(pose), "|selected_model")
+
+    @patch.object(drag_drop_importer, "_selected_model_root", return_value="|selected_model")
+    @patch.object(drag_drop_importer, "_display_warning")
+    @patch.object(drag_drop_importer, "_display_info")
+    def test_import_dropped_vpd_shows_why_it_was_refused(self, _display_info, display_warning, _selected_model_root):
+        translator = UITranslator.instance()
+        self.addCleanup(translator.set_language, translator.get_language())
+        translator.set_language("ja")
+        with tempfile.TemporaryDirectory() as tmp:
+            pose = Path(tmp) / "pose.vpd"
+            pose.write_text("", encoding="utf-8")
+            result = drag_drop_importer.import_dropped_files(
+                [str(pose)],
+                import_vpd=MagicMock(side_effect=MMDImportException("refused", reason_code="vpd_control_rig")),
+                settings_service=_FakeSettingsService(),
+            )
+
+        self.assertFalse(result)
+        self.assertIn("コントロールリグ", display_warning.call_args.args[0])
 
     @patch.object(drag_drop_importer, "_display_info")
     def test_import_dropped_model_and_vpd_applies_pose_to_imported_model(self, _display_info):

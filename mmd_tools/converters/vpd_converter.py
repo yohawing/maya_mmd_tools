@@ -17,6 +17,38 @@ from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 
 logger = get_logger(__name__)
 
+_POSE_LAYER = "VPD_Pose"
+
+
+def _has_motion(input_plugs) -> bool:
+    """ポーズ用レイヤー以外に、値の変わるカーブがあるかを返す。"""
+    plugs = [plug for channel_plugs in input_plugs.values() for plug in channel_plugs]
+    if not plugs:
+        return False
+    curves = set(cmds.keyframe(plugs, query=True, name=True) or [])
+    curves.update(cmds.listConnections(plugs, source=True, destination=False, type="animCurve") or [])
+    if cmds.objExists(_POSE_LAYER):
+        curves.difference_update(cmds.animLayer(_POSE_LAYER, query=True, animCurves=True) or [])
+    return any(len(set(cmds.keyframe(curve, query=True, valueChange=True) or [])) > 1 for curve in curves)
+
+
+def _key_only_this_frame(plugs: Sequence[str], time: float, layer: str) -> None:
+    """現在値のキーをレイヤーに打ち、前後のフレームではレイヤーの値を変えない。"""
+    neighbours = (time - 1, time + 1)
+    layer_curves = [cmds.animLayer(layer, query=True, findCurveForPlug=plug) for plug in plugs]
+    kept = [
+        [cmds.keyframe(curve[0], query=True, eval=True, time=(t,))[0] for t in neighbours] if curve else (0.0, 0.0)
+        for curve in layer_curves
+    ]
+    # Key every axis first: a guard key re-evaluates the node and drops axis values that have no key yet.
+    for plug in plugs:
+        cmds.setKeyframe(plug, time=time, animLayer=layer)
+    for plug, values in zip(plugs, kept):
+        curve = cmds.animLayer(layer, query=True, findCurveForPlug=plug)[0]
+        for neighbour, value in zip(neighbours, values):
+            cmds.setKeyframe(curve, time=neighbour, value=value)
+            cmds.keyTangent(curve, time=(neighbour,), inTangentType="linear", outTangentType="linear")
+
 
 class VpdConverter:
     """VPDデータをMayaポーズに変換するクラス
@@ -30,6 +62,7 @@ class VpdConverter:
         self.bone_name_mapping: Dict[str, str] = {}  # MMDボーン名 -> Mayaジョイント名のマッピング
         self.use_animation_layers: bool = True  # アニメーションレイヤーの使用フラグ
         self.anim_layer: Optional[str] = None  # 現在のアニメーションレイヤー名
+        self.has_motion: bool = False  # 読む前のモデルに、ポーズ以外の動きがあるか
 
     def convert(self, vpd_data: Any, model_root: str, *, create_keyframe: bool = True) -> int:
         """VPDデータをモデルに適用し、適用できたボーンの数を返す。
@@ -52,12 +85,13 @@ class VpdConverter:
             raise ValueError(f"VPD rotation context could not be built: {exc}") from exc
         self._input_plugs = resolve_vpd_input_plugs(joints, model_root)
         self._validate_pose_conversions(vpd_data.bone_poses, joints)
+        self.has_motion = create_keyframe and _has_motion(self._input_plugs)
 
         current_frame = cmds.currentTime(query=True)
 
         # アニメーションレイヤーの作成または選択
         if self.use_animation_layers and create_keyframe:
-            self._setup_animation_layer("VPD_Pose")
+            self._setup_animation_layer(_POSE_LAYER)
 
         # ボーンポーズを適用
         applied_count = 0
@@ -161,7 +195,9 @@ class VpdConverter:
                     cmds.animLayer(layer, edit=True, attribute=channel_plugs)
                 for plug, value in zip(channel_plugs, values):
                     cmds.setAttr(plug, value)
-                if create_keyframe:
+                if layer and self.has_motion:
+                    _key_only_this_frame(channel_plugs, time, layer)
+                elif create_keyframe:
                     for plug in channel_plugs:
                         cmds.setKeyframe(plug, time=time, **({"animLayer": layer} if layer else {}))
 
