@@ -559,7 +559,7 @@ class BonePresenter:
         self._pending_order.append(binding)
         self.current_bone = binding
         self.current_bone_index = result.index
-        self.view.bone_list.setCurrentItem(item)
+        self._show_row(item)
         self.view.set_bone_details_enabled(True)
         self._update_authoring_actions()
         self.app_state.emit_status(tr_message("bone_register_selected_joint_succeeded"))
@@ -715,13 +715,24 @@ class BonePresenter:
         )
         return reply == QMessageBox.Yes
 
+    def _show_row(self, item):
+        """Make a row current without selecting its joint in Maya.
+
+        After an edit, that selection would be one more step to undo.
+        """
+        self.is_updating = True
+        try:
+            self.view.bone_list.setCurrentItem(item)
+        finally:
+            self.is_updating = False
+
     def _restore_bone_selection(self, binding):
         """Restore a still-existing canonical binding, or clear it safely."""
         if not binding:
             return
         item = self.bone_list_items.get(binding)
         if item is not None:
-            self.view.bone_list.setCurrentItem(item)
+            self._show_row(item)
             return
         clear = getattr(self.view.bone_list, "clearSelection", None)
         if callable(clear):

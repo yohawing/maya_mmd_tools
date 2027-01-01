@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Renaming a bone that IK, grants, or bone connections refer to no longer makes later Bone tab edits, bone sync, and PMX export fail. Models already in that state work again.
+- Syncing bones and registering a joint in the Bone tab can be undone with one Undo, and syncing keeps what is selected in the viewport. Before, the first Undo only changed the selection.
 - Restoring or deleting the MMD Control Rig from Python is refused while Time Editor clips drive the model, as in the Control Rig window. Before, it reported success and the motion stopped.
 - Resetting the whole pose in the Animator works on models imported with physics. Joints that physics moves are left out.
 - Vertex morphs work on models with several meshes made in Maya. Before, a morph sculpted on two of them could make the export fail, and one created from Python moved vertices on every mesh.
