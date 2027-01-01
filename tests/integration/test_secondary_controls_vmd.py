@@ -15,7 +15,7 @@ from mmd_tools.converters.vmd_redirected_authoring_proxy import (
     resolve_redirected_authoring_proxy_authority,
 )
 from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
-from mmd_tools.core import mmd_control_rig_range
+from mmd_tools.control_rig import range_bake
 from mmd_tools.core import physics_controls as controls
 from mmd_tools.core.physics import set_physics_enabled
 from mmd_tools.core.vmd_data.bone_frame import VmdBoneFrame
@@ -31,8 +31,8 @@ class SecondaryControlsVmdTests(MayaTestBase):
         cls.load_plugin(str(plugin))
 
     def test_reload_motion_after_building_secondary_controls(self):
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
+        from mmd_tools.control_rig.motion import activate_mmd_control_rig
         from tests.integration.test_ik_animation_layers import samples, samples_delta
 
         data = Path(__file__).resolve().parents[1] / "data"
@@ -87,8 +87,8 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
     def test_new_motion_on_a_moving_rig_matches_a_plain_import(self):
         """Setup on a moving model shifts the controllers' zero; a new motion must still land."""
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
+        from mmd_tools.control_rig.motion import activate_mmd_control_rig
         from tests.integration.test_ik_animation_layers import samples, samples_delta
 
         data = Path(__file__).resolve().parents[1] / "data"
@@ -123,7 +123,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertLess(samples_delta(*results), 1e-4)
 
     def test_duplicate_cannot_remove_original_secondary_controls(self):
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
 
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
         root = import_mmd_file(str(fixture), options={
@@ -138,8 +138,8 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertTrue(controls.inspect_physics_controls(root)["exists"])
 
     def test_deleting_the_control_rig_removes_physics_controls_and_keeps_keys(self):
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-        from mmd_tools.core.mmd_control_rig_motion import (
+        from mmd_tools.control_rig.builder import build_mmd_control_rig, read_mmd_control_rig_metadata
+        from mmd_tools.control_rig.motion import (
             activate_mmd_control_rig,
             restore_and_remove_mmd_control_rig,
         )
@@ -169,7 +169,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
     def test_build_accepts_a_physics_bone_whose_vmd_proxy_feeds_ik(self):
         """Hair IK links keep VMD rotation on the IK input, not on the driver."""
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
 
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
         root = import_mmd_file(str(fixture), options={
@@ -210,7 +210,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
         self.assertEqual(resolve_redirected_authoring_proxy_authority(joint)[1], destinations)
 
     def _physics_with_ik(self, *, all_links=False):
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
 
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
         root = import_mmd_file(str(fixture), options={
@@ -308,7 +308,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
 
     def test_bake_keys_the_sampled_pose_over_vmd_rotation_curves(self):
         """VMD rotation curves are linked quaternions, with a retimed input when eased."""
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
 
         fixture = Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx"
         for layered, eased in ((False, False), (False, True), (True, False), (True, True)):
@@ -341,7 +341,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 })
                 set_physics_enabled(root, True)
                 expected = {}
-                real = mmd_control_rig_range.key_samples
+                real = range_bake.key_samples
 
                 def record(module, samples):
                     # Physics may leave an axis at zero; make every axis visible.
@@ -352,7 +352,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                     real(module, samples)
 
                 outside = [cmds.getAttr(f"{control}.rotateY", time=time) for time in (2, 16)]
-                with patch.object(mmd_control_rig_range, "key_samples", side_effect=record):
+                with patch.object(range_bake, "key_samples", side_effect=record):
                     result = controls.bake_physics_controls(root, frame_range=(5, 12))
                 self.assertEqual(result, controls.inspect_physics_controls(root))
                 for plug, values in expected.items():
@@ -390,7 +390,7 @@ class SecondaryControlsVmdTests(MayaTestBase):
                 values.append(tuple(cmds.getAttr(controls._pre(driver, channel)) for channel in controls._CHANNELS))
             return values
 
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
         build_mmd_control_rig(root)
         expected = sample()
         state = controls.build_physics_controls(root)

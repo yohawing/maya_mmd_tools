@@ -3,13 +3,13 @@
 import json
 import math
 
-from .exceptions import rig_refusal
-from .mmd_control_rig_anim_layers import layer_drives
-from .mmd_control_rig_arm_bake import ArmBakeKeyConflict, _edit_metadata, _model_key_times
-from .mmd_control_rig_builder import MmdControlRigBuildError
-from .mmd_control_rig_ik_common import _node, _transaction, live_control_bases
-from .mmd_control_rig_range import _split_time_curve
-from .mmd_control_rig_rotation_bake import _dense_sample_times
+from ..core.exceptions import rig_refusal
+from .anim_layers import layer_drives
+from .arm_bake import ArmBakeKeyConflict, _edit_metadata, _model_key_times
+from .builder import MmdControlRigBuildError
+from .ik_common import _node, _transaction, live_control_bases
+from .range_bake import _split_time_curve
+from .rotation_bake import _dense_sample_times
 
 
 def _roles(metadata, side, cmds):

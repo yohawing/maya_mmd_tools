@@ -5,8 +5,8 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.core.leg_ik import inspect_leg_ik, resolve_leg_ik_switches, set_leg_ik_enabled
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.control_rig.builder import build_mmd_control_rig, read_mmd_control_rig_metadata
+from mmd_tools.control_rig.motion import activate_mmd_control_rig
 from mmd_tools.core.morph_weights import get_morph_weight_plugs, reset_morph_weights
 from mmd_tools.core.pose import NoPoseTargetError, copy_pose, mirror_pose, paste_pose, reset_pose
 from mmd_tools.io import import_model, import_vmd

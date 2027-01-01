@@ -6,16 +6,16 @@ from unittest.mock import Mock, patch
 
 from maya import cmds
 
-from mmd_tools.core import mmd_control_rig_arm_bake as arm_bake
-from mmd_tools.core import mmd_control_rig_arm_ik as arm_ik
-from mmd_tools.core import mmd_control_rig_leg_bake as leg_bake
-from mmd_tools.core import mmd_control_rig_motion as motion
+from mmd_tools.control_rig import arm_bake
+from mmd_tools.control_rig import arm_ik
+from mmd_tools.control_rig import leg_bake
+from mmd_tools.control_rig import motion
 from mmd_tools.core import physics_controls as secondary
-from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik, disable_arm_ik, enable_arm_ik, inspect_arm_ik
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.arm_ik import bake_arm_fk_to_ik, disable_arm_ik, enable_arm_ik, inspect_arm_ik
+from mmd_tools.control_rig.builder import (
     MmdControlRigBuildError, build_mmd_control_rig, read_mmd_control_rig_metadata,
 )
-from mmd_tools.core.mmd_control_rig_range import bake_limbs
+from mmd_tools.control_rig.range_bake import bake_limbs
 from mmd_tools.io.mmd_importer import import_mmd_file
 from mmd_tools.ui.control_rig_manager import ControlRigManagerWindow
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter, _arm_ik_states_from_metadata

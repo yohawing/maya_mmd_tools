@@ -235,7 +235,7 @@ def inspect_humanik_mmd_control_rig_interop(
     try:
         # Lazy import avoids a HumanIK -> MMD builder import at module load and
         # keeps this helper usable when the development rig module is absent.
-        from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
 
         metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds)
     except Exception as exc:  # malformed/stale metadata is fail-closed

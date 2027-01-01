@@ -11,14 +11,14 @@ from maya import cmds
 
 from mmd_tools.core import settings
 from mmd_tools.core.constants import ATTR_MMD_BONE_INDEX, ATTR_MMD_CONTROL_RIG_JSON
-from mmd_tools.core.mmd_control_rig_anim_layers import (
+from mmd_tools.control_rig.anim_layers import (
     capture_mmd_control_rig_anim_layers,
 )
-from mmd_tools.core.mmd_control_rig_basis import (
+from mmd_tools.control_rig.basis import (
     euler_degrees_from_quaternion,
     quaternion_from_euler_degrees,
 )
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_CONTROL_OWNED,
     CONTROL_RIG_MMD_OWNED,
     MmdControlRigBuildError,
@@ -27,7 +27,7 @@ from mmd_tools.core.mmd_control_rig_builder import (
     read_mmd_control_rig_metadata,
     remove_mmd_control_rig,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     ROUTE_SAMPLED,
     _commit_control_rotation_group,
     _capture_animation_curve_payload,
@@ -43,7 +43,7 @@ from mmd_tools.core.model_registry import (
     get_model_registry,
     register_model_members,
 )
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_APPEND_BASE,
     INPUT_DIRECT_CHANNEL,
     INPUT_IK_CONTROLLER,
@@ -638,7 +638,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
 
     def test_foot_ik_fits_height_and_length_independently(self):
         """A missing toe or a ground-level ankle must not flatten the foot box."""
-        from mmd_tools.core.mmd_control_rig_builder import _fit_foot_ik_shapes
+        from mmd_tools.control_rig.builder import _fit_foot_ik_shapes
 
         controls = {}
         for side, height in (("left", 2.0), ("right", 0.0)):
@@ -2108,7 +2108,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         cmds.setKeyframe(control, attribute="translateX", time=11, value=0.8)
         curves_before = set(cmds.ls(type="animCurve") or [])
 
-        from mmd_tools.core import mmd_control_rig_motion as motion_module
+        from mmd_tools.control_rig import motion as motion_module
 
         with mock.patch.object(
             motion_module,
@@ -2332,7 +2332,7 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         }
         cmds.setAttr(rows[0]["control"], 17.0)
         metadata_before = cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
-        from mmd_tools.core import mmd_control_rig_motion as motion_module
+        from mmd_tools.control_rig import motion as motion_module
 
         original_copy = motion_module._copy_animation_curve
         calls = [0]

@@ -3,8 +3,8 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, read_control_joints
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.builder import inspect_mmd_control_rig, read_control_joints
+from mmd_tools.control_rig.motion import (
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig,
     setup_mmd_control_rig,

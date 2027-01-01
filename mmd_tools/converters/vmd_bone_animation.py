@@ -50,7 +50,7 @@ def _sparse_rotation_by_time(
             return samples_by_time
     basis = (key_route or {}).get("authoring_basis")
     if basis and frames:
-        from ..core.mmd_control_rig_basis import bone_to_control
+        from ..control_rig.basis import bone_to_control
 
         joint_order = int(cmds.getAttr(f"{joint}.rotateOrder"))
         attr_targets = (key_route or {}).get("attr_targets", {})

@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
-from .exceptions import rig_refusal
+from ..core.exceptions import rig_refusal
 from mmd_tools.core.animation_curve_snapshot import (
     capture_animation_curve_payload as _capture_animation_curve_payload,
     copy_animation_curve as _copy_animation_curve,
@@ -25,7 +25,7 @@ from mmd_tools.core.animation_curve_snapshot import (
 )
 from mmd_tools.core.constants import ATTR_MMD_BONE_NAME, ATTR_MMD_CONTROL_RIG_JSON
 from mmd_tools.core.maya_access import maya_cmds
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_ATTACHED,
     CONTROL_RIG_BAKED,
     CONTROL_RIG_CONVERTING,
@@ -45,13 +45,13 @@ from mmd_tools.core.mmd_control_rig_builder import (
     resolve_mmd_control_rig_binding_ik_solvers,
     resolve_mmd_control_rig_binding_joint,
 )
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_BONE_MORPH_BASE,
     INPUT_DIRECT_CHANNEL,
     INPUT_IK_CONTROLLER,
     INPUT_IK_LINK_INPUT,
 )
-from mmd_tools.core.mmd_control_rig_basis import (
+from mmd_tools.control_rig.basis import (
     MmdControlRigBasisError,
     prepare_bone_to_control,
     euler_degrees_from_quaternion,
@@ -59,12 +59,12 @@ from mmd_tools.core.mmd_control_rig_basis import (
     quaternion_from_euler_degrees,
     validate_basis_record,
 )
-from mmd_tools.core.mmd_control_rig_channels import (
+from mmd_tools.control_rig.channels import (
     ROTATE_CHANNELS,
     TRANSLATE_CHANNELS,
     derive_mmd_control_rig_channel_policy,
 )
-from mmd_tools.core.mmd_control_rig_anim_layers import (
+from mmd_tools.control_rig.anim_layers import (
     MmdControlRigAnimLayerError,
     _touches_target_scope,
     anim_layer_base_plug,
@@ -75,7 +75,7 @@ from mmd_tools.core.mmd_control_rig_anim_layers import (
     restore_mmd_control_rig_anim_layer_route,
 )
 from mmd_tools.converters.vmd_redirected_authoring_proxy import authoring_proxy_channel
-from mmd_tools.core.mmd_control_rig_rotation_bake import (
+from mmd_tools.control_rig.rotation_bake import (
     ROUTE_SAME_BASIS,
     ROUTE_SAMPLED,
     ROUTE_UNSUPPORTED,
@@ -1313,7 +1313,7 @@ def restore_mmd_control_rig(model_root: str, *, cmds_module=None) -> None:
         ValueError: Time Editor clips drive the model.
         MmdControlRigBuildError: There is no Control Rig, or it cannot be restored.
     """
-    from .mmd_time_editor import require_direct_rig_edit
+    from ..core.mmd_time_editor import require_direct_rig_edit
 
     require_direct_rig_edit(model_root)
     restore_mmd_control_rig_attached(model_root, cmds_module=cmds_module)
@@ -1334,8 +1334,8 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     # reinstates the exact MMD-side connections and channel values before the
     # controls are removed. Physics controls sit on top of the rig, so they are
     # removed first and hand their keys back to the MMD inputs.
-    from . import physics_controls
-    from .mmd_time_editor import require_direct_rig_edit
+    from ..core import physics_controls
+    from ..core.mmd_time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)
@@ -1535,7 +1535,7 @@ def bake_mmd_control_rig(
 
 
 def validate_active_arms(cmds, metadata):
-    from .mmd_control_rig_arm_ik import validate_arm_ik
+    from .arm_ik import validate_arm_ik
 
     return [validate_arm_ik(cmds, metadata, side)
             for side, arm in metadata.get("armIk", {}).items() if arm.get("active")]
@@ -1553,7 +1553,7 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
     if not arms:
         yield ()
         return
-    from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug
+    from mmd_tools.control_rig.arm_ik import resolve_arm_plug
 
     controls = {row["control"]: row for row in rows}
     inputs = []
@@ -1661,8 +1661,8 @@ def _arm_ik_exit_stage(cmds, root, metadata, rows, *, bake=False, frame_range=No
                     plugs = [resolve_arm_plug(cmds, item["controlRef"]) for item in arm["inputs"]]
                     for control in dict.fromkeys(plug.rsplit(".", 1)[0] for plug in plugs):
                         _apply_quaternion_interpolation_to_plugs(cmds, [control + ".rotate" + axis for axis in "XYZ"])
-            from .mmd_control_rig_arm_twist import release_auto_twist, set_twist_controls_visible
-            from .mmd_control_rig_ik_common import snapshot_ik_graph, release_fk_storage
+            from .arm_twist import release_auto_twist, set_twist_controls_visible
+            from .ik_common import snapshot_ik_graph, release_fk_storage
             for arm in arms:
                 arm["active"] = False
                 release_fk_storage(cmds, arm)

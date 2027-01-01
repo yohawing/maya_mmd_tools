@@ -230,7 +230,7 @@ def _model_uuid(model_root, cmds) -> str:
 
 def _rig_metadata(model_root, cmds) -> Dict[str, Any]:
     """Read the Control Rig metadata with an explicit motion owner."""
-    from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+    from ..control_rig.builder import read_mmd_control_rig_metadata
 
     metadata = dict(read_mmd_control_rig_metadata(model_root, cmds_module=cmds) or {})
     metadata["owner"] = str(metadata.get("owner") or "MMD_OWNED")
@@ -246,7 +246,7 @@ def _pose_targets(model_root, nodes, metadata, cmds) -> List[str]:
     else:
         # Exact UUIDs cover controllers outside the model DAG and never reach
         # a same-named controller of another model.
-        from .mmd_control_rig_builder import resolve_mmd_control_rig_binding_joint
+        from ..control_rig.builder import resolve_mmd_control_rig_binding_joint
 
         targets = []
         for role, control_uuid in (metadata.get("controls") or {}).items():

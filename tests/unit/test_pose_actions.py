@@ -252,9 +252,9 @@ class TestPastePose(unittest.TestCase):
             "owner": "CONTROL_OWNED", "controls": {"upper_body": "uuid-control"},
             "bindings": {"upper_body": {"jointUuid": "uuid-joint", "inputKind": "direct_channel", "authoredPlugs": ["joint.rotate"]}},
         }
-        with patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=metadata):
+        with patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata", return_value=metadata):
             with patch("mmd_tools.core.pose_authoring.resolve_model_pose_plugs", return_value=None), patch(
-                "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint", return_value="joint"
+                "mmd_tools.control_rig.builder.resolve_mmd_control_rig_binding_joint", return_value="joint"
             ):
                 pose = copy_pose("model", ["control"], cmds_module=adapter)
                 self.assertEqual(pose["control"].authoring.route.plugs, tuple("control.rotate" + axis for axis in "XYZ"))

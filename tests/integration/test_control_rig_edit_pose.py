@@ -4,13 +4,13 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig, read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.builder import build_mmd_control_rig, read_mmd_control_rig_metadata
+from mmd_tools.control_rig.motion import (
     activate_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig_attached,
 )
-from mmd_tools.core.mmd_control_rig_range import bake_rig_range
+from mmd_tools.control_rig.range_bake import bake_rig_range
 from tests.common.maya_test_base import MayaTestBase
 
 ROOT = Path(__file__).resolve().parents[2]

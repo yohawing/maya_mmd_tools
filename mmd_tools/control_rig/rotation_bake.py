@@ -4,14 +4,14 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from .exceptions import rig_refusal
+from ..core.exceptions import rig_refusal
 from mmd_tools.core.animation_curve_snapshot import (
     clear_animation_curve_keys as _clear_animation_curve_keys,
     copy_animation_curve as _copy_animation_curve,
     set_sampled_curve_tangents as _set_sampled_curve_tangents,
 )
-from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
-from mmd_tools.core.mmd_control_rig_basis import (
+from mmd_tools.control_rig.builder import MmdControlRigBuildError
+from mmd_tools.control_rig.basis import (
     MmdControlRigBasis,
     MmdControlRigBasisError,
     control_to_bone,

@@ -192,7 +192,7 @@ class MayaVmdExportBackend:
             ) from exc
         if not has_metadata:
             return target_model, None
-        from ..core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from ..control_rig.builder import read_mmd_control_rig_metadata
 
         metadata = read_mmd_control_rig_metadata(target_model, cmds_module=cmds)
         return target_model, metadata

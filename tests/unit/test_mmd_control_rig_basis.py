@@ -4,7 +4,7 @@ import math
 import unittest
 from unittest.mock import patch
 
-from mmd_tools.core.mmd_control_rig_basis import (
+from mmd_tools.control_rig.basis import (
     BASIS_SOURCE_IDENTITY,
     BASIS_SOURCE_PMX_TAIL,
     MmdControlRigBasisError,

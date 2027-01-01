@@ -47,7 +47,7 @@ def probe(config_path, phase):
                                 for path in ("mmd_tools/core/pose.py",
                                              "mmd_tools/core/pose_authoring.py",
                                              "mmd_tools/core/native_layer_routes.py",
-                                             "mmd_tools/core/mmd_control_rig_analyzer.py",
+                                             "mmd_tools/control_rig/analyzer.py",
                                              "mmd_tools/converters/rig_converter.py",
                                              "mmd_tools/ui/presenters/animation_presenter.py")}}
 

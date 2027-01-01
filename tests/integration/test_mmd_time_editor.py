@@ -549,7 +549,7 @@ class TestMmdTimeEditor(MayaTestBase):
         te.import_vmd_clip(str(VMD), root, vmd_data=vmd, **options)
         te.import_vmd_clip(str(VMD), root, vmd_data=vmd, **options, name="second", start=40)
         self.assertEqual(len(cmds.ls(type="timeEditorClip")), 2)
-        from mmd_tools.core.mmd_control_rig_range import bake_limbs, bake_rig_range
+        from mmd_tools.control_rig.range_bake import bake_limbs, bake_rig_range
 
         with self.assertRaisesRegex(ValueError, "Time Editor clips"):
             bake_rig_range(root, to_control=False, frame_range=(1, 3), cmds_module=cmds)

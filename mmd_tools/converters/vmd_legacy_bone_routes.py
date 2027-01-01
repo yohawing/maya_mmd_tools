@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 import maya.cmds as cmds
 
 from ..core.maya_identity import unique_long_name
-from ..core.mmd_control_rig_motion import (
+from ..control_rig.motion import (
     control_rig_edit_authoring_bases_for_joints,
     control_rig_edit_routes_for_joints,
     control_rig_edit_translate_baselines,

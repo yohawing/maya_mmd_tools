@@ -41,31 +41,31 @@ class TestCr061PreflightRollback(unittest.TestCase):
         stack.enter_context(patch("mmd_tools.converters.vmd_converter.cmds.objExists", return_value=False))
         stack.enter_context(
             patch(
-                "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+                "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
                 return_value=None,
             )
         )
         stack.enter_context(
             patch(
-                "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
+                "mmd_tools.control_rig.analyzer.analyze_mmd_control_rig",
                 return_value=spec,
             )
         )
-        stack.enter_context(patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig"))
+        stack.enter_context(patch("mmd_tools.control_rig.builder.build_mmd_control_rig"))
         stack.enter_context(
             patch(
-                "mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig",
+                "mmd_tools.control_rig.motion.activate_mmd_control_rig",
             )
         )
         stack.enter_context(
             patch(
-                "mmd_tools.core.mmd_control_rig_motion.restore_mmd_control_rig_attached",
+                "mmd_tools.control_rig.motion.restore_mmd_control_rig_attached",
                 side_effect=restore,
             )
         )
         stack.enter_context(
             patch(
-                "mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig",
+                "mmd_tools.control_rig.builder.remove_mmd_control_rig",
                 side_effect=remove,
             )
         )

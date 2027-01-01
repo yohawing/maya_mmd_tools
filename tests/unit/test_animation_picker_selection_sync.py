@@ -50,10 +50,10 @@ def test_control_owned_stale_or_ambiguous_uuid_fails_closed():
         "bindings": {"center": {"jointUuid": "joint-uuid"}},
     }
     with patch(
-        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
         return_value=metadata,
     ), patch(
-        "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint",
+        "mmd_tools.control_rig.builder.resolve_mmd_control_rig_binding_joint",
         return_value="|ns:model|Skeleton|center_jnt",
     ):
         cmds.ls.return_value = []
@@ -81,10 +81,10 @@ def test_control_owned_direct_joint_selection_uses_binding_uuid():
 
     cmds.ls.side_effect = ls
     with patch(
-        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
         return_value=metadata,
     ), patch(
-        "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint",
+        "mmd_tools.control_rig.builder.resolve_mmd_control_rig_binding_joint",
         return_value="|ns:model|Skeleton|center_jnt",
     ):
         assert (
@@ -142,10 +142,10 @@ def test_select_all_reads_metadata_once_for_multiple_joints():
     presenter._set_status = MagicMock()
 
     with patch(
-        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
         return_value=metadata,
     ) as read, patch(
-        "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint",
+        "mmd_tools.control_rig.builder.resolve_mmd_control_rig_binding_joint",
         side_effect=lambda cmds, binding: binding["jointUuid"],
     ) as resolve:
         presenter.on_select_all()
@@ -163,10 +163,10 @@ def test_ik_refresh_reuses_validated_metadata_until_json_changes():
     first = '{"controls":{"head":"a"}}'
     second = '{"controls":{"thumb":"b"}}'
     with patch(
-        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata_json",
+        "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata_json",
         side_effect=[first, first, second],
     ) as raw, patch(
-        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
         side_effect=[{"controls": {"head": "a"}}, {"controls": {"thumb": "b"}}],
     ) as read:
         assert presenter._refresh_ik_authority() == {"head"}

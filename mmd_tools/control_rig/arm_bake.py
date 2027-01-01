@@ -2,10 +2,10 @@
 
 import math
 
-from .exceptions import rig_refusal
-from .mmd_control_rig_builder import MmdControlRigBuildError, _write_metadata, read_mmd_control_rig_metadata
-from .mmd_control_rig_ik_common import _node, _ref, _transaction, _uuid, resolve_ik_plug
-from .mmd_control_rig_rotation_bake import _dense_sample_times
+from ..core.exceptions import rig_refusal
+from .builder import MmdControlRigBuildError, _write_metadata, read_mmd_control_rig_metadata
+from .ik_common import _node, _ref, _transaction, _uuid, resolve_ik_plug
+from .rotation_bake import _dense_sample_times
 
 
 class ArmBakeKeyConflict(MmdControlRigBuildError):
@@ -21,7 +21,7 @@ def _edit_metadata(cmds, model_root):
 
 def _model_key_times(cmds, metadata):
     """Include torso and parent motion, including keys between integer frames."""
-    from .mmd_control_rig_motion import _resolve_edit_journal
+    from .motion import _resolve_edit_journal
 
     _, rows, _ = _resolve_edit_journal(cmds, metadata)
     plugs = {row[k] for row in rows for k in ("control", "source", "controlSource") if row.get(k)}
@@ -107,7 +107,7 @@ def _write_samples(cmds, metadata, row, side, samples):
 
 def bake_fk_arm(cmds, model_root, side, frame_range):
     """One undo step for the FK samples, IK activation and complete key set."""
-    from .mmd_control_rig_arm_ik import _graph_snapshot, enable_arm_ik, inspect_arm_ik, validate_fk_arm_inputs
+    from .arm_ik import _graph_snapshot, enable_arm_ik, inspect_arm_ik, validate_fk_arm_inputs
 
     metadata = _edit_metadata(cmds, model_root)
     if side not in ("left", "right"):
@@ -150,9 +150,9 @@ def bake_fk_arm(cmds, model_root, side, frame_range):
 
 def bake_arm_ik_to_fk(model_root, side, *, frame_range, cmds_module):
     """Key the solver's evaluated controller channels before releasing IK."""
-    from .mmd_control_rig_arm_ik import disable_arm_ik, resolve_arm_plug, validate_arm_ik
-    from .mmd_control_rig_motion import _unlock_fixed_twist_passthroughs, _relock_fixed_twist_passthroughs
-    from .mmd_control_rig_range import key_samples
+    from .arm_ik import disable_arm_ik, resolve_arm_plug, validate_arm_ik
+    from .motion import _unlock_fixed_twist_passthroughs, _relock_fixed_twist_passthroughs
+    from .range_bake import key_samples
 
     cmds = cmds_module
     metadata = _edit_metadata(cmds, model_root)

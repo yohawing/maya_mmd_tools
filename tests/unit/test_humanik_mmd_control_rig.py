@@ -32,7 +32,7 @@ class _Cmds:
 class TestHumanIkMmdControlRigInterop(unittest.TestCase):
     def test_missing_native_rig_is_allowed_without_a_lease(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=None,
         ):
             report = inspect_humanik_mmd_control_rig_interop("|model", cmds_module=_Cmds())
@@ -44,7 +44,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_attached_mmd_owned_is_the_only_overlay_lease(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={
                 "state": "ATTACHED",
                 "owner": "MMD_OWNED",
@@ -59,7 +59,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_edit_control_owned_blocks_humanik_before_mutation(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={
                 "state": "EDIT",
                 "owner": "CONTROL_OWNED",
@@ -76,7 +76,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_baked_mmd_owned_still_blocks_overlay(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={
                 "state": "BAKED",
                 "owner": "MMD_OWNED",
@@ -90,7 +90,7 @@ class TestHumanIkMmdControlRigInterop(unittest.TestCase):
 
     def test_metadata_read_failure_is_fail_closed_for_an_injected_scene(self):
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("stale UUID"),
         ):
             report = inspect_humanik_mmd_control_rig_interop("|model", cmds_module=_Cmds())

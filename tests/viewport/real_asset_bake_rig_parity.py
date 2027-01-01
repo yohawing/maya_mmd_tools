@@ -601,7 +601,7 @@ def _run_child(args: argparse.Namespace) -> int:
     }
     try:
         import maya.cmds as cmds
-        from mmd_tools.core.mmd_control_rig_builder import (
+        from mmd_tools.control_rig.builder import (
             CONTROL_RIG_ATTACHED,
             CONTROL_RIG_BAKED,
             CONTROL_RIG_EDIT,
@@ -609,7 +609,7 @@ def _run_child(args: argparse.Namespace) -> int:
             read_mmd_control_rig_metadata,
             resolve_mmd_control_rig_binding_joint,
         )
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig, activate_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig, activate_mmd_control_rig
         from mmd_tools.core.vmd_data import VmdData
         from mmd_tools.converters.vmd_scene_collector import VmdSceneCollector
         from mmd_tools.io.mmd_importer import import_mmd_file

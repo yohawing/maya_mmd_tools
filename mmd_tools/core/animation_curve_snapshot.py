@@ -7,7 +7,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import maya.api.OpenMaya as om
 import maya.api.OpenMayaAnim as oma
 
-from mmd_tools.core.mmd_control_rig_builder import MmdControlRigBuildError
+from mmd_tools.control_rig.builder import MmdControlRigBuildError
 
 
 def set_sampled_curve_tangents(cmds, curve_plug: str, target: str) -> None:

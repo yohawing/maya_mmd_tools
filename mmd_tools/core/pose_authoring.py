@@ -57,14 +57,14 @@ def resolve_pose_routes(cmds, targets, model_root=None):
     mapped = None
     control_channels = None
     if model_root:
-        from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from ..control_rig.builder import read_mmd_control_rig_metadata
 
         model_uuid = _uuid(cmds, model_root)
         metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds) or {}
         owner = str(metadata.get("owner") or "MMD_OWNED")
         mapped = resolve_model_pose_plugs(model_root, targets, cmds)
         if owner == "CONTROL_OWNED":
-            from .mmd_control_rig_channels import (
+            from ..control_rig.channels import (
                 derive_mmd_control_rig_channel_policy,
                 union_mmd_control_rig_channel_policies,
             )
@@ -153,11 +153,11 @@ def resolve_model_pose_plugs(
     ``skip_driven`` leaves out joints driven by something else, such as physics.
     """
 
-    from .mmd_control_rig_analyzer import (
+    from ..control_rig.analyzer import (
         INPUT_SOLVER_OUTPUT,
         analyze_mmd_control_rig,
     )
-    from .mmd_control_rig_builder import read_mmd_control_rig_metadata
+    from ..control_rig.builder import read_mmd_control_rig_metadata
 
     metadata = read_mmd_control_rig_metadata(root, cmds_module=cmds) or {}
     owner = str(metadata.get("owner") or "MMD_OWNED")
@@ -216,8 +216,8 @@ def resolve_uncontrolled_pose_plugs(root: str, cmds) -> dict[str, tuple[str, ...
     rest. Joints driven by something else, such as physics, are left out.
     """
 
-    from .mmd_control_rig_analyzer import INPUT_SOLVER_OUTPUT, analyze_mmd_control_rig
-    from .mmd_control_rig_builder import (
+    from ..control_rig.analyzer import INPUT_SOLVER_OUTPUT, analyze_mmd_control_rig
+    from ..control_rig.builder import (
         read_mmd_control_rig_metadata,
         resolve_mmd_control_rig_binding_joint,
     )

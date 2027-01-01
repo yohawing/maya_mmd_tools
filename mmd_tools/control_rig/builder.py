@@ -16,7 +16,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from .exceptions import rig_refusal
+from ..core.exceptions import rig_refusal
 from mmd_tools.core.constants import (
     ATTR_MMD_BONE_FLAGS,
     ATTR_MMD_BONE_OFFSET,
@@ -29,7 +29,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_LOCAL_Z_AXIS,
 )
 from mmd_tools.core.maya_access import maya_cmds
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_IK_CONTROLLER,
     INPUT_DIRECT_CHANNEL,
     MmdControlRigRoleBinding,
@@ -38,13 +38,13 @@ from mmd_tools.core.mmd_control_rig_analyzer import (
     STATUS_READY,
     analyze_mmd_control_rig,
 )
-from mmd_tools.core.mmd_control_rig_channels import (
+from mmd_tools.control_rig.channels import (
     ALL_CHANNELS,
     apply_mmd_control_rig_channel_policy,
     derive_mmd_control_rig_channel_policy,
     union_mmd_control_rig_channel_policies,
 )
-from mmd_tools.core.mmd_control_rig_basis import (
+from mmd_tools.control_rig.basis import (
     MmdControlRigBasisError,
     basis_from_shape_rotation,
     matrix_from_quaternion,

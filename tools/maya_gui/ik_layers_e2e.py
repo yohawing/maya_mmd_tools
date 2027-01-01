@@ -36,7 +36,7 @@ def probe(config_path, phase):
     output = Path(config["out"])
     phase_output = output / phase
     sources = ["mmd_tools/" + path for path in (
-        "converters/rig_converter.py", "core/native_layer_routes.py", "core/mmd_control_rig_analyzer.py",
+        "converters/rig_converter.py", "core/native_layer_routes.py", "control_rig/analyzer.py",
         "core/pose_authoring.py", "core/pose.py", "converters/vmd_ik_passthrough.py",
         "converters/vmd_legacy_bone_routes.py", "converters/bone_morph_runtime.py", "converters/vmd_append_decomposition.py",
         "converters/vmd_import_state.py", "converters/vmd_converter.py",
