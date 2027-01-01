@@ -157,7 +157,8 @@ def resolve_mmd_control_rig_anim_layer_route(cmds, route: Mapping[str, Any]) -> 
         ("blendOutputRef", "animLayer blend output"),
     ):
         reference = route.get(key)
-        if not reference:
+        # Maya deletes a curve node when its last key is cut.
+        if not reference or (key == "curveRef" and not cmds.ls(reference.get("nodeUuid"))):
             resolved[key[:-3] if key.endswith("Ref") else key] = None
             continue
         resolved[key[:-3]] = _resolve_plug_reference(cmds, reference, description)

@@ -3036,7 +3036,11 @@ class TestMmdControlRigAnalyzerIntegration(MayaTestBase):
         )
         build_mmd_control_rig(root)
         edit = activate_mmd_control_rig(root)
-        row = next(row for row in edit["journal"]["channels"] if row["source"])
+        # A curve shared with its control is missing whenever all keys of that control were cut.
+        row = next(
+            row for row in edit["journal"]["channels"]
+            if row["source"] and row["source"] != row["controlSource"]
+        )
         metadata_before = cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}")
         cmds.delete(row["source"].split(".", 1)[0])
         route_target = (

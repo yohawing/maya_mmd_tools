@@ -5,6 +5,7 @@ from maya import cmds
 
 from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, read_control_joints
 from mmd_tools.core.mmd_control_rig_motion import (
+    bake_mmd_control_rig,
     restore_and_remove_mmd_control_rig,
     restore_mmd_control_rig,
     setup_mmd_control_rig,
@@ -16,7 +17,7 @@ from mmd_tools.core.physics_controls import (
     rename_group,
     set_group_visibility,
 )
-from mmd_tools.io import import_model
+from mmd_tools.io import import_model, import_vmd
 from tests.common.maya_test_base import MayaTestBase
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -48,6 +49,33 @@ class TestPublicControlRig(MayaTestBase):
         self.assertIsNone(inspect_mmd_control_rig(self.root))
         self.assertEqual(read_control_joints(self.root), {})
         self.assertFalse(restore_and_remove_mmd_control_rig(self.root))
+
+    def test_rig_can_leave_after_all_keys_of_a_control_are_cut(self):
+        """Maya deletes a curve with its last key, which must not trap the model in the rig."""
+        motion = str(MODEL.with_suffix(".vmd"))
+        for layers in (False, True):
+            for leave in (restore_mmd_control_rig, restore_and_remove_mmd_control_rig, bake_mmd_control_rig):
+                if layers and leave is bake_mmd_control_rig:
+                    continue  # a cut control on a layer is still refused
+                with self.subTest(layers=layers, leave=leave.__name__):
+                    cmds.file(new=True, force=True)
+                    root = import_model(str(MODEL)).model_root
+                    import_vmd(motion, root, use_animation_layers=layers)
+                    foot = next(node for node, joint in self._joints(root) if joint == "左足ＩＫ")
+                    cmds.currentTime(20)
+                    cmds.cutKey(foot, clear=True)
+                    joint = read_control_joints(root)[foot]
+                    held = cmds.getAttr(f"{joint}.worldMatrix[0]")
+                    leave(root)
+                    if leave is bake_mmd_control_rig:
+                        for frame in (0, 7, 20):
+                            for value, expected in zip(cmds.getAttr(f"{joint}.worldMatrix[0]", time=frame), held):
+                                self.assertAlmostEqual(value, expected, places=4)
+
+    @staticmethod
+    def _joints(root):
+        setup_mmd_control_rig(root)
+        return [(node, cmds.getAttr(f"{joint}.mmd_bone_name")) for node, joint in read_control_joints(root).items()]
 
     def test_physics_control_group_is_renamed_and_hidden(self):
         with self.assertRaises(ValueError):
