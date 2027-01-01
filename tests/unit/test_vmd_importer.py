@@ -219,7 +219,7 @@ class TestVmdImporter(MayaTestBase):
         self.files_created.append(vmd_path)
 
         with patch("mmd_tools.io.vmd_importer.VmdConverter") as converter_class, patch(
-            "mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=False
+            "mmd_tools.time_editor.is_time_editor_driven", return_value=False
         ), patch(
             "mmd_tools.io.vmd_importer.cmds.listRelatives",
             side_effect=[["rigidShape"], [rigid_transform]],
@@ -340,7 +340,7 @@ class TestVmdImporter(MayaTestBase):
         root = cmds.createNode("transform", name="ClipDrivenModel")
         for clear in (False, True):
             with self.subTest(clear=clear):
-                with patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True),                         patch("mmd_tools.io.vmd_importer.VmdConverter") as converter_class:
+                with patch("mmd_tools.time_editor.is_time_editor_driven", return_value=True),                         patch("mmd_tools.io.vmd_importer.VmdConverter") as converter_class:
                     with self.assertRaises(MMDImportException) as raised:
                         import_vmd_file(object(), "not-read.vmd", {
                             "target_model": root, "clear_existing_motion": clear,

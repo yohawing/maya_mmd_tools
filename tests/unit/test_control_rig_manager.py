@@ -65,7 +65,7 @@ def test_rig_state_enables_only_applicable_actions():
         ("EDIT", {"restore", "delete"}),
         ("BAKED", {"restore", "delete"}),
     ):
-        with patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        with patch("mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
                    return_value={"state": state} if state else None):
             manager._sync_selected_state()
         for action, button in manager.action_buttons.items():
@@ -82,11 +82,11 @@ def test_refresh_is_read_only_and_does_not_call_lifecycle_core(monkeypatch):
     manager._sync_selected_state = MagicMock()
     del manager.refresh
 
-    with patch("mmd_tools.core.mmd_control_rig_builder.build_mmd_control_rig") as build, patch(
-        "mmd_tools.core.mmd_control_rig_motion.activate_mmd_control_rig"
-    ) as enter, patch("mmd_tools.core.mmd_control_rig_motion.bake_mmd_control_rig") as bake, patch(
-        "mmd_tools.core.mmd_control_rig_motion.restore_mmd_control_rig_attached"
-    ) as restore, patch("mmd_tools.core.mmd_control_rig_builder.remove_mmd_control_rig") as remove:
+    with patch("mmd_tools.control_rig.builder.build_mmd_control_rig") as build, patch(
+        "mmd_tools.control_rig.motion.activate_mmd_control_rig"
+    ) as enter, patch("mmd_tools.control_rig.motion.bake_mmd_control_rig") as bake, patch(
+        "mmd_tools.control_rig.motion.restore_mmd_control_rig_attached"
+    ) as restore, patch("mmd_tools.control_rig.builder.remove_mmd_control_rig") as remove:
         manager.refresh()
 
     manager._scene_model_service.list_model_roots.assert_called_once_with()
@@ -99,7 +99,7 @@ def test_refresh_is_read_only_and_does_not_call_lifecycle_core(monkeypatch):
 
 def test_action_dispatch_uses_selected_uuid_root_and_core_transaction():
     manager = _manager()
-    with patch("mmd_tools.core.mmd_control_rig_motion.setup_mmd_control_rig") as setup:
+    with patch("mmd_tools.control_rig.motion.setup_mmd_control_rig") as setup:
         manager.perform_action("setup")
 
     setup.assert_called_once_with("|character|MMDModel")
@@ -110,7 +110,7 @@ def test_action_dispatch_uses_selected_uuid_root_and_core_transaction():
 def test_delete_restores_mmd_graph_before_removing_control_rig():
     manager = _manager()
     with patch(
-        "mmd_tools.core.mmd_control_rig_motion.restore_and_remove_mmd_control_rig",
+        "mmd_tools.control_rig.motion.restore_and_remove_mmd_control_rig",
         return_value=True,
     ) as restore_and_remove:
         manager.perform_action("delete")
@@ -120,12 +120,12 @@ def test_delete_restores_mmd_graph_before_removing_control_rig():
 
 
 def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
-    motion = "mmd_tools.core.mmd_control_rig_motion"
+    motion = "mmd_tools.control_rig.motion"
     for action in ("restore", "delete"):
         manager = _manager()
         with patch(f"{motion}.restore_mmd_control_rig_attached") as call, patch(f"{motion}.maya_cmds"), patch(
             f"{motion}.read_mmd_control_rig_metadata", return_value={"state": "EDIT"}
-        ), patch("mmd_tools.core.mmd_time_editor.is_time_editor_driven", return_value=True):
+        ), patch("mmd_tools.time_editor.is_time_editor_driven", return_value=True):
             manager.perform_action(action)
         call.assert_not_called()
         error = manager._set_status.call_args.kwargs["error"]
@@ -134,9 +134,9 @@ def test_clip_driven_model_refuses_actions_that_drop_clip_motion():
 
 def test_setup_is_refused_while_humanik_drives_the_model():
     manager = _manager()
-    motion = "mmd_tools.core.mmd_control_rig_motion"
+    motion = "mmd_tools.control_rig.motion"
     with patch(f"{motion}.build_mmd_control_rig") as build, patch(f"{motion}.maya_cmds"), patch(
-        "mmd_tools.core.humanik_retarget.describe_humanik_import_lock",
+        "mmd_tools.humanik.retarget.describe_humanik_import_lock",
         return_value=SimpleNamespace(blocked="control_rig"),
     ):
         manager.perform_action("setup")
@@ -234,13 +234,13 @@ def test_secondary_status_is_query_only_and_reflects_physics_authority():
     manager._translator = MagicMock()
     core = MagicMock()
     core.inspect_physics_controls.return_value = {"exists": True, "physics_enabled": True, "groups": []}
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
     manager.secondary_status.setChecked.assert_called_once_with(True)
     manager.secondary_buttons["build"].setEnabled.assert_called_once_with(False)
     manager.secondary_buttons["remove"].setEnabled.assert_called_once_with(True)
     core.inspect_physics_controls.return_value["physics_enabled"] = False
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
     manager.secondary_buttons["remove"].setEnabled.assert_called_with(True)
     core.build_physics_controls.assert_not_called()
@@ -255,7 +255,7 @@ def test_secondary_inspection_failure_disables_mutations():
     manager.secondary_status = MagicMock()
     core = MagicMock()
     core.inspect_physics_controls.side_effect = ValueError("Missing physics world")
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
     for button in manager.secondary_buttons.values():
         button.setEnabled.assert_called_once_with(False)
@@ -265,7 +265,7 @@ def test_secondary_inspection_failure_disables_mutations():
 def test_secondary_group_label_and_visibility_do_not_edit_collision_settings():
     manager = _manager()
     core = MagicMock()
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._edit_secondary_group("|character|MMDModel", 3, label="Hair")
         manager._edit_secondary_group("|character|MMDModel", 3, visible=False)
     core.rename_group.assert_called_once_with("|character|MMDModel", 3, "Hair", cmds_module=manager._cmds)
@@ -281,7 +281,7 @@ def test_secondary_creation_requires_control_rig_base():
     manager._translator = MagicMock()
     core = MagicMock()
     core.inspect_physics_controls.return_value = {"exists": False, "can_build": False, "physics_enabled": False, "groups": []}
-    with patch("mmd_tools.core.physics_controls", core, create=True):
+    with patch("mmd_tools.physics.controls", core, create=True):
         manager._refresh_secondary_status()
         manager.secondary_buttons["build"].setEnabled.assert_called_with(False)
         core.inspect_physics_controls.return_value["can_build"] = True
@@ -292,7 +292,7 @@ def test_secondary_creation_requires_control_rig_base():
 def test_physics_checkbox_dispatches_to_selected_model_and_refreshes():
     manager = _manager()
     manager._refresh_secondary_status = MagicMock()
-    with patch("mmd_tools.core.physics.set_physics_enabled") as set_enabled:
+    with patch("mmd_tools.physics.bodies.set_physics_enabled") as set_enabled:
         manager._toggle_secondary_physics(True)
     set_enabled.assert_called_once_with("|character|MMDModel", True)
     manager._refresh_secondary_status.assert_called_once_with()
@@ -301,7 +301,7 @@ def test_physics_checkbox_dispatches_to_selected_model_and_refreshes():
 def test_arm_ik_action_switches_ik_and_matches_fk():
     cmds = MagicMock()
     core = MagicMock()
-    with patch("mmd_tools.core.mmd_control_rig_arm_ik", core, create=True):
+    with patch("mmd_tools.control_rig.arm_ik", core, create=True):
         perform_arm_ik_action(cmds, "|character|MMDModel", "left", "ik")
         core.enable_arm_ik.assert_called_once_with("|character|MMDModel", "left", select_wrist=True, cmds_module=cmds)
         perform_arm_ik_action(cmds, "|character|MMDModel", "right", "fk")

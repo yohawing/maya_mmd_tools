@@ -22,8 +22,8 @@ def probe(config_path, phase):
     from maya.api import OpenMaya as om
     from tests.common.maya_plugin_setup import load_mmd_tools_plugin
     from tests.integration.test_control_rig_arm_ik import create_arm_case, arm_pose, pose_delta, move_target
-    from mmd_tools.core.mmd_control_rig_arm_ik import inspect_arm_ik
-    from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+    from mmd_tools.control_rig.arm_ik import inspect_arm_ik
+    from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
     from mmd_tools.ui.application_state import ApplicationState
     from mmd_tools.ui.control_rig_manager import ControlRigManagerWindow
     from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter
@@ -34,8 +34,8 @@ def probe(config_path, phase):
     output = Path(config['out'])
     report = {'status': 'fail', 'phase': phase, 'checks': {}, 'messages': [],
               'scope': 'Body picker IK button, arm IK pose and save/reload; not rendering or external PMX arm IK compatibility'}
-    sources = ['core/mmd_control_rig_arm_ik.py', 'core/mmd_control_rig_motion.py',
-               'core/mmd_control_rig_builder.py', 'ui/control_rig_manager.py',
+    sources = ['control_rig/arm_ik.py', 'control_rig/motion.py',
+               'control_rig/builder.py', 'ui/control_rig_manager.py',
                'ui/presenters/animation_presenter.py']
     report['source_sha256'] = {p: hashlib.sha256((ROOT/'mmd_tools'/p).read_bytes()).hexdigest() for p in sources}
     callback = om.MCommandMessage.addCommandOutputCallback(

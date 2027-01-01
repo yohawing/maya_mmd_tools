@@ -256,7 +256,7 @@ def run_ui_check(
             raise RuntimeError("PMX import returned no root")
         log(f"imported first model: {original_root}")
 
-        from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
+        from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
 
         imported_rig_metadata = read_mmd_control_rig_metadata(original_root)
         control_rig_created_during_import = bool(imported_rig_metadata)
@@ -526,7 +526,7 @@ def run_ui_check(
         report["captures"]["mainWindowSaved"] = _safe_grab(main_window, capture_root / "mmd_tools_main_window.png")
 
         # Build an owned Control Rig and use the real presenter picker signal.
-        from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
+        from mmd_tools.control_rig.motion import activate_mmd_control_rig, restore_mmd_control_rig_attached
 
         # The presenter is separate from the main window; make its ApplicationState
         # point at the imported model and refresh the map before clicking a region.
@@ -547,7 +547,7 @@ def run_ui_check(
         control_group_display_state = {}
         control_inspection_error = ""
         try:
-            from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig
+            from mmd_tools.control_rig.builder import inspect_mmd_control_rig
 
             inspected = inspect_mmd_control_rig(original_root, cmds_module=cmds)
             control_group_display_state["inspectionGroup"] = str(
@@ -741,7 +741,7 @@ def run_ui_check(
         target_rotation_keys = {}
         target_rotation_writers = {}
         if left_control and right_control and mirror_pose_button is not None:
-            from mmd_tools.core.mirror_actions import (
+            from mmd_tools.pose.mirror_actions import (
                 mirrored_transform_values,
             )
 

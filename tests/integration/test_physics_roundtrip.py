@@ -21,11 +21,11 @@ from tests.common.maya_coordinate_oracle import (
     reflected_mmd_euler_matrix,
     saved_bind_pose_world_matrix,
 )
-from mmd_tools.core import physics
+from mmd_tools.physics import bodies
 from mmd_tools.core.mmd_parser import parse_pmx_file
 from mmd_tools.core.pmx_data.morph import PmxMorphType
-from mmd_tools.core.physics_dag_descriptor import find_group, find_shapes
-from mmd_tools.core.physics_form_validation import (
+from mmd_tools.physics.dag_descriptor import find_group, find_shapes
+from mmd_tools.physics.form_validation import (
     parse_joint_form,
     parse_rigid_body_form,
 )
@@ -227,9 +227,9 @@ class TestPhysicsRoundTrip(MayaTestBase):
         )
         joint_shape = joint_pairs[0][1]
 
-        world = physics.find_physics_world_shape(root)
+        world = bodies.find_physics_world_shape(root)
         self.assertIsNotNone(world)
-        solvers = physics.world_solvers(root, world)
+        solvers = bodies.world_solvers(root, world)
         self.assertTrue(solvers)
         solver = solvers[0]
         presenter.view = SimpleNamespace()
@@ -245,7 +245,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
         cmds.currentTime(0)
 
         rigid_transform = cmds.listRelatives(rigid_shape, parent=True, fullPath=True)[0]
-        rigid_values = presenter._rigid_body_form(physics.read_rigid_body(root, rigid_transform))
+        rigid_values = presenter._rigid_body_form(bodies.read_rigid_body(root, rigid_transform))
         rigid_parsed = parse_rigid_body_form({
             **rigid_values,
             "related_bone_node": rigid_values["related_bone_node"][0],
@@ -284,7 +284,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
         self.assertAlmostEqual(cmds.getAttr(f"{rigid_shape}.mass"), rigid_targets["mass"])
 
         joint_transform = cmds.listRelatives(joint_shape, parent=True, fullPath=True)[0]
-        joint_values = presenter._joint_form(physics.read_joint(root, joint_transform))
+        joint_values = presenter._joint_form(bodies.read_joint(root, joint_transform))
         joint_parsed = parse_joint_form({
             **joint_values,
             "rigid_body_a_node": joint_values["rigid_body_a_node"][0],
@@ -432,11 +432,11 @@ class TestPhysicsRoundTrip(MayaTestBase):
             self.assertTrue(cmds.objExists(joint_shape), "rigid-body deletion must not cascade-delete joints")
             self.assertEqual(cmds.getAttr(f"{joint_shape}.{fallback_attr}"), -1)
             self.assertFalse(cmds.listConnections(f"{joint_shape}.{message_attr}", source=True, destination=False))
-        physics.create_rigid_body(root)
+        bodies.create_rigid_body(root)
         rigid_pairs = find_shapes(rb_group, "mmdRigidBodyShape")
         created_rigid_shape = self._shape_by_index(rigid_pairs, original_rigid_max + 1)
         duplicate_source, duplicate_source_shape = rigid_pairs[0]
-        physics.duplicate_rigid_body(root, physics.read_rigid_body(root, duplicate_source))
+        bodies.duplicate_rigid_body(root, bodies.read_rigid_body(root, duplicate_source))
         rigid_pairs = find_shapes(rb_group, "mmdRigidBodyShape")
         duplicated_rigid_shape = self._shape_by_index(rigid_pairs, original_rigid_max + 2)
         self.assertEqual(len({cmds.getAttr(f"{shape}.pmxIndex") for _transform, shape in rigid_pairs}), len(rigid_pairs))
@@ -470,10 +470,10 @@ class TestPhysicsRoundTrip(MayaTestBase):
         presenter._current_kind = "joint"
         presenter._current_shape = deleted_joint_shape
         presenter.delete_item()
-        physics.create_physics_joint(root)
+        bodies.create_physics_joint(root)
         joint_pairs = find_shapes(jt_group, "mmdPhysicsJointShape")
         created_joint_shape = self._shape_by_index(joint_pairs, original_joint_max + 1)
-        physics.duplicate_physics_joint(root, physics.read_joint(root, joint_pairs[0][0]))
+        bodies.duplicate_physics_joint(root, bodies.read_joint(root, joint_pairs[0][0]))
         joint_pairs = find_shapes(jt_group, "mmdPhysicsJointShape")
         duplicated_joint_shape = self._shape_by_index(joint_pairs, original_joint_max + 2)
         self.assertEqual(len({cmds.getAttr(f"{shape}.pmxIndex") for _transform, shape in joint_pairs}), len(joint_pairs))

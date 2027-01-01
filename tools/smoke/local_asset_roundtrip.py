@@ -1399,7 +1399,7 @@ def _apply_physics_gui_adjustment(root: str, case: Mapping[str, Any]) -> dict[st
 
     from maya import cmds
 
-    from mmd_tools.core.physics import read_rigid_bodies
+    from mmd_tools.physics.bodies import read_rigid_bodies
     from mmd_tools.ui.presenters.physics_presenter import PhysicsPresenter
 
     recipe = _adjustment_recipe(case)

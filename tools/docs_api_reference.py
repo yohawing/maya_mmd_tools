@@ -114,54 +114,54 @@ PUBLIC = [
     }),
     ("core.maya_material_utils", {"repair_texture_paths": "", "TextureRepairResult": "resolved unresolved"}),
     ("core.morph_weights", {"get_morph_weight_plugs": "", "reset_morph_weights": ""}),
-    ("core.pose", {
+    ("pose.actions", {
         "copy_pose": "", "paste_pose": "", "reset_pose": "", "mirror_pose": "",
         "PoseTransform": "translation rotation",
     }),
-    ("core.leg_ik", {"inspect_leg_ik": "", "set_leg_ik_enabled": ""}),
+    ("pose.leg_ik", {"inspect_leg_ik": "", "set_leg_ik_enabled": ""}),
     ("converters.light_converter", {"find_mmd_light": "", "get_or_create_mmd_light": "", "set_mmd_light_direction": ""}),
     ("converters.vmd_camera_animation", {"find_mmd_camera": "", "find_mmd_camera_target": "",
         "viewing_angle_to_focal_length": "", "get_or_create_mmd_camera": ""}),
-    ("core.physics", {
+    ("physics.bodies", {
         "read_rigid_bodies": "", "read_physics_joints": "", "update_rigid_body": "", "update_physics_joint": "",
         "create_rigid_body": "", "create_physics_joint": "", "duplicate_rigid_body": "", "duplicate_physics_joint": "",
         "delete_rigid_body": "", "delete_physics_joint": "", "set_physics_enabled": "",
         "is_physics_enabled": "",
     }),
-    ("core.mmd_control_rig_motion", {
+    ("control_rig.motion", {
         "setup_mmd_control_rig": "", "bake_mmd_control_rig": "", "restore_mmd_control_rig": "",
         "restore_and_remove_mmd_control_rig": "",
     }),
-    ("core.mmd_control_rig_builder", {
+    ("control_rig.builder", {
         "inspect_mmd_control_rig": "",
         "MmdControlRigBuildResult": "model_root control_group selection_set controls state owner",
         "read_control_joints": "",
     }),
-    ("core.mmd_control_rig_range", {"bake_rig_range": "", "bake_limbs": ""}),
-    ("core.mmd_control_rig_arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
-    ("core.physics_controls", {
+    ("control_rig.range_bake", {"bake_rig_range": "", "bake_limbs": ""}),
+    ("control_rig.arm_ik", {"enable_arm_ik": "", "disable_arm_ik": "", "inspect_arm_ik": ""}),
+    ("physics.controls", {
         "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
         "inspect_physics_controls": "", "set_group_visibility": "", "rename_group": "",
     }),
-    ("core.mmd_time_editor", {
+    ("time_editor", {
         "is_time_editor_driven": "", "clip_import_blocker": "",
         "import_vmd_clip": "", "convert_scene_animation_to_clip": "",
         "TimeEditorClip": "clip_id name source track target_count",
     }),
-    ("core.humanik_session", {
+    ("humanik.session", {
         "HumanIkSession": "inspect_model inspect_target_ownership setup_and_characterize list_source_candidates set_source set_external_source "
         "create_control_rig start_preview active_preview bake_to_mmd_rig bake_to_control_rig bake_from_control_rig "
         "disconnect_retarget restore_mmd_rig diagnostics",
         "HumanIkBinding": "model_root character profile control_rig_created",
     }),
-    ("core.humanik_preview", {"HumanIkTargetPreview": "source_character target_character active"}),
-    ("core.humanik_bake", {"HumanIkBakeResult": "start_frame end_frame key_count routes max_error warnings"}),
-    ("core.humanik_control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
+    ("humanik.preview", {"HumanIkTargetPreview": "source_character target_character active"}),
+    ("humanik.bake", {"HumanIkBakeResult": "start_frame end_frame key_count routes max_error warnings"}),
+    ("humanik.control_rig", {"HumanIkControlRigBakeResult": "character start_frame end_frame command"}),
 ]
 EXPERIMENTAL = {
-    "io.exporter", "core.mmd_control_rig_builder", "core.mmd_control_rig_motion", "core.mmd_control_rig_range",
-    "core.mmd_control_rig_arm_ik", "core.physics_controls", "core.humanik_session", "core.humanik_preview",
-    "core.humanik_bake", "core.humanik_control_rig",
+    "io.exporter", "control_rig.builder", "control_rig.motion", "control_rig.range_bake",
+    "control_rig.arm_ik", "physics.controls", "humanik.session", "humanik.preview",
+    "humanik.bake", "humanik.control_rig",
 }
 # Injection points for tests and the UI; scripts never pass these.
 HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data", "use_native_pmx_parse", "require_native_pmx_parse"}
@@ -170,28 +170,10 @@ PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io"
 PACKAGE.update(
     (module, module.rpartition(".")[0])
     for module, _ in PUBLIC
-    if module.startswith(("core.pmx_data.", "core.vmd_data.", "core.vpd_data."))
+    if module.startswith(
+        ("core.pmx_data.", "core.vmd_data.", "core.vpd_data.", "control_rig.", "humanik.", "physics.", "pose.")
+    )
 )
-# Sections of the table of contents: {title: public module names, in page order}
-GROUPS = {
-    "Reading and writing": [
-        "io", "validation.export_validator", "validation.report_artifacts",
-        "core.mmd_parser", "core.pmx_data", "core.vmd_data", "core.vpd_data",
-    ],
-    "Model editing": [
-        "scene", "model_editor", "core.model_template", "core.model_spec", "core.bone_authoring",
-        "core.morph_topology", "core.name_translation", "core.maya_material_utils",
-    ],
-    "Poses and morphs": ["core.pose", "core.leg_ik", "core.morph_weights"],
-    "MMD Control Rig": [
-        "core.mmd_control_rig_motion", "core.mmd_control_rig_builder", "core.mmd_control_rig_range",
-        "core.mmd_control_rig_arm_ik",
-    ],
-    "HumanIK": ["core.humanik_session", "core.humanik_preview", "core.humanik_bake", "core.humanik_control_rig"],
-    "Physics": ["core.physics", "core.physics_controls"],
-    "Time Editor": ["core.mmd_time_editor"],
-    "Camera and light": ["converters.vmd_camera_animation", "converters.light_converter"],
-}
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/api/reference"
 
@@ -296,10 +278,9 @@ def generate(output=OUTPUT):
     exports = {}
     for module, names in PUBLIC:
         exports.setdefault(PACKAGE.get(module, module), []).extend(names)
-    if sorted(exports) != sorted(name for names in GROUPS.values() for name in names):
-        raise ValueError("GROUPS must list every public module name once")
     pages = {}
     entries = {}
+    experimental = set()
     for module, names in PUBLIC:
         path = f"mmd_tools/{module.replace('.', '/')}"
         path += "/__init__.py" if (ROOT / path).is_dir() else ".py"
@@ -308,10 +289,12 @@ def generate(output=OUTPUT):
         public_name = PACKAGE.get(module, module)
         title = public_name.split(".")[-1]
         link = f"/api/reference/{title}"
-        note = ["", "Experimental."] if module in EXPERIMENTAL else []
+        note = ["", "Experimental."] if module in EXPERIMENTAL and public_name not in experimental else []
+        if note:
+            experimental.add(public_name)
         if public_name not in pages:
             pages[public_name] = ["---", f"title: {title}", "---", *code(import_line(public_name, exports[public_name]))]
-            entries[public_name] = ["", f"### [mmd_tools.{public_name}]({link})", *note, ""]
+            entries[public_name] = ["", f"## [mmd_tools.{public_name}]({link})", *note, ""]
         elif note:
             entries[public_name] += [*note, ""]
         index = entries[public_name]
@@ -332,17 +315,14 @@ def generate(output=OUTPUT):
             index += [index_entry(methods[m], link, "  ") for m in members.split() if m in methods]
     index = ["---", "title: Python API reference", "sidebar:", "  label: Overview", "---"]
     files = {}
-    for order, (group, names) in enumerate(GROUPS.items(), 1):
+    for name in sorted(pages):
+        package, _, title = name.rpartition(".")
         # A folder name in parentheses groups pages in the sidebar without changing their URLs.
-        folder = f"({group.lower().replace(' ', '-')})"
-        titles = [name.split(".")[-1] for name in names]
-        files[f"{folder}/meta.ts"] = [
-            f"export default {json.dumps({'title': group, 'order': order, 'collapsed': False, 'pages': titles})};"
-        ]
-        index += ["", f"## {group}"]
-        for name, title in zip(names, titles):
-            index += entries[name]
-            files[f"{folder}/{title}.md"] = pages[name]
+        folder = f"({package})/" if package else ""
+        if package:
+            files[f"{folder}meta.ts"] = [f"export default {json.dumps({'title': package, 'collapsed': False})};"]
+        index += entries[name]
+        files[f"{folder}{title}.md"] = pages[name]
     files["index.md"] = index
     for name, lines in files.items():
         text = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)) + "\n"

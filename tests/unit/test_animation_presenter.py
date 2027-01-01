@@ -9,10 +9,10 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
+from mmd_tools.pose.leg_ik import LegIkSwitches  # noqa: E402
 from mmd_tools.core.morph_weights import read_morph_infos, resolve_morph_weights  # noqa: E402
-from mmd_tools.core.pose import NoPoseTargetError, PoseTransform  # noqa: E402
-from mmd_tools.core.pose_authoring import resolve_model_pose_plugs  # noqa: E402
+from mmd_tools.pose.actions import NoPoseTargetError, PoseTransform  # noqa: E402
+from mmd_tools.pose.authoring import resolve_model_pose_plugs  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -712,7 +712,7 @@ class TestAnimationPresenter(unittest.TestCase):
         presenter._leg_ik_model_root = "test_model"
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("new scene metadata unavailable"),
         ):
             presenter.refresh_for_scene_change()
@@ -1020,7 +1020,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
     def _mmd_owned_metadata():
         """Make legacy IK tests explicit about their scene authority."""
         return patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={"owner": "MMD_OWNED"},
         )
 
@@ -1197,7 +1197,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
             "mmd_tools.ui.presenters.animation_presenter.inspect_mmd_control_rig",
             side_effect=RuntimeError("stale control-rig topology"),
         ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={"controls": {"master": "master_uuid"}},
         ):
             accepted = presenter._select_nodes(["master_uuid"])
@@ -1393,7 +1393,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         adapter._cmds.ls.side_effect = lambda uuid, **_kwargs: [uuid]
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ):
             adapter._set_attrs.clear()
@@ -1427,7 +1427,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
     def test_metadata_read_failure_disables_legacy_ik_writer(self):
         presenter, _view, _, adapter = self._make_with_bones()
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("metadata unavailable"),
         ):
             presenter._reload_for_model("test_model")
@@ -1451,13 +1451,13 @@ class TestBodyPickerPresenter(unittest.TestCase):
         adapter._cmds.ls.side_effect = lambda uuid, **_kwargs: [uuid]
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ):
             presenter._reload_for_model("test_model")
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("transient metadata failure"),
         ):
             presenter._sync_ik_picker_state(force=True)
@@ -1553,10 +1553,10 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
     def _patched_arm_metadata(self, metadata):
         return patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
+            "mmd_tools.control_rig.builder.inspect_mmd_control_rig",
             return_value=SimpleNamespace(controls={}),
         )
 
@@ -1573,13 +1573,13 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
     def test_unified_bake_routes_requests_and_preserves_ik_keys(self):
         from mmd_tools.ui.rig_bake_dialog import BakeRequest
-        from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
+        from mmd_tools.control_rig.arm_bake import ArmBakeKeyConflict
 
         presenter, view, _, adapter = self._make_with_bones()
         cmds = adapter._cmds = MagicMock()
         view.bake_btn = MagicMock()
         view.status_label.repaint = MagicMock()
-        with patch("mmd_tools.core.mmd_control_rig_range.bake_limbs") as bake, patch(
+        with patch("mmd_tools.control_rig.range_bake.bake_limbs") as bake, patch(
             "mmd_tools.ui.rig_bake_dialog.ask_bake_options"
         ) as options, patch.object(presenter, "_sync_ik_picker_state"), patch.object(
             presenter, "refresh_for_scene_change"
@@ -1598,7 +1598,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter.on_bake_clicked()
             bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
             self.assertIn("Frames baked 0-685", view.status_label.text())
-            with patch("mmd_tools.core.physics_controls.bake_physics_controls", return_value={"physics_enabled": False}) as physics:
+            with patch("mmd_tools.physics.controls.bake_physics_controls", return_value={"physics_enabled": False}) as physics:
                 options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
                 presenter.on_bake_clicked()
                 physics.assert_called_once_with("test_model", frame_range=(12, 48), cmds_module=cmds)
@@ -1620,7 +1620,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
                 cmds.currentTime.assert_not_called()
                 self.assertIn("All bones are CCD IK links", view.status_label.text())
             for mode in ("bake_mmd", "bake_control"):
-                with patch("mmd_tools.core.mmd_control_rig_range.bake_rig_range") as convert:
+                with patch("mmd_tools.control_rig.range_bake.bake_rig_range") as convert:
                     options.return_value = BakeRequest("test_model", mode, (), (15, 25), False)
                     presenter.on_bake_clicked()
                     convert.assert_called_once_with("test_model", to_control=mode == "bake_control",
@@ -1747,7 +1747,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
             }.get(node, [node])
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value=metadata,
         ), patch("maya.cmds.ls", side_effect=resolve_node):
             for state in ("ATTACHED", "EDIT", "BAKED"):
@@ -1761,7 +1761,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         )
 
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             side_effect=(None, {"state": "UNKNOWN"}),
         ):
             presenter.on_body_region_clicked("head")
@@ -2825,10 +2825,10 @@ class TestToolsSection(unittest.TestCase):
             roles=(SimpleNamespace(binding=ik_input),),
         )
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={"owner": "MMD_OWNED"},
         ), patch(
-            "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
+            "mmd_tools.control_rig.analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
             routes = resolve_model_pose_plugs(
@@ -2888,10 +2888,10 @@ class TestToolsSection(unittest.TestCase):
         spec = SimpleNamespace(bones=(direct, derived_ankle), roles=())
         targets = ["|model|center", "|model|right_ankle"]
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={"owner": "MMD_OWNED"},
         ), patch(
-            "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
+            "mmd_tools.control_rig.analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
             routes = resolve_model_pose_plugs(
@@ -2950,10 +2950,10 @@ class TestToolsSection(unittest.TestCase):
             roles=(SimpleNamespace(binding=role),),
         )
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={"owner": "MMD_OWNED"},
         ), patch(
-            "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
+            "mmd_tools.control_rig.analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
             routes = resolve_model_pose_plugs(
@@ -3002,10 +3002,10 @@ class TestToolsSection(unittest.TestCase):
         spec = SimpleNamespace(bones=(binding,), roles=())
         cmds = FakeCmds()
         with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+            "mmd_tools.control_rig.builder.read_mmd_control_rig_metadata",
             return_value={"owner": "MMD_OWNED"},
         ), patch(
-            "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
+            "mmd_tools.control_rig.analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
             with self.assertRaisesRegex(RuntimeError, "route is ambiguous"):

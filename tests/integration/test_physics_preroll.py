@@ -8,7 +8,7 @@ from pathlib import Path
 import maya.api.OpenMaya as om
 from maya import cmds
 
-from mmd_tools.core import physics_preroll
+from mmd_tools.physics import preroll
 from mmd_tools.nodes import mmd_physics_solver_node
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_physics_solver_node import (
@@ -95,7 +95,7 @@ class TestPhysicsPrerollParity(MayaTestBase):
                 cmds.setAttr(f"{world}.enable", False)
                 self.assertFalse(cmds.getAttr(f"{solver}.outSolved"))
                 cmds.currentTime(0, edit=True)
-                physics_preroll._invalidate_solver_runtime([solver])
+                preroll._invalidate_solver_runtime([solver])
 
                 generation = int(cmds.getAttr(f"{world}.resetGeneration"))
                 cmds.setAttr(f"{world}.resetGeneration", generation + 1)
@@ -116,7 +116,7 @@ class TestPhysicsPrerollParity(MayaTestBase):
                 cmds.currentTime(10, edit=True)
                 self.assertFalse(cmds.getAttr(f"{solver}.outSolved"))
 
-                result = physics_preroll.run_physics_preroll(world, [solver])
+                result = preroll.run_physics_preroll(world, [solver])
                 self.assertEqual(result.start_frame, 0.0)
                 self.assertEqual(result.target_frame, 10.0)
                 self.assertEqual(result.step_count, 10)

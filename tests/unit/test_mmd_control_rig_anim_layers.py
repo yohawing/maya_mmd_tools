@@ -5,7 +5,7 @@ import unittest
 
 import maya.cmds as cmds
 
-from mmd_tools.core.mmd_control_rig_anim_layers import (
+from mmd_tools.control_rig.anim_layers import (
     MmdControlRigAnimLayerError,
     apply_mmd_control_rig_anim_layer_route,
     capture_mmd_control_rig_anim_layers,

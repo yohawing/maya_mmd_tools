@@ -3,8 +3,8 @@
 import json
 import unittest
 
-from mmd_tools.core.humanik_resolver import HumanIkBoneAssignment
-from mmd_tools.core.humanik_stance import (
+from mmd_tools.humanik.resolver import HumanIkBoneAssignment
+from mmd_tools.humanik.stance import (
     HumanIkStanceTransaction,
     canonical_stance_targets,
     direction_evidence,
@@ -342,7 +342,7 @@ class TestHumanIkStance(unittest.TestCase):
         setter = _retrying_setter(cmds, "|model|left_arm", 3, offset=0.01)
         tx.world_matrix_setter = setter
 
-        with self.assertLogs("mmd_tools.core.humanik_stance", level="WARNING") as captured:
+        with self.assertLogs("mmd_tools.humanik.stance", level="WARNING") as captured:
             tx.enter()
 
         pose = tx.stance_evidence["pose"]

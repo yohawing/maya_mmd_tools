@@ -7,7 +7,7 @@ from mmd_tools.core.native_layer_routes import (
     resolve_joint_input_source,
     source_joint_destinations,
 )
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_SOLVER_OUTPUT, INPUT_UNSUPPORTED,
     MmdControlRigBoneFact, MmdControlRigConnectionFact,
     _collect_incoming_connections, classify_mmd_control_rig,

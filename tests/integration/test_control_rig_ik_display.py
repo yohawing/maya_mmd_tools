@@ -2,7 +2,7 @@
 from maya import cmds
 from maya.api import OpenMaya as om
 
-from mmd_tools.core.mmd_control_rig_arm_ik import enable_arm_ik
+from mmd_tools.control_rig.arm_ik import enable_arm_ik
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_control_rig_arm_ik import ROOT, create_arm_case
 from tests.integration.test_control_rig_leg_bake import _leg_case

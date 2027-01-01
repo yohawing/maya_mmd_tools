@@ -21,7 +21,7 @@ def _supplemental_shapes(model, controls, cmds, check):
     import math
     from maya.api import OpenMaya as om
     from mmd_tools.io.mmd_importer import import_mmd_file
-    from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+    from mmd_tools.control_rig.builder import build_mmd_control_rig
 
     cmds.file(new=True, force=True)
     root = import_mmd_file(model, options={"import_physics": True, "create_mmd_shaders": False, "setup_rig": True})
@@ -54,7 +54,7 @@ def _supplemental_shapes(model, controls, cmds, check):
 def _checks(config_path):
     """Import a real PMX and exercise controller ownership and live physics."""
     import maya.cmds as cmds
-    from mmd_tools.core import physics_controls as controls
+    from mmd_tools.physics import controls
     from mmd_tools.io.mmd_importer import import_mmd_file
     from mmd_tools.core.mmd_parser import parse_pmx_file
 
@@ -95,10 +95,10 @@ def _checks(config_path):
         else:
             check("requires_base_rig", False)
         check("rejected_build_preserves_scene", set(cmds.ls(long=True)) == before_nodes)
-        from mmd_tools.core.mmd_control_rig_builder import build_mmd_control_rig
+        from mmd_tools.control_rig.builder import build_mmd_control_rig
         base = build_mmd_control_rig(root)
         check("base_rig_created", bool(base.controls))
-        from mmd_tools.core.physics_preroll import run_physics_preroll
+        from mmd_tools.physics.preroll import run_physics_preroll
         solvers = cmds.ls(type="mmdPhysicsSolver") or []
         initial_world = cmds.ls(type="mmdPhysicsWorldShape", long=True)[0]
         try:
@@ -129,7 +129,7 @@ def _checks(config_path):
             report["after_build_preroll"] = traceback.format_exc()
         report["control_count"] = len(state["controls"])
         check("build", state["exists"] and bool(state["controls"]))
-        from mmd_tools.core.mmd_control_rig_builder import inspect_mmd_control_rig, remove_mmd_control_rig, MmdControlRigBuildError
+        from mmd_tools.control_rig.builder import inspect_mmd_control_rig, remove_mmd_control_rig, MmdControlRigBuildError
         check("base_rig_inspection", inspect_mmd_control_rig(root).control_group == base.control_group)
         check("controls_hierarchy", all(
             item[field].startswith(base.control_group + "|" + (expected_namespace + ":" if expected_namespace else "") + "Secondary|")

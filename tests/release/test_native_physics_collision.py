@@ -33,7 +33,7 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_PHYSICS_RIGIDBODY_SHAPE_SPHERE,
     MmdRuntimeFfiPhysicsRigidbodyDesc,
 )
-from mmd_tools.core.physics_descriptor import build_descriptors_from_pmx
+from mmd_tools.physics.descriptor import build_descriptors_from_pmx
 
 
 FIXTURE_PATH = Path(__file__).resolve().parents[1] / "data" / "physics" / "test_hair_physics.pmx"

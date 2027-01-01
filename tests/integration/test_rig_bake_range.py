@@ -1,10 +1,10 @@
 """Maya checks for explicit bake intervals and combined limb transactions."""
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_arm_bake import ArmBakeKeyConflict
-from mmd_tools.core.mmd_control_rig_arm_ik import disable_arm_ik, enable_arm_ik, inspect_arm_ik
-from mmd_tools.core.mmd_control_rig_builder import read_mmd_control_rig_metadata
-from mmd_tools.core.mmd_control_rig_range import bake_limbs, bake_rig_range
+from mmd_tools.control_rig.arm_bake import ArmBakeKeyConflict
+from mmd_tools.control_rig.arm_ik import disable_arm_ik, enable_arm_ik, inspect_arm_ik
+from mmd_tools.control_rig.builder import read_mmd_control_rig_metadata
+from mmd_tools.control_rig.range_bake import bake_limbs, bake_rig_range
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_control_rig_arm_ik import ROOT, arm_pose, create_arm_case, pose_delta
 from tests.integration.test_pose_layers import curve_snapshot

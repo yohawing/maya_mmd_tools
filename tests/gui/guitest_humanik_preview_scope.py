@@ -4,11 +4,11 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.humanik_builder import (
+from mmd_tools.humanik.builder import (
     create_humanik_definition_from_scene,
     lock_humanik_definition,
 )
-from mmd_tools.core.humanik_preview import (
+from mmd_tools.humanik.preview import (
     begin_humanik_target_preview,
     stop_humanik_target_preview,
 )

@@ -39,22 +39,22 @@ from mmd_tools.core.constants import (
 from mmd_tools.core.maya_distance import plug_distance_scale, ui_distance_scale
 from mmd_tools.core.maya_identity import unique_long_name
 from mmd_tools.core.maya_name_utils import dag_leaf_name
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_EDIT,
     read_mmd_control_rig_metadata,
     resolve_mmd_control_rig_binding_authored_plugs,
     resolve_mmd_control_rig_binding_joint,
 )
-from mmd_tools.core.mmd_control_rig_analyzer import (
+from mmd_tools.control_rig.analyzer import (
     INPUT_BONE_MORPH_BASE,
     INPUT_IK_CONTROLLER,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
 from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_names
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
-from mmd_tools.core.physics_controls import secondary_control_input_route
+from mmd_tools.physics.controls import secondary_control_input_route
 from mmd_tools.core.utils import copy_diagnostics
 from mmd_tools.converters.morph_scene_metadata import iter_morph_network_metadata
 from mmd_tools.converters.bone_morph_runtime import resolve_owned_bone_morph_base_routes
@@ -6256,7 +6256,7 @@ def _optional_float(value: Any) -> Optional[float]:
 
 def _reject_time_editor_model_export(options):
     """Do not silently write an empty motion from Time Editor-driven inputs."""
-    from ..core.mmd_time_editor import is_time_editor_driven
+    from ..time_editor import is_time_editor_driven
 
     targets = _resolve_bake_timeline_track_targets(options)
     if "camera" in targets and is_time_editor_driven(None):

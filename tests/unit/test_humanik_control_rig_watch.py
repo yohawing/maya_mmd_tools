@@ -24,7 +24,7 @@ from tests.common.maya_stub import install_maya_stub
 
 install_maya_stub(profile="minimal")
 
-from mmd_tools.core import humanik_control_rig_watch as watch
+from mmd_tools.humanik import control_rig_watch as watch
 
 
 class FakeBinding:

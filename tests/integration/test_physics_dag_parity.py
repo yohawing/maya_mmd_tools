@@ -25,8 +25,8 @@ from mmd_tools.core.native.mmd_anim_runtime_types import (
     MMD_RUNTIME_PHYSICS_MODE_LIVE,
 )
 from mmd_tools.core.model_dag_descriptor import build_model_descriptors_from_dag
-from mmd_tools.core.physics_dag_descriptor import build_descriptors_from_dag
-from mmd_tools.core.physics_descriptor import build_descriptors_from_pmx
+from mmd_tools.physics.dag_descriptor import build_descriptors_from_dag
+from mmd_tools.physics.descriptor import build_descriptors_from_pmx
 from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.converters.physics_scene_builder import build_physics_scene
 
@@ -104,7 +104,7 @@ class TestPhysicsDagParity(MayaTestBase):
 
     def test_nonfinite_import_rotation_repairs_only_invalid_axes(self):
         from copy import copy
-        from mmd_tools.core.physics_dag_descriptor import _get_angle_vector_radians
+        from mmd_tools.physics.dag_descriptor import _get_angle_vector_radians
 
         body = copy(self.pmx.rigid_bodies[0])
         body.rotation = ("NaN", 0.25, float("inf"))
@@ -431,7 +431,7 @@ class TestPhysicsDagParity(MayaTestBase):
     def test_scaled_import_initial_and_reset_static_states_match_reference(self):
         """Initial bodies and reset static bodies retain the imported scale."""
         from mmd_tools.io.pmx_importer import import_pmx_file
-        from mmd_tools.core.physics_solver import _collect_bone_joints
+        from mmd_tools.physics.solver import _collect_bone_joints
 
         scale = 0.5
         root = import_pmx_file(

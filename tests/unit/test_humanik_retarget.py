@@ -4,8 +4,8 @@ import unittest
 
 from unittest.mock import patch
 
-from mmd_tools.core.humanik_resolver import HumanIkBoneAssignment
-from mmd_tools.core.humanik_retarget import (
+from mmd_tools.humanik.resolver import HumanIkBoneAssignment
+from mmd_tools.humanik.retarget import (
     collect_humanik_incoming_writer_census,
     connect_humanik_source,
     describe_humanik_import_lock,
@@ -504,7 +504,7 @@ class TestDescribeHumanIkImportLock(unittest.TestCase):
         cmds = self._cmds()
 
         with patch(
-            "mmd_tools.core.humanik_retarget.ensure_humanik_mel_loaded",
+            "mmd_tools.humanik.retarget.ensure_humanik_mel_loaded",
             side_effect=RuntimeError("HIK MEL unavailable"),
         ):
             lock = describe_humanik_import_lock("|model", cmds_module=cmds, mel_module=FakeGateMel())
@@ -516,7 +516,7 @@ class TestDescribeHumanIkImportLock(unittest.TestCase):
         cmds = FakeModelCmds(hierarchy={"|model": ["|model|hips"]})
 
         with patch(
-            "mmd_tools.core.humanik_retarget.ensure_humanik_mel_loaded"
+            "mmd_tools.humanik.retarget.ensure_humanik_mel_loaded"
         ) as ensure_loaded:
             lock = describe_humanik_import_lock("|model", cmds_module=cmds, mel_module=FakeGateMel())
 

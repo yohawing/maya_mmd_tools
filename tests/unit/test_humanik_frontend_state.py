@@ -11,7 +11,7 @@ import json
 import unittest
 from unittest.mock import ANY, patch
 
-from mmd_tools.core.humanik_session import (
+from mmd_tools.humanik.session import (
     FRONTEND_MODE_CONTROL_RIG,
     FRONTEND_MODE_NEUTRAL,
     FRONTEND_MODE_SOURCE,
@@ -25,7 +25,7 @@ from mmd_tools.core.humanik_session import (
     REASON_NOT_CHARACTERIZED,
     REASON_PREVIEW_ACTIVE,
 )
-from mmd_tools.core.humanik_resolver import HumanIkBoneAssignment, HumanIkResolveResult
+from mmd_tools.humanik.resolver import HumanIkBoneAssignment, HumanIkResolveResult
 
 
 def _assignment(hik_bone, hik_index, joint):
@@ -128,11 +128,11 @@ def _session(cmds_module=None):
 
 class TestSceneRetargetPairReadback(unittest.TestCase):
     @patch(
-        "mmd_tools.core.humanik_session._find_mmd_model_root_for_character",
+        "mmd_tools.humanik.session._find_mmd_model_root_for_character",
         return_value="|source",
     )
     @patch(
-        "mmd_tools.core.humanik_session.find_humanik_character_for_model",
+        "mmd_tools.humanik.session.find_humanik_character_for_model",
         return_value="Character_target",
     )
     def test_direct_character_input_reports_native_scene_pair(
@@ -157,9 +157,9 @@ class TestSceneRetargetPairReadback(unittest.TestCase):
         self.assertEqual(pair["target"]["character"], "Character_target")
         self.assertEqual(pair["inputType"], 3)
 
-    @patch("mmd_tools.core.humanik_session._find_mmd_model_root_for_character")
+    @patch("mmd_tools.humanik.session._find_mmd_model_root_for_character")
     @patch(
-        "mmd_tools.core.humanik_session.find_humanik_character_for_model",
+        "mmd_tools.humanik.session.find_humanik_character_for_model",
         return_value="Character_target",
     )
     def test_non_character_input_ignores_stale_retarget_source(
@@ -206,12 +206,12 @@ class FakeSceneCmds:
 
 def _characterize(session, model_root, character):
     with patch(
-        "mmd_tools.core.humanik_session.resolve_scene_humanik_assignments",
+        "mmd_tools.humanik.session.resolve_scene_humanik_assignments",
         return_value=_result(),
     ), patch(
-        "mmd_tools.core.humanik_session.create_humanik_definition",
+        "mmd_tools.humanik.session.create_humanik_definition",
         return_value=character,
-    ), patch("mmd_tools.core.humanik_session.lock_humanik_definition"):
+    ), patch("mmd_tools.humanik.session.lock_humanik_definition"):
         return session.setup_and_characterize(model_root)
 
 
@@ -377,7 +377,7 @@ class TestDescribeFrontendStateSource(unittest.TestCase):
         self.assertTrue(state["sceneRetargetActive"])
         self.assertFalse(state["previewActive"])
 
-    @patch("mmd_tools.core.humanik_session.begin_humanik_control_rig", return_value=FakeControlRigTransaction("Character_target"))
+    @patch("mmd_tools.humanik.session.begin_humanik_control_rig", return_value=FakeControlRigTransaction("Character_target"))
     def test_create_control_rig_on_target_model_is_allowed_and_succeeds(self, begin):
         session = _session()
         _characterize(session, "|source", "Character_source")
@@ -397,10 +397,10 @@ class TestDescribeFrontendStatePreview(unittest.TestCase):
         session.set_source("|source")
         _characterize(session, "|target", "Character_target")
         with patch(
-            "mmd_tools.core.humanik_session.collect_hik_ownership_report",
+            "mmd_tools.humanik.session.collect_hik_ownership_report",
             return_value={"rows": [], "counts": {}},
         ), patch(
-            "mmd_tools.core.humanik_session.begin_humanik_target_preview",
+            "mmd_tools.humanik.session.begin_humanik_target_preview",
             return_value=FakePreview(),
         ):
             session.start_preview("|target")
@@ -445,18 +445,18 @@ class TestDescribeFrontendStatePreview(unittest.TestCase):
         state = session.describe_frontend_state()
         self.assertTrue(state["actions"]["bake_to_mmd_rig"]["allowed"])
 
-        from mmd_tools.core.humanik_bake import HumanIkBakeResult
+        from mmd_tools.humanik.bake import HumanIkBakeResult
 
         fake_bake = HumanIkBakeResult(0, 1, 2, {}, 0.0, [])
         with patch(
-            "mmd_tools.core.humanik_session.bake_humanik_target_preview",
+            "mmd_tools.humanik.session.bake_humanik_target_preview",
             return_value=fake_bake,
         ):
             session.bake_to_mmd_rig(0, 1)  # must not raise
 
 
 class TestDescribeFrontendStateControlRig(unittest.TestCase):
-    @patch("mmd_tools.core.humanik_session.begin_humanik_control_rig", return_value=FakeControlRigTransaction())
+    @patch("mmd_tools.humanik.session.begin_humanik_control_rig", return_value=FakeControlRigTransaction())
     def test_control_rig_mode_reported_when_no_preview_is_active(self, begin):
         session = _session()
         _characterize(session, "|source", "Character_source")
@@ -473,8 +473,8 @@ class TestDescribeFrontendStateControlRig(unittest.TestCase):
         )
         self.assertTrue(state["actions"]["restore_mmd_rig"]["allowed"])
 
-    @patch("mmd_tools.core.humanik_session.stop_humanik_control_rig")
-    @patch("mmd_tools.core.humanik_session.begin_humanik_control_rig", return_value=FakeControlRigTransaction())
+    @patch("mmd_tools.humanik.session.stop_humanik_control_rig")
+    @patch("mmd_tools.humanik.session.begin_humanik_control_rig", return_value=FakeControlRigTransaction())
     def test_restore_allowed_prediction_agrees_with_real_restore(self, begin, stop):
         session = _session()
         _characterize(session, "|source", "Character_source")
@@ -519,7 +519,7 @@ class TestDescribeFrontendStateImportLock(unittest.TestCase):
             has_control_rig = False
 
         with patch(
-            "mmd_tools.core.humanik_session.describe_humanik_import_lock", return_value=Lock()
+            "mmd_tools.humanik.session.describe_humanik_import_lock", return_value=Lock()
         ):
             state = session.describe_frontend_state("|target")
 
@@ -542,7 +542,7 @@ class TestDescribeFrontendStateImportLock(unittest.TestCase):
             has_control_rig = True
 
         with patch(
-            "mmd_tools.core.humanik_session.describe_humanik_import_lock", return_value=Lock()
+            "mmd_tools.humanik.session.describe_humanik_import_lock", return_value=Lock()
         ):
             state = session.describe_frontend_state("|target")
 
@@ -553,7 +553,7 @@ class TestDescribeFrontendStateImportLock(unittest.TestCase):
         session = _session()
 
         with patch(
-            "mmd_tools.core.humanik_session.describe_humanik_import_lock",
+            "mmd_tools.humanik.session.describe_humanik_import_lock",
             side_effect=RuntimeError("no maya"),
         ):
             state = session.describe_frontend_state("|target")
@@ -609,7 +609,7 @@ class TestDescribeFrontendStateOrphanedControlRigs(unittest.TestCase):
         )
 
     @patch(
-        "mmd_tools.core.humanik_session.begin_humanik_control_rig",
+        "mmd_tools.humanik.session.begin_humanik_control_rig",
         return_value=FakeControlRigTransaction("Character_target"),
     )
     def test_control_set_node_owned_by_active_transaction_is_excluded(self, begin):
@@ -656,9 +656,9 @@ class TestRestoreMmdRigOrphanRecovery(unittest.TestCase):
             stance_transaction_factory=FakeStance,
         )
 
-    @patch("mmd_tools.core.humanik_session.delete_orphaned_control_rig")
-    @patch("mmd_tools.core.humanik_session.find_humanik_character_for_model")
-    @patch("mmd_tools.core.humanik_session.SceneModels")
+    @patch("mmd_tools.humanik.session.delete_orphaned_control_rig")
+    @patch("mmd_tools.humanik.session.find_humanik_character_for_model")
+    @patch("mmd_tools.humanik.session.SceneModels")
     def test_mmd_driven_orphan_is_recovered(self, scene_service_cls, find_character, delete_rig):
         scene_service_cls.return_value.list_model_roots.return_value = ["|target"]
         find_character.side_effect = (
@@ -690,9 +690,9 @@ class TestRestoreMmdRigOrphanRecovery(unittest.TestCase):
         state = session.describe_frontend_state()
         self.assertEqual(state["restoreHint"]["lastOrphanRecovery"], report)
 
-    @patch("mmd_tools.core.humanik_session.delete_orphaned_control_rig")
-    @patch("mmd_tools.core.humanik_session.find_humanik_character_for_model")
-    @patch("mmd_tools.core.humanik_session.SceneModels")
+    @patch("mmd_tools.humanik.session.delete_orphaned_control_rig")
+    @patch("mmd_tools.humanik.session.find_humanik_character_for_model")
+    @patch("mmd_tools.humanik.session.SceneModels")
     def test_non_mmd_character_is_never_deleted(self, scene_service_cls, find_character, delete_rig):
         # No MMD model root in the scene resolves to this character: it is
         # not MMD-driven, so the Control Rig must be left completely alone.
@@ -721,8 +721,8 @@ class TestRestoreMmdRigOrphanRecovery(unittest.TestCase):
         cmds = FakeSceneCmds(control_set_nodes=["Stray_ControlRig"], character_by_node={})
         session = self._session(cmds)
 
-        with patch("mmd_tools.core.humanik_session.SceneModels") as scene_service_cls, patch(
-            "mmd_tools.core.humanik_session.delete_orphaned_control_rig"
+        with patch("mmd_tools.humanik.session.SceneModels") as scene_service_cls, patch(
+            "mmd_tools.humanik.session.delete_orphaned_control_rig"
         ) as delete_rig:
             restored = session.restore_mmd_rig()
 
@@ -733,11 +733,11 @@ class TestRestoreMmdRigOrphanRecovery(unittest.TestCase):
         self.assertEqual(report["skipped"], [{"controlSetNode": "Stray_ControlRig", "character": None, "skippedReason": "unknown_character"}])
 
     @patch(
-        "mmd_tools.core.humanik_session.delete_orphaned_control_rig",
+        "mmd_tools.humanik.session.delete_orphaned_control_rig",
         side_effect=RuntimeError("HIKCharacterControlsTool not available in batch mode"),
     )
-    @patch("mmd_tools.core.humanik_session.find_humanik_character_for_model")
-    @patch("mmd_tools.core.humanik_session.SceneModels")
+    @patch("mmd_tools.humanik.session.find_humanik_character_for_model")
+    @patch("mmd_tools.humanik.session.SceneModels")
     def test_mel_delete_failure_is_fail_soft_not_raised(self, scene_service_cls, find_character, delete_rig):
         scene_service_cls.return_value.list_model_roots.return_value = ["|target"]
         find_character.return_value = "Character_target"
@@ -771,7 +771,7 @@ class TestRestoreMmdRigOrphanRecovery(unittest.TestCase):
         )
 
     @patch(
-        "mmd_tools.core.humanik_session.begin_humanik_control_rig",
+        "mmd_tools.humanik.session.begin_humanik_control_rig",
         return_value=FakeControlRigTransaction("Character_target"),
     )
     def test_tracked_transaction_teardown_still_wins_over_orphan_pass(self, begin):
@@ -798,11 +798,11 @@ class TestRestoreMmdRigOrphanRecovery(unittest.TestCase):
             session.create_control_rig("|target")
 
             with patch(
-                "mmd_tools.core.humanik_session.stop_humanik_control_rig"
+                "mmd_tools.humanik.session.stop_humanik_control_rig"
             ) as stop_control_rig, patch(
-                "mmd_tools.core.humanik_session.delete_orphaned_control_rig"
+                "mmd_tools.humanik.session.delete_orphaned_control_rig"
             ) as delete_rig, patch(
-                "mmd_tools.core.humanik_session.SceneModels"
+                "mmd_tools.humanik.session.SceneModels"
             ) as scene_service_cls:
                 scene_service_cls.return_value.list_model_roots.return_value = []
                 restored = session.restore_mmd_rig()
@@ -851,7 +851,7 @@ class TestDescribeFrontendStateExternalSource(unittest.TestCase):
             stance_transaction_factory=FakeStance,
         )
 
-    @patch("mmd_tools.core.humanik_session.get_humanik_definition_lock_state", return_value=True)
+    @patch("mmd_tools.humanik.session.get_humanik_definition_lock_state", return_value=True)
     def test_external_source_reports_source_mode_with_external_flag(self, lock_state):
         session = self._session()
         session.set_external_source("Character_mocap")
@@ -864,7 +864,7 @@ class TestDescribeFrontendStateExternalSource(unittest.TestCase):
             {"modelRoot": None, "character": "Character_mocap", "external": True},
         )
 
-    @patch("mmd_tools.core.humanik_session.get_humanik_definition_lock_state", return_value=True)
+    @patch("mmd_tools.humanik.session.get_humanik_definition_lock_state", return_value=True)
     def test_external_source_allows_start_preview_without_no_source_reason(self, lock_state):
         session = self._session()
         session.set_external_source("Character_mocap")
@@ -877,7 +877,7 @@ class TestDescribeFrontendStateExternalSource(unittest.TestCase):
             state["actions"]["start_preview"]["reasonCode"], REASON_NO_SOURCE
         )
 
-    @patch("mmd_tools.core.humanik_session.get_humanik_definition_lock_state", return_value=True)
+    @patch("mmd_tools.humanik.session.get_humanik_definition_lock_state", return_value=True)
     def test_start_preview_blocked_when_target_character_matches_external_source(
         self, lock_state
     ):
@@ -891,7 +891,7 @@ class TestDescribeFrontendStateExternalSource(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must differ"):
             session.start_preview("|target")
 
-    @patch("mmd_tools.core.humanik_session.get_humanik_definition_lock_state", return_value=True)
+    @patch("mmd_tools.humanik.session.get_humanik_definition_lock_state", return_value=True)
     def test_restore_mmd_rig_allowed_and_clears_external_source(self, lock_state):
         session = self._session()
         session.set_external_source("Character_mocap")
@@ -912,10 +912,10 @@ class TestDescribeFrontendStateExternalSource(unittest.TestCase):
         session.set_source("|source")
         _characterize(session, "|target", "Character_target")
         with patch(
-            "mmd_tools.core.humanik_session.collect_hik_ownership_report",
+            "mmd_tools.humanik.session.collect_hik_ownership_report",
             return_value={"rows": [], "counts": {}},
         ), patch(
-            "mmd_tools.core.humanik_session.begin_humanik_target_preview",
+            "mmd_tools.humanik.session.begin_humanik_target_preview",
             return_value=FakePreview(),
         ):
             session.start_preview("|target")

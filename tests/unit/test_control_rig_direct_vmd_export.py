@@ -5,12 +5,12 @@ import unittest
 from unittest import mock
 
 from mmd_tools.core.constants import ATTR_MMD_BONE_NAME
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.builder import (
     CONTROL_RIG_CONTROL_OWNED,
     CONTROL_RIG_EDIT,
     MmdControlRigBuildError,
 )
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     resolve_control_rig_direct_vmd_export_routes,
 )
 
@@ -101,7 +101,7 @@ def _resolve(cmds, metadata, controls):
     for row in metadata["journal"]["channels"]:
         cmds.incoming.setdefault(row["target"], (row["control"],))
     rig = SimpleNamespace(model_root="|model", controls=controls)
-    module = "mmd_tools.core.mmd_control_rig_motion"
+    module = "mmd_tools.control_rig.motion"
     with (
         mock.patch(f"{module}.read_mmd_control_rig_metadata", return_value=metadata),
         mock.patch(f"{module}.inspect_mmd_control_rig", return_value=rig),

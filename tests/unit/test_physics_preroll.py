@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from mmd_tools.core.physics_preroll import (
+from mmd_tools.physics.preroll import (
     PREROLL_CANCELLED,
     PREROLL_CURRENT_BEFORE_START,
     PREROLL_EVALUATION_FAILED,

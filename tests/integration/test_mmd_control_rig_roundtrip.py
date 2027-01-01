@@ -4,7 +4,7 @@ import unittest
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_motion import (
+from mmd_tools.control_rig.motion import (
     _copy_animation_curve,
     _sample_control_input_to_mmd,
 )
@@ -83,7 +83,7 @@ class TestMmdControlRigRoundtrip(MayaTestBase):
 
     def test_asymmetric_weighted_translation_preserves_subframe_shape(self):
         """VMD Bezier handles may have different unlocked incoming/outgoing slopes."""
-        from mmd_tools.core.mmd_control_rig_motion import _offset_animation_curve_values
+        from mmd_tools.control_rig.motion import _offset_animation_curve_values
         curve = cmds.createNode("animCurveTL", name="asymmetric_translate")
         for frame, value in ((0, 0), (10, 2), (20, -1)):
             cmds.setKeyframe(curve, time=frame, value=value)

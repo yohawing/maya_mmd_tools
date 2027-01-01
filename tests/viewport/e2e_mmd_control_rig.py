@@ -1042,7 +1042,7 @@ def run_e2e_check(
             )
         )
 
-        from mmd_tools.core.mmd_control_rig_builder import (
+        from mmd_tools.control_rig.builder import (
             CONTROL_RIG_ATTACHED,
             CONTROL_RIG_BAKED,
             CONTROL_RIG_CONTROL_OWNED,
@@ -1050,7 +1050,7 @@ def run_e2e_check(
             build_mmd_control_rig,
             read_mmd_control_rig_metadata,
         )
-        from mmd_tools.core.mmd_control_rig_motion import (
+        from mmd_tools.control_rig.motion import (
             bake_mmd_control_rig,
             activate_mmd_control_rig,
         )
@@ -1617,7 +1617,7 @@ def run_e2e_check(
                         time=key_time,
                         value=value,
                     )
-            from mmd_tools.core.mmd_control_rig_builder import (
+            from mmd_tools.control_rig.builder import (
                 resolve_mmd_control_rig_binding_joint,
             )
 

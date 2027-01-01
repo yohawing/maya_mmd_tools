@@ -14,7 +14,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
-from mmd_tools.core.physics_form_validation import PhysicsFormValidationError  # noqa: E402
+from mmd_tools.physics.form_validation import PhysicsFormValidationError  # noqa: E402
 from mmd_tools.ui.presenters.physics_presenter import (  # noqa: E402
     _candidate_display,
     _format_validation_error,

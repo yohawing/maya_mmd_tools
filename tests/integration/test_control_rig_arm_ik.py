@@ -3,11 +3,11 @@ from pathlib import Path
 
 from maya import cmds
 
-from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik, enable_arm_ik, disable_arm_ik, inspect_arm_ik
-from mmd_tools.core.mmd_control_rig_builder import (
+from mmd_tools.control_rig.arm_ik import bake_arm_fk_to_ik, enable_arm_ik, disable_arm_ik, inspect_arm_ik
+from mmd_tools.control_rig.builder import (
     build_mmd_control_rig, read_mmd_control_rig_metadata, MmdControlRigBuildError,
 )
-from mmd_tools.core.mmd_control_rig_motion import activate_mmd_control_rig
+from mmd_tools.control_rig.motion import activate_mmd_control_rig
 from tests.common.maya_test_base import MayaTestBase
 from tests.integration.test_pose_layers import curve_snapshot
 
@@ -162,7 +162,7 @@ class TestControlRigArmIk(MayaTestBase):
     def test_auto_twist_uses_input_roll_without_double_upper_rotation(self):
         from maya.api import OpenMaya as om
         import math
-        from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug
+        from mmd_tools.control_rig.arm_ik import resolve_arm_plug
 
         for side in ("left", "right"):
             with self.subTest(side=side):
@@ -223,7 +223,7 @@ class TestControlRigArmIk(MayaTestBase):
                         self.assertTrue(cmds.getAttr(shape + ".visibility"))
 
     def test_fk_controls_hide_while_arm_ik_is_active(self):
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
 
         root, controls, _joints = create_arm_case()
 
@@ -394,7 +394,7 @@ class TestControlRigArmIk(MayaTestBase):
     def test_picker_switch_keeps_wrist_editable_through_undo_and_bake(self):
         """Edit between existing keys, switch back, then bake the resulting FK motion."""
         from mmd_tools.ui.control_rig_manager import perform_arm_ik_action
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
 
         root, controls, joints = create_arm_case()
         cmds.select(controls[2], replace=True)
@@ -526,8 +526,8 @@ class TestControlRigArmIk(MayaTestBase):
     def test_animated_intermediate_twists_preserve_segments_and_lifecycle(self):
         """Off-axis intermediate twists must move helper offsets without a world cycle."""
         import tempfile
-        from mmd_tools.core.mmd_control_rig_builder import remove_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_motion import restore_mmd_control_rig_attached
+        from mmd_tools.control_rig.builder import remove_mmd_control_rig
+        from mmd_tools.control_rig.motion import restore_mmd_control_rig_attached
 
         for inward in (False, True):
             with self.subTest(inward=inward):
@@ -591,7 +591,7 @@ class TestControlRigArmIk(MayaTestBase):
 
     def _check_composed_arm(self, route):
         from mmd_tools.io.mmd_importer import import_mmd_file
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
 
         root = import_mmd_file(str(ROOT / "tests/data/mmt_test_model.pmx"), options={
             "setup_rig": True, "setup_bone_orientation": True, "import_physics": False, "use_namespace": True,
@@ -787,7 +787,7 @@ class TestControlRigArmIk(MayaTestBase):
         self.assertEqual(read_mmd_control_rig_metadata(other_root), other_metadata)
 
     def test_inactive_arm_with_reconnected_output_rejects_inspect_and_disable(self):
-        from mmd_tools.core.mmd_control_rig_arm_ik import resolve_arm_plug
+        from mmd_tools.control_rig.arm_ik import resolve_arm_plug
         root, _controls, _joints = create_arm_case()
         enable_arm_ik(root, 'right')
         disable_arm_ik(root, 'right')
@@ -804,8 +804,8 @@ class TestControlRigArmIk(MayaTestBase):
 
     def test_retired_pole_filter_requires_rebuild_without_rewiring_and_can_restore(self):
         """Retired experimental rigs retain the normal restore/delete path."""
-        from mmd_tools.core.mmd_control_rig_builder import _write_metadata, remove_mmd_control_rig
-        from mmd_tools.core.mmd_control_rig_motion import restore_mmd_control_rig_attached
+        from mmd_tools.control_rig.builder import _write_metadata, remove_mmd_control_rig
+        from mmd_tools.control_rig.motion import restore_mmd_control_rig_attached
         root, _controls, joints = create_arm_case()
         row = enable_arm_ik(root, 'right')
         metadata = read_mmd_control_rig_metadata(root)
@@ -823,8 +823,8 @@ class TestControlRigArmIk(MayaTestBase):
         self.assertTrue(all(not cmds.ls(uid) for uid in row['nodes']))
 
     def test_all_created_constraints_are_owned_and_removed(self):
-        from mmd_tools.core.mmd_control_rig_motion import restore_mmd_control_rig_attached
-        from mmd_tools.core.mmd_control_rig_builder import remove_mmd_control_rig
+        from mmd_tools.control_rig.motion import restore_mmd_control_rig_attached
+        from mmd_tools.control_rig.builder import remove_mmd_control_rig
         root, _controls, _joints = create_arm_case()
         def constraint_uuids():
             return {cmds.ls(node, uuid=True)[0] for node in cmds.ls(type='constraint') or []}
@@ -867,8 +867,8 @@ class TestControlRigArmIk(MayaTestBase):
 
     def test_fk_to_ik_bake_matches_animated_chain_and_undo_redo(self):
         """The world-space wrist must follow torso keys beyond the last elbow key."""
-        from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.arm_ik import bake_arm_fk_to_ik
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
 
         root, _, joints = create_arm_case()
         meta = read_mmd_control_rig_metadata(root)
@@ -951,7 +951,7 @@ class TestControlRigArmIk(MayaTestBase):
         check_poses("MMD")
 
     def test_fk_to_ik_bake_range_is_editable_and_restores_original_fk(self):
-        from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
+        from mmd_tools.control_rig.arm_ik import bake_arm_fk_to_ik
 
         root, _, joints = create_arm_case("left")
         curves = curve_snapshot()
@@ -979,7 +979,7 @@ class TestControlRigArmIk(MayaTestBase):
         self.assertLess(pose_delta(original, arm_pose(joints)), 1e-4)
 
     def test_fk_to_ik_bake_does_not_overwrite_existing_ik_edits(self):
-        from mmd_tools.core.mmd_control_rig_arm_ik import bake_arm_fk_to_ik
+        from mmd_tools.control_rig.arm_ik import bake_arm_fk_to_ik
 
         root, _, joints = create_arm_case()
         row = enable_arm_ik(root, "right")
@@ -997,7 +997,7 @@ class TestControlRigArmIk(MayaTestBase):
                 self.assertEqual(curve_snapshot(), curves)
 
     def test_bake_preserves_all_animated_arm_frames(self):
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
         cmds.currentUnit(time='ntsc')
         root, _controls, joints = create_arm_case()
         metadata = read_mmd_control_rig_metadata(root)
@@ -1082,7 +1082,7 @@ class TestControlRigArmIk(MayaTestBase):
                     self.assertLess(pose_delta(pose, arm_pose([by_name[name] for name in names])), 5e-3, frame)
 
     def test_default_bake_range_includes_animated_torso(self):
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
         root, _controls, joints = create_arm_case()
         enable_arm_ik(root, 'right')
         metadata = read_mmd_control_rig_metadata(root)
@@ -1100,7 +1100,7 @@ class TestControlRigArmIk(MayaTestBase):
 
     def test_bake_partial_failure_restores_live_graph_and_keys(self):
         from unittest import mock
-        from mmd_tools.core import mmd_control_rig_motion as motion
+        from mmd_tools.control_rig import motion
         root, _controls, joints = create_arm_case()
         enable_arm_ik(root, 'right')
         before_metadata = read_mmd_control_rig_metadata(root)
@@ -1124,14 +1124,14 @@ class TestControlRigArmIk(MayaTestBase):
         restored = motion.restore_mmd_control_rig_attached(root)
         self.assertEqual(restored['state'], 'ATTACHED')
         self.assertFalse(inspect_arm_ik(root, 'right')['active'])
-        from mmd_tools.core.mmd_control_rig_builder import remove_mmd_control_rig
+        from mmd_tools.control_rig.builder import remove_mmd_control_rig
         arm_nodes = before_metadata['armIk']['right']['nodes']
         self.assertTrue(remove_mmd_control_rig(root))
         self.assertFalse(set(cmds.ls(uuid=True)) & set(arm_nodes))
         self.assertIsNone(read_mmd_control_rig_metadata(root))
 
     def test_partial_bake_rejects_outside_fk_keys_without_mutation(self):
-        from mmd_tools.core.mmd_control_rig_motion import bake_mmd_control_rig
+        from mmd_tools.control_rig.motion import bake_mmd_control_rig
         root, _controls, joints = create_arm_case()
         enable_arm_ik(root, 'right')
         metadata = read_mmd_control_rig_metadata(root)
