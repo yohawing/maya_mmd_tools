@@ -21,6 +21,7 @@ from ..core.mmd_control_rig_builder import CONTROL_RIG_CONTROL_OWNED, read_mmd_c
 from ..core.mmd_control_rig_motion import (
     control_rig_edit_ik_enabled_plugs_for_model,
     control_rig_edit_routes_for_joints,
+    control_rig_edit_translate_baselines,
 )
 from .bone_morph_runtime import _joint_bind_world_orientation
 from .light_converter import (
@@ -378,6 +379,7 @@ def clear_existing_motion(
                 node,
                 tuple(sorted(attrs)),
                 preserve_curve_nodes=True,
+                detached_curve_nodes=detached_curve_nodes if detached_curve_nodes is not None else [],
             )
 
     # IK visibility animation is authored on the Control Rig controller rather
@@ -504,6 +506,7 @@ def clear_existing_motion(
     _restore_joints_to_rest(target_joints, fallback_translates, context.logger)
     # Empty direct curves were detached above and kept alive for rollback.
     # Restore the authored rest values without introducing new motion keys.
+    _restore_controls_to_rest(control_routes, fallback_translates)
     for (node, attr), value in secondary_defaults.items():
         plug = f"{node}.{attr}"
         if cmds.connectionInfo(plug, isDestination=True):
@@ -545,8 +548,8 @@ def _capture_fallback_rest_translates(joints, logger) -> Dict[str, Tuple[float, 
 def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, float, float]], logger) -> None:
     """Restore joints to their bind pose after animation keys have been removed.
 
-    Uses dagPose -restore -bindPose first.  MMD bones outside that pose, or all
-    joints when there is none, get the captured rest translate and zero rotation.
+    Uses dagPose -restore -bindPose first.  MMD bones, or all joints when there
+    is no bind pose, then get the captured rest translate and zero rotation.
     """
     if not joints:
         return
@@ -569,20 +572,38 @@ def _restore_joints_to_rest(joints, fallback_translates: Dict[str, Tuple[float, 
 
     restored = 0
     for joint in joints:
-        if not cmds.objExists(joint) or _long_names([joint]) & restored_by_pose:
+        if not cmds.objExists(joint):
             continue
+        # dagPose skips a joint whose cached matrix still shows the bind pose,
+        # although removing the keys already changed its channels.
         if restored_by_pose and not has_bind_translate(joint):
             continue  # not an MMD bone, such as a user-added prop
-        try:
-            cmds.setAttr(f"{joint}.rotate", 0.0, 0.0, 0.0)
-            translate = fallback_translates.get(joint)
-            if translate is not None:
-                cmds.setAttr(f"{joint}.translate", translate[0], translate[1], translate[2])
-            restored += 1
-        except Exception as exc:
-            logger.debug("Failed to restore joint fallback rest pose for %s: %s", joint, exc)
+        for attr, value in (("rotate", (0.0, 0.0, 0.0)), ("translate", fallback_translates.get(joint))):
+            if value is None:
+                continue
+            try:
+                cmds.setAttr(f"{joint}.{attr}", *value)
+            except Exception as exc:
+                logger.debug("Failed to restore %s.%s to the rest pose: %s", joint, attr, exc)
+        restored += 1
     if restored:
-        logger.debug(f"Restored {restored} joints outside the bind pose from rest values")
+        logger.debug(f"Restored {restored} joints from rest values")
+
+
+def _restore_controls_to_rest(control_routes, fallback_translates) -> None:
+    """Return Control Rig channels to rest; without keys they hold the last displayed pose."""
+    baselines = control_rig_edit_translate_baselines() if control_routes else {}
+    for joint, route in control_routes.items():
+        translate = fallback_translates.get(joint)
+        for channel, destination in route.items():
+            plug = ".".join(destination)
+            if cmds.connectionInfo(plug, isDestination=True) or not cmds.getAttr(plug, settable=True):
+                continue  # a surviving layer already returns to its own base
+            value = 0.0
+            if channel.startswith("translate") and translate is not None:
+                bind = translate["XYZ".index(channel[-1])]
+                value = bind - baselines.get(plug, bind)
+            cmds.setAttr(plug, value)
 
 
 def store_bind_translate(

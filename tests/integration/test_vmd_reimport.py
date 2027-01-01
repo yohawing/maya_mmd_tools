@@ -145,3 +145,23 @@ class TestVmdReimport(MayaTestBase):
                 import_mmd_file(first, options=dict(options))
                 import_mmd_file(second, options=dict(options))
                 self._assert_same_pose(self._pose(root, 10), expected)
+
+    def test_clearing_on_a_moved_frame_returns_every_bone_to_rest(self):
+        still = self._bone_motion("still.vmd", "センター", (0.0, 0.0, 0.0), 0.0)
+        for control_rig in (False, True):
+            for layers in (False, True):
+                with self.subTest(control_rig=control_rig, use_animation_layers=layers):
+                    cmds.file(new=True, force=True)
+                    root = import_mmd_file(MODEL, options={"setup_rig": True, "create_mmd_control_rig": control_rig})
+                    expected = self._pose(root, 5)
+                    options = {
+                        "target_model": root,
+                        "pmx_path": MODEL,
+                        "use_mmd_control_rig": control_rig,
+                        "use_animation_layers": layers,
+                        "clear_existing_motion": True,
+                    }
+                    import_mmd_file(MOTION, options=dict(options))
+                    cmds.currentTime(5)
+                    import_mmd_file(still, options=dict(options))
+                    self._assert_same_pose(self._pose(root, 5), expected)

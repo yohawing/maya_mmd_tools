@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A rigid body or physics joint edit that fails, for example on a locked attribute, leaves the values as they were.
 - Creating the MMD camera or light is one undo step.
 - Switching leg IK that has keys is visible right away instead of after the next time change.
+- Importing a VMD with the existing motion cleared returns every bone to its rest position. Before, some bones and Control Rig controls kept the pose of the frame you were on.
 
 ## [0.9.4] - 2026-12-30
 
