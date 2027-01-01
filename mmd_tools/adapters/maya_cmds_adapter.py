@@ -12,6 +12,11 @@ class MayaCmdsAdapter:
 
             cmds_module = maya_cmds
         self._cmds = cmds_module
+        self._open_maya = None
+        if getattr(cmds_module, "__name__", None) == "maya.cmds":
+            from maya.api import OpenMaya
+
+            self._open_maya = OpenMaya
 
     def new_scene(self, force=True):
         """Create a new Maya scene."""
@@ -30,7 +35,20 @@ class MayaCmdsAdapter:
         return self._cmds.ls(*args, **kwargs)
 
     def attribute_exists(self, attr, node):
-        """Return whether a Maya node has an attribute."""
+        """Return whether a Maya node has an attribute.
+
+        Metadata reads ask this thousands of times, and ``attributeQuery``
+        takes over ten times as long as the API lookup.  Missing or ambiguous
+        nodes still go through the command so that its errors stay the same.
+        """
+        if self._open_maya is not None:
+            try:
+                selection = self._open_maya.MSelectionList().add(node)
+                if selection.length() == 1:
+                    dependency = self._open_maya.MFnDependencyNode(selection.getDependNode(0))
+                    return dependency.hasAttribute(attr) or not dependency.findAlias(attr).isNull()
+            except (RuntimeError, TypeError, ValueError):
+                pass
         return self._cmds.attributeQuery(attr, node=node, exists=True)
 
     def attribute_range(self, attr, node):

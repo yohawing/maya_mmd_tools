@@ -857,7 +857,6 @@ def test_all_conditional_flags_and_aliases() -> None:
     [
         (lambda cmds: cmds.attrs.__setitem__(("|root|joint", "mmd_connect_bone_index"), 2), "conflicting"),
         (lambda cmds: cmds.attrs.__setitem__(("|root|joint", "mmd_axis_direction"), [(0.0, 1.0, 0.0)]), "conflicting"),
-        (lambda cmds: cmds.attrs.__setitem__(("|root|joint", "mmd_ik_target"), "missing"), "unknown"),
     ],
 )
 def test_alias_conflicts_fail_closed(change: Any, error: str) -> None:
@@ -920,6 +919,22 @@ def test_connect_bone_missing_target_sentinel_is_allowed() -> None:
         list(backend.iter_bone_metadata("|root"))
 
 
+@pytest.mark.parametrize("stale_name", ["renamed away", "bone2"])
+def test_stored_index_wins_over_a_stale_reference_name(stale_name: str) -> None:
+    """Renaming a bone, or giving its old name to another, keeps references."""
+    cmds, backend = _backend()
+    _bone(cmds, "|root|source", 0, int(PmxBoneFlag.IK | PmxBoneFlag.GRANT_PARENT_ROTATE))
+    _bone(cmds, "|root|target", 1)
+    _bone(cmds, "|root|other", 2)
+    for attr in ("mmd_ik_target", "mmd_grant_parent"):
+        cmds.attrs[("|root|source", f"{attr}_index")] = 1
+        cmds.attrs[("|root|source", attr)] = stale_name
+
+    source = list(backend.iter_bone_metadata("|root"))[0]
+
+    assert (source["ik_target_index"], source["grant_parent_index"]) == (1, 1)
+
+
 def test_name_only_and_full_path_references_resolve_but_ambiguity_fails() -> None:
     cmds, backend = _backend()
     _bone(cmds, "|root|source", 0, int(PmxBoneFlag.IK))
@@ -932,6 +947,10 @@ def test_name_only_and_full_path_references_resolve_but_ambiguity_fails() -> Non
     cmds.attrs[("|root|target", "mmd_bone_name_en")] = "bone0"
     cmds.attrs[("|root|source", "mmd_ik_target")] = "bone0"
     with pytest.raises(MayaSceneMetadataError, match="ambiguous"):
+        list(backend.iter_bone_metadata("|root"))
+
+    cmds.attrs[("|root|source", "mmd_ik_target")] = "missing"
+    with pytest.raises(MayaSceneMetadataError, match="unknown"):
         list(backend.iter_bone_metadata("|root"))
 
 
@@ -2064,3 +2083,39 @@ def test_rebase_write_bindings_rejects_binding_or_index_mismatch_without_writes(
         backend.rebase_write_bindings("|root", mismatched)
     assert len(cmds.write_history) == writes_before
     backend.rollback_write("|root")
+
+
+@pytest.mark.parametrize("mismatch", [False, True])
+def test_selected_bone_structure_writes_only_one_joint_and_verifies_commit(monkeypatch, mismatch):
+    from tests.unit.test_maya_model_authoring_coordinator import (
+        ModelEditorError,
+        _coordinator,
+    )
+
+    cmds, backend, adapter = _writable_scene()
+    _bone(cmds, "|root|child", 1)
+    coordinator, _, _, _ = _coordinator()
+    coordinator._backend = backend
+    coordinator._metadata = adapter
+    monkeypatch.setattr(adapter, "read_spec", lambda _: pytest.fail("full read"))
+    monkeypatch.setattr(backend, "begin_write", lambda _: pytest.fail("full write"))
+    original, refs = coordinator.read_bone_for_edit("|root", 1, "|root|child")
+    assert coordinator.update_bone("|root", original) == original
+    assert not cmds.write_history
+    target = replace(
+        original, flags=int(PmxBoneFlag.IK | PmxBoneFlag.GRANT_PARENT_ROTATE),
+        grant_parent_index=0, grant_ratio=0.5, ik_target_index=0,
+        ik_loop_count=7, ik_limit_radians=0.5, ik_links=({"bone": 0, "limit_enabled": False},),
+        transform_layer=2,
+    )
+    if mismatch:
+        cmds.ignore_set_path = "|root|child.mmd_deform_layer"
+        with pytest.raises(ModelEditorError, match="fingerprint mismatch") as error:
+            coordinator.update_bone("|root", target)
+        assert "rollback failed" not in str(error.value)
+        assert cmds.undo_count == 1
+    else:
+        assert coordinator.update_bone("|root", target) == target
+    assert {path.split(".")[0] for path in cmds.write_history} == {"|root|child"}
+    assert not cmds.undo_chunk_open
+    assert backend.read_bone_strict("|root", "|root|child", 1, refs) == (original if mismatch else target)

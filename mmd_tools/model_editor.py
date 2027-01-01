@@ -21,6 +21,7 @@ from mmd_tools.adapters.maya_scene_metadata_backend import MayaSceneMetadataBack
 from mmd_tools.adapters.scene_metadata_adapter import SceneMetadataAdapter
 from mmd_tools.core import model_registry
 from mmd_tools.core.bone_authoring import (
+    BoneReference,
     BoneResetPlan,
     classify_bone_change,
     keep_bone_rest_and_tail,
@@ -28,6 +29,7 @@ from mmd_tools.core.bone_authoring import (
     replace_bone as replace_bone_spec,
     replace_bone_semantic as replace_bone_semantic_spec,
     unregister_bone,
+    validate_bone_references,
 )
 from mmd_tools.core.display_frame_metadata import (
     display_frames_error,
@@ -1086,6 +1088,34 @@ class ModelEditor:
 
         return self._execute(model_root, "replace_bone", target, bind)
 
+    def read_bone_for_edit(
+        self, model_root: str, index: int, binding: str
+    ) -> tuple[MmdBoneSpec, tuple[BoneReference, ...]]:
+        """Read one bone in full, with the names other bones are found by."""
+        try:
+            references = self._backend.read_bone_references(model_root)
+            return self._backend.read_bone_strict(model_root, binding, index, references), references
+        except Exception as exc:
+            raise ModelEditorError(
+                f"read_bone_for_edit failed for root {model_root!r}: {exc}"
+            ) from exc
+
+    def _update_bone_structure(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
+        """Write only one joint; its name, which other bones store, is unchanged."""
+        previous, references = self.read_bone_for_edit(model_root, bone.index, bone.maya_node)
+        try:
+            validate_bone_references(bone, {ref.index for ref in references})
+        except Exception as exc:
+            raise ModelEditorError(f"update_bone preflight failed: {exc}") from exc
+        return self._run_transaction(
+            model_root,
+            "update_bone",
+            (model_root, bone.maya_node),
+            lambda _: self._backend.begin_bone_structure(model_root, previous, bone, references),
+            lambda _: self._backend.apply_bone_structure(model_root),
+            lambda _result, _targets: self._backend.commit_bone_structure(model_root),
+        )
+
     def update_bone(self, model_root: str, bone: MmdBoneSpec) -> MmdBoneSpec:
         """Update one bone's settings and return it as stored.
 
@@ -1110,6 +1140,8 @@ class ModelEditor:
                 lambda: self._bones.apply_bone_value_patch(model_root, previous, bone, self._cmds),
                 self._metadata.commit_bone_value_patch,
             )
+        if previous.name == bone.name:
+            return self._update_bone_structure(model_root, bone)
         current = self._read_current(model_root, "update_bone")
         target = self._pure("update_bone", lambda: replace_bone_semantic_spec(current, bone))
         result = self._execute(model_root, "update_bone", target, lambda: target)

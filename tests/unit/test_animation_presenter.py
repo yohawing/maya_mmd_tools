@@ -1900,7 +1900,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         adapter._long_paths["neck_control"] = "|test_model|ControlRig|neck_control"
         view.body_picker.subtractive_selection = True
 
-        def preferred_control(node):
+        def preferred_control(node, lookup=None):
             return "neck_control" if node == "neck_jnt" else node
 
         with patch.object(
@@ -2187,7 +2187,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         row = _FakeMorphRow(("morphController.inputWeight[19]",))
         presenter._morph_rows = {"笑い": row}
         presenter._morph_instances = list(presenter._morph_rows.items())
-        presenter._joint_for_rig_control = lambda node: None
+        presenter._joint_for_rig_control = lambda node, lookup=None: None
 
         presenter._on_morph_row_activated("笑い")
 
@@ -2201,7 +2201,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         row = _FakeMorphRow(("morphController.inputWeight[19]",))
         presenter._morph_rows = {"笑い": row}
         presenter._morph_instances = list(presenter._morph_rows.items())
-        presenter._joint_for_rig_control = lambda node: None
+        presenter._joint_for_rig_control = lambda node, lookup=None: None
         adapter.alias_attr = lambda node, query=False: (
             ["Smile", "inputWeight[19]"] if node == "morphController" else []
         )
@@ -2232,7 +2232,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         )
         presenter._morph_rows = {"笑い": row}
         presenter._morph_instances = list(presenter._morph_rows.items())
-        presenter._joint_for_rig_control = lambda node: None
+        presenter._joint_for_rig_control = lambda node, lookup=None: None
 
         presenter._on_morph_row_activated("笑い")
 
@@ -2250,7 +2250,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         row.value = 0.625
         presenter._morph_rows = {"笑い": row}
         presenter._morph_instances = list(presenter._morph_rows.items())
-        presenter._joint_for_rig_control = lambda node: None
+        presenter._joint_for_rig_control = lambda node, lookup=None: None
         row.selected = True
         adapter.selected = ["blendShape1.weight[0]", "unrelated.weight[3]"]
 
@@ -2267,7 +2267,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         second = _FakeMorphRow(("blendShape1.weight[1]",))
         presenter._morph_rows = {"笑い": first, "怒り": second}
         presenter._morph_instances = list(presenter._morph_rows.items())
-        presenter._joint_for_rig_control = lambda node: None
+        presenter._joint_for_rig_control = lambda node, lookup=None: None
         adapter.selected = ["blendShape1.weight[0]"]
 
         presenter._sync_picker_to_actual_selection()
@@ -2283,7 +2283,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         second = _FakeMorphRow(("face.weight[1]",))
         presenter._morph_rows = {"笑い": first, "怒り": second}
         presenter._morph_instances = list(presenter._morph_rows.items())
-        presenter._joint_for_rig_control = lambda node: None
+        presenter._joint_for_rig_control = lambda node, lookup=None: None
 
         adapter.selected = list(first.plugs) + list(second.plugs)
         presenter._sync_picker_to_actual_selection()

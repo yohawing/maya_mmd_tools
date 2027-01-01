@@ -23,14 +23,22 @@ from mmd_tools.core.model_spec import (
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 
 
+@dataclass(frozen=True)
+class BoneReference:
+    """Names and scene identity used to resolve a bone reference."""
+
+    index: int
+    name: str
+    name_english: str
+    maya_node: str
+
+
 class BoneAuthoringError(ValueError):
     """Raised for any malformed or semantically invalid bone operation."""
 
 
 # Bone fields that may be changed without changing a Maya binding or any
-# reference/topology data.  Keep this allowlist explicit: a mixed edit must
-# retain the established full transaction rather than being guessed into the
-# narrow path.
+# reference/topology data.  Mixed edits require structural validation.
 BONE_VALUE_FIELDS = frozenset(
     {
         "name",
@@ -412,6 +420,11 @@ def replace_bone(spec: MmdModelSpec, bone: MmdBoneSpec) -> MmdModelSpec:
         raise BoneAuthoringError(str(exc)) from None
 
 
+def validate_bone_references(bone: MmdBoneSpec, indices: set[int]) -> None:
+    """Reject a bone that refers to itself or to an index not in ``indices``."""
+    _validate_bone_refs(bone, indices=indices, context=f"bone[{bone.index}]")
+
+
 def keep_bone_rest_and_tail(existing: MmdBoneSpec, bone: MmdBoneSpec) -> MmdBoneSpec:
     """Return ``bone`` with the rest position and tail of ``existing``."""
     connect = int(PmxBoneFlag.CONNECT_BONE)
@@ -657,8 +670,10 @@ def make_bone_reset_plan(
 
 __all__ = [
     "BoneAuthoringError",
+    "BoneReference",
     "BONE_VALUE_FIELDS",
     "BONE_VALUE_FLAG_MASK",
+    "validate_bone_references",
     "classify_bone_change",
     "keep_bone_rest_and_tail",
     "register_bone",

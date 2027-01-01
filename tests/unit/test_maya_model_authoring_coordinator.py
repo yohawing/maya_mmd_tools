@@ -15,6 +15,7 @@ from mmd_tools.model_editor import (
     ModelEditor,
     ModelEditorError,
 )
+from mmd_tools.core.bone_authoring import BoneReference
 from mmd_tools.core.model_spec import (
     MmdBoneSpec,
     MmdMaterialSpec,
@@ -166,6 +167,14 @@ class FakeBackend:
             raise RuntimeError("topology readback failed")
         assert result == self.topology_source
         self.active = False
+
+    def read_bone_references(self, root):
+        return tuple(
+            BoneReference(b.index, b.name, b.name_english, b.maya_node) for b in self.scene.bones
+        )
+
+    def read_bone_strict(self, root, binding, index, references):
+        return next(b for b in self.scene.bones if b.index == index and b.maya_node == binding)
 
     def begin_write(self, _root: str) -> None:
         if self.active:
@@ -1337,10 +1346,10 @@ def test_update_bone_preserves_rest_tail_and_does_not_xform() -> None:
     assert backend.events == ["begin:bone_value", "commit:bone_value"]
     assert backend.rollback_count == 0
 
-    # A reference edit takes the full route and keeps the same fields.
+    # A rename with a reference edit takes the full route and keeps the same fields.
     coordinator._metadata.read_spec = read_spec
-    reparented = coordinator.update_bone("|root", replace(replacement, parent_index=0))
-    assert reparented == replace(edited, parent_index=0)
+    reparented = coordinator.update_bone("|root", replace(replacement, name="renamed", parent_index=0))
+    assert reparented == replace(edited, name="renamed", parent_index=0)
     assert backend.rebase_count == 1
 
 

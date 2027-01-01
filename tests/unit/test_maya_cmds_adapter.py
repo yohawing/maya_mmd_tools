@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+from tests.common import maya_stub
 
 
 class TestMayaCmdsAdapter(unittest.TestCase):
@@ -86,6 +87,28 @@ class TestMayaCmdsAdapter(unittest.TestCase):
 
         self.cmds.attributeQuery.assert_called_once_with("translateX", node="pCube1", exists=True)
         self.assertIs(result, True)
+
+    @unittest.skipUnless(maya_stub._is_real_maya_present(), "requires real Maya")
+    def test_attribute_exists_matches_attribute_query_in_maya(self):
+        from maya import cmds
+
+        cmds.file(new=True, force=True)
+        node = cmds.group(empty=True, name="attribute_probe")
+        cmds.group(empty=True, name="twin", parent=node)
+        cmds.group(empty=True, name="twin", world=True)
+        cmds.addAttr(node, longName="mmdProbe", shortName="mpr", attributeType="long")
+        cmds.aliasAttr("probeAlias", f"{node}.translateX")
+        adapter = MayaCmdsAdapter()
+
+        for attr in ("mmdProbe", "mpr", "translateX", "probeAlias", "missing"):
+            with self.subTest(attr=attr):
+                self.assertEqual(
+                    adapter.attribute_exists(attr, node),
+                    cmds.attributeQuery(attr, node=node, exists=True),
+                )
+        for missing_or_ambiguous in ("no_such_node", "twin"):
+            with self.subTest(node=missing_or_ambiguous), self.assertRaises(TypeError):
+                adapter.attribute_exists("translateX", missing_or_ambiguous)
 
     def test_attribute_range_queries_optional_min_and_max(self):
         def attribute_query(_attr, node=None, **kwargs):

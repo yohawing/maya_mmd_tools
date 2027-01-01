@@ -7,6 +7,7 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -120,3 +121,57 @@ def test_selection_changed_callback_is_read_only_and_removed_on_teardown():
     presenter._sync_picker_to_actual_selection.assert_called_once_with()
     presenter._remove_selection_sync_jobs()
     assert jobs == {}
+
+
+def test_select_all_reads_metadata_once_for_multiple_joints():
+    cmds = MagicMock()
+    presenter = _presenter(model_root="|model", cmds=cmds)
+    joints = list(presenter._bone_name_to_joint.values())
+    presenter._all_model_joints = joints
+    controls = {"head": "head_ctrl", "thumb": "thumb_ctrl"}
+    metadata = {
+        "owner": "CONTROL_OWNED",
+        "controls": controls,
+        "bindings": {role: {"jointUuid": joint} for role, joint in zip(controls, joints)},
+    }
+    cmds.ls.side_effect = lambda node, **kwargs: [node]
+    presenter._selection_visibility_boundaries = lambda: ((), set())
+    presenter._resolve_selection_path = lambda node: node
+    presenter._write_selection = MagicMock()
+    presenter.maya_adapter.ls = MagicMock(return_value=list(controls.values()))
+    presenter._set_status = MagicMock()
+
+    with patch(
+        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        return_value=metadata,
+    ) as read, patch(
+        "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint",
+        side_effect=lambda cmds, binding: binding["jointUuid"],
+    ) as resolve:
+        presenter.on_select_all()
+
+    read.assert_called_once()
+    assert resolve.call_count == len(joints)
+    presenter._write_selection.assert_called_once_with(list(controls.values()), replace=True)
+    assert presenter.view.body_picker.selected_regions == ["head"]
+    assert presenter.view.finger_picker.selected_regions == ["left_thumb_0"]
+
+
+def test_ik_refresh_reuses_validated_metadata_until_json_changes():
+    presenter = _presenter(model_root="|model")
+    presenter._leg_ik = LegIkSwitches("MMD_OWNED", {}, {})
+    first = '{"controls":{"head":"a"}}'
+    second = '{"controls":{"thumb":"b"}}'
+    with patch(
+        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata_json",
+        side_effect=[first, first, second],
+    ) as raw, patch(
+        "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
+        side_effect=[{"controls": {"head": "a"}}, {"controls": {"thumb": "b"}}],
+    ) as read:
+        assert presenter._refresh_ik_authority() == {"head"}
+        assert presenter._refresh_ik_authority() == {"head"}
+        read.assert_called_once()
+        assert presenter._refresh_ik_authority() == {"thumb"}
+        assert read.call_count == 2
+        assert raw.call_count == 3

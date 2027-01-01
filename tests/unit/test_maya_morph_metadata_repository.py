@@ -74,3 +74,25 @@ def test_snapshot_reads_only_model_header_and_morph_repository() -> None:
     assert snapshot.spec.morphs[0].maya_node == "morph"
     assert snapshot.projection.binding_for_index(0).bindings[0].blend_shape_identity == "bs"
     assert snapshot.topology_inspection.valid is True
+
+
+def test_vertex_source_indices_are_shared_only_within_one_iteration() -> None:
+    cmds, _ = _snapshot_vertex_scene()
+    _morph(cmds, "second", "vertex", [], index=1)
+    _registry(cmds, morph_members=["morph", "second"])
+    cmds.connections[("controller.outputWeight[1]", None)] = ["bs.weight[4]"]
+    cmds.aliases["bs"].extend(["モーフ1", "weight[4]"])
+    cmds.attrs[("bs", "mmd_blendshape_morph_names_json")] = (
+        '{"3":{"name":"モーフ0","index":0},"4":{"name":"モーフ1","index":1}}'
+    )
+    for (node, attr), value in list(cmds.attrs.items()):
+        if "inputTargetGroup[3]" in node:
+            cmds.attrs[(node.replace("Group[3]", "Group[4]"), attr)] = value
+    repository = _repository(cmds)
+    reader = Mock(wraps=repository._read_vertex_source_indices)
+    repository._read_vertex_source_indices = reader
+    for count in (1, 2):
+        assert len(list(repository.iter_morph_metadata("|root"))) == 2
+        assert reader.call_count == count
+    repository.read_morph_value("|root", "morph", 0)
+    assert reader.call_count == 3

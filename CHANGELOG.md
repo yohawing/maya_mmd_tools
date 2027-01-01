@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Applying IK, grant, and external parent changes in the Bone tab is much faster and keeps the edited bone selected. Syncing bones is faster too.
 - MMD Control Rig setup is faster on models with many keys, with or without animation layers.
+- Select All, Mirror Pose, and picker selection in the Animator Toolset respond much faster on models that have an MMD Control Rig.
 - VMD export, range bakes between the Control Rig and MMD bones, and PMX import are faster. The exported and baked motion is unchanged.
 - Models and motions are now imported from Python with two plain functions, `mmd_tools.io.import_model()` and `import_vmd()`. Options are ordinary keyword arguments, their defaults no longer depend on the saved UI settings, and failures raise `MMDImportException`. They replace `ImportModelAction`, `ImportVmdAction` and their request and result classes.
 - Materials, bones and morphs can be edited from Python with `update_material()`, `update_bone()` and `update_morph()` of `mmd_tools.model_editor.ModelEditor`. The MMD Editor calls the same functions.
@@ -27,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Renaming a bone that IK, grants, or bone connections refer to no longer makes later Bone tab edits, bone sync, and PMX export fail. Models already in that state work again.
 - Restoring or deleting the MMD Control Rig from Python is refused while Time Editor clips drive the model, as in the Control Rig window. Before, it reported success and the motion stopped.
 - Resetting the whole pose in the Animator works on models imported with physics. Joints that physics moves are left out.
 - Vertex morphs work on models with several meshes made in Maya. Before, a morph sculpted on two of them could make the export fail, and one created from Python moved vertices on every mesh.
