@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Importing a VMD with the existing motion cleared returns every bone to its rest position. Before, some bones and Control Rig controls kept the pose of the frame you were on.
 - Importing a VMD that matches no bone or morph of the model is refused when the existing motion would be cleared, and that motion is kept. Before, only the old motion was removed.
 - Importing a VMD names the bones whose motion could not be read because their names are longer than the 15 bytes VMD stores.
+- VMD export warns when bones share the first 15 bytes of their names, because VMD stores them under one name.
+- VMD export explains that keys before frame 0 cannot be stored. Before, it stopped with only a bone name.
 
 ## [0.9.4] - 2026-12-30
 

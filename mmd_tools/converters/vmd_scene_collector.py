@@ -55,7 +55,7 @@ from mmd_tools.core.mmd_control_rig_motion import (
 from mmd_tools.core.morph_metadata_reader import blendshape_weight_indices, parse_blendshape_morph_names
 from mmd_tools.core.pmx_data.bone import PmxBoneFlag
 from mmd_tools.core.physics_controls import secondary_control_input_route
-from mmd_tools.core.utils import copy_diagnostics
+from mmd_tools.core.utils import copy_diagnostics, encodePMDString
 from mmd_tools.converters.morph_scene_metadata import iter_morph_network_metadata
 from mmd_tools.converters.bone_morph_runtime import resolve_owned_bone_morph_base_routes
 from mmd_tools.converters.vmd_camera_animation import (
@@ -5201,6 +5201,12 @@ class VmdSceneCollector:
                 kept.append(joint)
             else:
                 self._diagnostics.setdefault("omitted_unencodable_bones", []).append(name)
+        names_by_track = {}
+        for joint in kept:
+            names_by_track.setdefault(encodePMDString(names[joint], 15), set()).add(names[joint])
+        shared = sorted(name for group in names_by_track.values() if len(group) > 1 for name in group)
+        if shared:
+            self._diagnostics["bones_sharing_track_name"] = shared
         return kept
 
     def _mmd_bone_name(self, joint: str) -> str:

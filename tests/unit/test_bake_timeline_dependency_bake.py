@@ -82,6 +82,17 @@ class DependencyBakeWarningTests(unittest.TestCase):
         self.assertIn("右侧", report.issues[0].reason)
         self.assertEqual(report.issues[0].details["names"], ["??1", "右侧"])
 
+    def test_bones_sharing_a_track_name_require_warning_acknowledgement(self):
+        names = ["とても長いボーン名前一", "とても長いボーン名前二"]
+        report = _augment_dependency_bake_report(
+            ExportValidationReport("vmd", ()), {"diagnostics": {"bones_sharing_track_name": names}}
+        )
+
+        self.assertTrue(report.requires_warning_ack)
+        self.assertEqual(len(report.issues), 1)
+        for name in names:
+            self.assertIn(name, report.issues[0].reason)
+
     def test_omitted_same_name_morph_requires_warning_acknowledgement(self):
         report = _augment_dependency_bake_report(
             ExportValidationReport("vmd", ()),

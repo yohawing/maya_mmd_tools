@@ -39,6 +39,11 @@ def _validated_times(times, error):
     """Reject invalid event times before planning the grid or bisecting it."""
     values = [float(t) for t in times]
     if not all(0 <= t <= 4294967295 for t in values):
+        if values and min(values) < 0:
+            error = (
+                f"VMD cannot store frames before 0, but this motion starts at frame {min(values):g}."
+                " Move its keys to frame 0 or later, or set a frame range that starts at 0 or later."
+            )
         raise ValueError(error)
     return values
 

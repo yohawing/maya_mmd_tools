@@ -4200,6 +4200,17 @@ class TestVmdSceneCollector(unittest.TestCase):
             collector.diagnostics["omitted_unencodable_bones"], ["右侧", "??1", "??1"]
         )
 
+    def test_bones_that_share_their_first_fifteen_bytes_are_reported(self):
+        names = {"a": "センター", "b": "とても長いボーン名前二", "c": "とても長いボーン名前一"}
+        for joint, name in names.items():
+            self.cmds.node_types[joint] = "joint"
+            self.cmds.attrs[joint, ATTR_MMD_BONE_NAME] = name
+        collector = VmdSceneCollector()
+        self.assertEqual(collector._joints_with_vmd_names(list(names)), ["a", "b", "c"])
+        self.assertEqual(
+            collector.diagnostics["bones_sharing_track_name"], ["とても長いボーン名前一", "とても長いボーン名前二"]
+        )
+
     def test_ik_states_whose_names_vmd_cannot_hold_are_left_out(self):
         self._configure_static_morph(0.5)
         self.cmds.node_types["model_root"] = "transform"
