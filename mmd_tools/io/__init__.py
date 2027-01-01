@@ -12,6 +12,7 @@ _EXPORT_MODULES = {
     "ImportResult": ".mmd_importer",
     "import_model": ".mmd_importer",
     "import_vmd": ".mmd_importer",
+    "import_vpd": ".vpd_importer",
     "Exporter": ".exporter",
     "ExportRequest": ".exporter",
     "ExportResult": ".exporter",

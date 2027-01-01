@@ -9,6 +9,10 @@ from tests.common.maya_stub import install_headless_ui_stubs
 
 install_headless_ui_stubs()
 
+from mmd_tools.core.leg_ik import LegIkSwitches  # noqa: E402
+from mmd_tools.core.morph_weights import read_morph_infos, resolve_morph_weights  # noqa: E402
+from mmd_tools.core.pose import NoPoseTargetError, PoseTransform  # noqa: E402
+from mmd_tools.core.pose_authoring import resolve_model_pose_plugs  # noqa: E402
 from mmd_tools.ui.presenters.animation_presenter import AnimationPresenter  # noqa: E402
 
 
@@ -700,10 +704,12 @@ class TestAnimationPresenter(unittest.TestCase):
 
     def test_scene_change_drops_same_path_control_authority_on_metadata_failure(self):
         presenter, _, _, _ = self._make(model_root="test_model")
-        presenter._ik_authority_owner = "CONTROL_OWNED"
-        presenter._ik_authority_model_root = "test_model"
-        presenter._control_ik_nodes_by_side = {"left": "old_scene_left_ctrl"}
-        presenter._control_toe_ik_nodes_by_side = {"left": "old_scene_left_toe_ctrl"}
+        presenter._leg_ik = LegIkSwitches(
+            "CONTROL_OWNED",
+            {"left": "old_scene_left_ctrl.ikEnabled"},
+            {"left": "old_scene_left_toe_ctrl.ikEnabled"},
+        )
+        presenter._leg_ik_model_root = "test_model"
 
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
@@ -711,9 +717,7 @@ class TestAnimationPresenter(unittest.TestCase):
         ):
             presenter.refresh_for_scene_change()
 
-        self.assertEqual(presenter._ik_authority_owner, "UNKNOWN")
-        self.assertEqual(presenter._active_ik_nodes_by_side(), {})
-        self.assertEqual(presenter._active_toe_ik_nodes_by_side(), {})
+        self.assertEqual(presenter._leg_ik, LegIkSwitches("UNKNOWN", {}, {}))
 
     def test_undo_redo_jobs_read_back_visibility_and_are_removed(self):
         presenter, _, _, adapter = self._make(model_root="test_model")
@@ -1300,10 +1304,11 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
     def test_leg_ik_toggle_hides_only_that_sides_fk_regions(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-            "right": "right_leg_ik_solver",
-        }
+        presenter._leg_ik = LegIkSwitches(
+            "MMD_OWNED",
+            {"left": "left_leg_ik_solver.enabled", "right": "right_leg_ik_solver.enabled"},
+            {},
+        )
         adapter._attrs["left_leg_ik_solver", "enabled"] = False
         adapter._attrs["right_leg_ik_solver", "enabled"] = False
 
@@ -1332,10 +1337,11 @@ class TestBodyPickerPresenter(unittest.TestCase):
     def test_leg_ik_refresh_hides_and_restores_both_knee_regions_read_only(self):
         presenter, view, _, adapter = self._make_with_bones()
         adapter._set_attrs.clear()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-            "right": "right_leg_ik_solver",
-        }
+        presenter._leg_ik = LegIkSwitches(
+            "MMD_OWNED",
+            {"left": "left_leg_ik_solver.enabled", "right": "right_leg_ik_solver.enabled"},
+            {},
+        )
         adapter._attrs["left_leg_ik_solver", "enabled"] = True
         adapter._attrs["right_leg_ik_solver", "enabled"] = True
 
@@ -1370,10 +1376,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
 
     def test_control_owned_ik_picker_uses_control_ik_enabled_without_legacy_mutation(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {"left": "legacy_left_solver"}
-        presenter._toe_ik_nodes_by_side = {"left": "legacy_left_toe_solver"}
-        adapter._attrs["legacy_left_solver", "enabled"] = False
-        adapter._attrs["legacy_left_toe_solver", "enabled"] = False
+        adapter._cmds = MagicMock()
         adapter._attrs["left_foot_ctrl", "ikEnabled"] = True
         adapter._attrs["left_toe_ctrl", "ikEnabled"] = True
         metadata = {
@@ -1382,21 +1385,16 @@ class TestBodyPickerPresenter(unittest.TestCase):
                 "left_foot_ik": {"inputKind": "ik_controller"},
                 "left_toe_ik": {"inputKind": "ik_controller"},
             },
-        }
-        rig = SimpleNamespace(
-            owner="CONTROL_OWNED",
-            controls={
+            "controls": {
                 "left_foot_ik": "left_foot_ctrl",
                 "left_toe_ik": "left_toe_ctrl",
             },
-        )
+        }
+        adapter._cmds.ls.side_effect = lambda uuid, **_kwargs: [uuid]
 
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
             return_value=metadata,
-        ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
-            return_value=rig,
         ):
             adapter._set_attrs.clear()
             presenter._reload_for_model("test_model")
@@ -1419,65 +1417,42 @@ class TestBodyPickerPresenter(unittest.TestCase):
             )
             self.assertEqual(adapter._set_attrs, {})
 
-            view.body_picker.ik_enable_toggle_clicked.emit("left")
+            with patch(
+                "mmd_tools.ui.presenters.animation_presenter.set_leg_ik_enabled"
+            ) as switch:
+                view.body_picker.ik_enable_toggle_clicked.emit("left")
 
-        self.assertFalse(adapter._attrs["left_foot_ctrl", "ikEnabled"])
-        self.assertFalse(adapter._attrs["left_toe_ctrl", "ikEnabled"])
-        self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
-        self.assertFalse(adapter._attrs["legacy_left_toe_solver", "enabled"])
-
-    def test_keyed_leg_switch_updates_only_animated_channels(self):
-        presenter, _, _, adapter = self._make_with_bones()
-        presenter._ik_authority_owner = "CONTROL_OWNED"
-        cmds = adapter._cmds = MagicMock()
-        cmds.connectionInfo.side_effect = ["curve.output", ""]
-        cmds.nodeType.return_value = "animCurveTU"
-        adapter._attrs["foot", "ikEnabled"] = True
-        adapter._attrs["toe", "ikEnabled"] = True
-        with patch.object(presenter, "_active_ik_nodes_by_side", return_value={"left": "foot"}), \
-                patch.object(presenter, "_active_toe_ik_nodes_by_side", return_value={"left": "toe"}), \
-                patch.object(presenter, "_sync_ik_picker_state"):
-            presenter.on_ik_enable_toggle_clicked("left")
-        cmds.setKeyframe.assert_called_once_with("foot.ikEnabled", value=False, outTangentType="step")
-        cmds.setAttr.assert_called_once_with("toe.ikEnabled", False)
+        switch.assert_called_once_with("test_model", "left", False, cmds_module=adapter._cmds)
 
     def test_metadata_read_failure_disables_legacy_ik_writer(self):
         presenter, _view, _, adapter = self._make_with_bones()
-        adapter._attrs["legacy_left_solver", "enabled"] = False
-
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
             side_effect=RuntimeError("metadata unavailable"),
         ):
             presenter._reload_for_model("test_model")
-            presenter._ik_nodes_by_side = {"left": "legacy_left_solver"}
+            adapter._set_attrs.clear()
             presenter.on_ik_toggled("left", True)
 
-        self.assertEqual(presenter._ik_authority_owner, "UNKNOWN")
-        self.assertEqual(presenter._active_ik_nodes_by_side(), {})
-        self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
-        self.assertNotIn("legacy_left_solver.enabled", adapter._set_attrs)
+        self.assertEqual(presenter._leg_ik, LegIkSwitches("UNKNOWN", {}, {}))
+        self.assertEqual(adapter._set_attrs, {})
 
     def test_control_owned_authority_survives_later_metadata_read_failure(self):
         presenter, _view, _, adapter = self._make_with_bones()
         adapter._attrs["left_foot_ctrl", "ikEnabled"] = True
-        adapter._attrs["legacy_left_solver", "enabled"] = False
+        adapter._cmds = MagicMock()
         metadata = {
             "owner": "CONTROL_OWNED",
             "bindings": {
                 "left_foot_ik": {"inputKind": "ik_controller"},
             },
+            "controls": {"left_foot_ik": "left_foot_ctrl"},
         }
-        rig = SimpleNamespace(
-            controls={"left_foot_ik": "left_foot_ctrl"},
-        )
+        adapter._cmds.ls.side_effect = lambda uuid, **_kwargs: [uuid]
 
         with patch(
             "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
             return_value=metadata,
-        ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.inspect_mmd_control_rig",
-            return_value=rig,
         ):
             presenter._reload_for_model("test_model")
 
@@ -1488,28 +1463,29 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter._sync_ik_picker_state(force=True)
             presenter.on_ik_toggled("left", False)
 
-        self.assertEqual(presenter._ik_authority_owner, "CONTROL_OWNED")
+        self.assertEqual(presenter._leg_ik.owner, "CONTROL_OWNED")
         self.assertEqual(adapter._attrs["left_foot_ctrl", "ikEnabled"], False)
-        self.assertFalse(adapter._attrs["legacy_left_solver", "enabled"])
-        self.assertNotIn("legacy_left_solver.enabled", adapter._set_attrs)
 
     def test_ik_enable_toggle_switches_one_sides_solvers_without_hiding_thighs(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-            "right": "right_leg_ik_solver",
-        }
-        presenter._toe_ik_nodes_by_side = {
-            "left": "left_toe_ik_solver",
-            "right": "right_toe_ik_solver",
-        }
+        presenter._leg_ik = LegIkSwitches(
+            "MMD_OWNED",
+            {"left": "left_leg_ik_solver.enabled", "right": "right_leg_ik_solver.enabled"},
+            {"left": "left_toe_ik_solver.enabled", "right": "right_toe_ik_solver.enabled"},
+        )
         adapter._attrs["left_leg_ik_solver", "enabled"] = False
         adapter._attrs["right_leg_ik_solver", "enabled"] = False
         adapter._attrs["left_toe_ik_solver", "enabled"] = False
         adapter._attrs["right_toe_ik_solver", "enabled"] = False
 
-        with self._mmd_owned_metadata():
-            presenter._refresh_ik_authority()
+        def switch(_root, side, enabled, **_kwargs):
+            for plugs in (presenter._leg_ik.foot, presenter._leg_ik.toe):
+                adapter.set_attr(plugs[side], enabled)
+
+        switched = patch(
+            "mmd_tools.ui.presenters.animation_presenter.set_leg_ik_enabled", side_effect=switch
+        )
+        with self._mmd_owned_metadata(), switched:
             view.body_picker.ik_enable_toggle_clicked.emit("left")
 
         self.assertTrue(adapter._attrs["left_leg_ik_solver", "enabled"])
@@ -1530,7 +1506,7 @@ class TestBodyPickerPresenter(unittest.TestCase):
         )
         self.assertEqual(view.body_picker.region_dim_levels, {"ik_enable_right": 0.65})
 
-        with self._mmd_owned_metadata():
+        with self._mmd_owned_metadata(), switched:
             view.body_picker.ik_enable_toggle_clicked.emit("left")
 
         self.assertFalse(adapter._attrs["left_leg_ik_solver", "enabled"])
@@ -1546,33 +1522,18 @@ class TestBodyPickerPresenter(unittest.TestCase):
             {"ik_enable_left": 0.65, "ik_enable_right": 0.65},
         )
 
-    def test_ik_enable_toggle_rolls_back_when_one_solver_update_fails(self):
+    def test_ik_enable_toggle_reports_a_failed_switch(self):
         presenter, view, _, adapter = self._make_with_bones()
-        presenter._ik_nodes_by_side = {
-            "left": "left_leg_ik_solver",
-        }
-        presenter._toe_ik_nodes_by_side = {"left": "left_toe_ik_solver"}
+        presenter._leg_ik = LegIkSwitches("MMD_OWNED", {"left": "left_leg_ik_solver.enabled"}, {})
         adapter._attrs["left_leg_ik_solver", "enabled"] = False
-        adapter._attrs["left_toe_ik_solver", "enabled"] = False
-        set_attr = adapter.set_attr
 
-        def fail_toe_solver(attr_path, value):
-            if attr_path == "left_toe_ik_solver.enabled":
-                raise RuntimeError("toe solver is not settable")
-            set_attr(attr_path, value)
-
-        adapter.set_attr = fail_toe_solver
-
-        with self._mmd_owned_metadata():
-            presenter._refresh_ik_authority()
+        with self._mmd_owned_metadata(), patch(
+            "mmd_tools.ui.presenters.animation_presenter.set_leg_ik_enabled",
+            side_effect=RuntimeError("solver is not settable"),
+        ):
             view.body_picker.ik_enable_toggle_clicked.emit("left")
 
-        self.assertFalse(adapter._attrs["left_leg_ik_solver", "enabled"])
-        self.assertFalse(adapter._attrs["left_toe_ik_solver", "enabled"])
-        self.assertEqual(
-            view.body_picker.hidden_regions,
-            {"left_arm_ik", "right_arm_ik", "left_ik", "right_ik", "left_toe_ik", "right_toe_ik"},
-        )
+        self.assertIn("left_ik", view.body_picker.hidden_regions)
         self.assertIn("IK toggle failed", view.status_label.text())
 
     @staticmethod
@@ -1637,10 +1598,10 @@ class TestBodyPickerPresenter(unittest.TestCase):
             presenter.on_bake_clicked()
             bake.assert_called_with("test_model", ("left_arm", "right_arm"), to_ik=True, frame_range=(0, 685), cmds_module=cmds)
             self.assertIn("Frames baked 0-685", view.status_label.text())
-            with patch("mmd_tools.core.secondary_bone_controls.bake", return_value={"physics_enabled": False}) as physics:
+            with patch("mmd_tools.core.physics_controls.bake_physics_controls", return_value={"physics_enabled": False}) as physics:
                 options.return_value = BakeRequest("test_model", "physics", (), (12, 48), True)
                 presenter.on_bake_clicked()
-                physics.assert_called_once_with("test_model", 12, 48, cmds_module=cmds)
+                physics.assert_called_once_with("test_model", frame_range=(12, 48), cmds_module=cmds)
                 cmds.currentTime.assert_called_once_with(12, update=True)
                 self.assertIn("Frames baked 12-48", view.status_label.text())
                 physics.return_value["skipped_ik_bones"] = ["hairA", "hairB", "hairC", "hairD"]
@@ -2014,10 +1975,16 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         blend_shapes=None,
         model_root="test_model",
         morph_data=None,
+        controller=None,
     ):
         view = _FakeView()
         app_state = _FakeAppState(model_root=model_root)
         adapter = _FakeAdapter(blend_shapes=blend_shapes or {}, morph_data=morph_data)
+        if controller:
+            adapter._attrs[(model_root, "mmd_morph_controller")] = None
+            adapter.list_connections = lambda plug, **_kwargs: (
+                [controller] if plug.endswith(".mmd_morph_controller") else []
+            )
         with patch(self._POPULATE_PATH):
             presenter = AnimationPresenter(view, app_state, maya_adapter=adapter)
         adapter._set_attrs.clear()
@@ -2025,10 +1992,10 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         return presenter, view, app_state, adapter
 
     def test_collect_morph_infos(self):
-        presenter, _, _, _ = self._make_with_morphs(
+        _, _, _, adapter = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
         )
-        infos = presenter._collect_morph_infos("test_model")
+        infos, _plugs = resolve_morph_weights(adapter, "test_model", {})
         names = [m.name for m in infos]
         self.assertIn("笑い", names)
         self.assertIn("怒り", names)
@@ -2046,15 +2013,15 @@ class TestAnimationPresenterMorph(unittest.TestCase):
                 }
             }
         }
-        presenter, _, _, _ = self._make_with_morphs(
+        presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=blend_shapes,
             morph_data=morph_data,
         )
 
-        info = presenter._read_morph_metadata("test_model")[19]
+        info = read_morph_infos(adapter, "test_model")[19]
         self.assertEqual(info.name, "笑い")
         self.assertEqual(info.panel, 2)
-        self.assertEqual(presenter._morph_targets["笑い"], [("blendShape1", 0)])
+        self.assertEqual(presenter._morph_plugs["笑い"], ("blendShape1.weight[0]",))
 
     def test_new_vertex_morph_uses_blendshape_global_index_with_stale_root_metadata(self):
         blend_shapes = {
@@ -2068,12 +2035,11 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=blend_shapes,
             morph_data=[],
+            controller="morphController",
         )
-        presenter._morph_controller = "morphController"
 
         presenter._on_morph_weight_changed("新規", 0.625)
 
-        self.assertEqual(presenter._morph_indices["新規"], 19)
         self.assertEqual(adapter._set_attrs["morphController.inputWeight[19]"], 0.625)
         self.assertNotIn("blendShape1.weight[0]", adapter._set_attrs)
 
@@ -2081,12 +2047,12 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         presenter, _, _, _ = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
         )
-        self.assertEqual(presenter._morph_targets["笑い"], [("blendShape1", 0)])
-        self.assertEqual(presenter._morph_targets["怒り"], [("blendShape1", 1)])
+        self.assertEqual(presenter._morph_plugs["笑い"], ("blendShape1.weight[0]",))
+        self.assertEqual(presenter._morph_plugs["怒り"], ("blendShape1.weight[1]",))
 
     def test_collect_empty_blend_shapes(self):
-        presenter, _, _, _ = self._make_with_morphs(blend_shapes={})
-        infos = presenter._collect_morph_infos("test_model")
+        _, _, _, adapter = self._make_with_morphs(blend_shapes={})
+        infos, _plugs = resolve_morph_weights(adapter, "test_model", {})
         self.assertEqual(len(infos), 0)
 
     def test_legacy_network_morph_accepts_short_and_long_root_aliases(self):
@@ -2118,17 +2084,11 @@ class TestAnimationPresenterMorph(unittest.TestCase):
                 "|MMT_TestModel_root": "|MMT_TestModel_root",
             }
         )
-        morphs = []
 
-        presenter._collect_network_morph_targets(
-            "MMT_TestModel_root",
-            {},
-            morphs,
-            set(),
-        )
+        morphs, plugs = resolve_morph_weights(adapter, "MMT_TestModel_root", {})
 
         self.assertEqual([morph.name for morph in morphs], ["LegacyBone"])
-        self.assertEqual(presenter._network_morph_targets["LegacyBone"], ["legacyMorph.weight"])
+        self.assertEqual(plugs["LegacyBone"], ("legacyMorph.weight",))
 
     def test_legacy_network_morph_selection_is_model_scoped_for_non_vertex_types(self):
         presenter, _, _, adapter = self._make_with_morphs(model_root="modelA")
@@ -2166,15 +2126,15 @@ class TestAnimationPresenterMorph(unittest.TestCase):
             if node.endswith(".mmd_model_root")
             else original_connections(node, **kwargs)
         )
-        morphs = []
 
-        presenter._collect_network_morph_targets("modelA", {}, morphs, set())
+        morphs, plugs = resolve_morph_weights(adapter, "modelA", {})
+        presenter._morph_plugs = plugs
 
         self.assertEqual(
             {morph.name for morph in morphs},
             {name for _morph_type, name in model_a_nodes.values()},
         )
-        self.assertNotIn("OtherBone", presenter._network_morph_targets)
+        self.assertNotIn("OtherBone", plugs)
         for node, (_morph_type, name) in model_a_nodes.items():
             plug = f"{node}.weight"
             presenter._morph_rows = {name: _FakeMorphRow((plug,))}
@@ -2187,12 +2147,12 @@ class TestAnimationPresenterMorph(unittest.TestCase):
             blend_shapes=SAMPLE_BLEND_SHAPES,
         )
         presenter._morph_sliders["test"] = object()
-        presenter._morph_targets["test"] = "bs1"
+        presenter._morph_plugs["test"] = ("bs1.weight[0]",)
 
         presenter._clear_morph_tab()
 
         self.assertEqual(len(presenter._morph_sliders), 0)
-        self.assertEqual(len(presenter._morph_targets), 0)
+        self.assertEqual(len(presenter._morph_plugs), 0)
 
     def test_morph_slider_sets_weight(self):
         presenter, _, _, adapter = self._make_with_morphs(
@@ -2207,9 +2167,9 @@ class TestAnimationPresenterMorph(unittest.TestCase):
     def test_controller_plug_is_primary_authority_over_blendshape_fallback(self):
         presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
+            morph_data=[{"index": 19, "name_jp": "笑い", "name_en": "Smile", "panel": 2, "type": 1}],
+            controller="morphController",
         )
-        presenter._morph_controller = "morphController"
-        presenter._morph_indices["笑い"] = 19
 
         presenter._on_morph_weight_changed("笑い", 0.375)
 
@@ -2221,9 +2181,9 @@ class TestAnimationPresenterMorph(unittest.TestCase):
     def test_controller_morph_row_selects_only_authoritative_plug(self):
         presenter, _, _, adapter = self._make_with_morphs(
             blend_shapes=SAMPLE_BLEND_SHAPES,
+            morph_data=[{"index": 19, "name_jp": "笑い", "name_en": "Smile", "panel": 2, "type": 1}],
+            controller="morphController",
         )
-        presenter._morph_controller = "morphController"
-        presenter._morph_indices["笑い"] = 19
         row = _FakeMorphRow(("morphController.inputWeight[19]",))
         presenter._morph_rows = {"笑い": row}
         presenter._morph_instances = list(presenter._morph_rows.items())
@@ -2461,7 +2421,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
         )
         with patch(self._POPULATE_PATH):
             app_state.current_model_changed.emit("")
-        self.assertEqual(len(presenter._morph_targets), 0)
+        self.assertEqual(len(presenter._morph_plugs), 0)
         self.assertEqual(len(presenter._morph_rows), 0)
 
     def test_morph_tab_clear_removes_stale_row_selection(self):
@@ -2493,7 +2453,7 @@ class TestAnimationPresenterMorph(unittest.TestCase):
             },
         }
         presenter, _, _, adapter = self._make_with_morphs(blend_shapes=split_bs)
-        self.assertEqual(len(presenter._morph_targets["笑い"]), 2)
+        self.assertEqual(len(presenter._morph_plugs["笑い"]), 2)
 
         presenter._on_morph_slider_changed("笑い", 100, _FakeLabel("0"))
 
@@ -2761,57 +2721,41 @@ class TestToolsSection(unittest.TestCase):
             )
         return presenter, view, app_state, adapter
 
-    def test_copy_pose_stores_clipboard(self):
-        from mmd_tools.actions.pose_actions import CopyPoseResult, PoseTransform
+    def _click(self, presenter, tool, **outcome):
+        """Click one tool with its core function replaced."""
+        with patch(f"mmd_tools.ui.presenters.animation_presenter.{tool}_pose", **outcome) as action:
+            presenter._on_tool_clicked(tool)
+        return action.call_args.args
 
+    def test_copy_pose_stores_clipboard(self):
         presenter, view, _, adapter = self._make()
         adapter.selected = ["j1"]
         pose = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
-        with patch("mmd_tools.actions.pose_actions.CopyPoseAction.execute", return_value=CopyPoseResult(succeeded=True, pose=pose)) as execute:
-            presenter._on_tool_clicked("copy")
-        request = execute.call_args.args[0]
-        self.assertEqual(request.joints, ["j1"])
-        self.assertEqual(request.model_root, "test_model")
-        self.assertIsNotNone(presenter._pose_clipboard)
-        self.assertIn("j1", presenter._pose_clipboard)
+        self.assertEqual(self._click(presenter, "copy", return_value=pose), ("test_model", ["j1"]))
+        self.assertIs(presenter._pose_clipboard, pose)
         self.assertIn("Copied", view.status_label.text())
 
-    def test_copy_pose_no_selection(self):
+    def test_tools_report_when_nothing_can_be_posed(self):
+        for tool in ("copy", "reset"):
+            with self.subTest(tool=tool):
+                presenter, view, _, _ = self._make()
+                self._click(presenter, tool, side_effect=NoPoseTargetError())
+                self.assertIn("No joints", view.status_label.text())
         presenter, view, _, _ = self._make()
-        presenter._on_tool_clicked("copy")
+        presenter._on_tool_clicked("mirror")
         self.assertIn("No joints", view.status_label.text())
 
     def test_paste_pose_applies_clipboard(self):
-        from mmd_tools.actions.pose_actions import PastePoseResult, PoseTransform
-
         presenter, view, _, _ = self._make()
         presenter._pose_clipboard = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
-        with patch("mmd_tools.actions.pose_actions.PastePoseAction.execute", return_value=PastePoseResult(succeeded=True, applied_count=1)) as execute:
-            presenter._on_tool_clicked("paste")
-        request = execute.call_args.args[0]
-        self.assertIs(request.pose, presenter._pose_clipboard)
-        self.assertEqual(request.model_root, "test_model")
+        args = self._click(presenter, "paste", return_value=1)
+        self.assertEqual(args, ("test_model", presenter._pose_clipboard))
         self.assertIn("Pasted", view.status_label.text())
 
-    def test_copy_uses_owned_controller_selection(self):
-        from mmd_tools.actions.pose_actions import CopyPoseResult, PoseTransform
-
-        presenter, _, _, adapter = self._make()
-        adapter._cmds = object()
-        adapter.selected = ["control1"]
-        pose = {"control1": PoseTransform((0, 0, 0), (10, 0, 0))}
-        with patch.object(presenter, "_rest_pose_targets", return_value=(["control1"], {})):
-            with patch("mmd_tools.actions.pose_actions.CopyPoseAction.execute", return_value=CopyPoseResult(succeeded=True, pose=pose)) as execute:
-                presenter._on_tool_clicked("copy")
-        self.assertEqual(execute.call_args.args[0].joints, ["control1"])
-
     def test_failed_paste_does_not_display_success(self):
-        from mmd_tools.actions.pose_actions import PastePoseResult, PoseTransform
-
         presenter, view, _, _ = self._make()
         presenter._pose_clipboard = {"j1": PoseTransform((0, 0, 0), (0, 0, 0))}
-        with patch("mmd_tools.actions.pose_actions.PastePoseAction.execute", return_value=PastePoseResult(error=RuntimeError("layer is locked"))):
-            presenter._on_tool_clicked("paste")
+        self._click(presenter, "paste", side_effect=RuntimeError("layer is locked"))
         self.assertNotIn("Pasted", view.status_label.text())
         self.assertIn("layer is locked", view.status_label.text())
 
@@ -2820,92 +2764,23 @@ class TestToolsSection(unittest.TestCase):
         presenter._on_tool_clicked("paste")
         self.assertIn("No pose copied", view.status_label.text())
 
-    def test_reset_pose_applies_bind_translation_and_zeroes_rotation(self):
+    def test_reset_pose_uses_the_selection_or_the_whole_model(self):
         presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        adapter._attrs["j1", "mmd_vmd_bind_translate"] = "[1.0, 2.0, 3.0]"
-
-        presenter._on_tool_clicked("reset")
-
-        self.assertEqual(adapter._transforms["j1"], ([1.0, 2.0, 3.0], [0, 0, 0]))
+        self.assertEqual(self._click(presenter, "reset", return_value=2), ("test_model", None))
         self.assertIn("Reset Pose", view.status_label.text())
+        adapter.selected = ["j1"]
+        self.assertEqual(self._click(presenter, "reset", return_value=1), ("test_model", ["j1"]))
         self.assertTrue(view.picker_tabs.enabled)
         self.assertTrue(all(button.enabled for button in view.tool_buttons.values()))
 
     def test_body_picker_reset_uses_the_same_selection_only_action(self):
         presenter, view, _, adapter = self._make()
         adapter.selected = ["j2"]
-        adapter._attrs["j2", "mmd_vmd_bind_translate"] = "[4.0, 5.0, 6.0]"
-
-        view.body_picker.reset_pose_clicked.emit()
-
-        self.assertEqual(adapter._transforms["j2"], ([4.0, 5.0, 6.0], [0, 0, 0]))
-        self.assertTrue(view.picker_tabs.enabled)
-
-    def test_reset_pose_without_selection_resets_whole_model(self):
-        presenter, view, _, adapter = self._make()
-
-        presenter._on_tool_clicked("reset")
-
-        self.assertIn("Reset Pose", view.status_label.text())
-        self.assertEqual(adapter._transforms["j1"][1], [0, 0, 0])
-        self.assertEqual(adapter._transforms["j2"][1], [0, 0, 0])
-        self.assertEqual(adapter._undo_chunks, ["Reset Pose"])
-
-    def test_control_owned_reset_uses_control_zero_not_joint_bind_translation(self):
-        presenter, _, _, adapter = self._make()
-
-        class FakeCmds:
-            _paths = {
-                "test_model": "|test_model",
-                "control-uuid": "|controls|center_CTRL",
-                "center_joint": "|test_model|Skeleton|center_joint",
-            }
-
-            def ls(self, node=None, long=False, uuid=False, **_kwargs):
-                if uuid:
-                    return ["model-uuid"] if node == "test_model" else []
-                if long and node in self._paths:
-                    return [self._paths[node]]
-                if long and node in self._paths.values():
-                    return [node]
-                return [node] if node else []
-
-            @staticmethod
-            def listRelatives(*_args, **_kwargs):
-                return ["center_joint"]
-
-        adapter._cmds = FakeCmds()
-        adapter._attrs[
-            ("|test_model|Skeleton|center_joint", "mmd_vmd_bind_translate")
-        ] = "[8.0, 9.0, 10.0]"
-        metadata = {
-            "owner": "CONTROL_OWNED",
-            "controls": {"center": "control-uuid"},
-            "bindings": {"center": {"jointUuid": "joint-uuid"}},
-        }
-        with patch(
-            "mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata",
-            return_value=metadata,
-        ), patch(
-            "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint",
-            return_value="center_joint",
-        ), patch.object(
-            presenter,
-            "_selected_bind_translations",
-            side_effect=AssertionError("joint bind translation must not be read"),
-        ):
-            targets, rest_translations = presenter._rest_pose_targets()
-
-        self.assertEqual(targets, ["|controls|center_CTRL"])
-        self.assertEqual(
-            rest_translations,
-            {"|controls|center_CTRL": (0.0, 0.0, 0.0)},
-        )
+        with patch("mmd_tools.ui.presenters.animation_presenter.reset_pose", return_value=1) as reset:
+            view.body_picker.reset_pose_clicked.emit()
+        self.assertEqual(reset.call_args.args, ("test_model", ["j2"]))
 
     def test_mmd_owned_reset_resolves_bone_and_ik_role_authoring_routes(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             @staticmethod
             def ls(node=None, long=False, **_kwargs):
@@ -2956,7 +2831,7 @@ class TestToolsSection(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
-            routes = presenter._rest_pose_authored_plugs(
+            routes = resolve_model_pose_plugs(
                 "|model",
                 ["|model|center", "|model|knee"],
                 FakeCmds(),
@@ -2974,8 +2849,6 @@ class TestToolsSection(unittest.TestCase):
         )
 
     def test_solver_output_joint_routes_to_chain_bone_slot_input(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             @staticmethod
             def ls(node=None, long=False, **_kwargs):
@@ -3021,7 +2894,7 @@ class TestToolsSection(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
-            routes = presenter._rest_pose_authored_plugs(
+            routes = resolve_model_pose_plugs(
                 "|model",
                 targets,
                 FakeCmds(),
@@ -3042,8 +2915,6 @@ class TestToolsSection(unittest.TestCase):
         )
 
     def test_solver_output_prefers_bone_morph_role_over_inferred_input(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             @staticmethod
             def ls(node=None, long=False, **_kwargs):
@@ -3085,7 +2956,7 @@ class TestToolsSection(unittest.TestCase):
             "mmd_tools.core.mmd_control_rig_analyzer.analyze_mmd_control_rig",
             return_value=spec,
         ):
-            routes = presenter._rest_pose_authored_plugs(
+            routes = resolve_model_pose_plugs(
                 "|model",
                 ["|model|right_knee"],
                 FakeCmds(),
@@ -3097,8 +2968,6 @@ class TestToolsSection(unittest.TestCase):
         )
 
     def test_solver_output_route_ambiguity_and_missing_input_fail_closed(self):
-        presenter, _, _, _ = self._make()
-
         class FakeCmds:
             input_exists = True
             chain_json = '{"links":[{"bone_slot":8}]}'
@@ -3140,7 +3009,7 @@ class TestToolsSection(unittest.TestCase):
             return_value=spec,
         ):
             with self.assertRaisesRegex(RuntimeError, "route is ambiguous"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3149,7 +3018,7 @@ class TestToolsSection(unittest.TestCase):
             binding.incoming = (row,)
             cmds.input_exists = False
             with self.assertRaisesRegex(RuntimeError, "input is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3158,7 +3027,7 @@ class TestToolsSection(unittest.TestCase):
             cmds.input_exists = True
             cmds.chain_json = "{}"
             with self.assertRaisesRegex(RuntimeError, "chain metadata is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3166,7 +3035,7 @@ class TestToolsSection(unittest.TestCase):
 
             cmds.chain_json = '{"links":[{"bone_slot":"8"}]}'
             with self.assertRaisesRegex(RuntimeError, "chain metadata is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
@@ -3174,27 +3043,11 @@ class TestToolsSection(unittest.TestCase):
 
             cmds.chain_json = '{"links":[{"bone_slot":8},{"bone_slot":8}]}'
             with self.assertRaisesRegex(RuntimeError, "chain metadata is unavailable"):
-                presenter._rest_pose_authored_plugs(
+                resolve_model_pose_plugs(
                     "|model",
                     ["|model|right_ankle"],
                     cmds,
                 )
-
-    def test_reset_pose_has_no_shared_mode_state(self):
-        presenter, view, _, adapter = self._make()
-        self.assertFalse(hasattr(presenter, "rest_pose_manager"))
-        self.assertFalse(hasattr(presenter, "_rest_pose_transaction"))
-        self.assertTrue(view.picker_tabs.enabled)
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("reset")
-        self.assertTrue(view.picker_tabs.enabled)
-
-    def test_mirror_stub_shows_error(self):
-        presenter, view, _, adapter = self._make()
-        adapter.selected = ["j1"]
-        presenter._on_tool_clicked("mirror")
-        self.assertIn("Mirror", view.status_label.text())
-        self.assertIn("not yet implemented", view.status_label.text().lower())
 
     def test_clean_stub_shows_error(self):
         presenter, view, _, adapter = self._make()

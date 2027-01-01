@@ -165,7 +165,7 @@ def probe(config_path, phase):
                     'mmd_tools.services.settings_service.SettingsService', return_value=presenter.settings_service):
                 first = time_editor_clips._run(cmds, True)
             check('model_dialog_shown', shown == [True], shown)
-            check('menu_clip_added', isinstance(first, dict) and bool(first.get('clipId')))
+            check('menu_clip_added', bool(first and first.clip_id))
             check('menu_installed', cmds.menuItem('MMDTimeEditorMenu', exists=True))
             check('joint_selection_survives', bool(cmds.ls(selection=True)))
             check('time_editor_driven', is_time_editor_driven(root))
@@ -178,14 +178,14 @@ def probe(config_path, phase):
 
             mel.eval('TimeEditorWindow')
             second = add_clip(root, name='second', start=20)
-            check('second_clip_same_track', second['track'] == first['track'], [first['track'], second['track']])
+            check('second_clip_same_track', second.track == first.track, [first.track, second.track])
             compare('two_clips_first_pose', joints, baseline)
             compare('two_clips_second_pose', joints, baseline, offset=20)
 
             # clipId must be a keyword; a positional id is silently ignored by timeEditorClip.
-            cmds.timeEditorClip(edit=True, moveClip=10, clipId=second['clipId'])
+            cmds.timeEditorClip(edit=True, moveClip=10, clipId=second.clip_id)
             compare('moved_second_pose', joints, baseline, offset=30)
-            cmds.timeEditorClip(edit=True, removeClip=True, clipId=first['clipId'])
+            cmds.timeEditorClip(edit=True, removeClip=True, clipId=first.clip_id)
             check('first_clip_removed', len(cmds.ls(type='timeEditorClip') or []) == 1)
             compare('after_remove_second_pose', joints, baseline, offset=30)
 

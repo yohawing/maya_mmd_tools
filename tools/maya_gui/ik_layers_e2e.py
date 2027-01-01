@@ -37,7 +37,7 @@ def probe(config_path, phase):
     phase_output = output / phase
     sources = ["mmd_tools/" + path for path in (
         "converters/rig_converter.py", "core/native_layer_routes.py", "core/mmd_control_rig_analyzer.py",
-        "core/pose_authoring.py", "actions/pose_actions.py", "converters/vmd_ik_passthrough.py",
+        "core/pose_authoring.py", "core/pose.py", "converters/vmd_ik_passthrough.py",
         "converters/vmd_legacy_bone_routes.py", "converters/bone_morph_runtime.py", "converters/vmd_append_decomposition.py",
         "converters/vmd_import_state.py", "converters/vmd_converter.py",
     )]
@@ -142,20 +142,17 @@ def probe(config_path, phase):
                     row["manual_key_plug"] = manual_plug
 
                     if mode == "additive":
-                        from mmd_tools.actions.pose_actions import CopyPoseAction, CopyPoseRequest, PastePoseAction, PastePoseRequest
-                        from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
+                        from mmd_tools.core.pose import copy_pose, paste_pose
 
-                        adapter = MayaCmdsAdapter(cmds)
                         cmds.currentTime(1)
-                        copied = CopyPoseAction(adapter).execute(CopyPoseRequest([leg], model_root=root))
-                        check("layered_ik_copy", copied.succeeded, str(copied.error))
+                        copied = copy_pose(root, [leg])
+                        check("layered_ik_copy", len(copied) == 1)
                         cmds.currentTime(30)
                         before_paste = matrices(root)
                         paste_layer = cmds.animLayer("PoseInputLayer")
                         select_layer(paste_layer)
-                        pasted = PastePoseAction(adapter).execute(PastePoseRequest(copied.pose, model_root=root))
-                        check("layered_ik_paste", pasted.succeeded, str(pasted.error))
-                        authored = copied.pose[leg].authoring
+                        check("layered_ik_paste", paste_pose(root, copied) == 1)
+                        authored = next(iter(copied.values())).authoring
                         check("layered_ik_paste_inputs", max(abs(cmds.getAttr(plug) - value)
                               for plug, value in zip(authored.route.plugs, authored.values)) < 1e-5)
                         cmds.undo()

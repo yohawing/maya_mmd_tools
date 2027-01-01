@@ -427,7 +427,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
 
     def test_register_selected_joint_appends_and_selects_without_reload(self):
         coordinator = Mock()
-        coordinator.register_selected_joint.return_value = MmdBoneSpec(
+        coordinator.register_joint.return_value = MmdBoneSpec(
             "new_joint",
             name_english="new_joint",
             index=2,
@@ -442,7 +442,7 @@ class TestBonePresenterHeadless(unittest.TestCase):
             result = presenter.register_selected_joint()
 
         self.assertIsInstance(result, MmdBoneSpec)
-        coordinator.register_selected_joint.assert_called_once_with(
+        coordinator.register_joint.assert_called_once_with(
             TEST_MODEL, "|model|new_joint"
         )
         reload.assert_not_called()

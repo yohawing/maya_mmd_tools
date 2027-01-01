@@ -1,13 +1,14 @@
 import struct
+from typing import Tuple
 
 
 class VmdLightFrame:
-    """VMDファイルのライトフレームデータを保持するクラス。"""
+    """One light key of a VMD motion. ``position`` is the direction of the light."""
 
     def __init__(self):
-        self.frame_number = 0  # フレーム番号
-        self.color = (0.0, 0.0, 0.0)  # 色
-        self.position = (0.0, 0.0, 0.0)  # 位置
+        self.frame_number: int = 0  # フレーム番号
+        self.color: Tuple[float, float, float] = (0.0, 0.0, 0.0)  # 色
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)  # 位置
 
     @classmethod
     def size(cls):

@@ -587,6 +587,7 @@ def import_vmd(
     ``model_root`` is required for bone, morph or IK motion and ignored for camera/light-only files.
     ``pmx_bytes`` or ``pmx_path`` is the bake source; without one, the file the model was imported from is used.
     ``scene_fps`` (24, 30 or 60) sets the scene frame rate; frame numbers are kept.
+    ``bake_physics`` and the ``reduce_*`` options work only with ``bake_motion``.
 
     Raises:
         MMDImportException: The motion could not be imported.

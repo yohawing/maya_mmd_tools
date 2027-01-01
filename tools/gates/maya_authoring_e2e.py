@@ -605,7 +605,7 @@ def run_authoring_e2e(
         cmds_adapter.create_node("joint", name="e2eBone", parent=root),
     )
     bone_register_started = time.perf_counter()
-    registered = coordinator.register_selected_joint(root, joint)
+    registered = coordinator.register_joint(root, joint)
     bone_register_elapsed_ms = (time.perf_counter() - bone_register_started) * 1000.0
     if not isinstance(registered, MmdBoneSpec) or registered.maya_node != joint:
         raise MayaAuthoringE2EError("bone.register did not persist the new joint")

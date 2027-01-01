@@ -345,23 +345,16 @@ class TestDragDropImporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pose = Path(tmp) / "pose.vpd"
             pose.write_text("", encoding="utf-8")
-            parser = MagicMock(return_value="parsed_vpd")
-            pose_importer = MagicMock(return_value=True)
+            pose_importer = MagicMock(return_value=1)
 
             result = drag_drop_importer.import_dropped_files(
                 [str(pose)],
-                parser=parser,
-                pose_importer=pose_importer,
+                import_vpd=pose_importer,
                 settings_service=_FakeSettingsService(),
             )
 
         self.assertTrue(result)
-        parser.assert_called_once_with(str(pose))
-        pose_importer.assert_called_once_with(
-            "parsed_vpd",
-            str(pose),
-            {"target_model": "|selected_model", "create_keyframe": True},
-        )
+        pose_importer.assert_called_once_with(str(pose), "|selected_model")
 
     @patch.object(drag_drop_importer, "_display_info")
     def test_import_dropped_model_and_vpd_applies_pose_to_imported_model(self, _display_info):
@@ -372,24 +365,18 @@ class TestDragDropImporter(unittest.TestCase):
             model.write_text("", encoding="utf-8")
             pose.write_text("", encoding="utf-8")
             importer = MagicMock(return_value=_result("|new_model"))
-            parser = MagicMock(return_value="parsed_vpd")
-            pose_importer = MagicMock(return_value=True)
+            pose_importer = MagicMock(return_value=1)
 
             result = drag_drop_importer.import_dropped_files(
                 [str(pose), str(model)],
                 import_model=importer,
-                parser=parser,
-                pose_importer=pose_importer,
+                import_vpd=pose_importer,
                 settings_service=_FakeSettingsService(),
             )
 
         self.assertTrue(result)
         importer.assert_called_once()
-        pose_importer.assert_called_once_with(
-            "parsed_vpd",
-            str(pose),
-            {"target_model": "|new_model", "create_keyframe": True},
-        )
+        pose_importer.assert_called_once_with(str(pose), "|new_model")
 
     @patch.object(drag_drop_importer, "_selected_model_root", return_value=None)
     @patch.object(drag_drop_importer, "_display_warning")
@@ -403,18 +390,15 @@ class TestDragDropImporter(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             pose = Path(tmp) / "pose.vpd"
             pose.write_text("", encoding="utf-8")
-            parser = MagicMock(return_value="parsed_vpd")
-            pose_importer = MagicMock(return_value=True)
+            pose_importer = MagicMock(return_value=1)
 
             result = drag_drop_importer.import_dropped_files(
                 [str(pose)],
-                parser=parser,
-                pose_importer=pose_importer,
+                import_vpd=pose_importer,
                 settings_service=_FakeSettingsService(),
             )
 
         self.assertFalse(result)
-        parser.assert_not_called()
         pose_importer.assert_not_called()
         display_warning.assert_called_once()
         self.assertIn("before dropping VPD", display_warning.call_args.args[0])

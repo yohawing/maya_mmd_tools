@@ -6,7 +6,6 @@ failure.  Nodes are full DAG paths.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from dataclasses import asdict
 from functools import lru_cache
 import math
@@ -27,6 +26,7 @@ from mmd_tools.core.coordinate_transform import mmd_point_to_maya
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.maya_angle import maya_angle_to_radians, radians_to_maya_angle
 from mmd_tools.core.maya_identity import unique_long_name
+from mmd_tools.core.maya_undo import undo_chunk_or_revert
 from mmd_tools.core.model_spec import MmdPhysicsJointSpec, MmdRigidBodySpec
 from mmd_tools.core.model_registry import REGISTRY_CATEGORY_PHYSICS, list_model_registry_members
 from mmd_tools.core.physics_dag_descriptor import find_group, find_shapes, get_attr, get_vector
@@ -65,7 +65,7 @@ def update_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBodySp
     transform, shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
     body = parse_rigid_body_form(asdict(body))
     bone, bone_index = _require_bone(model_root, body.related_bone_node)
-    with _undo_chunk("MMD Physics Edit"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Edit"):
         cmds.setAttr(f"{shape}.nameJp", body.name, type="string")
         cmds.setAttr(f"{shape}.nameEn", body.name_english, type="string")
         cmds.setAttr(f"{shape}.shapeType", body.shape)
@@ -89,7 +89,7 @@ def update_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBodySp
 
 def create_rigid_body(model_root: str) -> MmdRigidBodySpec:
     """Create an unbound sphere at the origin and return it."""
-    with _undo_chunk("MMD Physics Create"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Create"):
         transform, shape, index = _create_item(model_root, _RIGID_BODY, "rb")
         cmds.setAttr(f"{shape}.nameJp", f"剛体{index}", type="string")
         cmds.setAttr(f"{shape}.nameEn", f"rigid_body_{index}", type="string")
@@ -107,7 +107,7 @@ def create_rigid_body(model_root: str) -> MmdRigidBodySpec:
 def duplicate_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBodySpec:
     """Copy the scene values of ``body`` to a new rigid body and return it."""
     _source, source_shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
-    with _undo_chunk("MMD Physics Duplicate"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Duplicate"):
         transform, shape, _index = _create_item(model_root, _RIGID_BODY, "rb")
         _copy_attributes(source_shape, shape, (
             "nameJp", "nameEn", "shapeType", "physicsMode", "mass",
@@ -131,13 +131,13 @@ def duplicate_rigid_body(model_root: str, body: MmdRigidBodySpec) -> MmdRigidBod
 def delete_rigid_body(model_root: str, body: MmdRigidBodySpec) -> None:
     """Delete a rigid body and detach the joints that used it."""
     transform, _shape = _require_item(model_root, body.maya_node, _RIGID_BODY, "related_bone_node")
-    with _undo_chunk("MMD Physics Delete"):
-        # Prevent disconnected joints from falling back to a stale PMX index.
+    with undo_chunk_or_revert(cmds, "MMD Physics Delete"):
+        # The index is cleared too, or a new rigid body with that index would take over the joint.
+        bodies = lru_cache(maxsize=None)(lambda: _rigid_bodies_by_index(model_root))
         for _joint, joint_shape in _find_items(model_root, _JOINT):
             for attr in ("rigidBodyA", "rigidBodyB"):
-                if cmds.isConnected(f"{transform}.message", f"{joint_shape}.{attr}"):
-                    cmds.setAttr(f"{joint_shape}.{attr}Index", -1)
-                    cmds.disconnectAttr(f"{transform}.message", f"{joint_shape}.{attr}")
+                if _read_binding(joint_shape, attr, bodies) == transform:
+                    _set_binding(joint_shape, attr, f"{attr}Index", "", -1)
         cmds.delete(transform)
         invalidate_physics_cache(model_root)
 
@@ -169,7 +169,7 @@ def update_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> MmdPhys
         raise PhysicsFormValidationError("joint_type", "physics_validation_joint_type_live_unsupported")
     body_a, index_a = _require_rigid_body(model_root, joint.rigid_body_a_node, "rigid_body_a_node")
     body_b, index_b = _require_rigid_body(model_root, joint.rigid_body_b_node, "rigid_body_b_node")
-    with _undo_chunk("MMD Physics Edit"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Edit"):
         cmds.setAttr(f"{shape}.nameJp", joint.name, type="string")
         cmds.setAttr(f"{shape}.nameEn", joint.name_english, type="string")
         cmds.setAttr(f"{shape}.jointType", joint.joint_type)
@@ -190,7 +190,7 @@ def update_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> MmdPhys
 
 def create_physics_joint(model_root: str) -> MmdPhysicsJointSpec:
     """Create an unattached physics joint at the origin and return it."""
-    with _undo_chunk("MMD Physics Create"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Create"):
         transform, shape, index = _create_item(model_root, _JOINT, "joint")
         cmds.setAttr(f"{shape}.nameJp", f"ジョイント{index}", type="string")
         cmds.setAttr(f"{shape}.nameEn", f"joint_{index}", type="string")
@@ -202,7 +202,7 @@ def create_physics_joint(model_root: str) -> MmdPhysicsJointSpec:
 def duplicate_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> MmdPhysicsJointSpec:
     """Copy the scene values of ``joint`` to a new physics joint and return it."""
     _source, source_shape = _require_item(model_root, joint.maya_node, _JOINT, "rigid_body_a_node")
-    with _undo_chunk("MMD Physics Duplicate"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Duplicate"):
         transform, shape, _index = _create_item(model_root, _JOINT, "joint")
         vectors = (
             "position", "rotation",
@@ -227,7 +227,7 @@ def duplicate_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> MmdP
 def delete_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> None:
     """Delete a physics joint."""
     transform, _shape = _require_item(model_root, joint.maya_node, _JOINT, "rigid_body_a_node")
-    with _undo_chunk("MMD Physics Delete"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Delete"):
         cmds.delete(transform)
         invalidate_physics_cache(model_root)
 
@@ -235,8 +235,14 @@ def delete_physics_joint(model_root: str, joint: MmdPhysicsJointSpec) -> None:
 # -- Physics world and solvers --
 
 
+def is_physics_enabled(model_root: str) -> bool:
+    """Return whether the model's physics world is on, or ``False`` when it has none."""
+    world = find_physics_world_shape(model_root)
+    return bool(world and cmds.getAttr(f"{world}.enable"))
+
+
 def set_physics_enabled(model_root: str, enabled: bool) -> None:
-    """Turn the model's physics world on or off.
+    """Turn the model's physics world on or off, along with the other models that share it.
 
     Raises ``ValueError`` when the model has no physics world or solver, and
     ``RuntimeError`` when a solver cannot solve; the previous state is restored.
@@ -245,7 +251,7 @@ def set_physics_enabled(model_root: str, enabled: bool) -> None:
     solvers = world_solvers(model_root, world)
     if not solvers:
         raise ValueError(f"No physics world for the model: {model_root}")
-    with _undo_chunk("MMD Physics Enable"):
+    with undo_chunk_or_revert(cmds, "MMD Physics Enable"):
         repair_world_settings_version_connections(
             world, solvers_requiring_world_settings_version_repair(model_root, world)
         )
@@ -381,15 +387,6 @@ def connected_node(shape: str, attr: str) -> str:
         # on old or partially generated physics nodes mean "unbound".
         return ""
     return connections[0] if connections else ""
-
-
-@contextmanager
-def _undo_chunk(name):
-    cmds.undoInfo(openChunk=True, chunkName=name)
-    try:
-        yield
-    finally:
-        cmds.undoInfo(closeChunk=True)
 
 
 def _find_item_group(model_root, kind):

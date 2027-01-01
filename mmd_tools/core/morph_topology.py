@@ -19,7 +19,7 @@ _EMPTY_TOPOLOGY = MappingProxyType({})
 
 @dataclass(frozen=True)
 class MorphTopologyDiagnostic:
-    """One stable topology diagnostic suitable for UI and validation."""
+    """One difference: a fixed code and its details."""
 
     code: str
     detail: str
@@ -27,18 +27,22 @@ class MorphTopologyDiagnostic:
 
 @dataclass(frozen=True)
 class MorphTopologyInspection:
-    """Comparison of authoritative offsets and the derived controller cache."""
+    """Whether group and flip morphs follow their offsets. ``diagnostics`` lists the differences."""
 
+    # ``expected`` comes from the authoritative offsets, ``stored`` from the
+    # derived controller cache.
     expected: Mapping[str, Tuple[Tuple[int, float], ...]]
     stored: Mapping[str, Tuple[Tuple[int, float], ...]]
     diagnostics: Tuple[MorphTopologyDiagnostic, ...]
 
     @property
     def valid(self) -> bool:
+        """Whether there is no difference."""
         return not self.diagnostics
 
     @property
     def repairable(self) -> bool:
+        """Whether ``repair_morph_topology`` can fix every difference."""
         return bool(self.diagnostics) and all(
             item.code in {"version", "malformed", "stale"}
             for item in self.diagnostics

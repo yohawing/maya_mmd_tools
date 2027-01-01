@@ -1,18 +1,19 @@
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, Tuple
 
 
 class PmxIKLink:
-    """
-    PMXファイルのIKリンクデータを保持するクラス。
+    """One bone that an IK bone of a PMX model rotates.
+
+    The limits are radians and apply when ``angle_limit`` is 1.
     """
 
     def __init__(self, bone_index_size: int):
         self.bone_index_size = bone_index_size
-        self.ik_bone_index = -1
-        self.angle_limit = 0
-        self.limit_min = (0.0, 0.0, 0.0)
-        self.limit_max = (0.0, 0.0, 0.0)
+        self.ik_bone_index: int = -1
+        self.angle_limit: int = 0
+        self.limit_min: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.limit_max: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 
     def parse(self, f: BinaryIO) -> None:
         """

@@ -15,26 +15,24 @@ def is_pmx_21_or_later(version: float) -> bool:
 
 
 class PmxHeader:
-    """
-    PMXファイルのヘッダ情報を保持するクラス。
-    """
+    """The name, comment and format version of a PMX model."""
 
     def __init__(self):
         self.magic = b""
-        self.version = 0.0
+        self.version: float = 0.0
         self.header_size = 0
         self.encoding = PmxEncoding.UTF16LE
-        self.additional_uv = 0
+        self.additional_uv: int = 0
         self.vertex_index_size = 0
         self.texture_index_size = 0
         self.material_index_size = 0
         self.bone_index_size = 0
         self.morph_index_size = 0
         self.rigid_body_index_size = 0
-        self.model_name = ""
-        self.model_name_english = ""
-        self.comment = ""
-        self.comment_english = ""
+        self.model_name: str = ""
+        self.model_name_english: str = ""
+        self.comment: str = ""
+        self.comment_english: str = ""
 
     def parse(self, f):
         """

@@ -13,7 +13,7 @@ from mmd_tools.core import mmd_control_rig_leg_bake as leg
 from mmd_tools.core import mmd_control_rig_motion as motion
 from mmd_tools.core import mmd_control_rig_range as rig_range
 from mmd_tools.core import mmd_time_editor
-from mmd_tools.core import secondary_bone_controls as secondary
+from mmd_tools.core import physics_controls as secondary
 from mmd_tools.ui.translations import UITranslator
 
 ROOT = "|model"
@@ -76,7 +76,7 @@ class TestControlRigRefusalMessages(TestCase):
                 builder, "inspect_mmd_control_rig", return_value=rig
             ):
                 with self.assertRaises(ValueError) as caught:
-                    secondary.build(ROOT, self.cmds)
+                    secondary.build_physics_controls(ROOT, cmds_module=self.cmds)
                 self.assert_refusal(caught, ValueError, english, code, word)
 
     def test_secondary_bake(self):
@@ -87,7 +87,7 @@ class TestControlRigRefusalMessages(TestCase):
             self.cmds.getAttr.return_value = enabled
             with self.subTest(code=code), patch.object(secondary, "_read", return_value={"world": "world"}):
                 with self.assertRaises(ValueError) as caught:
-                    secondary.bake(ROOT, 2, end, self.cmds)
+                    secondary.bake_physics_controls(ROOT, frame_range=(2, end), cmds_module=self.cmds)
                 self.assert_refusal(caught, ValueError, english, code, word)
 
     def test_twist_route_does_not_suggest_removing_layers(self):

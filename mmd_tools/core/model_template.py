@@ -214,14 +214,14 @@ class MmdModelTemplate:
 
 @dataclass(frozen=True)
 class ModelTemplateOption:
-    """Curated selector entry exposed to UI composition code."""
+    """A bundled model template."""
 
     template_id: str
     label: str
 
 
 def list_model_templates() -> tuple[ModelTemplateOption, ...]:
-    """Return the immutable list of packaged template identifiers and labels."""
+    """Return the bundled templates that ``ModelEditor.create_model`` accepts."""
     return tuple(
         ModelTemplateOption(template_id=template_id, label=load_model_template(template_id).label)
         for template_id in _TEMPLATE_RESOURCE_PATHS

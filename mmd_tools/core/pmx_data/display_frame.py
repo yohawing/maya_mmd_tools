@@ -1,23 +1,25 @@
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, Dict, List
 
 from mmd_tools.core import utils
 
 
 class PmxDisplayFrame:
-    """
-    PMXファイルの表示枠データを保持するクラス。
+    """One display frame of a PMX model.
+
+    Each element is a dictionary with ``type``, 0 for a bone or 1 for a morph, and ``index``.
+    ``special_flag`` is 1 for the two frames every model needs: ``Root`` and the facial frame, ``Exp`` in English.
     """
 
-    def __init__(self, bone_index_size: int, morph_index_size: int, encoding_flag: int = 1):
+    def __init__(self, bone_index_size: int = 4, morph_index_size: int = 4, encoding_flag: int = 1):
         self.bone_index_size = bone_index_size
         self.morph_index_size = morph_index_size
         self.encoding_flag = encoding_flag  # 0=UTF-16LE, 1=UTF-8
         self.encoding = utils.get_pmx_encoding_string(encoding_flag)  # "utf-16-le" or "utf-8"
-        self.name = ""
-        self.name_english = ""
-        self.special_flag = 0
-        self.elements = []
+        self.name: str = ""
+        self.name_english: str = ""
+        self.special_flag: int = 0
+        self.elements: List[Dict[str, int]] = []
 
     def parse(self, f: BinaryIO) -> None:
         """

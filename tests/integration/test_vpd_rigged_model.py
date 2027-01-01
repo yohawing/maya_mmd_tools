@@ -5,9 +5,10 @@ from pathlib import Path
 from maya import cmds
 
 from mmd_tools.converters.vpd_scene_collector import VpdSceneCollector
-from mmd_tools.core.mmd_parser import parse_mmd_file
+from mmd_tools.core.exceptions import MMDImportException
+from mmd_tools.core.mmd_control_rig_motion import restore_mmd_control_rig, setup_mmd_control_rig
 from mmd_tools.io.mmd_importer import import_mmd_file
-from mmd_tools.io.vpd_importer import import_vpd_file
+from mmd_tools.io.vpd_importer import import_vpd
 from tests.common.maya_test_base import MayaTestBase
 
 MODEL = str(Path(__file__).resolve().parents[1] / "data" / "yw_test_model.pmx")
@@ -29,7 +30,7 @@ class TestVpdRiggedModel(MayaTestBase):
         plugs = [f"{self.joints[name]}.rotate{axis}" for axis in ("", "X")]
         return cmds.nodeType(cmds.listConnections(plugs, source=True, destination=False)[0])
 
-    def _drop(self, pose):
+    def _drop(self, pose, **options):
         lines = ["Vocaloid Pose Data file", "", "model.osm;", f"{len(pose)};", ""]
         for index, (name, (position, rotation)) in enumerate(pose.items()):
             lines += [
@@ -41,7 +42,7 @@ class TestVpdRiggedModel(MayaTestBase):
             ]
         path = Path(self.get_temp_filename("pose.vpd"))
         path.write_bytes("\r\n".join(lines).encode("cp932"))
-        self.assertTrue(import_vpd_file(parse_mmd_file(str(path)), str(path), {"target_model": self.root}))
+        self.assertEqual(import_vpd(str(path), self.root, **options), len(pose))
 
     def _exported(self):
         payload = VpdSceneCollector().collect({"target_model": self.root})
@@ -81,3 +82,23 @@ class TestVpdRiggedModel(MayaTestBase):
         self.assertGreater(abs(cmds.getAttr(f"{self.joints['左ひざD']}.rotateX")), 5.0)
         _position, rotation = self._exported()["左ひざD"]
         self.assertAlmostEqual(abs(rotation[3]), 1.0, delta=1e-5)
+
+    def test_pose_without_keys_is_one_undo_step(self):
+        before = self._exported()
+        pose = {"センター": ((1.0, -2.0, 0.5), (0.0, 0.0, 0.0, 1.0)),
+                "左足": ((0.0, 0.0, 0.0), (0.0, 0.258819, 0.0, 0.965926))}
+        cmds.undoInfo(state=True)
+        self._drop(pose, create_keyframe=False)
+        self._assert_pose(pose)
+        self.assertFalse(cmds.ls(type=("animCurve", "animLayer")))
+        cmds.undo()
+        self.assertEqual(self._exported(), before)
+
+    def test_pose_is_refused_while_a_control_rig_drives_the_model(self):
+        setup_mmd_control_rig(self.root)
+        before = set(cmds.ls())
+        with self.assertRaisesRegex(MMDImportException, "Control Rig"):
+            self._drop({"首": ((0.0, 0.0, 0.0), (0.0, 0.258819, 0.0, 0.965926))})
+        self.assertEqual(set(cmds.ls()), before)
+        restore_mmd_control_rig(self.root)
+        self._drop({"首": ((0.0, 0.0, 0.0), (0.0, 0.258819, 0.0, 0.965926))})

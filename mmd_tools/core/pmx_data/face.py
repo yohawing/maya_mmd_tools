@@ -1,15 +1,14 @@
 import struct
+from typing import Tuple
 
 
 class PmxFace:
-    """
-    PMXファイルの面データを保持するクラス。
-    """
+    """One triangle of a PMX model, as three vertex indices."""
 
     def __init__(self, vertex_index_size=2):
         # デフォルト値を設定（vertex_index_size=2 (unsigned short)）
         self.vertex_index_size = vertex_index_size
-        self.indices = (0, 0, 0)
+        self.indices: Tuple[int, int, int] = (0, 0, 0)
 
     def parse(self, f):
         """

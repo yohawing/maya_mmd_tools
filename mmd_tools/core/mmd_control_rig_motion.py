@@ -33,9 +33,11 @@ from mmd_tools.core.mmd_control_rig_builder import (
     CONTROL_RIG_EDIT,
     CONTROL_RIG_MMD_OWNED,
     MmdControlRigBuildError,
+    MmdControlRigBuildResult,
     _canonical_node,
     _restore_raw_metadata,
     _undo_chunk,
+    build_mmd_control_rig,
     inspect_mmd_control_rig,
     read_mmd_control_rig_metadata,
     remove_mmd_control_rig,
@@ -726,6 +728,31 @@ def _ik_visibility_control_groups(
     return visible, hidden
 
 
+def setup_mmd_control_rig(model_root: str, *, cmds_module=None) -> MmdControlRigBuildResult:
+    """Create the MMD Control Rig if there is none, and let it drive the model.
+
+    Raises:
+        ValueError: HumanIK is driving the model.
+        MmdControlRigBuildError: The model cannot have a Control Rig.
+    """
+    from .humanik_retarget import describe_humanik_import_lock
+
+    cmds = cmds_module or maya_cmds()
+    if describe_humanik_import_lock(model_root).blocked:
+        raise rig_refusal(ValueError(
+            "HumanIK is driving this model. Restore the MMD rig in the HumanIK window first"
+        ), "rig_humanik")
+    with _undo_chunk(cmds, "Setup MMD Control Rig"):
+        rig = build_mmd_control_rig(model_root, cmds_module=cmds)
+        try:
+            activate_mmd_control_rig(model_root, cmds_module=cmds)
+        except Exception:
+            if rig.created:
+                remove_mmd_control_rig(model_root, cmds_module=cmds)
+            raise
+    return inspect_mmd_control_rig(model_root, cmds_module=cmds)
+
+
 def activate_mmd_control_rig(model_root: str, *, cmds_module=None) -> Dict[str, Any]:
     """Connect the Control Rig so that it drives the model."""
     cmds = cmds_module or maya_cmds()
@@ -1277,10 +1304,29 @@ def restore_mmd_control_rig_attached(model_root: str, *, cmds_module=None) -> Di
     return metadata
 
 
+def restore_mmd_control_rig(model_root: str, *, cmds_module=None) -> None:
+    """Reconnect the model's own controls and keep the Control Rig in the scene.
+
+    Bake first to keep edits made on the rig. `setup_mmd_control_rig` connects the rig again.
+
+    Raises:
+        ValueError: Time Editor clips drive the model.
+        MmdControlRigBuildError: There is no Control Rig, or it cannot be restored.
+    """
+    from .mmd_time_editor import require_direct_rig_edit
+
+    require_direct_rig_edit(model_root)
+    restore_mmd_control_rig_attached(model_root, cmds_module=cmds_module)
+
+
 def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> bool:
     """Reconnect the model's own controls and delete the Control Rig.
 
     Bake first to keep edits made on the rig. Return False when there is no rig.
+
+    Raises:
+        ValueError: Time Editor clips drive the model.
+        MmdControlRigBuildError: The Control Rig is damaged or cannot be restored.
     """
     # The topology is validated before changing ownership so a malformed or
     # user-modified rig fails closed without partially restoring the scene.
@@ -1288,17 +1334,19 @@ def restore_and_remove_mmd_control_rig(model_root: str, *, cmds_module=None) -> 
     # reinstates the exact MMD-side connections and channel values before the
     # controls are removed. Physics controls sit on top of the rig, so they are
     # removed first and hand their keys back to the MMD inputs.
-    from . import secondary_bone_controls
+    from . import physics_controls
+    from .mmd_time_editor import require_direct_rig_edit
 
     cmds = cmds_module or maya_cmds()
     metadata = read_mmd_control_rig_metadata(model_root, cmds_module=cmds)
     if metadata is None:
         return False
+    require_direct_rig_edit(model_root)
     inspect_mmd_control_rig(model_root, cmds_module=cmds)
     if metadata["state"] == CONTROL_RIG_EDIT:
         validate_active_arms(cmds, metadata)
     with _undo_chunk(cmds, "Restore and Remove MMD Control Rig"):
-        secondary_bone_controls.remove(model_root, cmds)
+        physics_controls.remove_physics_controls(model_root, cmds_module=cmds)
         restore_mmd_control_rig_attached(model_root, cmds_module=cmds)
         return remove_mmd_control_rig(model_root, cmds_module=cmds)
 

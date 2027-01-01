@@ -1,6 +1,6 @@
 import enum
 import struct
-from typing import BinaryIO
+from typing import BinaryIO, List, Tuple
 
 from mmd_tools.core import utils
 from mmd_tools.core.pmx_data.header import PmxEncoding
@@ -32,8 +32,9 @@ class PmxBoneFlag(enum.IntFlag):
 
 
 class PmxBone:
-    """
-    PMXファイルのボーンデータを保持するクラス。
+    """One bone of a PMX model.
+
+    ``bone_flag`` holds the PMX flag bits, which decide which of the other fields apply. An index of -1 means no bone.
     """
 
     def __init__(self, bone_index_size: int = 2, encoding: PmxEncoding = PmxEncoding.UTF16LE):
@@ -45,26 +46,26 @@ class PmxBone:
         """
         self.bone_index_size = bone_index_size
         self.encoding = encoding
-        self.name = ""
-        self.name_english = ""
-        self.position = (0.0, 0.0, 0.0)
-        self.parent_bone_index = -1
-        self.transform_layer = 0
-        self.bone_flag = 0
+        self.name: str = ""
+        self.name_english: str = ""
+        self.position: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.parent_bone_index: int = -1
+        self.transform_layer: int = 0
+        self.bone_flag: int = 0
 
         # Flag-dependent data
-        self.connect_bone_index = -1
-        self.connect_position_offset = (0.0, 0.0, 0.0)
-        self.grant_parent_bone_index = -1
-        self.grant_rate = 0.0
-        self.axis_direction = (0.0, 0.0, 0.0)
-        self.x_axis_direction = (1.0, 0.0, 0.0)
-        self.z_axis_direction = (0.0, 0.0, 1.0)
-        self.key_value = 0
-        self.ik_target_bone_index = -1
-        self.ik_loop_count = 0
-        self.ik_limit_angle = 0.0
-        self.ik_links = []
+        self.connect_bone_index: int = -1
+        self.connect_position_offset: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.grant_parent_bone_index: int = -1
+        self.grant_rate: float = 0.0
+        self.axis_direction: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+        self.x_axis_direction: Tuple[float, float, float] = (1.0, 0.0, 0.0)
+        self.z_axis_direction: Tuple[float, float, float] = (0.0, 0.0, 1.0)
+        self.key_value: int = 0
+        self.ik_target_bone_index: int = -1
+        self.ik_loop_count: int = 0
+        self.ik_limit_angle: float = 0.0
+        self.ik_links: List[PmxIKLink] = []
 
     def parse(self, f: BinaryIO) -> None:
         """

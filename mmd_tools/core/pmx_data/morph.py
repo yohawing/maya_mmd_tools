@@ -1,6 +1,6 @@
 import enum
 import struct
-from typing import BinaryIO
+from typing import Any, BinaryIO, Dict, List
 
 from mmd_tools.core import utils
 from mmd_tools.core.pmx_data.header import PmxEncoding
@@ -21,8 +21,10 @@ class PmxMorphType(enum.IntEnum):
 
 
 class PmxMorph:
-    """
-    PMXファイルのモーフデータを保持するクラス。
+    """One morph of a PMX model.
+
+    ``panel`` is 1 for eyebrows, 2 for eyes, 3 for mouth and 4 for other. Each offset is a dictionary
+    whose keys depend on ``morph_type``, such as ``vertex_index`` and ``position_offset`` for a vertex morph.
     """
 
     def __init__(
@@ -50,12 +52,12 @@ class PmxMorph:
 
         self.encoding = encoding
 
-        self.name = ""
-        self.name_english = ""
-        self.panel = 0  # 操作パネル (1:眉, 2:目, 3:口, 4:その他, 0:システム予約)
-        self.morph_type = PmxMorphType.GroupMorph  # モーフ種類
+        self.name: str = ""
+        self.name_english: str = ""
+        self.panel: int = 0  # 操作パネル (1:眉, 2:目, 3:口, 4:その他, 0:システム予約)
+        self.morph_type: PmxMorphType = PmxMorphType.GroupMorph  # モーフ種類
         self.offset_count = 0
-        self.offsets = []
+        self.offsets: List[Dict[str, Any]] = []
 
     def parse(self, f: BinaryIO) -> None:
         """

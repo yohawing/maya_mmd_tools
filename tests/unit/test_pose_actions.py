@@ -1,4 +1,4 @@
-"""Unit tests for pose manipulation actions."""
+"""Unit tests for copying and pasting a pose."""
 
 from __future__ import annotations
 
@@ -6,21 +6,8 @@ import unittest
 from copy import deepcopy
 from unittest.mock import patch
 
-from mmd_tools.actions.pose_actions import (
-    BakeAnimationAction,
-    BakeAnimationRequest,
-    CleanCurvesAction,
-    CleanCurvesRequest,
-    CopyPoseAction,
-    CopyPoseRequest,
-    MirrorPoseAction,
-    MirrorPoseRequest,
-    PastePoseAction,
-    PastePoseRequest,
-    PoseTransform,
-    ResetPoseAction,
-    ResetPoseRequest,
-)
+from mmd_tools.actions.pose_actions import CleanCurvesAction, CleanCurvesRequest
+from mmd_tools.core.pose import NoPoseTargetError, PoseTransform, copy_pose, paste_pose
 
 
 class _FakeAdapter:
@@ -75,6 +62,7 @@ class _FakeAdapter:
             self._undo_closed += 1
 
     def ls(self, node=None, **kwargs):
+        node = next((name for name, uuid in self.uuids.items() if uuid == node), node)
         if kwargs.get("type") == "animLayer" or node not in self._transforms:
             return []
         return [self.uuids[node]] if kwargs.get("uuid") else [node]
@@ -139,104 +127,71 @@ class _FakeAdapter:
         self._undo_name = "Previous user edit"
 
 
-class TestCopyPoseAction(unittest.TestCase):
+class TestCopyPose(unittest.TestCase):
     def test_copy_empty(self):
-        adapter = _FakeAdapter()
-        result = CopyPoseAction(adapter).execute(CopyPoseRequest(joints=[]))
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.pose, {})
+        with self.assertRaises(NoPoseTargetError):
+            copy_pose(None, [], cmds_module=_FakeAdapter())
 
     def test_copy_snapshots_transforms(self):
         adapter = _FakeAdapter()
         adapter.set_joint("joint1", t=(1, 2, 3), r=(10, 20, 30))
         adapter.set_joint("joint2", t=(4, 5, 6), r=(40, 50, 60))
-        result = CopyPoseAction(adapter).execute(
-            CopyPoseRequest(joints=["joint1", "joint2"])
-        )
-        self.assertTrue(result.succeeded)
-        self.assertEqual(len(result.pose), 2)
-        self.assertEqual(result.pose["joint1"].translation, (1, 2, 3))
-        self.assertEqual(result.pose["joint1"].rotation, (10, 20, 30))
-        self.assertEqual(result.pose["joint2"].translation, (4, 5, 6))
+        pose = copy_pose(None, ["joint1", "joint2"], cmds_module=adapter)
+        self.assertEqual(len(pose), 2)
+        self.assertEqual(pose["joint1"].translation, (1, 2, 3))
+        self.assertEqual(pose["joint1"].rotation, (10, 20, 30))
+        self.assertEqual(pose["joint2"].translation, (4, 5, 6))
 
     def test_copy_error_on_missing_joint(self):
-        adapter = _FakeAdapter()
-        result = CopyPoseAction(adapter).execute(
-            CopyPoseRequest(joints=["nonexistent"])
-        )
-        self.assertFalse(result.succeeded)
-        self.assertIsNotNone(result.error)
+        with self.assertRaises(RuntimeError):
+            copy_pose(None, ["nonexistent"], cmds_module=_FakeAdapter())
 
 
-class TestPastePoseAction(unittest.TestCase):
+class TestPastePose(unittest.TestCase):
     def test_paste_empty(self):
-        adapter = _FakeAdapter()
-        result = PastePoseAction(adapter).execute(PastePoseRequest(pose={}))
-        self.assertTrue(result.succeeded)
+        self.assertEqual(paste_pose(None, {}, cmds_module=_FakeAdapter()), 0)
 
-    def test_paste_applies_transforms(self):
-        adapter = _FakeAdapter()
-        adapter.set_joint("joint1")
-        pose = {"joint1": PoseTransform(translation=(1, 2, 3), rotation=(10, 20, 30))}
-        result = PastePoseAction(adapter).execute(PastePoseRequest(pose=pose))
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.applied_count, 1)
-        t, r = adapter._transforms["joint1"]
-        self.assertEqual(t, [1, 2, 3])
-        self.assertEqual(r, [10, 20, 30])
-
-    def test_paste_opens_undo_chunk(self):
-        adapter = _FakeAdapter()
-        adapter.set_joint("j1")
-        pose = {"j1": PoseTransform(translation=(0, 0, 0), rotation=(0, 0, 0))}
-        PastePoseAction(adapter).execute(PastePoseRequest(pose=pose))
-        self.assertEqual(len(adapter._undo_chunks), 1)
-        self.assertTrue(adapter._undo_chunks[0].startswith("Paste Pose "))
-        self.assertEqual(adapter._undo_closed, 1)
-
-    def test_paste_multiple_joints(self):
+    def test_paste_applies_transforms_in_one_chunk(self):
         adapter = _FakeAdapter()
         adapter.set_joint("j1")
         adapter.set_joint("j2")
         pose = {
-            "j1": PoseTransform(translation=(1, 0, 0), rotation=(0, 0, 0)),
+            "j1": PoseTransform(translation=(1, 2, 3), rotation=(10, 20, 30)),
             "j2": PoseTransform(translation=(2, 0, 0), rotation=(0, 0, 0)),
         }
-        result = PastePoseAction(adapter).execute(PastePoseRequest(pose=pose))
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.applied_count, 2)
-        self.assertEqual(adapter._transforms["j1"][0], [1, 0, 0])
+        self.assertEqual(paste_pose(None, pose, cmds_module=adapter), 2)
+        self.assertEqual(adapter._transforms["j1"], ([1, 2, 3], [10, 20, 30]))
         self.assertEqual(adapter._transforms["j2"][0], [2, 0, 0])
+        self.assertEqual(len(adapter._undo_chunks), 1)
+        self.assertEqual(adapter._undo_chunks[0], "Paste Pose")
+        self.assertEqual(adapter._undo_closed, 1)
 
     def test_paste_keys_without_creating_an_animation_layer(self):
         adapter = _FakeAdapter()
         adapter.set_joint("joint1", t=(1, 2, 3), r=(10, 20, 30))
-        copied = CopyPoseAction(adapter).execute(CopyPoseRequest(["joint1"]))
+        pose = copy_pose(None, ["joint1"], cmds_module=adapter)
         adapter.set_joint("joint1")
-        result = PastePoseAction(adapter).execute(PastePoseRequest(copied.pose))
-        self.assertTrue(result.succeeded, result.error)
+        paste_pose(None, pose, cmds_module=adapter)
         self.assertEqual(adapter.keys[("joint1.rotateZ", 1.0)], 30)
         self.assertEqual(len(adapter.keys), 6)
 
     def test_replaced_node_is_rejected_before_any_write(self):
         adapter = _FakeAdapter()
         adapter.set_joint("j1")
-        copied = CopyPoseAction(adapter).execute(CopyPoseRequest(["j1"]))
+        pose = copy_pose(None, ["j1"], cmds_module=adapter)
         adapter.uuids["j1"] = "replacement"
-        result = PastePoseAction(adapter).execute(PastePoseRequest(copied.pose))
-        self.assertFalse(result.succeeded)
-        self.assertIn("changed since Copy", str(result.error))
+        with self.assertRaisesRegex(RuntimeError, "changed since Copy"):
+            paste_pose(None, pose, cmds_module=adapter)
         self.assertEqual(adapter._undo_chunks, [])
 
     def test_all_targets_are_preflighted_before_writing(self):
         adapter = _FakeAdapter()
         adapter.set_joint("j1")
         adapter.set_joint("j2")
-        copied = CopyPoseAction(adapter).execute(CopyPoseRequest(["j1", "j2"]))
+        pose = copy_pose(None, ["j1", "j2"], cmds_module=adapter)
         adapter.locked.add("j2.rotateX")
-        result = PastePoseAction(adapter).execute(PastePoseRequest(copied.pose))
-        self.assertFalse(result.succeeded)
-        self.assertIn("locked", str(result.error))
+        with self.assertRaisesRegex(RuntimeError, "locked"):
+            paste_pose(None, pose, cmds_module=adapter)
         self.assertEqual(adapter.key_calls, 0)
 
     def test_partial_write_rolls_back_its_own_chunk(self):
@@ -244,8 +199,8 @@ class TestPastePoseAction(unittest.TestCase):
         adapter.set_joint("j1")
         adapter.fail_key_at = 2
         pose = {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}
-        result = PastePoseAction(adapter).execute(PastePoseRequest(pose))
-        self.assertFalse(result.succeeded)
+        with self.assertRaisesRegex(RuntimeError, "injected key failure"):
+            paste_pose(None, pose, cmds_module=adapter)
         self.assertEqual(adapter._transforms["j1"], ([0, 0, 0], [0, 0, 0]))
         self.assertEqual(adapter.keys, {})
         self.assertEqual(adapter.undo_calls, 1)
@@ -254,8 +209,8 @@ class TestPastePoseAction(unittest.TestCase):
         adapter = _FakeAdapter()
         adapter.set_joint("j1")
         adapter.fail_key_at = 1
-        result = PastePoseAction(adapter).execute(PastePoseRequest({"j1": PoseTransform((1, 2, 3), (10, 20, 30))}))
-        self.assertFalse(result.succeeded)
+        with self.assertRaises(RuntimeError):
+            paste_pose(None, {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}, cmds_module=adapter)
         self.assertEqual(adapter.undo_calls, 0)
         self.assertEqual(adapter._undo_name, "Previous user edit")
 
@@ -263,17 +218,16 @@ class TestPastePoseAction(unittest.TestCase):
         adapter = _FakeAdapter()
         adapter.set_joint("j1")
         adapter.setKeyframe = lambda *_args, **_kwargs: 0
-        result = PastePoseAction(adapter).execute(PastePoseRequest({"j1": PoseTransform((0, 0, 0), (0, 0, 0))}))
-        self.assertFalse(result.succeeded)
-        self.assertIn("did not create a key", str(result.error))
+        with self.assertRaisesRegex(RuntimeError, "did not create a key"):
+            paste_pose(None, {"j1": PoseTransform((0, 0, 0), (0, 0, 0))}, cmds_module=adapter)
         self.assertEqual(adapter.undo_calls, 0)
 
     def test_ineffective_keying_is_failure_and_rolls_back(self):
         adapter = _FakeAdapter()
         adapter.set_joint("j1")
         adapter.ignore_values = True
-        result = PastePoseAction(adapter).execute(PastePoseRequest({"j1": PoseTransform((1, 2, 3), (10, 20, 30))}))
-        self.assertFalse(result.succeeded)
+        with self.assertRaises(RuntimeError):
+            paste_pose(None, {"j1": PoseTransform((1, 2, 3), (10, 20, 30))}, cmds_module=adapter)
         self.assertEqual(adapter.keys, {})
         self.assertEqual(adapter.undo_calls, 1)
 
@@ -285,9 +239,8 @@ class TestPastePoseAction(unittest.TestCase):
                 adapter.sources["j1.rotateX"] = ["wrapper.output"]
                 adapter.types.update(wrapper=wrapper, solver="mmdCcdIk")
                 adapter.histories["wrapper"] = ["solver"]
-                result = PastePoseAction(adapter).execute(PastePoseRequest({"j1": PoseTransform((0, 0, 0), (10, 0, 0))}))
-                self.assertFalse(result.succeeded)
-                self.assertIn("unsupported driver", str(result.error))
+                with self.assertRaisesRegex(RuntimeError, "unsupported driver"):
+                    paste_pose(None, {"j1": PoseTransform((0, 0, 0), (10, 0, 0))}, cmds_module=adapter)
                 self.assertEqual(adapter._undo_chunks, [])
 
     def test_control_owned_rotation_policy_keeps_locked_translation_out_of_pose(self):
@@ -297,75 +250,21 @@ class TestPastePoseAction(unittest.TestCase):
         adapter.locked.update("control.translate" + axis for axis in "XYZ")
         metadata = {
             "owner": "CONTROL_OWNED", "controls": {"upper_body": "uuid-control"},
-            "bindings": {"upper_body": {"inputKind": "direct_channel", "authoredPlugs": ["joint.rotate"]}},
+            "bindings": {"upper_body": {"jointUuid": "uuid-joint", "inputKind": "direct_channel", "authoredPlugs": ["joint.rotate"]}},
         }
         with patch("mmd_tools.core.mmd_control_rig_builder.read_mmd_control_rig_metadata", return_value=metadata):
-            with patch("mmd_tools.core.pose_authoring.resolve_model_pose_plugs", return_value=None):
-                copied = CopyPoseAction(adapter).execute(CopyPoseRequest(["control"], model_root="model"))
-                self.assertTrue(copied.succeeded, copied.error)
-                self.assertEqual(copied.pose["control"].authoring.route.plugs, tuple("control.rotate" + axis for axis in "XYZ"))
+            with patch("mmd_tools.core.pose_authoring.resolve_model_pose_plugs", return_value=None), patch(
+                "mmd_tools.core.mmd_control_rig_builder.resolve_mmd_control_rig_binding_joint", return_value="joint"
+            ):
+                pose = copy_pose("model", ["control"], cmds_module=adapter)
+                self.assertEqual(pose["control"].authoring.route.plugs, tuple("control.rotate" + axis for axis in "XYZ"))
                 adapter.set_joint("control")
-                result = PastePoseAction(adapter).execute(PastePoseRequest(copied.pose, model_root="model"))
-        self.assertTrue(result.succeeded, result.error)
+                self.assertEqual(paste_pose("model", pose, cmds_module=adapter), 1)
         self.assertEqual(len(adapter.keys), 3)
         self.assertEqual(adapter._transforms["control"][1], [10, 20, 30])
 
 
-class TestResetPoseAction(unittest.TestCase):
-    def test_reset_empty(self):
-        adapter = _FakeAdapter()
-        result = ResetPoseAction(adapter).execute(ResetPoseRequest(joints=[]))
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.reset_count, 0)
-
-    def test_reset_restores_bind_translation_and_zeroes_rotation(self):
-        adapter = _FakeAdapter()
-        adapter.set_joint("j1", t=(5, 5, 5), r=(45, 45, 45))
-        result = ResetPoseAction(adapter).execute(
-            ResetPoseRequest(
-                joints=["j1"],
-                bind_translations={"j1": (1, 2, 3)},
-            )
-        )
-        self.assertTrue(result.succeeded)
-        self.assertEqual(result.reset_count, 1)
-        t, r = adapter._transforms["j1"]
-        self.assertEqual(t, [1, 2, 3])
-        self.assertEqual(r, [0, 0, 0])
-
-    def test_reset_without_bind_translation_does_not_collapse_joint(self):
-        adapter = _FakeAdapter()
-        adapter.set_joint("j1", t=(5, 5, 5), r=(45, 45, 45))
-
-        ResetPoseAction(adapter).execute(ResetPoseRequest(joints=["j1"]))
-
-        self.assertEqual(adapter._transforms["j1"], ([5, 5, 5], [0, 0, 0]))
-
-    def test_reset_opens_undo_chunk(self):
-        adapter = _FakeAdapter()
-        adapter.set_joint("j1")
-        ResetPoseAction(adapter).execute(ResetPoseRequest(joints=["j1"]))
-        self.assertEqual(adapter._undo_chunks[0], "Reset Pose")
-        self.assertEqual(adapter._undo_closed, 1)
-
-
 class TestStubActions(unittest.TestCase):
-    def test_mirror_returns_not_implemented(self):
-        adapter = _FakeAdapter()
-        result = MirrorPoseAction(adapter).execute(
-            MirrorPoseRequest(joints=["j1"])
-        )
-        self.assertFalse(result.succeeded)
-        self.assertIsInstance(result.error, NotImplementedError)
-
-    def test_bake_returns_not_implemented(self):
-        adapter = _FakeAdapter()
-        result = BakeAnimationAction(adapter).execute(
-            BakeAnimationRequest(joints=["j1"])
-        )
-        self.assertFalse(result.succeeded)
-        self.assertIsInstance(result.error, NotImplementedError)
-
     def test_clean_returns_not_implemented(self):
         adapter = _FakeAdapter()
         result = CleanCurvesAction(adapter).execute(

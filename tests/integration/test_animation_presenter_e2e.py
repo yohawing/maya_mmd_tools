@@ -16,6 +16,7 @@ from mmd_tools.core.constants import (
     ATTR_MMD_SHOW_JOINTS,
     ATTR_MMD_SHOW_MESH,
 )
+from mmd_tools.core.morph_weights import read_morph_infos
 from mmd_tools.io.pmx_importer import import_pmx_file
 from mmd_tools.core.mmd_parser import parse_pmx_file
 
@@ -375,20 +376,16 @@ class TestAnimationPresenterE2E(MayaTestBase):
         root = self._import_model("test_morph_model")
         presenter, _, _ = self._make_presenter(root)
 
-        metadata = presenter._read_morph_metadata(root)
+        metadata = read_morph_infos(presenter.maya_adapter, root)
         self.assertTrue(metadata, "Morph fixture should expose authoritative metadata")
         self.assertTrue(all(info.name for info in metadata.values()))
-        self.assertTrue(presenter._morph_targets, "Vertex morph targets should resolve")
+        self.assertTrue(presenter._morph_plugs, "Morph weight plugs should resolve")
 
-        morph_name = next(iter(presenter._morph_targets))
-        blend_shape, weight_index = presenter._morph_targets[morph_name][0]
+        morph_name = next(iter(presenter._morph_plugs))
         presenter._on_morph_slider_changed(morph_name, 50, _Label("0"))
 
-        self.assertAlmostEqual(
-            cmds.getAttr(f"{blend_shape}.weight[{weight_index}]"),
-            0.5,
-            places=4,
-        )
+        for plug in presenter._morph_plugs[morph_name]:
+            self.assertAlmostEqual(cmds.getAttr(plug), 0.5, places=4)
 
     def test_reset_pose_via_tool(self):
         root = self._import_model()
