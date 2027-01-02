@@ -22,6 +22,7 @@ from ..core.constants import (
     ATTR_MMD_COMMENT,
     ATTR_MMD_COMMENT_EN,
     ATTR_MMD_DISPLAY_FRAMES_JSON,
+    ATTR_MMD_IMPORT_SCALE,
     ATTR_MMD_MODEL_NAME,
     ATTR_MMD_MODEL_NAME_EN,
     ATTR_MMD_MORPH_DATA,
@@ -240,6 +241,9 @@ def import_pmx_file(
                     "mmd_source_file": filepath,
                 },
             )
+            # set_custom_attributes() would store a float, which cannot hold 0.1 exactly.
+            cmds.addAttr(root_group, longName=ATTR_MMD_IMPORT_SCALE, attributeType="double", defaultValue=1.0)
+            cmds.setAttr(f"{root_group}.{ATTR_MMD_IMPORT_SCALE}", scale)
             model_registry = pipeline.create_model_registry(root_group)
 
             pipeline.emit_progress(18)

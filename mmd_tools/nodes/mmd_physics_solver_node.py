@@ -26,6 +26,7 @@ import math
 
 import maya.api.OpenMaya as om
 
+from mmd_tools.core.coordinate_transform import maya_matrix_to_mmd, mmd_matrix_to_maya, mmd_point_to_maya
 from mmd_tools.core.logger import get_logger
 from mmd_tools.core.native.mmd_anim_runtime import is_native_physics_available
 from mmd_tools.physics.bind_basis import (
@@ -84,6 +85,8 @@ class MmdPhysicsSolverNode(om.MPxNode):
         self._instance = None
         self._bone_count = 0
         self._bone_joints = []
+        # Bullet runs at the original PMX size; the scene is this much larger.
+        self._import_scale = 1.0
         self._kinematic_corrections = {}
         self._kinematic_bone_indices: set = set()
         self._rb_shape_paths = {}
@@ -329,13 +332,25 @@ class MmdPhysicsSolverNode(om.MPxNode):
             self._last_kinematic_pose_signature = None
             return False
 
-        from mmd_tools.core.coordinate_transform import mmd_matrix_to_maya
-
         flat = []
         for mat16 in raw:
-            flat.extend(mmd_matrix_to_maya(mat16))
+            flat.extend(self._solver_to_scene(mat16))
         self._cached_flat = flat
         return True
+
+    def _solver_to_scene(self, mmd_matrix) -> list:
+        """Convert a solver matrix to Maya axes and the size of the model in the scene."""
+        matrix = mmd_matrix_to_maya(mmd_matrix)
+        for index in (12, 13, 14):
+            matrix[index] *= self._import_scale
+        return matrix
+
+    def _scene_to_solver(self, maya_matrix) -> list:
+        """Convert a Maya matrix to MMD axes and the original PMX size."""
+        matrix = maya_matrix_to_mmd(maya_matrix)
+        for index in (12, 13, 14):
+            matrix[index] /= self._import_scale
+        return matrix
 
     @staticmethod
     def _validation_error_details(validation_errors) -> list:
@@ -451,6 +466,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
         from mmd_tools.physics.solver import _collect_bone_joints
         from mmd_tools.core.model_dag_descriptor import build_model_descriptors_from_dag
         from mmd_tools.physics.dag_descriptor import build_descriptors_from_dag
+        from mmd_tools.scene import SceneModels
         from mmd_tools.core.native.mmd_anim_runtime_handles import (
             MmdRuntimeInstance,
             MmdRuntimeModel,
@@ -464,10 +480,12 @@ class MmdPhysicsSolverNode(om.MPxNode):
             self._bone_joints = bone_joints
 
             stage = "build physics descriptors"
+            self._import_scale = SceneModels().get_motion_scale(model_root)
             world_descriptors = build_descriptors_from_dag(
                 model_root,
                 bone_joints=bone_joints,
                 bone_count=len(bone_joints),
+                import_scale=self._import_scale,
             )
 
             stage = "validate physics descriptors"
@@ -486,7 +504,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                 )
 
             stage = "build model descriptors"
-            model_descriptors = build_model_descriptors_from_dag(model_root)
+            model_descriptors = build_model_descriptors_from_dag(model_root, self._import_scale)
 
             stage = "create physics world"
             world = MmdRuntimePhysicsWorld.from_descriptors(
@@ -570,9 +588,8 @@ class MmdPhysicsSolverNode(om.MPxNode):
 
         correction = mmd_matrix_to_maya(mmd_rest) * maya_bind^(-1)
         At runtime:  mmd_world = maya_matrix_to_mmd(correction * maya_animated)
+        Lengths change between the scene size and the PMX size in both conversions.
         """
-        from mmd_tools.core.coordinate_transform import mmd_matrix_to_maya
-
         all_bone_indices, kinematic_bone_indices = self._find_physics_bone_indices(model_root)
         self._kinematic_bone_indices = kinematic_bone_indices
         if not all_bone_indices:
@@ -604,7 +621,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
             if not joint:
                 raise BindBasisResolutionError(BIND_BASIS_MISSING, str(joint))
             try:
-                mmd_rest_maya = mmd_matrix_to_maya(mmd_rest_matrices[bone_idx])
+                mmd_rest_maya = self._solver_to_scene(mmd_rest_matrices[bone_idx])
                 mmd_rest_maya_mat = om.MMatrix(mmd_rest_maya)
                 # Never read the animated joint world matrix here.  Physics
                 # may be enabled after an arbitrary nonzero animation frame;
@@ -692,8 +709,6 @@ class MmdPhysicsSolverNode(om.MPxNode):
         bones; dynamic bones with no pre-physics input are intentionally not
         read so this node cannot form a DG feedback cycle.
         """
-        from mmd_tools.core.coordinate_transform import maya_matrix_to_mmd
-
         bone_count = self._bone_count
         if bone_count <= 0:
             return None
@@ -743,7 +758,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
                     source = "joint"
 
                 corrected = correction_inv * maya_mat
-                corrected_mmd = tuple(maya_matrix_to_mmd(corrected))
+                corrected_mmd = tuple(self._scene_to_solver(corrected))
                 offset = bone_idx * 16
                 flat[offset : offset + 16] = corrected_mmd
                 mask[bone_idx] = 1
@@ -836,14 +851,13 @@ class MmdPhysicsSolverNode(om.MPxNode):
         states = self._world.copy_rigidbody_states()
         if states is None:
             return
-        from mmd_tools.core.coordinate_transform import mmd_point_to_maya
         import maya.api.OpenMayaRender as omr
 
         for dense_index, shape_path in self._rb_shape_paths.items():
             if dense_index >= len(states):
                 continue
             pos_mmd, quat_xyzw_mmd = states[dense_index]
-            pos_maya = mmd_point_to_maya(pos_mmd)
+            pos_maya = mmd_point_to_maya(pos_mmd, self._import_scale)
             qx, qy, qz, qw = quat_xyzw_mmd
             tmat = om.MTransformationMatrix()
             tmat.setTranslation(om.MVector(*pos_maya), om.MSpace.kWorld)
@@ -872,7 +886,7 @@ class MmdPhysicsSolverNode(om.MPxNode):
             return False, self._last_reset_generation
 
     def _read_world_gravity(self):
-        """Read finite Maya-space gravity from the connected world shape."""
+        """Read finite gravity, in PMX units with Maya axes, from the connected world shape."""
         try:
             fn = om.MFnDependencyNode(self.thisMObject())
             plug = fn.findPlug("inWorldSettings", False)

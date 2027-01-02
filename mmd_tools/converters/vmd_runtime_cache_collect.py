@@ -164,6 +164,12 @@ def _try_native_physics_batch(
     return batch_result, routing
 
 
+def _scale_translations(matrices, scale: float) -> None:
+    """Scale the translation of flat 4x4 matrices in place."""
+    for index in (12, 13, 14):
+        matrices[index::16] = [value * scale for value in matrices[index::16]]
+
+
 def _resolve_runtime_cache_collect_context(
     converter_or_context: Union[Any, VmdRuntimeCacheCollectContext],
 ) -> VmdRuntimeCacheCollectContext:
@@ -239,8 +245,11 @@ def _collect_runtime_bake_cache(
     physics_world=None,
     fps: float = 30.0,
     bake_physics: bool = False,
+    import_scale: float = 1.0,
 ) -> RuntimeBakeCache:
     """Evaluate runtime frames and collect Maya channel arrays without scene writes.
+
+    ``import_scale`` brings results evaluated at the original PMX size to the scene size.
 
     When ``bake_physics`` is True and ``physics_world`` is provided,
     prefer sequential ``bake_clip_frames_with_physics`` and reuse the same
@@ -293,6 +302,8 @@ def _collect_runtime_bake_cache(
                     len(bake_samples),
                     worker_count=0,
                 )
+            if batch_result is not None and import_scale != 1.0:
+                _scale_translations(batch_result.world_matrices, import_scale)
             eval_copy_elapsed += time.perf_counter() - batch_start
 
         native_local_batch = None
@@ -341,6 +352,9 @@ def _collect_runtime_bake_cache(
                     continue
 
                 world_matrices = instance.get_world_matrices() or []
+                if import_scale != 1.0:
+                    for matrix in world_matrices:
+                        _scale_translations(matrix, import_scale)
                 morph_weights = instance.get_morph_weights() or []
                 eval_copy_elapsed += time.perf_counter() - eval_copy_start
 
@@ -399,6 +413,7 @@ def collect_runtime_bake_cache(
     physics_world=None,
     fps: float = 30.0,
     bake_physics: bool = False,
+    import_scale: float = 1.0,
 ) -> RuntimeBakeCache:
     """Evaluate runtime frames and collect Maya channel arrays without scene writes."""
     context = _resolve_runtime_cache_collect_context(converter_or_context)
@@ -410,4 +425,5 @@ def collect_runtime_bake_cache(
         physics_world=physics_world,
         fps=fps,
         bake_physics=bake_physics,
+        import_scale=import_scale,
     )

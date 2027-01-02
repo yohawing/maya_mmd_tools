@@ -45,6 +45,41 @@ class TestPublicSceneTools(MayaTestBase):
             editor.create_model("missing", "モデル")
         self.assertEqual(sorted(roots), SceneModels().list_model_roots())
 
+    def test_find_model_by_node_or_mmd_name(self):
+        scene = SceneModels()
+        with self.assertRaisesRegex(ValueError, "no MMD model root"):
+            scene.find_model()
+        editor = ModelEditor()
+        first = editor.create_model("pmx20-basic-v1", "初音 ミク", "Miku v1.0")
+        cmds.select(clear=True)
+        self.assertEqual(scene.find_model(), first)
+        second = editor.create_model("pmx20-basic-v1", "鏡音リン", "Rin")
+        leaf = first.rsplit("|", 1)[-1]
+        joint = next(iter(scene.get_joints(first).values()))
+        cmds.rename(joint, "onlyInFirst")
+        for name in (first, leaf, "onlyInFirst", "初音 ミク", "Miku v1.0"):
+            self.assertEqual(scene.find_model(name), first, name)
+
+        cmds.select(clear=True)
+        for name in (None, "missing", "初音", "*", ""):
+            with self.assertRaises(ValueError) as caught:
+                scene.find_model(name)
+            self.assertIn(first, str(caught.exception))
+            self.assertIn(second, str(caught.exception))
+        cmds.select("onlyInFirst")
+        self.assertEqual(scene.find_model(), first)
+        cmds.setAttr(f"{second}.mmd_model_name", "初音 ミク", type="string")
+        with self.assertRaisesRegex(ValueError, "2 models"):
+            scene.find_model("初音 ミク")
+
+    def test_joints_follow_pmx_order_and_keep_the_first_duplicate(self):
+        root = ModelEditor().create_model("pmx20-semistandard-v1", "モデル")
+        bones = ModelEditor().read_spec(root).bones
+        joints = SceneModels().get_joints(root)
+        self.assertEqual(list(joints.items()), [(bone.name, bone.maya_node) for bone in bones])
+        cmds.setAttr(f"{bones[3].maya_node}.mmd_bone_name", bones[1].name, type="string")
+        self.assertEqual(SceneModels().get_joints(root)[bones[1].name], bones[1].maya_node)
+
     def test_translate_names_with_the_bundled_dictionary(self):
         editor = ModelEditor()
         root = editor.create_model("pmx20-semistandard-v1", "モデル")

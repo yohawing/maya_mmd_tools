@@ -246,12 +246,17 @@ class SettingsService:
         # converter API still rejects callers that directly request both modes.
         create_control_rig = create_control_rig_setting and not bake_motion
         tolerances = self.resolve_reduce_bake_tolerances()
+        if is_dev:
+            motion_scale = self.get(setting_keys.IMPORT_ANIMATION_MOTION_SCALE, 1.0)
+        else:
+            # None uses the scale the model was imported at.
+            motion_scale = None if target_model else self.resolve_import_scale()
         return {
             "scene_fps": self.get(setting_keys.IMPORT_ANIMATION_VMD_FPS, 30),
             "use_animation_layers": self.get(setting_keys.IMPORT_ANIMATION_USE_ANIMATION_LAYERS, True),
             "import_camera_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_CAMERA_ANIMATION, True),
             "import_light_animation": self.get(setting_keys.IMPORT_ANIMATION_IMPORT_LIGHT_ANIMATION, True),
-            "motion_scale": self.get(setting_keys.IMPORT_ANIMATION_MOTION_SCALE, 1.0),
+            "motion_scale": motion_scale,
             "clear_existing_motion": self.get(setting_keys.IMPORT_ANIMATION_CLEAR_EXISTING_MOTION, False),
             "use_mmd_control_rig": create_control_rig,
             "use_vmd_rotation_time_curve": is_dev
@@ -261,7 +266,7 @@ class SettingsService:
                 True,
             ),
             "bake_motion": bake_motion,
-            "bake_physics": self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
+            "bake_physics": bake_motion and self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
             "reduce_bake_keys": self.get(setting_keys.IMPORT_ANIMATION_REDUCE_BAKE_KEYS, False) if bake_motion else False,
             "reduce_translate_tolerance": tolerances["translate"],
             "reduce_rotate_tolerance_radians": tolerances["rotate"],

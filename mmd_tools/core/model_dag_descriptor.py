@@ -191,7 +191,14 @@ def _indexed_joints(root_group: str) -> list[str]:
     return [indexed[index] for index in expected]
 
 
-def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
+def build_model_descriptors_from_dag(root_group: str, import_scale: float = 1.0) -> ModelDagDescriptorSet:
+    """Build runtime model descriptors from a model in the scene.
+
+    Args:
+        root_group: Model root transform.
+        import_scale: Scale the model was imported at. Lengths are divided by it, so that
+            the runtime works at the original PMX size.
+    """
     joints = _indexed_joints(root_group)
     bone_count = len(joints)
     bones: list[MmdRuntimeModelBoneDescriptor] = []
@@ -203,7 +210,7 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
         parent_index = int(_required(joint, ATTR_MMD_BONE_PARENT_INDEX))
         if parent_index < -1 or parent_index >= bone_count or parent_index == bone_index:
             raise ModelDagDescriptorError(f"{joint}: invalid parent index {parent_index}")
-        rest = _vector3(joint, ATTR_MMD_PMX_REST_POSITION)
+        rest = tuple(value / import_scale for value in _vector3(joint, ATTR_MMD_PMX_REST_POSITION))
         pmx_flags = int(_required(joint, ATTR_MMD_BONE_FLAGS))
         model_flags = 0
         if pmx_flags & int(PmxBoneFlag.DEFORM_AFTER_PHYSICS):
@@ -318,7 +325,7 @@ def build_model_descriptors_from_dag(root_group: str) -> ModelDagDescriptorSet:
                 if not isinstance(entry, dict) or "bone_index" not in entry:
                     raise ModelDagDescriptorError(f"{metadata.node}: invalid bone morph offset")
                 target = int(entry["bone_index"])
-                position = tuple(float(v) for v in entry.get("translation", ()))
+                position = tuple(float(v) / import_scale for v in entry.get("translation", ()))
                 rotation = tuple(float(v) for v in entry.get("rotation", ()))
                 if target < 0 or target >= bone_count or len(position) != 3 or len(rotation) != 4:
                     raise ModelDagDescriptorError(f"{metadata.node}: invalid bone morph offset")

@@ -334,25 +334,12 @@ def _owned_nodes(root: str, category: str, source_attr: str, cmds) -> Tuple[str,
 def resolve_model_root(model_root: Optional[str] = None, *, cmds_module=None) -> str:
     """Resolve an explicit root or one unambiguous selected/scene model."""
 
-    cmds = cmds_module or _maya_cmds()
-    if model_root:
-        root = _canonical_node(cmds, model_root)
-        if root:
-            return root
-        raise NameTranslationError(f"model root does not resolve: {model_root!r}")
-
     from mmd_tools.scene import SceneModels
 
-    service = SceneModels(cmds_module=cmds)
-    models = service.list_model_roots()
-    selected = service.get_selected_model_root(models)
-    if selected:
-        return selected
-    if len(models) == 1:
-        return models[0]
-    if not models:
-        raise NameTranslationError("no MMD model root was found in the scene")
-    raise NameTranslationError("select exactly one MMD model or pass model_root explicitly")
+    try:
+        return SceneModels(cmds_module=cmds_module or _maya_cmds()).find_model(model_root or None)
+    except ValueError as exc:
+        raise NameTranslationError(str(exc)) from exc
 
 
 def apply_translation_plan(plan: Sequence[NameChange], *, cmds_module=None) -> Tuple[NameChange, ...]:

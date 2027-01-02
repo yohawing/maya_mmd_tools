@@ -635,6 +635,10 @@ class MayaVmdExportBackend:
                 "preserve_raw_bone_transforms": False,
             }
         )
+        if result.get("motion_scale") is None:
+            from ..scene import SceneModels
+
+            result["motion_scale"] = SceneModels(cmds_module=self._cmds_api()).get_motion_scale(target_model)
         return result
 
     def _session_id(self, options: Mapping[str, Any]) -> str:

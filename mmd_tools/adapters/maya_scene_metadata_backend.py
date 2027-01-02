@@ -460,6 +460,9 @@ class MayaSceneMetadataBackend:
         """Read one selected morph binding without enumerating other metadata."""
         return self._morph_repository.read_morph_value(model_root, binding, index)
 
+    def read_morph_references(self, root: str) -> tuple[tuple[int, str, str], ...]:
+        return self._morph_repository.read_morph_references(root)
+
     def read_bone_references(self, root: str) -> tuple[BoneReference, ...]:
         return self._bone_repository.read_bone_references(root)
 

@@ -116,6 +116,7 @@ def build_descriptors_from_dag(
     root_group: str,
     bone_joints: Optional[Sequence[Optional[str]]] = None,
     bone_count: int = 0,
+    import_scale: float = 1.0,
 ) -> PhysicsDescriptorSet:
     """Build typed descriptors from the Physics DAG hierarchy.
 
@@ -127,10 +128,15 @@ def build_descriptors_from_dag(
         bone_joints: Maya joint paths indexed by PMX bone index (for bone
             position lookup).  Falls back to message connections on each shape.
         bone_count: Total number of PMX bones (for validation range checks).
+        import_scale: Scale the model was imported at. Lengths are divided by it, so that
+            the runtime works at the original PMX size.
 
     Returns:
         PhysicsDescriptorSet with ctypes arrays ready for FFI.
     """
+    def unscaled(values):
+        return tuple(value / import_scale for value in values)
+
     physics_group = find_group(root_group, PHYSICS_GROUP)
     if not physics_group:
         return PhysicsDescriptorSet(
@@ -161,8 +167,8 @@ def build_descriptors_from_dag(
 
     for i, (_transform, shape) in enumerate(rb_pairs):
         shape_type = int(get_attr(shape, "shapeType", 0))
-        shape_size = get_vector(shape, "shapeSize")
-        position = get_vector(shape, "position")
+        shape_size = unscaled(get_vector(shape, "shapeSize"))
+        position = unscaled(get_vector(shape, "position"))
         rotation = _get_angle_vector_radians(shape, "rotation")
         mode = int(get_attr(shape, "physicsMode", 0))
         mass = float(get_attr(shape, "mass", 0.0))
@@ -182,7 +188,7 @@ def build_descriptors_from_dag(
         )
         errors.extend(errs)
 
-        bone_pos = _resolve_bone_world_position(shape, bone_joints)
+        bone_pos = unscaled(_resolve_bone_world_position(shape, bone_joints))
         desc, hash_bytes = _rigid_body_descriptor(
             shape_type, shape_size, position, rotation,
             mass, linear_damping, angular_damping, friction, restitution,
@@ -202,10 +208,10 @@ def build_descriptors_from_dag(
             if raw_type == 0
             else MMD_RUNTIME_PHYSICS_JOINT_KIND_UNSUPPORTED
         )
-        position = get_vector(shape, "position")
+        position = unscaled(get_vector(shape, "position"))
         rotation = _get_angle_vector_radians(shape, "rotation")
-        trans_min = get_vector(shape, "translationLimitMin")
-        trans_max = get_vector(shape, "translationLimitMax")
+        trans_min = unscaled(get_vector(shape, "translationLimitMin"))
+        trans_max = unscaled(get_vector(shape, "translationLimitMax"))
         rot_min = _get_angle_vector_radians(shape, "rotationLimitMin")
         rot_max = _get_angle_vector_radians(shape, "rotationLimitMax")
         spring_trans = get_vector(shape, "springTranslation")

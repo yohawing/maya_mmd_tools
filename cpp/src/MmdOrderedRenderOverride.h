@@ -30,6 +30,8 @@ public:
     static const MString& overrideName();
     static void setPluginLoadPath(const MString& loadPath);
     static void markRegistered(bool registered);
+    /** Switch to another .fx file, or back to the default with an empty path. Returns an error text, empty on success. */
+    static std::string setShader(const std::string& path);
     bool prepareForPluginUnload();
     static std::string diagnosticsJson(bool captureShadowDepth = false);
 

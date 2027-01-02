@@ -100,6 +100,12 @@ float EvaluateNativeSelfShadow(float3 worldPosition, out bool inside)
     return 1.0 - saturate(delta * ramp - 0.3);
 }
 
+// A file that defines MMD_CUSTOM_LOOK before including this one supplies this
+// function. It gets the finished MMD color (sRGB) and returns the color to draw.
+#ifdef MMD_CUSTOM_LOOK
+float3 CustomLook(VS_OUTPUT input, float3 mmdColor);
+#endif
+
 // Native body pixel shader with receiver-side self-shadow.
 float4 NativeMainPS(VS_OUTPUT input) : SV_TARGET
 {
@@ -114,6 +120,10 @@ float4 NativeMainPS(VS_OUTPUT input) : SV_TARGET
     }
     else
         litColor = ComputeMmdLitColor(input, opacity);
+
+#ifdef MMD_CUSTOM_LOOK
+    litColor = CustomLook(input, litColor);
+#endif
 
     float3 outputColor = NativeSrgbOutput != 0
                              ? litColor

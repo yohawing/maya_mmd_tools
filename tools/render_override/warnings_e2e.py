@@ -65,12 +65,11 @@ def probe_steps(out, plugin, failure):
         def on_output(message, message_type, *_):
             if message_type == om.MCommandMessage.kWarning and "MMD Render:" in message:
                 warnings.append(message)
-                if failure and "D3DCompileFromFile(MainVS) failed" in message:
-                    # Make retry reach a different failure: MainVS compiles,
-                    # but the ordinary shader has no native body techniques.
+                if failure and "could not load technique" in message:
+                    # Make retry reach a different failure: the file exists,
+                    # but it does not compile.
                     shader = Path(os.environ["MMD_TOOLS_NATIVE_SHADER_PATH"])
-                    shared = (ROOT / "mmd_tools/shaders/MMDShader.fx").as_posix()
-                    shader.write_text(f'#include "{shared}"\n', encoding="utf-8")
+                    shader.write_text("not a shader\n", encoding="utf-8")
                     report["changedShaderOnFirstFailure"] = True
 
         callback = om.MCommandMessage.addCommandOutputCallback(on_output)
@@ -122,7 +121,7 @@ def probe_steps(out, plugin, failure):
             yield
             retried = check("latched_failure_no_repeat", 2, "render_failed", "fallback")
             assert report.get("changedShaderOnFirstFailure"), report
-            assert "getEffectsFileShader failed" in retried["error"], retried
+            assert "error X" in retried["error"], retried
         else:
             root = import_model(False)
             yield

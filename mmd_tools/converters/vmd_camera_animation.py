@@ -769,6 +769,13 @@ def _delete_mmd_camera_raw_attrs(camera_transform: str) -> None:
             pass
 
 
+def _store_camera_motion_scale(camera_transform: str, motion_scale: float) -> None:
+    """Record the import scale on the camera so that export can undo it."""
+    if not cmds.attributeQuery(MMD_CAMERA_EXPR_SCALE_ATTR, node=camera_transform, exists=True):
+        cmds.addAttr(camera_transform, longName=MMD_CAMERA_EXPR_SCALE_ATTR, attributeType="double", defaultValue=1.0)
+    cmds.setAttr(f"{camera_transform}.{MMD_CAMERA_EXPR_SCALE_ATTR}", float(motion_scale))
+
+
 def _delete_camera_output_keys(camera_transform: str, camera_shape: Optional[str]) -> None:
     """Remove stale final camera output curves before sparse direct-key import."""
     for attr in MMD_CAMERA_OUTPUT_ATTRS:
@@ -815,6 +822,7 @@ def _convert_camera_animation(
     camera_root = _ensure_mmd_camera_root(camera_transform, camera_target, orbit_hierarchy=not runtime_sampled)
     _delete_mmd_camera_expression(camera_transform)
     _delete_mmd_camera_raw_attrs(camera_transform)
+    _store_camera_motion_scale(camera_transform, context.motion_scale)
     if runtime_sampled:
         _clear_camera_interpolation(camera_transform)
     else:

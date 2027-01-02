@@ -28,6 +28,7 @@ from ..core.native.native_pmx_parser import parse_pmx_morph_names_native
 from ..core.settings import settings
 from ..core import settings_keys as setting_keys
 from ..core.vmd_data import VmdData
+from ..scene import SceneModels
 from ..control_rig.motion import release_mmd_control_rig_motion, setup_mmd_control_rig
 from .vmd_append_decomposition import (
     collect_append_info,
@@ -2956,6 +2957,7 @@ class VmdConverter:
         target_model: Optional[str],
         resolved_pmx_bytes: bytes,
         physics_routing: Dict[str, Any],
+        import_scale: float = 1.0,
     ) -> Optional["MmdRuntimePhysicsWorld"]:
         """生成結果を physics_routing に記録し、ベイク用の物理ワールドを返す。"""
         physics_world = None
@@ -2989,6 +2991,7 @@ class VmdConverter:
                         target_model,
                         bone_joints=bone_joints,
                         bone_count=bone_count,
+                        import_scale=import_scale,
                     )
                     if physics_descriptors.validation_errors:
                         raise ValueError("physics descriptor validation failed")
@@ -3064,10 +3067,13 @@ class VmdConverter:
             registration_profile["status"] = "failed"
             registration_profile["reason"] = reason
 
+        # Physics only behaves like MMD at the original PMX size, so a physics bake is
+        # evaluated at that size and its result is scaled back to the scene.
+        import_scale = SceneModels().get_motion_scale(target_model) if bake_physics and target_model else 1.0
         try:
             runtime_vmd_bytes = scale_vmd_bone_translation_bytes(
                 vmd_bytes,
-                self.motion_scale,
+                self.motion_scale / import_scale,
             )
         except (ValueError, TypeError, OverflowError, struct.error):
             _registration_failed("vmd_translation_scale_failed")
@@ -3099,7 +3105,7 @@ class VmdConverter:
                     build_model_descriptors_from_dag,
                 )
 
-                model_descriptors = build_model_descriptors_from_dag(target_model)
+                model_descriptors = build_model_descriptors_from_dag(target_model, import_scale)
                 model = MmdRuntimeModel.from_descriptors(model_descriptors)
             except Exception:
                 model = None
@@ -3152,7 +3158,7 @@ class VmdConverter:
                 "fps": float(self.fps),
             }
             physics_world = (
-                self._create_runtime_physics_world(target_model, resolved_pmx_bytes, physics_routing)
+                self._create_runtime_physics_world(target_model, resolved_pmx_bytes, physics_routing, import_scale)
                 if bake_physics else None
             )
 
@@ -3166,6 +3172,7 @@ class VmdConverter:
                 physics_world=physics_world,
                 fps=float(self.fps),
                 bake_physics=bool(bake_physics and physics_world is not None),
+                import_scale=import_scale,
             )
             if getattr(runtime_cache, "physics_bake", None):
                 physics_routing.update(runtime_cache.physics_bake)
@@ -3206,6 +3213,10 @@ class VmdConverter:
                 )
 
             if reduce_bake_keys:
+                if import_scale != 1.0:
+                    # Keys are reduced in scene units, so the model must match the scaled samples.
+                    model.free()
+                    model = MmdRuntimeModel.from_descriptors(build_model_descriptors_from_dag(target_model))
                 return self._author_reduced_runtime_bake(
                     model,
                     runtime_cache,
@@ -3241,7 +3252,8 @@ class VmdConverter:
             # リソース解放
             instance.free()
             clip.free()
-            model.free()
+            if model is not None:
+                model.free()
             if registration_model is not model:
                 registration_model.free()
 

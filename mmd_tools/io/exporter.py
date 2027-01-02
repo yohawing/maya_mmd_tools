@@ -2,14 +2,16 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 import time
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from ..actions.bake_timeline_vmd_export_action import ExportVmdRequest
 from ..actions.export_model_action import ExportModelAction, ExportModelRequest
 from ..actions.export_vpd_action import ExportVpdAction, ExportVpdRequest
 from ..adapters.maya_vmd_prepare_backend import create_maya_bake_timeline_vmd_action
+from ..core.exceptions import MMDExportException
 from ..validation.export_validator import (
     ExportValidationAcknowledgementRequired,
     ExportValidationIssue,
@@ -52,7 +54,7 @@ class ExportRequest:
         export_target (VMD): character, camera or camera+light. Default: character.
         export_strategy (VMD): bake_timeline (default) or, for cameras, preserve_keys.
         frame_range (VMD): First and last frame, inclusive. Not with preserve_keys.
-        motion_scale (VMD): Movement is divided by this.
+        motion_scale (VMD): Movement is divided by this. Default: the scale the model was imported at.
         model_name (VMD): Model name in the header. Default: from the model.
         cameras (VMD): Nodes to export. Default: the tagged ones.
         lights (VMD): Nodes to export. Default: the tagged ones.
@@ -71,7 +73,7 @@ class ExportRequest:
     export_target: Optional[str] = None
     export_strategy: Optional[str] = None
     frame_range: Optional[Tuple[int, int]] = None
-    motion_scale: float = 1.0
+    motion_scale: Optional[float] = None
     model_name: Optional[str] = None
     cameras: Optional[Sequence[str]] = None
     lights: Optional[Sequence[str]] = None
@@ -622,10 +624,120 @@ class Exporter:
         )
 
 
+_MAX_REASONS = 5
+
+
+def _export(request: ExportRequest, suffix: str, acknowledge_warnings: bool = False) -> ExportResult:
+    """Run one export and raise when no file was written."""
+
+    path = request.file_path
+    if Path(path).suffix.lower() != suffix:
+        raise MMDExportException(f"Not a {suffix} file name: {path}")
+    try:
+        result = Exporter().export(request, acknowledge_warnings=acknowledge_warnings)
+    except Exception as exc:
+        raise MMDExportException(f"Failed to export {path}: {exc}") from exc
+    if result.succeeded:
+        return result
+    only_warnings = isinstance(result.error, ExportValidationAcknowledgementRequired)
+    issues = result.error.report.warning_issues if only_warnings else [item for item in result.issues if item.blocking]
+    reasons = list(dict.fromkeys(issue.reason for issue in issues)) or [str(result.error or result.state)]
+    message = f"Failed to export {path}: " + "; ".join(reasons[:_MAX_REASONS])
+    if len(reasons) > _MAX_REASONS:
+        message += f"; and {len(reasons) - _MAX_REASONS} more"
+    if only_warnings:
+        message += ". These are only warnings: pass acknowledge_warnings=True to write the file anyway"
+    raise MMDExportException(message, result) from result.error
+
+
+def export_model(
+    path: Union[str, "os.PathLike[str]"],
+    model_root: str,
+    *,
+    acknowledge_warnings: bool = False,
+    report_dir: Optional[str] = None,
+) -> ExportResult:
+    """Write a model to a PMX file, replacing an existing one.
+
+    Set ``acknowledge_warnings`` to write the file despite warnings. ``report_dir`` is a folder for the check report.
+
+    Raises:
+        MMDExportException: The file was not written. ``result`` holds the details.
+    """
+    request = ExportRequest(os.fspath(path), model_root, validation_report_dir=report_dir)
+    return _export(request, ".pmx", acknowledge_warnings)
+
+
+def export_vmd(
+    path: Union[str, "os.PathLike[str]"],
+    model_root: Optional[str] = None,
+    *,
+    export_target: Optional[str] = None,
+    export_strategy: Optional[str] = None,
+    frame_range: Optional[Tuple[int, int]] = None,
+    motion_scale: Optional[float] = None,
+    model_name: Optional[str] = None,
+    cameras: Optional[Sequence[str]] = None,
+    lights: Optional[Sequence[str]] = None,
+    reduce_constant_keys: bool = True,
+    acknowledge_warnings: bool = False,
+    report_dir: Optional[str] = None,
+) -> ExportResult:
+    """Write the motion of a model, or of the camera and light, to a VMD file, replacing an existing one.
+
+    ``export_target`` is ``character``, ``camera`` or ``camera+light``. The default is ``character`` with ``model_root`` and
+    ``camera`` without it. ``frame_range`` is the first and last frame, inclusive; None writes from the first to the last key.
+    Movement is divided by ``motion_scale``; None uses the scale the model was imported at. An imported MMD camera
+    always uses its own import scale.
+    ``cameras`` and ``lights`` default to the MMD ones. ``export_strategy`` is ``bake_timeline``, which samples every
+    frame, or ``preserve_keys``, which writes the keys of an MMD camera as they are and cannot be used with a character
+    or ``frame_range``.
+    Set ``acknowledge_warnings`` to write the file despite warnings. ``report_dir`` is a folder for the check report.
+
+    Raises:
+        MMDExportException: The file was not written. ``result`` holds the details.
+    """
+    export_target = export_target or ("character" if model_root else "camera")
+    request = ExportRequest(
+        os.fspath(path),
+        model_root,
+        require_model=export_target == "character",
+        validation_report_dir=report_dir,
+        export_target=export_target,
+        export_strategy=export_strategy,
+        frame_range=frame_range,
+        motion_scale=motion_scale,
+        model_name=model_name,
+        cameras=cameras,
+        lights=lights,
+        reduce_constant_keys=reduce_constant_keys,
+    )
+    return _export(request, ".vmd", acknowledge_warnings)
+
+
+def export_vpd(
+    path: Union[str, "os.PathLike[str]"],
+    model_root: str,
+    *,
+    model_file: Optional[str] = None,
+) -> ExportResult:
+    """Write the bone pose of the current frame to a VPD file, replacing an existing one.
+
+    ``model_file`` is the model file name stored in the header.
+
+    Raises:
+        MMDExportException: The file was not written. ``result`` holds the details.
+    """
+    return _export(ExportRequest(os.fspath(path), model_root, model_file=model_file), ".vpd")
+
+
 __all__ = [
     "ExportRequest",
     "ExportResult",
     "Exporter",
+    "export_model",
+    "export_vmd",
+    "export_vpd",
     "STATE_BLOCKED",
     "STATE_CANCELLED",
     "STATE_EDITING",

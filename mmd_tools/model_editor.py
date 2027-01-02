@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass, replace
 import math
-from typing import Any, Callable, List, Tuple
+from typing import Any, Callable, Iterable, List, Tuple, Union
 
 from mmd_tools.adapters import maya_bone_authoring
 from mmd_tools.adapters.maya_cmds_adapter import MayaCmdsAdapter
@@ -186,6 +186,50 @@ class ModelEditor:
     def read_spec(self, model_root: str) -> MmdModelSpec:
         """Read the whole model from the scene."""
         return self._read_current(model_root, "read_spec")
+
+    def read_material(self, model_root: str, material: Union[int, str]) -> MmdMaterialSpec:
+        """Read one material, given by its name or PMX index, without reading the whole model."""
+        root = self._canonical_existing_node(model_root)
+        items = self.read_material_list_projection(root).items
+        index, node = self._find_item(
+            "material", material, ((item.index, item.semantic.name, item.maya_node) for item in items)
+        )
+        return self.read_material_value(root, index, node)
+
+    def read_bone(self, model_root: str, bone: Union[int, str]) -> MmdBoneSpec:
+        """Read one bone, given by its name or PMX index, without reading the whole model."""
+        root = self._canonical_existing_node(model_root)
+        try:
+            references = self._backend.read_bone_references(root)
+            index, node = self._find_item("bone", bone, ((ref.index, ref.name, ref.maya_node) for ref in references))
+            return self._backend.read_bone_strict(root, node, index, references)
+        except ModelEditorError:
+            raise
+        except Exception as exc:
+            raise ModelEditorError(f"read_bone failed for root {model_root!r}: {exc}") from exc
+
+    def read_morph(self, model_root: str, morph: Union[int, str]) -> MmdMorphSpec:
+        """Read one morph, given by its name or PMX index, without reading the whole model."""
+        root = self._canonical_existing_node(model_root)
+        try:
+            references = self._backend.read_morph_references(root)
+        except Exception as exc:
+            raise ModelEditorError(f"read_morph failed for root {model_root!r}: {exc}") from exc
+        return self.read_morph_value(root, *self._find_item("morph", morph, references))
+
+    @staticmethod
+    def _find_item(kind: str, wanted: Union[int, str], items: Iterable[Tuple[int, str, str]]) -> Tuple[int, str]:
+        """Return the index and node of the one ``(index, name, node)`` with this name or index."""
+        by_index = not isinstance(wanted, str)
+        matches = [(index, node) for index, name, node in items if (index if by_index else name) == wanted]
+        if len(matches) == 1:
+            return matches[0]
+        if by_index:
+            raise ModelEditorError(f"the model has no {kind} with index {wanted!r}")
+        if not matches:
+            raise ModelEditorError(f"the model has no {kind} named {wanted!r}; a PMX index also works")
+        indices = ", ".join(str(index) for index, _node in sorted(matches))
+        raise ModelEditorError(f"{len(matches)} {kind}s are named {wanted!r}; pass one of these indices: {indices}")
 
     def read_material_list_projection(self, model_root: str) -> MaterialListProjection:
         """Read one immutable Material list/assignment refresh generation."""

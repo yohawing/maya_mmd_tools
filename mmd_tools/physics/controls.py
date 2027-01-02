@@ -10,7 +10,7 @@ from contextlib import contextmanager
 
 import json
 import math
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from ..core.exceptions import rig_refusal
 from mmd_tools.core.constants import ATTR_MMD_BONE_FLAGS
@@ -493,10 +493,11 @@ def _active_ik_link(cmds, joint, frames):
 
 
 def bake_physics_controls(
-    model_root: str, *, frame_range: Tuple[float, float], cmds_module=None
+    model_root: str, *, frame_range: Optional[Tuple[float, float]] = None, cmds_module=None
 ) -> Dict[str, Any]:
     """Key the simulated motion on the physics controls and turn physics off.
 
+    ``frame_range`` is the first and last frame, inclusive; None uses the playback range.
     Physics must be on. It also stops for other models that share the same physics world. Bones that an active IK
     drives are not baked; the result names them in ``skipped_ik_bones``.
     """
@@ -506,6 +507,8 @@ def bake_physics_controls(
     data = _read(cmds, root)
     if not data or not cmds.getAttr(f"{data['world']}.enable"):
         raise rig_refusal(ValueError("Enable physics before baking secondary controls"), "secondary_physics_required")
+    if frame_range is None:
+        frame_range = [cmds.playbackOptions(query=True, **{flag: True}) for flag in ("minTime", "maxTime")]
     start, end = map(float, frame_range)
     if not math.isfinite(start) or not math.isfinite(end) or end < start:
         raise rig_refusal(ValueError("Bake end must not precede start"), "secondary_range_invalid")

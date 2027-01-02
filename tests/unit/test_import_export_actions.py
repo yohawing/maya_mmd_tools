@@ -31,6 +31,7 @@ class TestImportFunctions(unittest.TestCase):
 
     def setUp(self):
         self.core = self._patch("import_mmd_file", return_value="root")
+        self._patch("_physics_bake_warnings", return_value=[])
         self._patch("_full_path", side_effect=lambda node: f"|{node}")
         self.draw_api = self._patch("detect_effective_vp2_draw_api", return_value="directx11")
 

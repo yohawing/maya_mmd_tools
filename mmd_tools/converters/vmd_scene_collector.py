@@ -6238,6 +6238,7 @@ def _camera_root_node(camera: str) -> Optional[str]:
 
 
 def _camera_motion_scale(camera: str) -> float:
+    """Return the scale the camera was imported at, 1.0 if none is stored."""
     if _has_attr(camera, MMD_CAMERA_EXPR_SCALE_ATTR):
         scale = _plug_float(camera, MMD_CAMERA_EXPR_SCALE_ATTR)
         if abs(scale) > 1e-12:

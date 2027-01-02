@@ -19,7 +19,7 @@ def test_export_passes_only_set_options():
     options = export.Exporter._options(export.ExportRequest("out.pmx"))
     assert options == {
         "file_path": "out.pmx", "require_model": True, "authoring_semantics": "auto",
-        "motion_scale": 1.0, "reduce_constant_keys": True,
+        "reduce_constant_keys": True,
     }
 
 

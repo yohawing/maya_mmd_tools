@@ -86,7 +86,7 @@ def _runtime_modules(world_cls, model_cls, instance_cls, descriptor):
                 "mmd_tools.physics.solver", _collect_bone_joints=lambda _root: []),
             "mmd_tools.core.model_dag_descriptor": _module(
                 "mmd_tools.core.model_dag_descriptor",
-                build_model_descriptors_from_dag=lambda _root: SimpleNamespace(bones=[object()])),
+                build_model_descriptors_from_dag=lambda _root, _import_scale: SimpleNamespace(bones=[object()])),
             "mmd_tools.physics.dag_descriptor": _module(
                 "mmd_tools.physics.dag_descriptor", build_descriptors_from_dag=descriptor),
             "mmd_tools.core.native.mmd_anim_runtime_handles": _module(

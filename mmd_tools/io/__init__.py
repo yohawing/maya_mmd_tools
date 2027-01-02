@@ -13,9 +13,14 @@ _EXPORT_MODULES = {
     "import_model": ".mmd_importer",
     "import_vmd": ".mmd_importer",
     "import_vpd": ".vpd_importer",
+    "export_model": ".exporter",
+    "export_vmd": ".exporter",
+    "export_vpd": ".exporter",
     "Exporter": ".exporter",
     "ExportRequest": ".exporter",
     "ExportResult": ".exporter",
+    "MMDImportException": "..core.exceptions",
+    "MMDExportException": "..core.exceptions",
 }
 
 __all__ = list(_EXPORT_MODULES)

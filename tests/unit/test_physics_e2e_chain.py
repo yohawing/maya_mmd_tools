@@ -165,7 +165,8 @@ class TestE2ECoordinateConsistency(unittest.TestCase):
     def test_solver_uses_mmd_matrix_to_maya_for_output(self):
         src, tree, lines = _get_source(SOLVER_NODE_PATH)
         update = _func_source(tree, lines, "_update_cached_matrices", "MmdPhysicsSolverNode")
-        self.assertIn("mmd_matrix_to_maya", update)
+        self.assertIn("_solver_to_scene", update)
+        self.assertIn("mmd_matrix_to_maya", _func_source(tree, lines, "_solver_to_scene", "MmdPhysicsSolverNode"))
 
     def test_solver_uses_mmd_point_to_maya_for_rb_visual(self):
         src, tree, lines = _get_source(SOLVER_NODE_PATH)
@@ -181,7 +182,7 @@ class TestE2ECoordinateConsistency(unittest.TestCase):
     def test_build_kinematic_pose_data_uses_mmd_matrix_to_maya_for_rest(self):
         src, tree, lines = _get_source(SOLVER_NODE_PATH)
         build = _func_source(tree, lines, "_build_kinematic_pose_data", "MmdPhysicsSolverNode")
-        self.assertIn("mmd_matrix_to_maya", build)
+        self.assertIn("_solver_to_scene", build)
 
 
 class TestE2ECycleSafety(unittest.TestCase):

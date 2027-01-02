@@ -162,9 +162,37 @@ def _relativize_texture_paths(model_data: dict, output_path: Any) -> None:
                 material[key] = relative(material[key])
 
 
+def _undo_import_scale(model_data: dict, options: Dict[str, Any]) -> None:
+    """Divide every length by the scale the model was imported at, so the PMX keeps its original size."""
+    from ..scene import SceneModels
+
+    keys = ("current_model_root", "target_model", "model_root", "target_mesh", "export_mesh", "mesh")
+    node = next((options[key] for key in keys if options.get(key)), None)
+    models = SceneModels()
+    root = models.get_parent_mmd_root(node) if node else None
+    scale = models.get_motion_scale(root) if root else 1.0
+    if scale == 1.0:
+        return
+
+    def divide(items: Any, *fields: str) -> None:
+        for item in items or ():
+            for key in fields:
+                if item.get(key) is not None:
+                    item[key] = [value / scale for value in item[key]]
+
+    divide(model_data.get("vertices"), "position")
+    divide(model_data.get("bones"), "position", "connect_position_offset")
+    for morph in model_data.get("morphs") or ():
+        if morph.get("type") in ("vertex", "bone"):
+            divide(morph.get("offsets"), "position_offset", "translation")
+    divide(model_data.get("rigid_bodies"), "position", "size")
+    divide(model_data.get("joints"), "position", "translation_limit_min", "translation_limit_max")
+
+
 def _default_collect_model_data(options: Dict[str, Any]) -> dict:
-    """Collect PMX model data with texture paths relative to the output file."""
+    """Collect PMX model data at its original size, with texture paths relative to the output file."""
     model_data = _collect_scene_model_data(options)
+    _undo_import_scale(model_data, options)
     _relativize_texture_paths(model_data, options.get("file_path"))
     return model_data
 
