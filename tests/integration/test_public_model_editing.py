@@ -60,6 +60,33 @@ class TestPublicModelEditing(MayaTestBase):
             with self.subTest(exported=kind):
                 self.assertEqual([item.name for item in getattr(exported, kind)], names)
 
+    def test_read_one_item_by_name_or_index(self):
+        self.editor.create_morph(self.root, MmdMorphSpec("m", morph_type="bone", panel=3))
+        spec = self.editor.read_spec(self.root)
+        short_root = self.root.rsplit("|", 1)[-1]
+        for kind in ("material", "bone", "morph"):
+            read, update = getattr(self.editor, f"read_{kind}"), getattr(self.editor, f"update_{kind}")
+            items = getattr(spec, f"{kind}s")
+            self.assertTrue(items)
+            names = [item.name for item in items]
+            for item in items:
+                with self.subTest(kind=kind, name=item.name):
+                    self.assertEqual(read(self.root, item.index), item)
+                    if names.count(item.name) == 1:
+                        self.assertEqual(read(short_root, item.name), item)
+            last = items[-1]
+            changed = update(self.root, replace(read(self.root, last.index), name_english="changed"))
+            self.assertEqual(changed.name_english, "changed")
+            self.assertEqual(read(self.root, last.index), changed)
+            for missing in ("missing", len(items), -1):
+                with self.assertRaisesRegex(ModelEditorError, "index"):
+                    read(self.root, missing)
+        self.editor.duplicate_material(self.root, 0)
+        copy = self.editor.read_material(self.root, len(spec.materials))
+        self.editor.update_material(self.root, replace(copy, name=spec.materials[0].name))
+        with self.assertRaisesRegex(ModelEditorError, f"indices: 0, {copy.index}"):
+            self.editor.read_material(self.root, spec.materials[0].name)
+
     def test_joint_becomes_a_bone_and_back(self):
         bones = self._names("bones")
         parent = self.editor.read_spec(self.root).bones[-1]

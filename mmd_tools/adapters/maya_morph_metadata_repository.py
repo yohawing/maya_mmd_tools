@@ -357,6 +357,16 @@ class MayaMorphMetadataRepository:
                 members.append(identity)
         return members
 
+    def read_morph_references(self, root: str) -> tuple[tuple[int, str, str], ...]:
+        """Read only the index, name and node of each morph."""
+        members = self.registry_morph_members(root)
+        if members is None:
+            members = self.legacy_morph_members(root)
+        return tuple(
+            (self._required_int(node, "mmd_morph_index", minimum=0), self._required_string(node, "mmd_morph_name"), node)
+            for node in members
+        )
+
     def read_morph_mapping(
         self, node: str, *, root: str | None = None, source_cache: dict[str, list[int]] | None = None
     ) -> dict[str, Any]:
