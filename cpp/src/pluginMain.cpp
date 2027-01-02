@@ -37,6 +37,7 @@
 #include "MmdAuthoringMaterialOutlineCommand.h"
 #include "MmdVmdBatchSamplerCommand.h"
 #include "MmdVmdTimeCurveCommand.h"
+#include "MmdAttributeWatchCommand.h"
 #include "MmdVmdScalarFit.h"
 #include "MmdVmdLocalChannels.h"
 #include "MmdVmdRotationCommand.h"
@@ -61,6 +62,7 @@ static bool sCppRegisteredMmdAuthoringMaterialValueCommand = false;
 static bool sCppRegisteredMmdAuthoringMaterialOutlineCommand = false;
 static bool sCppRegisteredMmdVmdBatchSamplerCommand = false;
 static bool sCppRegisteredMmdVmdTimeCurveCommand = false;
+static bool sCppRegisteredMmdAttributeWatch = false;
 static bool sCppRegisteredMmdVmdBakeWarp = false;
 static bool sCppRegisteredMmdVmdScalarFit = false;
 static bool sCppRegisteredMmdVmdLocalChannels = false;
@@ -441,6 +443,9 @@ MStatus initializePlugin(MObject obj)
     } else {
         sCppRegisteredMmdVmdTimeCurveCommand = true;
     }
+    status = plugin.registerCommand("mmdAttributeWatch", MmdAttributeWatchCommand::creator);
+    sCppRegisteredMmdAttributeWatch = status == MS::kSuccess;
+    if (!status) MGlobal::displayWarning("mmdAttributeWatch registration failed.");
     status = plugin.registerCommand("mmdVmdBakeWarp", MmdVmdBakeWarp::creator);
     sCppRegisteredMmdVmdBakeWarp = status == MS::kSuccess;
     if (!status) MGlobal::displayWarning("mmdVmdBakeWarp registration failed.");
@@ -506,6 +511,12 @@ MStatus uninitializePlugin(MObject obj)
         status = plugin.deregisterCommand("mmdVmdBakeWarp");
         if (!status) return status;
         sCppRegisteredMmdVmdBakeWarp = false;
+    }
+    if (sCppRegisteredMmdAttributeWatch) {
+        MmdAttributeWatchCommand::stopAll();
+        status = plugin.deregisterCommand("mmdAttributeWatch");
+        if (!status) return status;
+        sCppRegisteredMmdAttributeWatch = false;
     }
     if (sCppRegisteredMmdVmdTimeCurveCommand) {
         status = plugin.deregisterCommand("mmdVmdTimeCurveKeys");

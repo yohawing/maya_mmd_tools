@@ -83,6 +83,7 @@ set(SOURCES
     MmdAuthoringMaterialOutlineCommand.cpp
     MmdVmdBatchSamplerCommand.cpp
     MmdVmdTimeCurveCommand.cpp
+    MmdAttributeWatchCommand.cpp
     MmdVmdRotationCommand.cpp
     MmdVmdScalarFit.cpp
     MmdVmdLocalChannels.cpp
@@ -113,6 +114,7 @@ set(HEADERS
     MmdVmdBatchSamplerCommand.h
     MmdVmdHex.h
     MmdVmdTimeCurveCommand.h
+    MmdAttributeWatchCommand.h
     MmdVmdRotationCommand.h
     MmdVmdScalarFit.h
     MmdVmdLocalChannels.h

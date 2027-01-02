@@ -2712,7 +2712,10 @@ class VmdSceneCollector:
                     elif context:
                         context = dict(context, mayaEulerOrder=_maya_euler_order(int(context["rotateOrder"])))
 
+                    last_bits = last_pose = None
+
                     def sample_scene(vmd_frame):
+                        nonlocal last_bits, last_pose
                         maya_frame = (vmd_frame - offset) / rate
                         if bulk_components is None:
                             values = read_pose(joint, maya_frame, route, not single_key)
@@ -2733,10 +2736,15 @@ class VmdSceneCollector:
                                         fail_native_value(joint, attr, ValueError(
                                             f"non-finite native value for {joint}.{attr}"
                                         ))
-                        return (
-                            _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
-                            _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
-                        )
+                        # Most bones hold still most of the time. The sign of zero reaches the file.
+                        bits = struct.pack("<6d", *values)
+                        if bits != last_bits:
+                            last_pose = (
+                                _maya_translate_to_vmd_position(values[:3], bind_pose, motion_scale, unit_scales),
+                                _maya_joint_rotate_to_vmd_quaternion(joint, *values[3:], context),
+                            )
+                            last_bits = bits
+                        return last_pose
 
                     own_poses = {}
 

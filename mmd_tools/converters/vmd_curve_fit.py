@@ -253,15 +253,20 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
     # Cache fractional-grid witnesses only. Integer endpoints can differ
     # even in the sign of zero when evaluated with an int instead of a float.
     samples = {}
+    last_value = last_sample = None
 
     def sample(t):
+        nonlocal last_value, last_sample
         value = evaluate(t)
         if morph:
             weight = float(value)
             if math.isfinite(weight):
                 return weight
+        elif value is last_value:
+            return last_sample
         elif all(math.isfinite(float(v)) for v in (*value[0], *value[1])):
-            return tuple(value[0]), _normalize(value[1])
+            last_value, last_sample = value, (tuple(value[0]), _normalize(value[1]))
+            return last_sample
         raise ValueError(f"VMD export encountered a non-finite value: {name}, frame {t}")
 
     range_error = f"VMD frame range is invalid: {name}"
@@ -315,14 +320,24 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
             values = [samples[t] for t in witnesses]
         else:
             # Preserve the second normalization performed by _angle.
-            values = [(p, _normalize(q)) for p, q in map(sample, witnesses)]
+            values = []
+            pose = None
+            for t in witnesses:
+                previous, pose = pose, sample(t)
+                values.append(values[-1] if pose is previous else (pose[0], _normalize(pose[1])))
         origin = left[0]
         deltas = tuple(right[0][i] - origin[i] for i in range(3))
         interpolate = _prepare_slerp(left[1], right[1])
+        still = left == right
 
         def errors(controls=None):
             worst = 0.
-            for x, (p, unit_q) in zip(xs, values):
+            previous = None
+            for x, value in zip(xs, values):
+                if still and value is previous:
+                    continue
+                previous = value
+                p, unit_q = value
                 if controls is None:
                     tx = ty = tz = tr = x
                 else:
@@ -336,6 +351,8 @@ def fit_scene_track(name, key_times, sample, *, morph=False, authored_times=None
                 distance = math.sqrt(sum((ex**2, ey**2, ez**2)))
                 rotation = interpolate(tr)
                 worst = max(worst, distance / POSITION_TOLERANCE, _unit_angle(unit_q, _normalize(rotation)) / ROTATION_TOLERANCE)
+                if worst > 1 and span > 1:
+                    break  # This interval is split, whatever the exact error is.
             return worst
 
         error = errors()

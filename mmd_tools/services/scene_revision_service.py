@@ -91,6 +91,7 @@ class SceneRevisionWatch:
         self.disabled = False
         self.closed = False
         self._callback_ids: list[Tuple[Any, Any]] = []
+        self._attribute_watch_id: Optional[int] = None
 
     @property
     def usable(self) -> bool:
@@ -113,6 +114,7 @@ class SceneRevisionWatch:
         callback_ids = self._callback_ids
         self._callback_ids = []
         self._service._remove_callback_ids(callback_ids)
+        self._service._stop_attribute_watch(self)
         self._service._handles.discard(self)
 
     def _mark_stale(self) -> None:
@@ -135,6 +137,7 @@ class SceneRevisionService:
         *,
         target_uuid_lookup: Optional[Callable[[Any], Optional[str]]] = None,
         session_id_factory: Optional[Callable[[], str]] = None,
+        attribute_watch: Optional[Callable[..., Any]] = None,
         relevant_attribute_flags: Optional[Iterable[Any]] = None,
         ignored_attribute_flags: Optional[Iterable[Any]] = None,
     ) -> None:
@@ -142,6 +145,9 @@ class SceneRevisionService:
         self._oma = oma_module
         self._target_uuid_lookup = target_uuid_lookup
         self._session_id_factory = session_id_factory or (lambda: str(uuid.uuid4()))
+        # The plug-in's mmdAttributeWatch command, used when the service runs on the real Maya API.
+        self._attribute_watch = attribute_watch
+        self._find_attribute_watch = attribute_watch is None and om_module is None
         self._relevant_attribute_flags = relevant_attribute_flags
         self._ignored_attribute_flags = ignored_attribute_flags
         self._mutation_mask = None
@@ -170,6 +176,10 @@ class SceneRevisionService:
         # payload is consumed synchronously, so flush that queue before the
         # revision is compared or a just-edited key could look fresh.
         self._get_oma().MAnimMessage.flushAnimKeyframeEditedCallbacks()
+        for watch in list(self._handles):
+            if watch.usable and watch._attribute_watch_id is not None:
+                if self._attribute_watch("edited", watch._attribute_watch_id):
+                    self._bump("attribute")
         return self.revision
 
     def target_uuid(self, target: Any) -> Optional[str]:
@@ -232,6 +242,7 @@ class SceneRevisionService:
         watch = SceneRevisionWatch(self, dependency_uuids)
         self._handles.add(watch)
         try:
+            self._start_attribute_watch(watch)
             for node_uuid, target in target_objects:
                 self._register_node_callbacks(watch, node_uuid, target)
             self._register_global_callbacks(watch)
@@ -268,12 +279,33 @@ class SceneRevisionService:
         for watch in list(self._handles):
             watch._mark_stale()
 
+    def _start_attribute_watch(self, watch: SceneRevisionWatch) -> None:
+        """Watch attribute edits in C++, which skips a Python call for every evaluated plug."""
+
+        if self._find_attribute_watch:
+            self._find_attribute_watch = False
+            from maya import cmds
+
+            # Missing when the loaded plug-in is older than the command.
+            self._attribute_watch = getattr(cmds, "mmdAttributeWatch", None)
+        if self._attribute_watch is not None:
+            watch._attribute_watch_id = self._attribute_watch("start", *watch.dependency_uuids)
+
+    def _stop_attribute_watch(self, watch: SceneRevisionWatch) -> None:
+        watch_id, watch._attribute_watch_id = watch._attribute_watch_id, None
+        if watch_id is not None:
+            try:
+                self._attribute_watch("stop", watch_id)
+            except RuntimeError:
+                pass  # Unloading the plug-in already stopped it.
+
     def _register_node_callbacks(self, watch: SceneRevisionWatch, node_uuid: str, node: Any) -> None:
         om = self._get_om()
         node_message = om.MNodeMessage
-        watch._callback_ids.append(
-            (node_message, node_message.addAttributeChangedCallback(node, self._attribute_changed_callback, watch))
-        )
+        if watch._attribute_watch_id is None:
+            watch._callback_ids.append(
+                (node_message, node_message.addAttributeChangedCallback(node, self._attribute_changed_callback, watch))
+            )
         watch._callback_ids.append(
             (node_message, node_message.addNameChangedCallback(node, self._name_changed_callback, watch))
         )
