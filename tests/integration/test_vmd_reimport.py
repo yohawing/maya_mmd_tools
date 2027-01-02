@@ -156,7 +156,7 @@ class TestVmdReimport(MayaTestBase):
 
     def test_layered_motion_is_replaced_directly_onto_a_new_rig(self):
         """Clearing keeps the morph layer, whose bone channels then have no curves."""
-        poses = []
+        poses, other = [], self._other_motion()
         for rig_first in (True, False):
             root = self._import_rig_model()
             options = {"pmx_path": RIG_MORPH_MODEL, "use_animation_layers": True}
@@ -164,7 +164,7 @@ class TestVmdReimport(MayaTestBase):
             before = self._pose(root, 20)
             if rig_first:
                 setup_mmd_control_rig(root)
-            import_vmd(self._other_motion(), root, clear_existing_motion=True, use_mmd_control_rig=True, **options)
+            import_vmd(other, root, clear_existing_motion=True, use_mmd_control_rig=True, **options)
             self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "EDIT")
             poses.append(self._pose(root, 20))
             self.assertNotEqual(poses[-1], before)

@@ -149,6 +149,27 @@ class TestMmdControlRigAnimLayerRoundtrip(MayaTestBase):
         self.assertEqual(cmds.getAttr(f"{root}.{ATTR_MMD_CONTROL_RIG_JSON}"), metadata_before_failure)
         self.assertEqual(capture_mmd_control_rig_anim_layers(cmds, root, None), before)
 
+    def test_layer_channels_without_keys_can_be_edited_and_baked(self):
+        for channel in ("translate", "rotate"):
+            with self.subTest(channel=channel):
+                cmds.file(new=True, force=True)
+                root = import_mmd_file(_PMX_PATH, options={"setup_rig": True, "import_physics": False})
+                build_mmd_control_rig(root)
+                metadata = read_mmd_control_rig_metadata(root)
+                joint = resolve_mmd_control_rig_binding_joint(cmds, metadata["bindings"]["center"])
+                layer = cmds.animLayer("without_keys")
+                cmds.animLayer(layer, edit=True, attribute=[f"{joint}.{channel}{axis}" for axis in "XYZ"])
+                before = cmds.getAttr(f"{joint}.worldMatrix[0]")
+                activate_mmd_control_rig(root)
+                for value, expected in zip(cmds.getAttr(f"{joint}.worldMatrix[0]"), before):
+                    self.assertAlmostEqual(value, expected, places=4)
+                cmds.setAttr(f"{cmds.ls(metadata['controls']['center'], long=True)[0]}.{channel}X", 2)
+                edited = cmds.getAttr(f"{joint}.worldMatrix[0]")
+                self.assertNotEqual(edited, before)
+                bake_mmd_control_rig(root)
+                for value, expected in zip(cmds.getAttr(f"{joint}.worldMatrix[0]"), edited):
+                    self.assertAlmostEqual(value, expected, places=4)
+
     def test_direct_export_samples_a_layer_on_a_bone_without_a_controller(self):
         root = import_mmd_file(_PMX_PATH, options={
             "setup_rig": True, "setup_bone_orientation": True, "import_physics": False,

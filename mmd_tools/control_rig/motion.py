@@ -3972,14 +3972,15 @@ def _commit_control_input(
 ) -> Optional[str]:
     control, target = row["control"], row["target"]
     if row.get("layerRoute"):
-        if not row.get("translateBaselineOutput"):
+        if row.get("translateBaselineOutput"):
+            _disconnect_translate_baseline(cmds, row)
+        if not row.get("translateBaselineOutput") or not (row.get("source") or row.get("controlSource")):
             restore_mmd_control_rig_anim_layer_route(
                 cmds,
                 row["layerRoute"],
                 control,
             )
             return str(row.get("source")) if row.get("source") else None
-        _disconnect_translate_baseline(cmds, row)
         _disconnect_layer_control_source(cmds, row)
         control_source = row.get("controlSource")
         mmd_source = row.get("source")
