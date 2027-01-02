@@ -138,6 +138,7 @@ from tools.nox.maya_sessions import (  # noqa: E402
     run_viewport_capture as _run_viewport_capture,
     run_yw_test_model_fixture_gate as _run_yw_test_model_fixture_gate,
 )
+from tests.common.child_processes import end_children_with_this_process  # noqa: E402
 from tests.common.maya_location import mayapy as _mayapy  # noqa: E402
 from tests.common.maya_location import path_for_maya_process as _maya_process_path  # noqa: E402
 from tests.common.output_hygiene import (  # noqa: E402
@@ -201,6 +202,7 @@ MMD_ANIM_CLI_ASSETS = {
 }
 
 nox.options.sessions = ["tests"]
+end_children_with_this_process()
 
 
 def _release_visual_cases(_shader_backend: str) -> tuple[str, ...]:
