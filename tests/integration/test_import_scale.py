@@ -13,6 +13,7 @@ from tests.common.maya_test_base import MayaTestBase
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = str(ROOT / "tests/data/yw_test_model.pmx")
 MOTION = str(ROOT / "tests/data/yw_test_model_control_rig_bone_morph.vmd")
+CAMERA = str(ROOT / "tests/data/test_camera_light.vmd")
 FOOT = "左足ＩＫ"
 
 
@@ -67,6 +68,19 @@ class TestImportScale(MayaTestBase):
         for key in self._moving_keys():
             for value, expected in zip(written[key.frame_number], key.position):
                 self.assertAlmostEqual(value, expected, places=3)
+
+    def test_camera_exports_back(self):
+        import_vmd(CAMERA)
+        out = self.get_temp_filename("camera.vmd")
+        request = ExportRequest(out, require_model=False, export_target="camera", export_strategy="preserve_keys")
+        self.assertTrue(Exporter().export(request).succeeded)
+        written, source = (VmdData().parse_file(path).camera_frames for path in (out, CAMERA))
+        self.assertEqual(len(written), len(source))
+        for actual, expected in zip(written, source):
+            for value, source_value in zip(
+                (actual.distance, *actual.position), (expected.distance, *expected.position)
+            ):
+                self.assertAlmostEqual(value, source_value, places=3)
 
     def test_clip_uses_the_scale_of_its_model(self):
         root = self._import()
