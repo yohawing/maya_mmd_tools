@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MMD Editor moves models imported at another scale by the right amount when it reads a VMD, and PMX and VMD files are written at their original size. Before, the motion was too large or small and the PMX kept the import scale. Models already in a scene keep the old behavior until they are imported again.
 - Exporting an MMD camera that was imported with a motion scale writes the original distances again.
 - Grant ratios, IK loop counts and IK angle limits changed on the Bone tab take effect on the rig in the scene. Before, they only reached the exported PMX. Changing the grant parent or the IK bones still needs an export and a new import, and the status bar says so.
+- Hair and skirts move the same at any import scale, both in live physics and in the physics bake. Before, physics was only right for models imported at scale 1. The gravity of the physics world is in MMD units (-98) at every scale.
 
 ## [0.9.4] - 2026-12-30
 
