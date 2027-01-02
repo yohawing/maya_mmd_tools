@@ -169,8 +169,8 @@ class SceneModels:
 
         The dictionary holds ``model_root`` and ``bones``. Each bone has ``index``,
         ``name``, ``name_english``, ``parent_index`` (-1 for none), ``joint`` (full
-        path), ``pmx_rest_position`` (absolute, PMX units) and ``bind_world_matrix``
-        (row-major, cm). ``parent_index`` is an ``index`` value, not a list position.
+        path), ``pmx_rest_position`` (absolute, PMX axes, multiplied by the import
+        scale) and ``bind_world_matrix`` (row-major, cm). ``parent_index`` is an ``index`` value, not a list position.
 
         Raises:
             ValueError: The root is missing, ambiguous or not an MMD model.
