@@ -2,9 +2,10 @@
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 import math
+import os
 from pathlib import Path
 import re
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 from maya import cmds
 from maya.api import OpenMaya as om, OpenMayaAnim as oma
@@ -404,7 +405,7 @@ def _place_clip(source, plugs, name, start, morph_only=False):
 
 
 def import_vmd_clip(
-    path: str,
+    path: Union[str, "os.PathLike[str]"],
     model_root: Optional[str] = None,
     *,
     name: Optional[str] = None,
@@ -437,6 +438,7 @@ def import_vmd_clip(
     """
     from .io import vmd_importer
 
+    path = os.fspath(path)
     if vmd_data is None:
         vmd_data = VmdData().parse_file(path)
     import_options = {
@@ -446,7 +448,7 @@ def import_vmd_clip(
         "use_mmd_control_rig": use_mmd_control_rig,
         "use_quaternion_interpolation": use_quaternion_interpolation,
         "use_vmd_rotation_time_curve": use_vmd_rotation_time_curve,
-        "bake_motion": bake_motion,
+        "bake_motion": bake_motion or bake_physics,
         "bake_physics": bake_physics,
         "reduce_bake_keys": reduce_bake_keys,
         "reduce_translate_tolerance": reduce_translate_tolerance,

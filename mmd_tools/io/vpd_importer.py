@@ -1,6 +1,8 @@
 """VPDファイルのインポート機能を提供するモジュール"""
 
+import os
 from pathlib import Path
+from typing import Union
 
 import maya.cmds as cmds
 
@@ -12,7 +14,7 @@ from mmd_tools.converters.vpd_converter import VpdConverter
 from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
 
 
-def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> int:
+def import_vpd(path: Union[str, "os.PathLike[str]"], model_root: str, *, create_keyframe: bool = True) -> int:
     """Apply a VPD pose to a model at the current frame and return the number of bones posed.
 
     With ``create_keyframe``, channels that the pose changes are keyed on the ``VPD_Pose`` animation layer. On a model
@@ -23,6 +25,7 @@ def import_vpd(path: str, model_root: str, *, create_keyframe: bool = True) -> i
     Raises:
         MMDImportException: The pose could not be read, no bone of it is in the model, or a Control Rig drives the model.
     """
+    path = os.fspath(path)
     if Path(path).suffix.lower() != ".vpd":
         raise MMDImportException(f"Not a VPD pose: {path}")
     if not cmds.objExists(model_root):

@@ -2,10 +2,11 @@
 MMDファイル（PMX、PMD、VMD）を解析し、Mayaシーンにインポートするためのメインモジュール。
 """
 
+import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Union
 
 from mmd_tools.core import settings, settings_keys
 from mmd_tools.core import maya_viewport_utils
@@ -484,6 +485,24 @@ def _collect_warnings(profile: Dict[str, Any]) -> List[Any]:
     return warnings
 
 
+def _physics_bake_warnings(model_root: str, profile: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Return a warning if a requested physics bake left out the rigid bodies of the model."""
+    from ..physics.bodies import read_rigid_bodies
+
+    routing = profile.get("vmd_converter", {}).get("native_physics_bake", {})
+    if routing.get("used") or not read_rigid_bodies(model_root):
+        return []
+    reason = routing.get("reason") or "runtime_bake_not_used"
+    return [{
+        "source": "mmd_importer",
+        "code": "physics_bake_not_used",
+        "message": f"The motion was baked without physics ({reason})",
+        "model_root": model_root,
+        "severity": "warning",
+        "fallback": "motion_baked_without_physics",
+    }]
+
+
 def _run_import(
     path: str,
     options: Dict[str, Any],
@@ -509,7 +528,7 @@ def _full_path(node: Any) -> str:
 
 
 def import_model(
-    path: str,
+    path: Union[str, "os.PathLike[str]"],
     *,
     scale: float = 0.1,
     use_namespace: bool = False,
@@ -534,6 +553,7 @@ def import_model(
     Raises:
         MMDImportException: The model could not be imported.
     """
+    path = os.fspath(path)
     if Path(path).suffix.lower() == ".vmd":
         raise MMDImportException(f"Not a PMX or PMD model: {path}")
     if use_mmd_renderer is None:
@@ -562,7 +582,7 @@ def import_model(
 
 
 def import_vmd(
-    path: str,
+    path: Union[str, "os.PathLike[str]"],
     model_root: Optional[str] = None,
     *,
     pmx_bytes: Optional[bytes] = None,
@@ -591,11 +611,13 @@ def import_vmd(
     ``motion_scale`` scales movement; None uses the scale the model was imported at. For camera/light-only files
     None uses the scale all models in the scene share.
     ``scene_fps`` (24, 30 or 60) sets the scene frame rate; frame numbers are kept.
-    ``bake_physics`` and the ``reduce_*`` options work only with ``bake_motion``.
+    ``bake_physics`` also turns on ``bake_motion``; the result has a warning if the physics could not be used.
+    The ``reduce_*`` options work only when motion is baked.
 
     Raises:
         MMDImportException: The motion could not be imported.
     """
+    path = os.fspath(path)
     if Path(path).suffix.lower() != ".vmd":
         raise MMDImportException(f"Not a VMD motion: {path}")
     profile: Dict[str, Any] = {}
@@ -612,7 +634,7 @@ def import_vmd(
         "use_mmd_control_rig": use_mmd_control_rig,
         "use_quaternion_interpolation": use_quaternion_interpolation,
         "use_vmd_rotation_time_curve": use_vmd_rotation_time_curve,
-        "bake_motion": bake_motion,
+        "bake_motion": bake_motion or bake_physics,
         "bake_physics": bake_physics,
         "reduce_bake_keys": reduce_bake_keys,
         "reduce_translate_tolerance": reduce_translate_tolerance,
@@ -623,4 +645,7 @@ def import_vmd(
     _run_import(path, options, progress_callback)
     # The importer drops target_model from the options for camera/light-only files.
     root = options.get("target_model")
-    return ImportResult(_full_path(root) if root else None, _collect_warnings(profile), profile)
+    warnings = _collect_warnings(profile)
+    if bake_physics and root:
+        warnings.extend(_physics_bake_warnings(root, profile))
+    return ImportResult(_full_path(root) if root else None, warnings, profile)

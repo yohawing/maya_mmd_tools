@@ -372,7 +372,10 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertTrue(options["clear_existing_motion"])
         self.assertNotIn("enable_maya_bullet_preview", options)
         self.assertFalse(options["bake_motion"])
-        self.assertTrue(options["bake_physics"])
+        # The saved physics switch only counts while Bake Motion is on.
+        self.assertFalse(options["bake_physics"])
+        self.service.set("import.rig.bake_mode", True)
+        self.assertTrue(self.service.build_vmd_import_options()["bake_physics"])
         self.assertEqual(options["model_root"], "model")
         self.assertIsNone(self.service.build_vmd_import_options()["model_root"])
 

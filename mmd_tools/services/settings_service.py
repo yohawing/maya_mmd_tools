@@ -261,7 +261,7 @@ class SettingsService:
                 True,
             ),
             "bake_motion": bake_motion,
-            "bake_physics": self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
+            "bake_physics": bake_motion and self.get(setting_keys.IMPORT_ANIMATION_USE_NATIVE_PHYSICS_BAKE, False),
             "reduce_bake_keys": self.get(setting_keys.IMPORT_ANIMATION_REDUCE_BAKE_KEYS, False) if bake_motion else False,
             "reduce_translate_tolerance": tolerances["translate"],
             "reduce_rotate_tolerance_radians": tolerances["rotate"],
