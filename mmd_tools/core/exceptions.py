@@ -1,3 +1,9 @@
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from ..io.exporter import ExportResult
+
+
 class MMDParseException(Exception):
     """
     Custom exception for MMD parsing errors.
@@ -7,31 +13,19 @@ class MMDParseException(Exception):
 
 
 class MMDImportException(Exception):
-    """Custom exception for MMD import failures.
+    """Raised when a file cannot be imported. ``reason_code`` is a short code for the reason, or None."""
 
-    Args:
-        message: Human-readable failure description.
-        reason_code: Optional stable, machine-readable reason code (for
-            example ``"import_blocked_target_preview"``) so callers can
-            classify the failure without parsing ``str(exception)``. Used by
-            the HumanIK VMD import gate
-            (``mmd_tools.converters.vmd_converter._enforce_humanik_import_gate``)
-            to mirror the ``importLock.reasonCode`` values
-            ``mmd_tools.humanik.session.describe_frontend_state``
-            exposes to the UI (``REASON_IMPORT_BLOCKED_TARGET_PREVIEW`` /
-            ``REASON_IMPORT_BLOCKED_CONTROL_RIG``). ``None`` for every other
-            (non-HumanIK) import failure.
-    """
-
-    def __init__(self, message: str = "", reason_code=None):
+    def __init__(self, message: str = "", reason_code: Optional[str] = None):
         super().__init__(message)
-        self.reason_code = reason_code
+        self.reason_code: Optional[str] = reason_code
 
 
 class MMDExportException(Exception):
-    """Custom exception for MMD export failures."""
+    """Raised when a file was not written. ``result`` holds the details, or None if the export did not start."""
 
-    pass
+    def __init__(self, message: str = "", result: Optional["ExportResult"] = None):
+        super().__init__(message)
+        self.result: Optional["ExportResult"] = result
 
 
 def rig_refusal(error, reason_code):
