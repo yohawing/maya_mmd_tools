@@ -368,7 +368,12 @@ class TestSettingsServiceImportOptions(unittest.TestCase):
         self.assertEqual(options["scene_fps"], 60)
         self.assertFalse(options["import_camera_animation"])
         self.assertFalse(options["import_light_animation"])
-        self.assertEqual(options["motion_scale"], 2.5)
+        # The motion scale field is shown only in development mode.
+        self.assertIsNone(options["motion_scale"])
+        self.service.set("import.general.scale_factor", 0.5)
+        self.assertEqual(self.service.build_vmd_import_options()["motion_scale"], 0.5)
+        with patch.object(self.service, "is_development_mode", return_value=True):
+            self.assertEqual(self.service.build_vmd_import_options("model")["motion_scale"], 2.5)
         self.assertTrue(options["clear_existing_motion"])
         self.assertNotIn("enable_maya_bullet_preview", options)
         self.assertFalse(options["bake_motion"])

@@ -7,6 +7,7 @@ from maya import cmds
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.io import ExportRequest, Exporter, import_model, import_vmd
 from mmd_tools.scene import SceneModels
+from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.time_editor import import_vmd_clip
 from tests.common.maya_test_base import MayaTestBase
 
@@ -46,6 +47,12 @@ class TestImportScale(MayaTestBase):
         self.assertEqual(cmds.getAttr(f"{root}.mmd_import_scale"), 0.1)
         self.assertEqual(cmds.getAttr(f"{root}.mmd_import_scale", type=True), "double")
         self.assertEqual(cmds.getAttr(f"{self._import(scale=1)}.mmd_import_scale"), 1.0)
+
+    def test_motion_read_by_the_editor_uses_the_scale_of_its_model(self):
+        root = self._import(scale=0.5)
+        rest = cmds.getAttr(f"{SceneModels().get_joints(root)[FOOT]}.translate")[0]
+        import_vmd(MOTION, **SettingsService({}).build_vmd_import_options(root))
+        self._assert_foot_moves(root, rest, 0.5)
 
     def test_motion_uses_the_scale_of_its_model_and_exports_back(self):
         root = self._import()
