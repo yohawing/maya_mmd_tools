@@ -201,10 +201,12 @@ class ModelEditor:
         root = self._canonical_existing_node(model_root)
         try:
             references = self._backend.read_bone_references(root)
+            index, node = self._find_item("bone", bone, ((ref.index, ref.name, ref.maya_node) for ref in references))
+            return self._backend.read_bone_strict(root, node, index, references)
+        except ModelEditorError:
+            raise
         except Exception as exc:
             raise ModelEditorError(f"read_bone failed for root {model_root!r}: {exc}") from exc
-        index, node = self._find_item("bone", bone, ((ref.index, ref.name, ref.maya_node) for ref in references))
-        return self.read_bone_for_edit(root, index, node)[0]
 
     def read_morph(self, model_root: str, morph: Union[int, str]) -> MmdMorphSpec:
         """Read one morph, given by its name or PMX index, without reading the whole model."""

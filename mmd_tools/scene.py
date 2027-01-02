@@ -127,9 +127,10 @@ class SceneModels:
             ValueError: The root is missing, ambiguous or not an MMD model.
             MayaSceneMetadataError: The stored bone data is invalid or ambiguous.
         """
+        root, repository = self._open_bones(model_root)
         joints: Dict[str, str] = {}
-        for bone in self._read_bone_metadata(model_root)[1]:
-            joints.setdefault(bone["name"], bone["maya_node"])
+        for bone in sorted(repository.read_bone_references(root), key=lambda bone: bone.index):
+            joints.setdefault(bone.name, bone.maya_node)
         return joints
 
     def get_motion_scale(self, model_root: Optional[str] = None) -> float:
@@ -142,8 +143,8 @@ class SceneModels:
         scales = {self.get_attr_safe(model, ATTR_MMD_IMPORT_SCALE) or 1.0 for model in models}
         return float(scales.pop()) if len(scales) == 1 else 1.0
 
-    def _read_bone_metadata(self, model_root):
-        """Return the canonical root and its bone metadata in PMX index order."""
+    def _open_bones(self, model_root):
+        """Return the canonical root and the reader of its bones."""
         from .adapters.maya_bone_metadata_repository import MayaBoneMetadataRepository
         from .adapters.maya_scene_metadata_backend import MayaSceneMetadataError
 
@@ -158,8 +159,7 @@ class SceneModels:
             raise ValueError("model_root must identify an existing MMD model root")
 
         support = MayaMetadataReadSupport(adapter, error_factory=MayaSceneMetadataError)
-        repository = MayaBoneMetadataRepository(support, error_factory=MayaSceneMetadataError)
-        return root, sorted(repository.iter_bone_metadata(root), key=lambda bone: bone["index"])
+        return root, MayaBoneMetadataRepository(support, error_factory=MayaSceneMetadataError)
 
     def get_model_skeleton(self, model_root: str) -> dict:
         """Return the model's bones in PMX index order, with their joints and bind poses.
@@ -174,7 +174,8 @@ class SceneModels:
             MayaSceneMetadataError: The stored bone data is invalid or ambiguous.
             BindBasisResolutionError: The bind basis cannot be resolved.
         """
-        root, metadata = self._read_bone_metadata(model_root)
+        root, repository = self._open_bones(model_root)
+        metadata = sorted(repository.iter_bone_metadata(root), key=lambda bone: bone["index"])
 
         from .physics.bind_basis import resolve_imported_bind_world_matrix
 
