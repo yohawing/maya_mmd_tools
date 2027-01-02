@@ -33,7 +33,7 @@ def test_documented_export_options():
 def test_generate_reference(tmp_path):
     generate(tmp_path)
     text = (tmp_path / "io.md").read_text(encoding="utf-8")
-    assert "scale: float = 0.1" in text and "-> ImportResult" in text
+    assert "scale: float = 1.0" in text and "-> ImportResult" in text
     assert "cmds_module" not in text
     index = (tmp_path / "index.md").read_text(encoding="utf-8")
     assert "- [`import_model`](/api/reference/io#import_model): " in index

@@ -143,7 +143,6 @@ ATTR_MMD_BONE_TYPE = "mmd_bone_type"  # ボーンタイプ（PMD固有）
 ATTR_MMD_TAIL_POS_INDEX = "mmd_tail_pos_index"  # テール位置ボーンインデックス（PMD固有）
 
 # デフォルト値
-DEFAULT_IMPORT_SCALE = 0.1  # import_model の scale の既定値
 DEFAULT_SCALE_FACTOR = 1.0  # インポート時のデフォルトスケール係数
 DEFAULT_IMPORT_PHYSICS = True  # 物理演算をインポートするかのデフォルト設定
 DEFAULT_IMPORT_MORPHS = True  # モーフをインポートするかのデフォルト設定

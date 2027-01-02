@@ -22,7 +22,7 @@ class TestBoneEditLiveRig(MayaTestBase):
 
     def setUp(self):
         super().setUp()
-        self.root = import_model(str(MODEL), scale=1.0).model_root
+        self.root = import_model(str(MODEL)).model_root
         self.editor = ModelEditor()
 
     def _joint(self, name):
@@ -112,7 +112,7 @@ class TestBoneEditLiveRig(MayaTestBase):
 
     def test_model_without_a_rig_has_nothing_to_report(self):
         cmds.file(new=True, force=True)
-        self.root = import_model(str(MODEL), scale=1.0, setup_rig=False).model_root
+        self.root = import_model(str(MODEL), setup_rig=False).model_root
         bone = self._bone("左足ＩＫ")
         edited = self.editor.update_bone(self.root, replace(bone, ik_links=bone.ik_links[:1], ik_loop_count=3))
         self.assertTrue(self.editor.bone_matches_live_rig(self.root, edited))

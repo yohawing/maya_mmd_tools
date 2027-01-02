@@ -22,7 +22,7 @@ class TestPublicExport(MayaTestBase):
         cls.load_plugin(str(ROOT / "mmd_tools/plugin_main.py"))
 
     def _import(self):
-        return import_model(MODEL, import_physics=False).model_root
+        return import_model(MODEL, scale=0.1, import_physics=False).model_root
 
     def setUp(self):
         super().setUp()
@@ -54,7 +54,7 @@ class TestPublicExport(MayaTestBase):
         folder = ROOT / "tests/data"
         for name in ("yw_test_model.pmx", "mmt_test_model.pmx", "test_morph_model.pmx"):
             source = parse_mmd_file(str(folder / name))
-            root = import_model(folder / name).model_root
+            root = import_model(folder / name, scale=0.1).model_root
             export_model(self._path(name), root, acknowledge_warnings=True)
             written = parse_mmd_file(str(self._path(name)))
             for kind, fields in {

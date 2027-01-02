@@ -14,7 +14,6 @@ from .core.constants import (
     ATTR_MMD_MODEL_NAME,
     ATTR_MMD_MODEL_NAME_EN,
     ATTR_MMD_MODEL_REGISTRY,
-    DEFAULT_IMPORT_SCALE,
     SCENE_ROOT_SUFFIX,
 )
 from .core.logger import get_logger
@@ -137,12 +136,10 @@ class SceneModels:
         """Return the scale that motion and poses of a model use: the scale it was imported at.
 
         A model without a stored scale uses 1.0. Without ``model_root`` (camera and light motion)
-        this is the scale all models in the scene share, 1.0 if they differ, or 0.1 if there are none.
+        this is the scale all models in the scene share, or 1.0.
         """
         models = [model_root] if model_root else self.list_model_roots()
         scales = {self.get_attr_safe(model, ATTR_MMD_IMPORT_SCALE) or 1.0 for model in models}
-        if not scales:
-            return DEFAULT_IMPORT_SCALE
         return float(scales.pop()) if len(scales) == 1 else 1.0
 
     def _read_bone_metadata(self, model_root):

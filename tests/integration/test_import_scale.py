@@ -45,10 +45,10 @@ class TestImportScale(MayaTestBase):
                 self.assertAlmostEqual(moved, key.position[axis] * sign * scale, places=3)
 
     def test_scale_is_stored(self):
-        root = self._import()
+        root = self._import(scale=0.1)
         self.assertEqual(cmds.getAttr(f"{root}.mmd_import_scale"), 0.1)
         self.assertEqual(cmds.getAttr(f"{root}.mmd_import_scale", type=True), "double")
-        self.assertEqual(cmds.getAttr(f"{self._import(scale=1)}.mmd_import_scale"), 1.0)
+        self.assertEqual(cmds.getAttr(f"{self._import()}.mmd_import_scale"), 1.0)
 
     def test_motion_read_by_the_editor_uses_the_scale_of_its_model(self):
         root = self._import(scale=0.5)
@@ -57,7 +57,7 @@ class TestImportScale(MayaTestBase):
         self._assert_foot_moves(root, rest, 0.5)
 
     def test_motion_uses_the_scale_of_its_model_and_exports_back(self):
-        root = self._import()
+        root = self._import(scale=0.1)
         other = self._import(scale=2.0)
         joints = {model: SceneModels().get_joints(model)[FOOT] for model in (root, other)}
         rest = {model: cmds.getAttr(f"{joint}.translate")[0] for model, joint in joints.items()}
@@ -103,7 +103,7 @@ class TestImportScale(MayaTestBase):
                     self.assertLess(max(map(math.dist, expected, actual)), 0.05)
 
     def test_camera_exports_back(self):
-        for scale in (None, 1.0):
+        for scale in (None, 0.1):
             with self.subTest(scale=scale):
                 cmds.file(new=True, force=True)
                 import_vmd(CAMERA, motion_scale=scale)
@@ -122,14 +122,14 @@ class TestImportScale(MayaTestBase):
                 self.assertAlmostEqual(value, source_value, places=3)
 
     def test_clip_uses_the_scale_of_its_model(self):
-        root = self._import()
+        root = self._import(scale=0.1)
         rest = cmds.getAttr(f"{SceneModels().get_joints(root)[FOOT]}.translate")[0]
         import_vmd_clip(MOTION, root, start=0)
         self._assert_foot_moves(root, rest, 0.1)
 
     def test_scale_without_a_model_follows_the_scene(self):
         scene = SceneModels()
-        self.assertEqual(scene.get_motion_scale(), 0.1)
+        self.assertEqual(scene.get_motion_scale(), 1.0)
         first = self._import(scale=0.5)
         self._import(scale=0.5)
         self.assertEqual(scene.get_motion_scale(), 0.5)

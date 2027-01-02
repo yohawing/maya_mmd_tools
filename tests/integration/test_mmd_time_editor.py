@@ -87,7 +87,7 @@ def import_camera(path, **options):
 
 def add_camera_clip(path):
     cmds.currentUnit(time="ntsc")
-    return te.import_vmd_clip(str(path), None, scene_fps=30, motion_scale=1.0)
+    return te.import_vmd_clip(str(path), None, scene_fps=30)
 
 
 def camera_samples(frames=CAMERA_FRAMES):
@@ -811,8 +811,7 @@ class TestMmdTimeEditor(MayaTestBase):
     def test_second_camera_clip_and_removal(self):
         self.camera_baseline(CAMERA_VMD)
         first = add_camera_clip(CAMERA_VMD)
-        second = te.import_vmd_clip(
-            str(CAMERA_VMD), None, scene_fps=30, motion_scale=1.0, name="second", start=100)
+        second = te.import_vmd_clip(str(CAMERA_VMD), None, scene_fps=30, name="second", start=100)
         self.assertEqual(first.track, second.track)
         self.assert_camera_matches(CAMERA_VMD)
         self.assert_camera_matches(CAMERA_VMD, 100)

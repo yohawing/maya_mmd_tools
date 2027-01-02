@@ -530,7 +530,7 @@ def _full_path(node: Any) -> str:
 def import_model(
     path: Union[str, "os.PathLike[str]"],
     *,
-    scale: float = 0.1,
+    scale: float = 1.0,
     use_namespace: bool = False,
     custom_namespace: Optional[str] = None,
     setup_rig: bool = True,

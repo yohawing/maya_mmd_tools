@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MMD Control Rig functions are imported from `mmd_tools.control_rig`, for example `from mmd_tools.control_rig import setup_mmd_control_rig`, instead of the `mmd_tools.core.mmd_control_rig_*` modules. The old paths are gone.
 - Physics, pose and Time Editor modules moved out of `mmd_tools.core` to `mmd_tools.physics`, `mmd_tools.pose` and `mmd_tools.time_editor`. The old paths are gone.
 - HumanIK functions are imported from `mmd_tools.humanik`, for example `from mmd_tools.humanik import HumanIkSession`, instead of the `mmd_tools.core.humanik_*` modules. The old paths are gone.
-- `import_model()` now reads models at 0.1 scale by default. The scale is kept on the model, and VMD import, VMD export and Time Editor clips use it unless `motion_scale` is given.
+- The scale a model is imported at is kept on the model, and VMD import, VMD export and Time Editor clips use it unless `motion_scale` is given.
 - Files can be written from Python with `mmd_tools.io.export_model()`, `export_vmd()` and `export_vpd()`, which raise `MMDExportException` with the reasons when nothing was written.
 - `SceneModels.find_model()` finds a model by Maya node or MMD name, and `get_joints()` returns its joints by bone name. `ModelEditor.read_material()`, `read_bone()` and `read_morph()` read one item by name or number.
 - Import and export functions accept `pathlib.Path`. `import_vmd(bake_physics=True)` also bakes the motion and warns when the physics could not be used, and `bake_physics_controls()` uses the playback range by default.
