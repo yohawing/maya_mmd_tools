@@ -77,7 +77,13 @@ class TestImportScale(MayaTestBase):
                 self.assertAlmostEqual(value, expected, places=3)
 
     def test_camera_exports_back(self):
-        import_vmd(CAMERA)
+        for scale in (None, 1.0):
+            with self.subTest(scale=scale):
+                cmds.file(new=True, force=True)
+                import_vmd(CAMERA, motion_scale=scale)
+                self._assert_camera_exports_back()
+
+    def _assert_camera_exports_back(self):
         out = self.get_temp_filename("camera.vmd")
         request = ExportRequest(out, require_model=False, export_target="camera", export_strategy="preserve_keys")
         self.assertTrue(Exporter().export(request).succeeded)

@@ -4800,7 +4800,7 @@ class VmdSceneCollector:
                                 if restore_time is None:
                                     restore_time = _query_current_time()
                                 cmds.currentTime(frame_number, edit=True)
-                            camera_motion_scale = _camera_motion_scale(camera, motion_scale)
+                            camera_motion_scale = _camera_motion_scale(camera)
                             eye, forward, up = _camera_world_pose(camera)
                             target = om.MVector(
                                 *cmds.xform(
@@ -6237,13 +6237,13 @@ def _camera_root_node(camera: str) -> Optional[str]:
     return roots[0] if roots else None
 
 
-def _camera_motion_scale(camera: str, default: float) -> float:
-    """Return the scale stored on the camera, or ``default``."""
+def _camera_motion_scale(camera: str) -> float:
+    """Return the scale the camera was imported at, 1.0 if none is stored."""
     if _has_attr(camera, MMD_CAMERA_EXPR_SCALE_ATTR):
         scale = _plug_float(camera, MMD_CAMERA_EXPR_SCALE_ATTR)
         if abs(scale) > 1e-12:
             return scale
-    return float(default)
+    return 1.0
 
 
 def _signed_camera_distance(eye: om.MVector, target: om.MVector, forward: om.MVector) -> float:

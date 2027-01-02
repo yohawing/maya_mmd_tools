@@ -687,7 +687,8 @@ def export_vmd(
 
     ``export_target`` is ``character``, ``camera`` or ``camera+light``. The default is ``character`` with ``model_root`` and
     ``camera`` without it. ``frame_range`` is the first and last frame, inclusive; None writes from the first to the last key.
-    Movement is divided by ``motion_scale``; None uses the scale the model was imported at.
+    Movement is divided by ``motion_scale``; None uses the scale the model was imported at. An imported MMD camera
+    always uses its own import scale.
     ``cameras`` and ``lights`` default to the MMD ones. ``export_strategy`` is ``bake_timeline``, which samples every
     frame, or ``preserve_keys``, which writes the keys of an MMD camera as they are and cannot be used with a character
     or ``frame_range``.
