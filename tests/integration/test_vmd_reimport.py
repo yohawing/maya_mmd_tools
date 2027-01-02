@@ -154,6 +154,22 @@ class TestVmdReimport(MayaTestBase):
                 )
                 self.assertTrue(restore_and_remove_mmd_control_rig(root))
 
+    def test_layered_motion_is_replaced_directly_onto_a_new_rig(self):
+        """Clearing keeps the morph layer, whose bone channels then have no curves."""
+        poses, other = [], self._other_motion()
+        for rig_first in (True, False):
+            root = self._import_rig_model()
+            options = {"pmx_path": RIG_MORPH_MODEL, "use_animation_layers": True}
+            import_vmd(RIG_MORPH_MOTION, root, **options)
+            before = self._pose(root, 20)
+            if rig_first:
+                setup_mmd_control_rig(root)
+            import_vmd(other, root, clear_existing_motion=True, use_mmd_control_rig=True, **options)
+            self.assertEqual(read_mmd_control_rig_metadata(root)["state"], "EDIT")
+            poses.append(self._pose(root, 20))
+            self.assertNotEqual(poses[-1], before)
+        self._assert_same_pose(poses[1], poses[0])
+
     def test_stacked_motions_are_all_cleared(self):
         """Setup names the layers as its reason to refuse, and clearing removes each of them."""
         other = self._other_motion()

@@ -872,10 +872,9 @@ def activate_mmd_control_rig(model_root: str, *, cmds_module=None) -> Dict[str, 
                     layer_route = layer_journal.get("routes", {}).get(target)
                     if translate_authorable and layer_route is not None:
                         layer_blend = layer_route.get("blend")
-                        if not layer_route.get("curve") or not layer_blend:
+                        if not layer_blend:
                             raise MmdControlRigBuildError(
-                                "translate animation-layer route has no direct curve/blend input: "
-                                f"{target}"
+                                f"translate animation-layer route has no blend input: {target}"
                             )
                         baseline = _target_value_at_time(
                             cmds,
@@ -2781,20 +2780,21 @@ def _connect_layer_translate_baseline(
     created_curve_nodes: List[str],
     translate_nodes: Dict[str, str],
     existing_control_source: Optional[str] = None,
-) -> Tuple[str, str, str]:
+) -> Tuple[Optional[str], str, str]:
     """Route a duplicated layer curve as a controller delta.
 
     The animLayer curve remains the authoritative absolute source.  Only its
     owned duplicate is shifted, while the additive helper restores the
-    absolute value at the animLayer ``inputB`` destination.
+    absolute value at the animLayer ``inputB`` destination.  A layer member
+    without keys has no curve, so its controller simply starts at zero.
     """
 
     route = resolve_mmd_control_rig_anim_layer_route(cmds, layer_route)
     curve = route.get("curve")
     blend = route.get("blend")
-    if not curve or not blend:
+    if not blend:
         raise MmdControlRigBuildError(
-            f"translate animation-layer route is missing curve/blend: {control_plug}"
+            f"translate animation-layer route is missing blend: {control_plug}"
         )
     incoming_control = [
         str(value)
@@ -2824,22 +2824,24 @@ def _connect_layer_translate_baseline(
             or []
         )
     ]
-    if incoming_blend != [curve]:
+    if incoming_blend != ([curve] if curve else []):
         raise MmdControlRigBuildError(
             f"foreign animation-layer blend source: {blend}"
         )
     control_source = existing_control_source
-    if control_source is None:
+    if curve and control_source is None:
         control_source = _duplicate_animation_source(cmds, curve, created_curve_nodes)
         _offset_animation_curve_values(cmds, control_source, -float(baseline))
-    elif str(control_source).split(".", 1)[0] == str(curve).split(".", 1)[0]:
+    elif curve and str(control_source).split(".", 1)[0] == str(curve).split(".", 1)[0]:
         raise MmdControlRigBuildError(
             f"animation-layer controller source aliases original curve: {curve}"
         )
-    cmds.disconnectAttr(curve, blend)
-    operations.append(("connect", curve, blend))
-    cmds.connectAttr(control_source, control_plug, force=False)
-    operations.append(("disconnect", control_source, control_plug))
+    if curve:
+        cmds.disconnectAttr(curve, blend)
+        operations.append(("connect", curve, blend))
+    if control_source:
+        cmds.connectAttr(control_source, control_plug, force=False)
+        operations.append(("disconnect", control_source, control_plug))
     baseline_output = _connect_translate_baseline(
         cmds,
         control_plug,
@@ -2849,7 +2851,7 @@ def _connect_layer_translate_baseline(
         created_curve_nodes,
         translate_nodes,
     )
-    return str(control_source), baseline_output, str(blend)
+    return control_source, baseline_output, str(blend)
 
 
 def _offset_animation_curve_values(cmds, source: str, offset: float) -> None:
@@ -3970,14 +3972,15 @@ def _commit_control_input(
 ) -> Optional[str]:
     control, target = row["control"], row["target"]
     if row.get("layerRoute"):
-        if not row.get("translateBaselineOutput"):
+        if row.get("translateBaselineOutput"):
+            _disconnect_translate_baseline(cmds, row)
+        if not row.get("translateBaselineOutput") or not (row.get("source") or row.get("controlSource")):
             restore_mmd_control_rig_anim_layer_route(
                 cmds,
                 row["layerRoute"],
                 control,
             )
             return str(row.get("source")) if row.get("source") else None
-        _disconnect_translate_baseline(cmds, row)
         _disconnect_layer_control_source(cmds, row)
         control_source = row.get("controlSource")
         mmd_source = row.get("source")
