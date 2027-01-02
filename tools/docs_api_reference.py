@@ -13,11 +13,13 @@ PUBLIC = [
         "import_model": "", "import_vmd": "", "ImportResult": "model_root warnings diagnostics",
     }),
     ("io.vpd_importer", {"import_vpd": ""}),
+    ("core.exceptions", {"MMDImportException": "reason_code", "MMDExportException": "result"}),
     ("io.exporter", {
         "ExportRequest": "file_path model_root export_format require_model source_path "
         "validation_report_dir validation_report_evidence authoring_semantics export_target export_strategy "
         "frame_range motion_scale model_name cameras lights "
         "reduce_constant_keys model_file",
+        "export_model": "", "export_vmd": "", "export_vpd": "",
         "Exporter": "validate export",
         "ExportResult": "state succeeded report issues metadata error validation_report_artifacts",
     }),
@@ -76,10 +78,10 @@ PUBLIC = [
     ("core.vpd_data.header", {"VpdHeader": "signature parent_file bone_count"}),
     ("core.vpd_data.bone_pose", {"BonePose": "bone_index bone_name position quaternion"}),
     ("scene", {
-        "SceneModels": "list_model_roots get_selected_model_root get_model_skeleton",
+        "SceneModels": "find_model list_model_roots get_selected_model_root get_joints get_model_skeleton",
     }),
     ("model_editor", {
-        "ModelEditor": "create_model read_spec update_model_info update_material update_bone update_morph "
+        "ModelEditor": "create_model read_spec read_material read_bone read_morph update_model_info update_material update_bone update_morph "
         "create_material duplicate_material delete_material reindex_materials register_joint unregister_bone "
         "replace_bone capture_rest reindex_bones plan_bone_reset reset_bones create_morph replace_morph_offsets delete_morph reindex_morphs "
         "read_vertex_indices inspect_morph_topology repair_morph_topology read_display_frames replace_display_frames",
@@ -166,7 +168,7 @@ EXPERIMENTAL = {
 # Injection points for tests and the UI; scripts never pass these.
 HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data", "use_native_pmx_parse", "require_native_pmx_parse"}
 # Shorter package path to import from, where the package re-exports the names.
-PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io"}
+PACKAGE = {"io.mmd_importer": "io", "io.vpd_importer": "io", "io.exporter": "io", "core.exceptions": "io"}
 PACKAGE.update(
     (module, module.rpartition(".")[0])
     for module, _ in PUBLIC

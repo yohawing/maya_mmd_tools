@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MMD Control Rig functions are imported from `mmd_tools.control_rig`, for example `from mmd_tools.control_rig import setup_mmd_control_rig`, instead of the `mmd_tools.core.mmd_control_rig_*` modules. The old paths are gone.
 - Physics, pose and Time Editor modules moved out of `mmd_tools.core` to `mmd_tools.physics`, `mmd_tools.pose` and `mmd_tools.time_editor`. The old paths are gone.
 - HumanIK functions are imported from `mmd_tools.humanik`, for example `from mmd_tools.humanik import HumanIkSession`, instead of the `mmd_tools.core.humanik_*` modules. The old paths are gone.
+- `import_model()` now reads models at 0.1 scale by default. The scale is kept on the model, and VMD import, VMD export and Time Editor clips use it unless `motion_scale` is given, so the VMD Export tab now writes the original motion for models imported at another scale.
+- Files can be written from Python with `mmd_tools.io.export_model()`, `export_vmd()` and `export_vpd()`, which raise `MMDExportException` with the reasons when nothing was written.
+- `SceneModels.find_model()` finds a model by Maya node or MMD name, and `get_joints()` returns its joints by bone name. `ModelEditor.read_material()`, `read_bone()` and `read_morph()` read one item by name or number.
+- Import and export functions accept `pathlib.Path`. `import_vmd(bake_physics=True)` also bakes the motion and warns when the physics could not be used, and `bake_physics_controls()` uses the playback range by default.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ### Fixed
@@ -54,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A motion that replaces another one on a Control Rig stays on the model after the rig is restored or deleted. Before, the model went back to the first motion, and with animation layers the two were mixed.
 - Clearing the existing motion removes every `VMD_Motion` layer of the model, not only the first. Setting up a Control Rig on a model with several of them explains why it is refused.
 - The Control Rig can be restored and deleted after all keys of a control are deleted, and baked when no animation layer is used. Before, each of them failed.
+- VPD poses move bones by the right amount on models that were not imported at scale 1. Before, both import and export ignored the scale.
+- Exporting an MMD camera that was imported with a motion scale writes the original distances again.
 - Grant ratios, IK loop counts and IK angle limits changed on the Bone tab take effect on the rig in the scene. Before, they only reached the exported PMX. Changing the grant parent or the IK bones still needs an export and a new import, and the status bar says so.
 
 ## [0.9.4] - 2026-12-30
