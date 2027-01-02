@@ -17,7 +17,11 @@ namespace mmd {
 
 /** Resolve the product shader path configured by the plug-in. */
 void setNativeMaterialPluginLoadPath(const MString& loadPath);
+/** Return the .fx file to draw with: the chosen one, MMD_TOOLS_NATIVE_SHADER_PATH, or the bundled one. */
 std::string nativeMaterialShaderPath();
+/** Choose another .fx file for this session. An empty path clears the choice. */
+void setNativeMaterialShaderPath(const std::string& path);
+std::string bundledNativeShaderPath();
 std::string nativeMaterialSharedToonPath(int sharedToonIndex);
 
 /**

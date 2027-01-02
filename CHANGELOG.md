@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files can be written from Python with `mmd_tools.io.export_model()`, `export_vmd()` and `export_vpd()`, which raise `MMDExportException` with the reasons when nothing was written.
 - `SceneModels.find_model()` finds a model by Maya node or MMD name, and `get_joints()` returns its joints by bone name. `ModelEditor.read_material()`, `read_bone()` and `read_morph()` read one item by name or number.
 - Import and export functions accept `pathlib.Path`. `import_vmd(bake_physics=True)` also bakes the motion and warns when the physics could not be used, and `bake_physics_controls()` uses the playback range by default.
+- MMD Render can draw with your own `.fx` file: `mmd_tools.render.set_render_shader()` switches it while Maya is running, and a short `CustomLook` function is enough to change the look. When a shader cannot be used, the message has the file name and the compiler error.
 - Added a [Python API](docs/api/index.md) reference generated from the function signatures.
 
 ### Fixed

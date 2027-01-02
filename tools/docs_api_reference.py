@@ -145,6 +145,7 @@ PUBLIC = [
         "build_physics_controls": "", "bake_physics_controls": "", "remove_physics_controls": "",
         "inspect_physics_controls": "", "set_group_visibility": "", "rename_group": "",
     }),
+    ("render", {"set_render_shader": ""}),
     ("time_editor", {
         "is_time_editor_driven": "", "clip_import_blocker": "",
         "import_vmd_clip": "", "convert_scene_animation_to_clip": "",
@@ -163,7 +164,7 @@ PUBLIC = [
 EXPERIMENTAL = {
     "io.exporter", "control_rig.builder", "control_rig.motion", "control_rig.range_bake",
     "control_rig.arm_ik", "physics.controls", "humanik.session", "humanik.preview",
-    "humanik.bake", "humanik.control_rig",
+    "humanik.bake", "humanik.control_rig", "render",
 }
 # Injection points for tests and the UI; scripts never pass these.
 HIDDEN = {"self", "cmds_module", "registry_api", "spec", "vmd_data", "use_native_pmx_parse", "require_native_pmx_parse"}

@@ -15,6 +15,7 @@ namespace mmd {
 namespace {
 
 std::filesystem::path gBundledNativeShaderPath;
+std::string gChosenShaderPath;
 
 std::filesystem::path findBundledNativeShaderPath(const MString& loadPath)
 {
@@ -52,12 +53,25 @@ void setNativeMaterialPluginLoadPath(const MString& loadPath)
     gBundledNativeShaderPath = findBundledNativeShaderPath(loadPath);
 }
 
+void setNativeMaterialShaderPath(const std::string& path)
+{
+    gChosenShaderPath = path;
+}
+
 std::string nativeMaterialShaderPath()
 {
+    if (!gChosenShaderPath.empty()) {
+        return gChosenShaderPath;
+    }
     const char* configured = std::getenv("MMD_TOOLS_NATIVE_SHADER_PATH");
     if (configured && *configured) {
         return configured;
     }
+    return bundledNativeShaderPath();
+}
+
+std::string bundledNativeShaderPath()
+{
     if (!gBundledNativeShaderPath.empty()) {
         return gBundledNativeShaderPath.u8string();
     }
@@ -76,7 +90,7 @@ std::string nativeMaterialSharedToonPath(int sharedToonIndex)
         toonDirectory = std::filesystem::u8path(configured);
     } else {
         toonDirectory =
-            std::filesystem::u8path(nativeMaterialShaderPath()).parent_path() /
+            std::filesystem::u8path(bundledNativeShaderPath()).parent_path() /
             "toon_textures";
     }
     const std::string fileName =

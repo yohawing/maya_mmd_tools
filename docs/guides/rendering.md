@@ -1,6 +1,6 @@
 ---
 title: レンダリング
-description: DirectX 11環境でMMD Renderへ切り替え、セルフシャドウとマテリアルの描画設定を調整します。
+description: DirectX 11環境でMMD Renderへ切り替え、セルフシャドウとマテリアルの描画設定を調整し、シェーダーを差し替えます。
 ---
 
 MMD Renderは、ビューポートでMMDに近いシェーディングを表示するレンダラーです。`MMD Render`に切り替えると、PMXのマテリアル設定をもとに、トゥーン、スフィア、輪郭線、セルフシャドウなどを描画します。
@@ -62,6 +62,55 @@ VMDのセルフシャドウのモードと距離も、ライトのモーショ�
 ## 半透明の重なりを調整する
 
 MMD RenderはPMXのマテリアル順に描画します。髪や服の半透明部分の重なりがおかしい場合は、`Material`タブのツールバーの`Up`（上へ）・`Down`（下へ）で順番を入れ替えます。
+
+## シェーダーを差し替えてルックを作る
+
+MMD Renderのシェーダー（HLSLの`.fx`ファイル）は、自分で書いたものに差し替えられます。MMD Toolsのファイルを書き換える必要はありません。
+
+![左は標準のMMD Render、右は下の例に差し替えた表示です](../assets/screenshots/custom-look.png)
+
+次の内容を`look.fx`として好きな場所に保存します。影の境目をはっきりさせて青紫にし、輪郭のきわを光らせる例です。
+
+```hlsl
+#define MMD_CUSTOM_LOOK
+#include "MMDNativeShader.fx"
+
+float3 CustomLook(VS_OUTPUT input, float3 mmdColor)
+{
+    float3 normal = normalize(input.worldNormal);
+    float light = smoothstep(0.2, 0.25, dot(normal, -normalize(MMDLightDirection)));
+    float rim = pow(1.0 - saturate(dot(normal, normalize(input.eye))), 3.0);
+
+    float3 shadow = mmdColor * float3(0.45, 0.4, 0.8);
+    return lerp(shadow, mmdColor, light) + rim * float3(0.1, 0.5, 0.6);
+}
+```
+
+スクリプトエディタのPythonで差し替えます。
+
+```python
+from mmd_tools.render import set_render_shader
+
+set_render_shader(r"D:\shaders\look.fx")
+```
+
+`.fx`を書き直したら、同じ行をもう一度実行すると反映されます。標準のシェーダーに戻すには`set_render_shader(None)`を実行します。
+
+`CustomLook`の中身を書き換えると、ルックが変わります。`mmdColor`はトゥーン、スフィア、セルフシャドウまで計算した色で、返した色が画面に出ます。どちらもsRGBの値です。次の値も使えます。
+
+| 値 | 内容 |
+| --- | --- |
+| `input.worldNormal`、`input.worldPosition` | 法線と位置（ワールド空間） |
+| `input.eye` | 面からカメラへの向き |
+| `input.texCoord0` | テクスチャのUV |
+| `MMDLightDirection`、`MMDLightColor` | MMDライトの向きと色 |
+| `DiffuseColorRGB`、`SpecularColor`、`AmbientColor` | マテリアルの色 |
+
+- 差し替えはすべてのモデルとパネルに効き、Mayaを終了すると標準に戻ります。起動時から使うには、環境変数`MMD_TOOLS_NATIVE_SHADER_PATH`に`.fx`のパスを設定します。
+- `CustomLook`は輪郭線と不透明度には影響しません。
+- `.fx`に誤りがあると`ValueError`になり、コンパイラーのエラーが行番号つきで表示されます。表示は差し替える前のままです。
+
+輪郭線や影まで変えるときは、`mmd_tools/shaders/MMDNativeShader.fx`を別の名前でコピーし、書き換えて指定します。`MMDNative`で始まる10個のtechniqueはすべて残し、頂点シェーダーの入力（`VS_INPUT`）は変えないでください。
 
 ## 制限事項
 

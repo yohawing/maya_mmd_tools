@@ -75,6 +75,42 @@ constexpr const char* kMissingRenderDataWarning =
     "MMD Render: This model has no MMD render data; using standard viewport "
     "display. Reimport the PMX in a new scene with DirectX 11 enabled.";
 
+// Every technique the override can ask an .fx file for.
+constexpr const char* kTechniques[] = {
+    "MMDNativeOpaque", "MMDNativeOpaqueDoubleSided",
+    "MMDNativeTranslucent", "MMDNativeTranslucentDoubleSided",
+    "MMDNativeOutline", "MMDNativeOutlineDoubleSided",
+    "MMDNativeOutlineTranslucent", "MMDNativeOutlineTranslucentDoubleSided",
+    "MMDNativeCaster", "MMDNativeCasterCutout"};
+
+MHWRender::MShaderInstance* loadTechnique(
+    const MHWRender::MShaderManager& manager, const std::string& path,
+    const char* technique, std::string& error)
+{
+    // A custom .fx file can live anywhere and still include the bundled ones.
+    static bool includePathAdded = false;
+    if (!includePathAdded) {
+        MString directory;
+        directory.setUTF8(std::filesystem::u8path(mmd::bundledNativeShaderPath())
+                              .parent_path().u8string().c_str());
+        includePathAdded = manager.addShaderIncludePath(directory) == MStatus::kSuccess;
+    }
+    MString effectPath;
+    effectPath.setUTF8(path.c_str());
+    MHWRender::MShaderCompileMacro macro{
+        MString("_MAYA_PLUGIN_HANDLES_ALL_UNIFORMS_"), MString("TRUE")};
+    MHWRender::MShaderInstance* shader = manager.getEffectsFileShader(
+        effectPath, MString(technique), &macro, 1U);
+    if (!shader) {
+        error = std::string("could not load technique ") + technique + " from " + path;
+        const std::string detail = MHWRender::MShaderManager::getLastError().asUTF8();
+        if (!detail.empty()) {
+            error += ": " + detail;
+        }
+    }
+    return shader;
+}
+
 MmdOrderedRenderOverride* gOrderedOverride = nullptr;
 bool gRegistered = false;
 
@@ -85,6 +121,10 @@ std::string jsonEscape(const std::string& value)
     for (const char character : value) {
         if (character == '\\' || character == '"') {
             result.push_back('\\');
+        } else if (static_cast<unsigned char>(character) < 0x20) {
+            // Shader compiler messages have line breaks.
+            result += character == '\n' ? "\\n" : " ";
+            continue;
         }
         result.push_back(character);
     }
@@ -381,6 +421,16 @@ public:
         resetFrame();
     }
 
+
+    bool setShaderPath(const std::string& shaderPath)
+    {
+        invalidatePreflightCache();
+        if (!releaseShaderCache()) {
+            return false;
+        }
+        shaderPath_ = shaderPath;
+        return true;
+    }
 
     void resetWitness()
     {
@@ -1397,14 +1447,11 @@ private:
         if (inputLayout_) {
             return true;
         }
-        if (shaderPath_.empty()) {
-            fail("MMDNativeShader.fx path is unavailable");
-            return false;
-        }
         ID3DBlob* vertexShader = nullptr;
         ID3DBlob* errorBlob = nullptr;
+        // Custom shaders share the bundled vertex input, so it defines the layout.
         const std::filesystem::path shaderFilePath =
-            std::filesystem::u8path(shaderPath_);
+            std::filesystem::u8path(mmd::bundledNativeShaderPath());
         const HRESULT compileStatus = D3DCompileFromFile(
             shaderFilePath.c_str(), nullptr,
             D3D_COMPILE_STANDARD_FILE_INCLUDE, "MainVS", "vs_5_0",
@@ -1516,15 +1563,11 @@ private:
             fail("MShaderManager is unavailable");
             return nullptr;
         }
-        MString effectPath;
-        effectPath.setUTF8(shaderPath_.c_str());
-        MHWRender::MShaderCompileMacro macro{
-            MString("_MAYA_PLUGIN_HANDLES_ALL_UNIFORMS_"), MString("TRUE")};
-        MShaderInstance* shader = manager->getEffectsFileShader(
-            effectPath, MString(technique), &macro, 1U);
+        std::string error;
+        MShaderInstance* shader =
+            loadTechnique(*manager, shaderPath_, technique, error);
         if (!shader) {
-            fail(std::string("getEffectsFileShader failed for ordered ") +
-                 role);
+            fail(error);
             return nullptr;
         }
         if (shader->setIsTransparent(transparent) != MStatus::kSuccess) {
@@ -2147,6 +2190,46 @@ void MmdOrderedRenderOverride::markRegistered(bool registered)
     gRegistered = registered;
 }
 
+std::string MmdOrderedRenderOverride::setShader(const std::string& path)
+{
+    MHWRender::MRenderer* renderer = MHWRender::MRenderer::theRenderer(false);
+    const MHWRender::MShaderManager* manager =
+        renderer ? renderer->getShaderManager() : nullptr;
+    if (!gOrderedOverride || !manager) {
+        return "MMD Render is unavailable";
+    }
+    const std::string previous = mmd::nativeMaterialShaderPath();
+    mmd::setNativeMaterialShaderPath(path);
+    const std::string next = mmd::nativeMaterialShaderPath();
+
+    // Forget the compiled file first, so an edited one is read again.
+    MString effectPath;
+    effectPath.setUTF8(next.c_str());
+    MHWRender::MShaderCompileMacro macro{
+        MString("_MAYA_PLUGIN_HANDLES_ALL_UNIFORMS_"), MString("TRUE")};
+    for (const char* technique : kTechniques) {
+        manager->removeEffectFromCache(effectPath, MString(technique), &macro, 1U);
+    }
+    std::string error;
+    for (const char* technique : kTechniques) {
+        MHWRender::MShaderInstance* shader =
+            loadTechnique(*manager, next, technique, error);
+        if (!shader) {
+            mmd::setNativeMaterialShaderPath(previous);
+            return error;
+        }
+        manager->releaseShader(shader);
+    }
+    if (gOrderedOverride->operation_ &&
+        !gOrderedOverride->operation_->setShaderPath(next)) {
+        return "the shaders in use could not be released";
+    }
+    gOrderedOverride->fallbackStates_.clear();
+    gOrderedOverride->panelNotices_.clear();
+    M3dView::scheduleRefreshAllViews();
+    return std::string();
+}
+
 bool MmdOrderedRenderOverride::prepareForPluginUnload()
 {
     if (operation_ && !operation_->prepareForPluginUnload()) {
@@ -2275,6 +2358,7 @@ MSyntax MmdOrderedRenderWitnessCommand::newSyntax()
 {
     MSyntax syntax;
     syntax.addFlag("-sd", "-shadowDepth");
+    syntax.addFlag("-sh", "-shader", MSyntax::kString);
     return syntax;
 }
 
@@ -2285,6 +2369,15 @@ MStatus MmdOrderedRenderWitnessCommand::doIt(const MArgList& args)
     MArgDatabase arguments(commandSyntax, args, &status);
     if (!status) {
         return status;
+    }
+    if (arguments.isFlagSet("-sh")) {
+        // Returns the error text instead of failing, so the caller can show it.
+        MString path;
+        arguments.getFlagArgument("-sh", 0, path);
+        MString error;
+        error.setUTF8(MmdOrderedRenderOverride::setShader(path.asUTF8()).c_str());
+        setResult(error);
+        return MS::kSuccess;
     }
     setResult(MString(MmdOrderedRenderOverride::diagnosticsJson(
         arguments.isFlagSet("-sd")).c_str()));
