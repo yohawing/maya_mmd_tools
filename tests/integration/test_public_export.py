@@ -49,6 +49,44 @@ class TestPublicExport(MayaTestBase):
         export_vpd(self._path("out.vpd"), root, model_file="other.osm")
         self.assertIn("other.osm;", self._path("out.vpd").read_text(encoding="cp932"))
 
+    def test_model_is_written_at_its_original_size(self):
+        """Every length in the PMX survives an import at another scale."""
+        folder = ROOT / "tests/data"
+        for name in ("yw_test_model.pmx", "mmt_test_model.pmx", "test_morph_model.pmx"):
+            source = parse_mmd_file(str(folder / name))
+            root = import_model(folder / name).model_root
+            export_model(self._path(name), root, acknowledge_warnings=True)
+            written = parse_mmd_file(str(self._path(name)))
+            for kind, fields in {
+                "bones": ("position", "connect_position_offset"),
+                "rigid_bodies": ("position", "size"),
+                "joints": ("position", "translation_limit_min", "translation_limit_max"),
+            }.items():
+                actual, expected = getattr(written, kind), getattr(source, kind)
+                self.assertEqual(len(actual), len(expected), (name, kind))
+                for item, original in zip(actual, expected):
+                    for field in fields:
+                        self._assert_close(getattr(item, field), getattr(original, field), (name, kind, field))
+            for axis in range(3):
+                for pick in (min, max):
+                    self.assertAlmostEqual(
+                        pick(vertex.position[axis] for vertex in written.vertices),
+                        pick(vertex.position[axis] for vertex in source.vertices),
+                        places=3,
+                    )
+            for morph, original in zip(written.morphs, source.morphs):
+                self.assertEqual(morph.name, original.name)
+                for field in ("position_offset", "translation"):
+                    actual, expected = (
+                        max((abs(value) for offset in item.offsets for value in offset.get(field, ())), default=0)
+                        for item in (morph, original)
+                    )
+                    self.assertAlmostEqual(actual, expected, places=3, msg=(name, morph.name, field))
+
+    def _assert_close(self, actual, expected, label):
+        for value, source_value in zip(actual, expected):
+            self.assertAlmostEqual(value, source_value, places=3, msg=label)
+
     def test_camera_needs_no_model(self):
         import_vmd(CAMERA)
         source = parse_mmd_file(CAMERA)

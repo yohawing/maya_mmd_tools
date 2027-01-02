@@ -761,8 +761,8 @@ class TestPhysicsRoundTrip(MayaTestBase):
                 msg="joint Maya-space transform translation",
             )
 
-    def test_import_scale_survives_pmx_export_for_bones_morphs_and_physics(self):
-        """Export keeps every imported spatial PMX field at its visible size."""
+    def test_pmx_export_undoes_the_import_scale_of_bones_morphs_and_physics(self):
+        """Export writes every spatial PMX field at its original size."""
         scale = 0.5
         source_data = _build_synthetic_supported_full_dict("export_import_scale")
         source_data["rigid_bodies"][0].update(
@@ -799,20 +799,20 @@ class TestPhysicsRoundTrip(MayaTestBase):
             for actual, expected in zip(exported.vertices, source.vertices):
                 self.assertListAlmostEqual(
                     actual.position,
-                    [value * scale for value in expected.position],
+                    list(expected.position),
                     places=5,
                     msg="vertex position",
                 )
             for actual, expected in zip(exported.bones, source.bones):
                 self.assertListAlmostEqual(
                     actual.position,
-                    [value * scale for value in expected.position],
+                    list(expected.position),
                     places=5,
                     msg=f"bone {actual.name} position",
                 )
                 self.assertListAlmostEqual(
                     actual.connect_position_offset,
-                    [value * scale for value in expected.connect_position_offset],
+                    list(expected.connect_position_offset),
                     places=5,
                     msg=f"bone {actual.name} tail offset",
                 )
@@ -828,7 +828,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
             ):
                 self.assertListAlmostEqual(
                     actual["position_offset"],
-                    [value * scale for value in expected["position_offset"]],
+                    list(expected["position_offset"]),
                     places=5,
                     msg="vertex morph offset",
                 )
@@ -844,7 +844,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
             ):
                 self.assertListAlmostEqual(
                     actual["translation"],
-                    [value * scale for value in expected["translation"]],
+                    list(expected["translation"]),
                     places=5,
                     msg="bone morph translation",
                 )
@@ -854,7 +854,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
             for field in ("size", "position"):
                 self.assertListAlmostEqual(
                     getattr(exported_rigid, field),
-                    [value * scale for value in getattr(source_rigid, field)],
+                    list(getattr(source_rigid, field)),
                     places=5,
                     msg=f"rigid body {field}",
                 )
@@ -868,7 +868,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
             ):
                 self.assertListAlmostEqual(
                     getattr(exported_joint, field),
-                    [value * scale for value in getattr(source_joint, field)],
+                    list(getattr(source_joint, field)),
                     places=5,
                     msg=f"joint {field}",
                 )
@@ -891,11 +891,11 @@ class TestPhysicsRoundTrip(MayaTestBase):
             self.assertEqual(len(exported.rigid_bodies), len(source.rigid_bodies))
             for actual, expected in zip(exported.rigid_bodies, source.rigid_bodies):
                 self.assertListAlmostEqual(
-                    actual.size, [value * scale for value in expected.size], places=5
+                    actual.size, list(expected.size), places=5
                 )
                 self.assertListAlmostEqual(
                     actual.position,
-                    [value * scale for value in expected.position],
+                    list(expected.position),
                     places=5,
                 )
             self.assertEqual(len(exported.joints), len(source.joints))
@@ -907,7 +907,7 @@ class TestPhysicsRoundTrip(MayaTestBase):
                 ):
                     self.assertListAlmostEqual(
                         getattr(actual, field),
-                        [value * scale for value in getattr(expected, field)],
+                        list(getattr(expected, field)),
                         places=5,
                     )
 
