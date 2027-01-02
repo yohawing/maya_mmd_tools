@@ -747,9 +747,9 @@ class TestVmdRuntimeBakeExecution(MayaTestBase):
         )
         self.assertIs(FakeInstance.last.model, FakeModel.evaluation)
         self.assertIs(FakeModel.evaluation.source, model_descriptors)
-        build_model_descriptors.assert_called_once_with("|scaledRoot")
+        build_model_descriptors.assert_called_once_with("|scaledRoot", 1.0)
         build_physics_descriptors.assert_called_once_with(
-            "|scaledRoot", bone_joints=["|joint0", "|joint1"], bone_count=2
+            "|scaledRoot", bone_joints=["|joint0", "|joint1"], bone_count=2, import_scale=1.0
         )
         self.assertEqual(
             FakePhysicsWorld.last.descriptors,

@@ -1,11 +1,13 @@
 """The scale a model was imported at is kept and used for its motion."""
 
+import math
 from pathlib import Path
 
 from maya import cmds
 
 from mmd_tools.core.vmd_data import VmdData
 from mmd_tools.io import ExportRequest, Exporter, import_model, import_vmd
+from mmd_tools.physics import read_rigid_bodies, set_physics_enabled
 from mmd_tools.scene import SceneModels
 from mmd_tools.services.settings_service import SettingsService
 from mmd_tools.time_editor import import_vmd_clip
@@ -75,6 +77,30 @@ class TestImportScale(MayaTestBase):
         for key in self._moving_keys():
             for value, expected in zip(written[key.frame_number], key.position):
                 self.assertAlmostEqual(value, expected, places=3)
+
+    def _sway(self, scale, **options):
+        """Return the original-size positions of the bones that physics moves, for each frame."""
+        cmds.file(new=True, force=True)
+        root = import_model(MODEL, scale=scale).model_root
+        import_vmd(MOTION, root, **options)
+        set_physics_enabled(root, not options)
+        bodies = read_rigid_bodies(root)
+        joints = [body.related_bone_node for body in bodies if body.physics_mode and body.related_bone_node]
+        frames = []
+        for frame in range(31):
+            cmds.currentTime(frame)
+            frames.append(
+                [[value / scale for value in cmds.xform(j, query=True, worldSpace=True, translation=True)] for j in joints]
+            )
+        return frames
+
+    def test_physics_sways_the_same_at_any_scale(self):
+        for options in ({}, {"bake_physics": True}, {"bake_physics": True, "reduce_bake_keys": True}):
+            with self.subTest(**options):
+                original = self._sway(1.0, **options)
+                self.assertGreater(max(map(math.dist, original[-1], original[0])), 0.5)
+                for expected, actual in zip(original, self._sway(0.1, **options)):
+                    self.assertLess(max(map(math.dist, expected, actual)), 0.05)
 
     def test_camera_exports_back(self):
         for scale in (None, 1.0):
