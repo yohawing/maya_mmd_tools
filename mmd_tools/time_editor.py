@@ -411,7 +411,7 @@ def import_vmd_clip(
     start: Optional[float] = None,
     pmx_path: Optional[str] = None,
     scene_fps: int = 30,
-    motion_scale: float = 1.0,
+    motion_scale: Optional[float] = None,
     use_mmd_control_rig: bool = False,
     use_quaternion_interpolation: Optional[bool] = None,
     use_vmd_rotation_time_curve: bool = False,

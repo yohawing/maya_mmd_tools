@@ -14,6 +14,7 @@ from mmd_tools.core.vpd_data.bone_pose import BonePose
 from mmd_tools.converters.vmd_import_state import resolve_bind_translate
 from mmd_tools.converters.vmd_scene_collector import _build_rotation_export_context
 from mmd_tools.converters.vpd_scene_collector import resolve_vpd_input_plugs
+from mmd_tools.scene import SceneModels
 
 logger = get_logger(__name__)
 
@@ -62,6 +63,7 @@ class VpdConverter:
         self.bone_name_mapping: Dict[str, str] = {}  # MMDボーン名 -> Mayaジョイント名のマッピング
         self.use_animation_layers: bool = True  # アニメーションレイヤーの使用フラグ
         self.anim_layer: Optional[str] = None  # 現在のアニメーションレイヤー名
+        self.motion_scale: float = 1.0  # 移動量に掛ける、モデルの読み込み時の倍率
         self.has_motion: bool = False  # 読む前のモデルに、ポーズ以外の動きがあるか
 
     def convert(self, vpd_data: Any, model_root: str, *, create_keyframe: bool = True) -> int:
@@ -79,6 +81,7 @@ class VpdConverter:
             logger.warning("Target joint not found")
             return 0
         self._build_name_mappings(joints)
+        self.motion_scale = SceneModels().get_motion_scale(model_root)
         try:
             self._rotation_export_context = _build_rotation_export_context(joints)
         except Exception as exc:
@@ -217,7 +220,7 @@ class VpdConverter:
         Returns:
             list: Mayaの位置 [x, y, z]
         """
-        return list(mmd_point_to_maya(position))
+        return list(mmd_point_to_maya(position, self.motion_scale))
 
     def _convert_quaternion_to_joint_rotate(
         self, joint: str, quaternion: Sequence[float]

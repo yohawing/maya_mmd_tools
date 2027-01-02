@@ -19,7 +19,7 @@ def test_export_passes_only_set_options():
     options = export.Exporter._options(export.ExportRequest("out.pmx"))
     assert options == {
         "file_path": "out.pmx", "require_model": True, "authoring_semantics": "auto",
-        "motion_scale": 1.0, "reduce_constant_keys": True,
+        "reduce_constant_keys": True,
     }
 
 
@@ -33,7 +33,7 @@ def test_documented_export_options():
 def test_generate_reference(tmp_path):
     generate(tmp_path)
     text = (tmp_path / "io.md").read_text(encoding="utf-8")
-    assert "scale: float = 1.0" in text and "-> ImportResult" in text
+    assert "scale: float = 0.1" in text and "-> ImportResult" in text
     assert "cmds_module" not in text
     index = (tmp_path / "index.md").read_text(encoding="utf-8")
     assert "- [`import_model`](/api/reference/io#import_model): " in index

@@ -193,7 +193,7 @@ def _check_asset(asset: dict[str, Any], manifest_dir: Path, strict: bool) -> dic
     with _capture_maya_command_messages() as maya_messages:
         try:
             cmds.file(new=True, force=True)
-            root = import_model(str(model_path), use_mmd_renderer=False, **options).model_root
+            root = import_model(str(model_path), scale=1.0, use_mmd_renderer=False, **options).model_root
         except Exception as exc:
             return {
                 "name": name,

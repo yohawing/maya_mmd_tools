@@ -34,6 +34,7 @@ from mmd_tools.converters.vmd_scene_collector import (
     _maya_joint_rotate_to_vmd_quaternion,
     _maya_translate_to_vmd_position,
 )
+from mmd_tools.scene import SceneModels
 
 
 logger = get_logger(__name__)
@@ -167,6 +168,7 @@ class VpdSceneCollector:
                 f"MMD joint rotation context could not be built for VPD export: {exc}"
             ) from exc
         input_plugs = resolve_vpd_input_plugs([joint for _index, _name, joint in candidates], root)
+        motion_scale = SceneModels().get_motion_scale(root) / ui_distance_scale()
         bones = []
         for _source_index, name, joint in candidates:
             plugs = input_plugs[joint]
@@ -182,7 +184,7 @@ class VpdSceneCollector:
                 _maya_translate_to_vmd_position(
                     translate,
                     bind_translate,
-                    motion_scale=1.0 / ui_distance_scale(),
+                    motion_scale=motion_scale,
                 )
             )
             rotate = _finite_values(

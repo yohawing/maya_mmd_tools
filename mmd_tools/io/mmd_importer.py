@@ -511,7 +511,7 @@ def _full_path(node: Any) -> str:
 def import_model(
     path: str,
     *,
-    scale: float = 1.0,
+    scale: float = 0.1,
     use_namespace: bool = False,
     custom_namespace: Optional[str] = None,
     setup_rig: bool = True,
@@ -526,6 +526,8 @@ def import_model(
     progress_callback: Optional[Callable[[int], None]] = None,
 ) -> ImportResult:
     """Import a PMX or PMD model into the current scene.
+
+    ``scale`` is the size of one PMX unit in Maya units. The model keeps it for its motion and poses.
 
     ``use_mmd_renderer`` lets the MMD renderer draw the meshes; None enables it unless the viewport uses OpenGL.
 
@@ -566,7 +568,7 @@ def import_vmd(
     pmx_bytes: Optional[bytes] = None,
     pmx_path: Optional[str] = None,
     scene_fps: int = 30,
-    motion_scale: float = 1.0,
+    motion_scale: Optional[float] = None,
     use_animation_layers: bool = True,
     import_camera_animation: bool = True,
     import_light_animation: bool = True,
@@ -586,6 +588,8 @@ def import_vmd(
 
     ``model_root`` is required for bone, morph or IK motion and ignored for camera/light-only files.
     ``pmx_bytes`` or ``pmx_path`` is the bake source; without one, the file the model was imported from is used.
+    ``motion_scale`` scales movement; None uses the scale the model was imported at. For camera/light-only files
+    None uses the scale all models in the scene share.
     ``scene_fps`` (24, 30 or 60) sets the scene frame rate; frame numbers are kept.
     ``bake_physics`` and the ``reduce_*`` options work only with ``bake_motion``.
 

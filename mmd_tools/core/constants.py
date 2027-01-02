@@ -23,6 +23,7 @@ ATTR_MMD_FILE_TYPE = "mmd_file_type"
 ATTR_MMD_FILE_VERSION = "mmd_file_version"
 ATTR_MMD_MODEL_NAME = "mmd_model_name"
 ATTR_MMD_MODEL_NAME_EN = "mmd_model_name_en"
+ATTR_MMD_IMPORT_SCALE = "mmd_import_scale"  # 読み込んだときの倍率
 ATTR_MMD_COMMENT = "mmd_comment"
 ATTR_MMD_COMMENT_EN = "mmd_comment_en"
 ATTR_MMD_DISPLAY_FRAMES_JSON = "mmd_display_frames_json"
@@ -142,6 +143,7 @@ ATTR_MMD_BONE_TYPE = "mmd_bone_type"  # ボーンタイプ（PMD固有）
 ATTR_MMD_TAIL_POS_INDEX = "mmd_tail_pos_index"  # テール位置ボーンインデックス（PMD固有）
 
 # デフォルト値
+DEFAULT_IMPORT_SCALE = 0.1  # import_model の scale の既定値
 DEFAULT_SCALE_FACTOR = 1.0  # インポート時のデフォルトスケール係数
 DEFAULT_IMPORT_PHYSICS = True  # 物理演算をインポートするかのデフォルト設定
 DEFAULT_IMPORT_MORPHS = True  # モーフをインポートするかのデフォルト設定

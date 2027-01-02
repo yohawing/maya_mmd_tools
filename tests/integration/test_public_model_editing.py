@@ -25,7 +25,7 @@ class TestPublicModelEditing(MayaTestBase):
     def setUp(self):
         super().setUp()
         cmds.undoInfo(state=True, infinity=True)
-        self.root = import_model(str(MODEL), import_physics=False).model_root
+        self.root = import_model(str(MODEL), scale=1.0, import_physics=False).model_root
         self.editor = ModelEditor()
 
     def _names(self, kind):

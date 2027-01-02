@@ -18,6 +18,7 @@ from mmd_tools.actions.export_model_action import (  # noqa: E402
 from mmd_tools.converters.authoring_export_bridge import (  # noqa: E402
     AuthoringExportIntegrationError,
 )
+from mmd_tools.core.constants import DEFAULT_IMPORT_SCALE  # noqa: E402
 from mmd_tools.core.exceptions import MMDImportException  # noqa: E402
 from mmd_tools.io import import_model, import_vmd  # noqa: E402
 from mmd_tools.services.settings_service import SettingsService  # noqa: E402
@@ -67,6 +68,9 @@ class TestImportFunctions(unittest.TestCase):
                 self.draw_api.return_value = api
                 import_model("a.pmx", use_mmd_renderer=given)
                 self.assertIs(self.core.call_args.kwargs["options"]["use_cpp_vp2_ownership"], expected)
+
+    def test_default_scale_is_the_one_motion_falls_back_to(self):
+        self.assertEqual(inspect.signature(import_model).parameters["scale"].default, DEFAULT_IMPORT_SCALE)
 
     def test_settings_options_are_accepted_by_the_functions(self):
         for development_mode in (False, True):

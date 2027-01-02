@@ -12,6 +12,7 @@ from ..core.exceptions import MMDImportException
 from ..core.logger import get_logger
 from ..core.namespace_utils import NamespaceUtils
 from ..core.native.mmd_anim_runtime import is_mmd_runtime_available
+from ..scene import SceneModels
 
 
 def _normalize_vmd_fps(value: Any, logger=None) -> int:
@@ -252,7 +253,10 @@ def import_vmd_file(
         # Apply VMD import FPS setting (sets Maya scene time unit; VMD frame numbers are not rescaled)
         scene_fps = _normalize_vmd_fps(options.get("scene_fps", 30), logger)
         converter.fps = float(scene_fps)
-        converter.motion_scale = float(options.get("motion_scale", 1.0))
+        motion_scale = options.get("motion_scale", 1.0)
+        if motion_scale is None:
+            motion_scale = SceneModels().get_motion_scale(target_model)
+        converter.motion_scale = float(motion_scale)
         converter.import_camera_animation = bool(options.get("import_camera_animation", True))
         converter.import_light_animation = bool(options.get("import_light_animation", True))
         converter.use_quaternion_interpolation = _resolve_quaternion_interpolation(options)

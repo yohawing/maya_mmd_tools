@@ -21,7 +21,10 @@ class TestVpdRiggedModel(MayaTestBase):
 
     def setUp(self):
         super().setUp()
-        self.root = import_mmd_file(MODEL, options={"setup_rig": True, "import_physics": False})
+        self._import()
+
+    def _import(self, **options):
+        self.root = import_mmd_file(MODEL, options={"setup_rig": True, "import_physics": False, **options})
         self.joints = {
             cmds.getAttr(f"{joint}.mmd_bone_name"): joint
             for joint in cmds.listRelatives(self.root, allDescendents=True, type="joint", fullPath=True)
@@ -78,6 +81,20 @@ class TestVpdRiggedModel(MayaTestBase):
         self._assert_pose(pose)
         for name in ("左足", "右足", "左足D", "右足D"):
             self.assertIn(self._driver(name), {"mmdCcdIk", "mmdAppend"}, name)
+
+    def test_pose_movement_follows_the_import_scale(self):
+        cmds.file(new=True, force=True)
+        self._import(scale=0.1)
+        center = f"{self.joints['センター']}.translate"
+        rest = cmds.getAttr(center)[0]
+        pose = {
+            "センター": ((1.0, -2.0, 0.5), (0.0, 0.0, 0.0, 1.0)),
+            "左足ＩＫ": ((0.5, 1.0, -1.0), (0.0, 0.0, 0.0, 1.0)),
+        }
+        self._drop(pose)
+        for value, start, moved in zip(cmds.getAttr(center)[0], rest, (0.1, -0.2, -0.05)):
+            self.assertAlmostEqual(value - start, moved, places=5)
+        self._assert_pose(pose)
 
     def test_export_leaves_out_the_append_motion(self):
         cmds.setAttr(f"{self.joints['センター']}.translateY", cmds.getAttr(f"{self.joints['センター']}.translateY") - 3)
