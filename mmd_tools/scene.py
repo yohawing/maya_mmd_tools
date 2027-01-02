@@ -4,7 +4,7 @@ ApplicationStateやPresenterがMayaコマンドへ直接依存しすぎないよ
 モデル列挙・選択解決・概要情報収集を集約します。
 """
 
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from .adapters import MayaCmdsAdapter
 from .adapters.maya_metadata_read_support import MayaMetadataReadSupport
@@ -75,19 +75,64 @@ class SceneModels:
 
         return sorted(mmd_models)
 
-    def get_model_skeleton(self, model_root: str) -> dict:
-        """Return the model's bones in PMX index order, with their joints and bind poses.
+    def find_model(self, name: Optional[str] = None) -> str:
+        """Return the full path of one model root.
 
-        The dictionary holds ``model_root`` and ``bones``. Each bone has ``index``,
-        ``name``, ``name_english``, ``parent_index`` (-1 for none), ``joint`` (full
-        path), ``pmx_rest_position`` (absolute, PMX units) and ``bind_world_matrix``
-        (row-major, cm). ``parent_index`` is an ``index`` value, not a list position.
+        ``name`` is a Maya node (the model root or anything inside the model; a short name
+        works), or the model's exact Japanese or English MMD name. Without it, the selected
+        model is used, or the only model in the scene.
+
+        Raises:
+            ValueError: No model matches, or more than one does. The message lists the candidates.
+        """
+        roots = self.list_model_roots()
+        if name is None:
+            selected = self.get_selected_model_root(roots)
+            if selected:
+                return selected
+            matches = roots
+            problem = "select one model or pass its name"
+        else:
+            owners = {self.get_parent_mmd_root(node) for node in self._find_nodes(name)}
+            matches = [
+                root
+                for root in roots
+                if root in owners
+                or name in (
+                    self.get_attr_safe(root, ATTR_MMD_MODEL_NAME),
+                    self.get_attr_safe(root, ATTR_MMD_MODEL_NAME_EN),
+                )
+            ]
+            problem = f"{name!r} matches {len(matches) or 'no'} models"
+        if len(matches) == 1:
+            return matches[0]
+        candidates = ", ".join(matches or roots)
+        raise ValueError(
+            f"{problem}; candidates: {candidates}" if candidates else "no MMD model root was found in the scene"
+        )
+
+    def _find_nodes(self, name):
+        """Return the full paths of the nodes with this name, without wildcard matching."""
+        if "*" in name or "?" in name or not self.object_exists(name):
+            return []
+        return self._cmds_adapter.ls(name, long=True) or []
+
+    def get_joints(self, model_root: str) -> Dict[str, str]:
+        """Return PMX bone name to joint full path, in PMX index order.
+
+        When bones share a name, the first one is kept.
 
         Raises:
             ValueError: The root is missing, ambiguous or not an MMD model.
             MayaSceneMetadataError: The stored bone data is invalid or ambiguous.
-            BindBasisResolutionError: The bind basis cannot be resolved.
         """
+        joints: Dict[str, str] = {}
+        for bone in self._read_bone_metadata(model_root)[1]:
+            joints.setdefault(bone["name"], bone["maya_node"])
+        return joints
+
+    def _read_bone_metadata(self, model_root):
+        """Return the canonical root and its bone metadata in PMX index order."""
         from .adapters.maya_bone_metadata_repository import MayaBoneMetadataRepository
         from .adapters.maya_scene_metadata_backend import MayaSceneMetadataError
 
@@ -103,7 +148,22 @@ class SceneModels:
 
         support = MayaMetadataReadSupport(adapter, error_factory=MayaSceneMetadataError)
         repository = MayaBoneMetadataRepository(support, error_factory=MayaSceneMetadataError)
-        metadata = sorted(repository.iter_bone_metadata(root), key=lambda bone: bone["index"])
+        return root, sorted(repository.iter_bone_metadata(root), key=lambda bone: bone["index"])
+
+    def get_model_skeleton(self, model_root: str) -> dict:
+        """Return the model's bones in PMX index order, with their joints and bind poses.
+
+        The dictionary holds ``model_root`` and ``bones``. Each bone has ``index``,
+        ``name``, ``name_english``, ``parent_index`` (-1 for none), ``joint`` (full
+        path), ``pmx_rest_position`` (absolute, PMX units) and ``bind_world_matrix``
+        (row-major, cm). ``parent_index`` is an ``index`` value, not a list position.
+
+        Raises:
+            ValueError: The root is missing, ambiguous or not an MMD model.
+            MayaSceneMetadataError: The stored bone data is invalid or ambiguous.
+            BindBasisResolutionError: The bind basis cannot be resolved.
+        """
+        root, metadata = self._read_bone_metadata(model_root)
 
         from .physics.bind_basis import resolve_imported_bind_world_matrix
 
